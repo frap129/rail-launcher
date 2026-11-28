@@ -1,6 +1,5 @@
 package feature.launcher
 
-import android.content.Intent
 import android.content.IntentSender
 import android.os.UserHandle
 import androidx.compose.foundation.lazy.LazyListState
@@ -394,7 +393,7 @@ class LauncherViewModel(
     listOffsets: ListOffsets,
     private val launcherItemRepo: ILaunchableRepository,
     private val prefsRepo: IPreferencesRepository,
-    private val homeRoleSource: IHomeRoleSource,
+    homeRoleSource: IHomeRoleSource,
     private val defaultLauncherPromptState: DefaultLauncherPromptState,
     private val favoritesRepo: IFavoritesRepository,
     private val folderRepo: IFolderRepository,
@@ -929,9 +928,6 @@ class LauncherViewModel(
             onResult(profileSource.requestQuiet(user = user, quiet = quiet))
         }
     }
-
-    /** Builds the system Home role request, or returns null when the platform cannot offer it. */
-    fun requestHomeRole(): Intent? = homeRoleSource.createHomeRoleRequestIntent()
 
     /** Hides the default launcher prompt until this process restarts. */
     fun dismissDefaultLauncherPrompt() {
