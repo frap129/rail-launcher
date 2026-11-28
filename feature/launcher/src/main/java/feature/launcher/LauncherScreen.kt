@@ -1,6 +1,5 @@
 package feature.launcher
 
-import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -68,7 +67,9 @@ import core.ui.composables.CalendarPermissionResumeRefresh
 import core.ui.composables.KeyboardShortcutsHelpSheet
 import core.ui.composables.OnResume
 import core.ui.composables.PermissionDeniedDialog
-import core.ui.composables.rememberPermissionResultLauncher
+import core.ui.composables.PermissionRequestState
+import core.ui.composables.RuntimePermission
+import core.ui.composables.rememberPermissionRequestState
 import core.ui.composables.scrollrail.RailBounds
 import core.ui.homerole.rememberHomeRoleRequest
 import core.ui.layout.HomeEditMode
@@ -164,7 +165,6 @@ fun LauncherScreen(
     val coroutineScope: CoroutineScope = rememberCoroutineScope()
     val railBounds: RailBounds = remember { RailBounds() }
     val finishEditingHomeMessage: String = stringResource(R.string.finish_editing_home)
-    var showCalendarPermissionDialog: Boolean by remember { mutableStateOf(false) }
     var showNotificationAccessDialog: Boolean by remember { mutableStateOf(false) }
     var isKeyboardShortcutsHelpOpen: Boolean by rememberSaveable { mutableStateOf(false) }
     val appWidgetResults: AppWidgetResults = koinInject()
@@ -198,12 +198,12 @@ fun LauncherScreen(
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             widgetViewModel.onBindResult(granted = result.resultCode == Activity.RESULT_OK)
         }
-    val permissionLauncher: ManagedActivityResultLauncher<String, Boolean> =
-        rememberPermissionResultLauncher(permission = Manifest.permission.READ_CALENDAR) { granted, canAskAgain ->
+    val widgetPermissionState: PermissionRequestState =
+        rememberPermissionRequestState(RuntimePermission.Calendar) { granted: Boolean, canAskAgain: Boolean ->
             widgetViewModel.onCalendarPermissionResult(granted = granted, canAskAgain = canAskAgain)
         }
-    val agendaPermissionLauncher: ManagedActivityResultLauncher<String, Boolean> =
-        rememberPermissionResultLauncher(permission = Manifest.permission.READ_CALENDAR) { granted, canAskAgain ->
+    val agendaPermissionState: PermissionRequestState =
+        rememberPermissionRequestState(RuntimePermission.Calendar) { granted: Boolean, canAskAgain: Boolean ->
             agendaViewModel.onCalendarPermissionResult(granted = granted, canAskAgain = canAskAgain)
         }
     val couldntOpenShortcutMessage: String = stringResource(R.string.couldnt_open_shortcut)
@@ -332,18 +332,17 @@ fun LauncherScreen(
                 profileSource = profileSource,
                 onRequestQuietModeOff = viewModel::turnOnProfile,
                 bindLauncher = bindLauncher,
-                permissionLauncher = permissionLauncher,
+                permissionState = widgetPermissionState,
                 navController = navController,
                 callbacks = callbacks,
-                showCalendarPermissionDialog = { showCalendarPermissionDialog = true },
                 showNotificationAccessDialog = { showNotificationAccessDialog = true }
             )
         }
     }
     LaunchedEffect(agendaViewModel) {
-        agendaViewModel.events.collect { event ->
+        agendaViewModel.events.collect { event: AgendaEvent ->
             when (event) {
-                AgendaEvent.ShowCalendarPermissionDenied -> showCalendarPermissionDialog = true
+                AgendaEvent.ShowCalendarPermissionDenied -> agendaPermissionState.showDenied()
             }
         }
     }
@@ -481,7 +480,7 @@ fun LauncherScreen(
                 onOpenCalendar = {
                     closeAgendaThenOpen { context.openSystemCalendar(atEpochMillis = clockSource.now().toEpochMilli()) }
                 },
-                onGrantPermission = { agendaPermissionLauncher.launch(Manifest.permission.READ_CALENDAR) },
+                onGrantPermission = agendaPermissionState::launch,
                 onDismiss = agendaViewModel::close
             )
         }
@@ -579,17 +578,8 @@ fun LauncherScreen(
                 .padding(bottom = snackbarBottomPadding)
         )
     }
-    if (showCalendarPermissionDialog) {
-        PermissionDeniedDialog(
-            title = stringResource(CoreUiR.string.calendar_permission_denied_title),
-            message = stringResource(CoreUiR.string.calendar_permission_denied_message),
-            onDismiss = { showCalendarPermissionDialog = false },
-            onOpenSettings = {
-                showCalendarPermissionDialog = false
-                context.openApplicationDetailsSettings()
-            }
-        )
-    }
+    PermissionDeniedDialog(widgetPermissionState)
+    PermissionDeniedDialog(agendaPermissionState)
     if (showNotificationAccessDialog) {
         NotificationAccessDialog(onDismiss = { showNotificationAccessDialog = false })
     }
@@ -686,10 +676,9 @@ internal suspend fun handleWidgetEvent(
     profileSource: IProfileSource,
     onRequestQuietModeOff: (Long) -> Unit,
     bindLauncher: ManagedActivityResultLauncher<Intent, ActivityResult>,
-    permissionLauncher: ManagedActivityResultLauncher<String, Boolean>,
+    permissionState: PermissionRequestState,
     navController: NavController,
     callbacks: WidgetEventCallbacks,
-    showCalendarPermissionDialog: () -> Unit,
     showNotificationAccessDialog: () -> Unit
 ) {
     when (event) {
@@ -709,11 +698,11 @@ internal suspend fun handleWidgetEvent(
             }
         }
 
-        WidgetEvent.RequestCalendarPermission -> permissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+        WidgetEvent.RequestCalendarPermission -> permissionState.launch()
 
         is WidgetEvent.ShowCalendarPermissionDenied -> {
             if (event.permanentlyDenied) {
-                showCalendarPermissionDialog()
+                permissionState.showDenied()
             } else {
                 coroutineScope.launch {
                     val result: SnackbarResult = snackbarHostState.showSnackbar(

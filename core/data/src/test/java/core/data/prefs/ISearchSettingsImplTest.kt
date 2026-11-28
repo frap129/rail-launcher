@@ -74,9 +74,7 @@ class ISearchSettingsImplTest {
     fun `keeps Contact results off from a denial`() {
         val mockPreferencesRepository: IPreferencesRepository = createPreferencesRepositoryMock()
         val searchSettings: ISearchSettings = createSearchSettings(mockPreferencesRepository = mockPreferencesRepository)
-
         val actualOutcome: ContactResultsOutcome = searchSettings.onContactsPermissionResult(granted = false, canAskAgain = true)
-
         assertEquals(ContactResultsOutcome.NoAction, actualOutcome)
         verify(exactly = 1) { mockPreferencesRepository.setSearchContacts(false) }
     }
@@ -85,11 +83,27 @@ class ISearchSettingsImplTest {
     fun `reports a permanent denial and keeps Contact results off`() {
         val mockPreferencesRepository: IPreferencesRepository = createPreferencesRepositoryMock()
         val searchSettings: ISearchSettings = createSearchSettings(mockPreferencesRepository = mockPreferencesRepository)
-
         val actualOutcome: ContactResultsOutcome = searchSettings.onContactsPermissionResult(granted = false, canAskAgain = false)
-
         assertEquals(ContactResultsOutcome.ContactsPermissionDenied, actualOutcome)
         verify(exactly = 1) { mockPreferencesRepository.setSearchContacts(false) }
+    }
+
+    @Test
+    fun `turns Contact results on from an offered grant`() {
+        val mockPreferencesRepository: IPreferencesRepository = createPreferencesRepositoryMock()
+        val searchSettings: ISearchSettings = createSearchSettings(mockPreferencesRepository = mockPreferencesRepository)
+        val actualOutcome: ContactResultsOutcome = searchSettings.onOfferedContactsPermissionResult(granted = true, canAskAgain = true)
+        assertEquals(ContactResultsOutcome.NoAction, actualOutcome)
+        verify(exactly = 1) { mockPreferencesRepository.setSearchContacts(true) }
+    }
+
+    @Test
+    fun `leaves Contact results unchanged after an offered permanent denial`() {
+        val mockPreferencesRepository: IPreferencesRepository = createPreferencesRepositoryMock()
+        val searchSettings: ISearchSettings = createSearchSettings(mockPreferencesRepository = mockPreferencesRepository)
+        val actualOutcome: ContactResultsOutcome = searchSettings.onOfferedContactsPermissionResult(granted = false, canAskAgain = false)
+        assertEquals(ContactResultsOutcome.ContactsPermissionDenied, actualOutcome)
+        verify(exactly = 0) { mockPreferencesRepository.setSearchContacts(any()) }
     }
 
     @Test

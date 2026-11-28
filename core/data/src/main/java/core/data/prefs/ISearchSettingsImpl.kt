@@ -34,8 +34,18 @@ class ISearchSettingsImpl(
     }
 
     override fun onContactsPermissionResult(granted: Boolean, canAskAgain: Boolean): ContactResultsOutcome {
+        val outcome: ContactResultsOutcome = onOfferedContactsPermissionResult(granted = granted, canAskAgain = canAskAgain)
+        if (!granted) {
+            preferencesRepository.setSearchContacts(false)
+        }
+        return outcome
+    }
+
+    override fun onOfferedContactsPermissionResult(granted: Boolean, canAskAgain: Boolean): ContactResultsOutcome {
         contactSearchSource.refreshPermission()
-        preferencesRepository.setSearchContacts(granted)
+        if (granted) {
+            preferencesRepository.setSearchContacts(true)
+        }
         if (!granted && !canAskAgain) {
             return ContactResultsOutcome.ContactsPermissionDenied
         }
