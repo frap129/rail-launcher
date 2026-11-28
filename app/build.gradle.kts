@@ -6,6 +6,7 @@ plugins {
 
 android {
     namespace = "dev.maples.rail"
+    testOptions.unitTests.isIncludeAndroidResources = true
 
     defaultConfig {
         applicationId = "dev.maples.rail"
@@ -36,4 +37,6 @@ dependencies {
     implementation(project(":feature:launcher"))
     implementation(project(":feature:settings"))
     implementation(libs.androidx.profileinstaller)
+    testImplementation(project(":core:data"))
+    testImplementation(testFixtures(project(":core:data")))
 }
