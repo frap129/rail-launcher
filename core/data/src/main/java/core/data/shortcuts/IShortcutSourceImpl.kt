@@ -6,15 +6,18 @@ import android.content.pm.ShortcutInfo
 import android.os.UserHandle
 import android.os.UserManager
 import core.data.apps.model.AppProfile
+import core.data.homerole.IHomeRoleSource
 import core.util.logTypeName
 import java.io.Closeable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -24,6 +27,7 @@ import timber.log.Timber
 class IShortcutSourceImpl(
     context: Context,
     private val shortcutListener: IShortcutListener,
+    private val homeRoleSource: IHomeRoleSource,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : IShortcutSource {
     private val launcherApps: LauncherApps = context.getSystemService(LauncherApps::class.java)
@@ -56,27 +60,31 @@ class IShortcutSourceImpl(
         }
     }
 
-    /** Emits [load] now and whenever the Shortcut listener reports a change for one of [apps]. */
-    private fun <T> liveFlow(apps: Collection<AppProfile>, unavailable: T, load: suspend () -> T): Flow<T> = callbackFlow {
-        val refresh: Channel<Unit> = Channel(Channel.CONFLATED)
-        val registration: Closeable? = shortcutListener.listen(apps = apps) { refresh.trySend(Unit) }
-        if (registration == null) {
-            trySend(unavailable)
-            close()
-            return@callbackFlow
-        }
-        try {
-            launch {
-                for (ignored: Unit in refresh) {
+    /** Emits [load] now and whenever the Home role or Shortcut listener reports a change. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun <T> liveFlow(apps: Collection<AppProfile>, unavailable: T, load: suspend () -> T): Flow<T> = homeRoleSource.isHomeRoleHeld
+        .flatMapLatest { _: Boolean ->
+            callbackFlow {
+                val refresh: Channel<Unit> = Channel(Channel.CONFLATED)
+                val registration: Closeable? = shortcutListener.listen(apps = apps) { refresh.trySend(Unit) }
+                if (registration == null) {
+                    trySend(unavailable)
+                    close()
+                    return@callbackFlow
+                }
+                try {
+                    launch {
+                        for (ignored: Unit in refresh) {
+                            trySend(load())
+                        }
+                    }
                     trySend(load())
+                    awaitClose()
+                } finally {
+                    registration.close()
                 }
             }
-            trySend(load())
-            awaitClose()
-        } finally {
-            registration.close()
         }
-    }
 
     private suspend fun loadShortcuts(app: AppProfile): ShortcutsResult = withContext(dispatcher) {
         try {
