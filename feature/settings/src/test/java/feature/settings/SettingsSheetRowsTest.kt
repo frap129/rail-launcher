@@ -3,6 +3,8 @@ package feature.settings
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -20,6 +22,7 @@ import core.data.prefs.AppListOrder
 import core.data.prefs.RailSide
 import core.data.prefs.ScrubEdges
 import core.data.testing.TEST_SDK
+import core.data.testing.TEST_SDK_36
 import core.ui.R as CoreUiR
 import core.ui.composables.RowTestContent
 import core.ui.composables.SHEET_TITLE_ICON_TEST_TAG
@@ -129,6 +132,82 @@ class SettingsSheetRowsTest {
     }
 
     @Test
+    fun `shows Rotate Home off by default on a phone`() {
+        assertSwitchRow(
+            title = getString(R.string.rotate_home),
+            checked = false,
+            setContent = { onCheckedChange ->
+                setAppearanceContent(
+                    smallestScreenWidthDp = 411,
+                    onRotateHomeChange = onCheckedChange
+                )
+            }
+        )
+    }
+
+    @Test
+    fun `shows Rotate Home on by default at 600dp`() {
+        assertSwitchRow(
+            title = getString(R.string.rotate_home),
+            checked = true,
+            setContent = { onCheckedChange ->
+                setAppearanceContent(
+                    smallestScreenWidthDp = 600,
+                    onRotateHomeChange = onCheckedChange
+                )
+            }
+        )
+    }
+
+    @Test
+    fun `keeps a stored Rotate Home off choice toggleable on Android 15 large screens`() {
+        assertSwitchRow(
+            title = getString(R.string.rotate_home),
+            checked = false,
+            setContent = { onCheckedChange ->
+                setAppearanceContent(
+                    rotateHome = false,
+                    smallestScreenWidthDp = 600,
+                    onRotateHomeChange = onCheckedChange
+                )
+            }
+        )
+    }
+
+    @Test
+    @Config(sdk = [TEST_SDK_36])
+    fun `keeps Rotate Home toggleable on Android 16 phone-sized screens`() {
+        assertSwitchRow(
+            title = getString(R.string.rotate_home),
+            checked = false,
+            setContent = { onCheckedChange ->
+                setAppearanceContent(
+                    rotateHome = false,
+                    smallestScreenWidthDp = 411,
+                    onRotateHomeChange = onCheckedChange
+                )
+            }
+        )
+    }
+
+    @Test
+    @Config(sdk = [TEST_SDK_36])
+    fun `exposes Rotate Home as on and disabled with its summary on Android 16 large screens`() {
+        val inputTitle: String = getString(R.string.rotate_home)
+        val inputSummary: String = getString(R.string.rotate_home_forced_summary)
+        setAppearanceContent(
+            rotateHome = false,
+            smallestScreenWidthDp = 600
+        )
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(inputTitle))
+
+        composeRule.onNode(hasText(inputTitle) and hasText(inputSummary))
+            .assertIsDisplayed()
+            .assertIsOn()
+            .assertIsNotEnabled()
+    }
+
+    @Test
     fun `shows Rail haptics with its summary and reports its change`() {
         assertSwitchRow(
             title = getString(R.string.rail_haptics),
@@ -230,6 +309,8 @@ class SettingsSheetRowsTest {
         railHaptics: Boolean = true,
         showRail: Boolean = true,
         suggestOftenUsedApps: Boolean = true,
+        rotateHome: Boolean? = null,
+        smallestScreenWidthDp: Int = 411,
         hasStoppedSuggestions: Boolean = false,
         onAppListOrderSelected: (AppListOrder) -> Unit = {},
         onRankFoldersByUseChange: (Boolean) -> Unit = {},
@@ -237,6 +318,7 @@ class SettingsSheetRowsTest {
         onRailHapticsChange: (Boolean) -> Unit = {},
         onShowRailChange: (Boolean) -> Unit = {},
         onSuggestOftenUsedAppsChange: (Boolean) -> Unit = {},
+        onRotateHomeChange: (Boolean) -> Unit = {},
         onResetCustomIcons: () -> Unit = {},
         onResetStoppedSuggestions: () -> Unit = {}
     ) {
@@ -252,6 +334,8 @@ class SettingsSheetRowsTest {
                 railHaptics = railHaptics,
                 showRail = showRail,
                 suggestOftenUsedApps = suggestOftenUsedApps,
+                rotateHome = rotateHome,
+                smallestScreenWidthDp = smallestScreenWidthDp,
                 hasStoppedSuggestions = hasStoppedSuggestions,
                 actions = SettingsAppearanceActions(
                     onIconPackSelected = {},
@@ -262,6 +346,7 @@ class SettingsSheetRowsTest {
                     onRailHapticsChange = onRailHapticsChange,
                     onShowRailChange = onShowRailChange,
                     onSuggestOftenUsedAppsChange = onSuggestOftenUsedAppsChange,
+                    onRotateHomeChange = onRotateHomeChange,
                     onResetStoppedSuggestions = onResetStoppedSuggestions,
                     onRailSideSelected = {},
                     onScrubEdgesSelected = {}
