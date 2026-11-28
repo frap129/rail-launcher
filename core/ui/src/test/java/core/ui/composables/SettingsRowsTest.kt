@@ -86,7 +86,7 @@ class SettingsRowsTest {
         composeRule.assertRowsPaintColor(
             expectedColor = { MaterialTheme.colorScheme.surface },
             content = {
-                SettingsActionRow(title = SETTINGS_ROW_TITLE, value = "", onClick = {})
+                SettingsActionRow(title = SETTINGS_ROW_TITLE, onClick = {})
                 SettingsSwitchRow(title = SWITCH_ROW_TITLE, checked = true, onCheckedChange = {})
                 SettingsDestructiveRow(title = getString(CoreUiR.string.delete_folder), onClick = {})
             },

@@ -316,13 +316,11 @@ internal fun FolderActionsContent(
         )
         SettingsActionRow(
             title = stringResource(CoreUiR.string.change_icon),
-            value = "",
             onClick = onIconChange,
             containerColor = sheetContainerColor
         )
         SettingsActionRow(
             title = stringResource(R.string.edit_contents),
-            value = "",
             onClick = onEditContents,
             containerColor = sheetContainerColor
         )

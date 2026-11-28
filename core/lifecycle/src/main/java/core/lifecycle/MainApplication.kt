@@ -180,6 +180,8 @@ import core.ui.widgets.IWidgetAddController
 import core.ui.widgets.IWidgetAddControllerImpl
 import core.ui.widgets.IWidgetResizeController
 import core.ui.widgets.IWidgetResizeControllerImpl
+import core.util.IRailProcess
+import core.util.IRailProcessImpl
 import core.util.screenHeightPx
 import feature.launcher.LauncherViewModel
 import feature.launcher.PinShortcutViewModel
@@ -249,6 +251,7 @@ class MainApplication :
      */
     private val appModule = module {
         single<MainApplication> { this@MainApplication }
+        single<IRailProcess> { IRailProcessImpl(context = androidContext()) }
         single<CoroutineScope>(named(APP_SCOPE_QUALIFIER)) { appScope }
         single { LauncherInputState() }
     }
@@ -657,7 +660,9 @@ class MainApplication :
 
     override fun onCreate() {
         super.onCreate()
-
+        if (get<IRailProcess>().isRestartHelperProcess()) {
+            return
+        }
         // The startup benchmark times Home icons from Application creation to the frame that
         // draws them; the reporter closes the section at most once per process.
         get<IHomeIconsDrawn>().start()

@@ -17,6 +17,8 @@ import core.data.testing.TEST_SDK
 import core.data.testing.createApp
 import core.ui.composables.getString
 import core.ui.model.data.SETTINGS_ROUTE
+import core.util.IRailProcess
+import io.mockk.mockk
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -27,6 +29,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [TEST_SDK])
 class HiddenAppsScreenTest {
+    private val mockRailProcess: IRailProcess = mockk(relaxed = true)
+
     @get:Rule
     val composeRule: ComposeContentTestRule = createComposeRule()
 
@@ -84,7 +88,8 @@ class HiddenAppsScreenTest {
                     SettingsScreen(
                         navController = navController,
                         backStackEntry = backStackEntry,
-                        viewModel = inputViewModel
+                        viewModel = inputViewModel,
+                        railProcess = mockRailProcess
                     )
                 }
             }
