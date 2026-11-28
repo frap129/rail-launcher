@@ -1,5 +1,6 @@
 package feature.launcher
 
+import android.content.Intent
 import android.content.IntentSender
 import android.os.UserHandle
 import androidx.compose.foundation.lazy.LazyListState
@@ -11,6 +12,7 @@ import core.data.favorites.FavoritesState
 import core.data.favorites.IFavoritesRepository
 import core.data.folders.Folder
 import core.data.folders.IFolderRepository
+import core.data.homerole.IHomeRoleSource
 import core.data.launchables.ILaunchableRepository
 import core.data.launchables.LaunchableState
 import core.data.launchables.model.Launchable
@@ -101,7 +103,8 @@ sealed class LauncherUiState {
         val suggestions: List<Launchable>,
         val isSwipeUpEnabled: Boolean,
         val isSwipeDownEnabled: Boolean,
-        val isEditingFavorites: Boolean = false
+        val isEditingFavorites: Boolean = false,
+        val isDefaultLauncherPromptShown: Boolean = false
     ) : LauncherUiState()
 
     sealed class AppList : LauncherUiState() {
@@ -193,8 +196,12 @@ private fun memberNamesWithNotifications(items: List<PopupItem>, notifications: 
         .map { item -> item.launchable.name }
 }
 
-/** The Favorites and the Home suggestions Home shows after them. */
-private data class HomeContent(val favoritesState: FavoritesState, val suggestions: List<Launchable>)
+/** The Favorites, Home suggestions and default launcher prompt visibility Home shows. */
+private data class HomeContent(
+    val favoritesState: FavoritesState,
+    val suggestions: List<Launchable>,
+    val isDefaultLauncherPromptShown: Boolean = false
+)
 
 private data class SearchState(val origin: LauncherMode, val query: String = "", val isForwardTyping: Boolean = false)
 
@@ -299,7 +306,8 @@ private fun toLauncherUiState(
             suggestions = if (isEditingFavorites || !settings.suggestOftenUsedApps) emptyList() else homeContent.suggestions,
             isSwipeUpEnabled = settings.openSearchOnSwipeUp,
             isSwipeDownEnabled = settings.expandNotificationsOnSwipeDown,
-            isEditingFavorites = isEditingFavorites
+            isEditingFavorites = isEditingFavorites,
+            isDefaultLauncherPromptShown = homeContent.isDefaultLauncherPromptShown
         )
     }
     if (!state.isAppListReady) {
@@ -386,6 +394,8 @@ class LauncherViewModel(
     listOffsets: ListOffsets,
     private val launcherItemRepo: ILaunchableRepository,
     private val prefsRepo: IPreferencesRepository,
+    private val homeRoleSource: IHomeRoleSource,
+    private val defaultLauncherPromptState: DefaultLauncherPromptState,
     private val favoritesRepo: IFavoritesRepository,
     private val folderRepo: IFolderRepository,
     private val popupRepo: IPopupRepository,
@@ -481,6 +491,12 @@ class LauncherViewModel(
         initial = defaultSettings.showRail
     )
 
+    // Starts off so a cold start never shows the prompt before the stored setting is known.
+    private val isDefaultLauncherPromptEnabled: StateFlow<Boolean> = prefsRepo.settings.settingState(
+        read = { settings -> settings.defaultLauncherPromptEnabled },
+        initial = false
+    )
+
     // Mode, selection, and scroll positions change together, so one Rail event is one emission.
     private val navigation: MutableStateFlow<RailNavigation> = MutableStateFlow(RailNavigation())
 
@@ -571,7 +587,7 @@ class LauncherViewModel(
             }
         }
 
-    private val homeContent: Flow<HomeContent> = combine(
+    private val homeLaunchableContent: Flow<HomeContent> = combine(
         favoritesState,
         homeSuggestionKeys,
         launchableState,
@@ -588,6 +604,17 @@ class LauncherViewModel(
             suggestions = suggestionKeys.orEmpty()
                 .filterNot { key -> key in excludedKeys }
                 .mapNotNull { key -> state.suggestibleLaunchableFor(key = key) }
+        )
+    }
+
+    private val homeContent: Flow<HomeContent> = combine(
+        homeLaunchableContent,
+        isDefaultLauncherPromptEnabled,
+        homeRoleSource.isHomeRoleHeld,
+        defaultLauncherPromptState.isDismissed
+    ) { content, isDefaultLauncherPromptEnabled, isRoleHeld, isDismissed ->
+        content.copy(
+            isDefaultLauncherPromptShown = isDefaultLauncherPromptEnabled && !isRoleHeld && !isDismissed
         )
     }
 
@@ -901,6 +928,19 @@ class LauncherViewModel(
         viewModelScope.launch {
             onResult(profileSource.requestQuiet(user = user, quiet = quiet))
         }
+    }
+
+    /** Builds the system Home role request, or returns null when the platform cannot offer it. */
+    fun requestHomeRole(): Intent? = homeRoleSource.createHomeRoleRequestIntent()
+
+    /** Hides the default launcher prompt until this process restarts. */
+    fun dismissDefaultLauncherPrompt() {
+        defaultLauncherPromptState.dismiss()
+    }
+
+    /** Persists the user's choice to hide the default launcher prompt until they turn it back on. */
+    fun turnOffDefaultLauncherPrompt() {
+        prefsRepo.setDefaultLauncherPromptEnabled(false)
     }
 
     fun dismissPausedPrompt() {

@@ -1,5 +1,6 @@
 package feature.launcher
 
+import android.content.Intent
 import android.content.IntentSender
 import app.cash.turbine.TurbineTestContext
 import app.cash.turbine.test
@@ -7,6 +8,7 @@ import core.data.apps.model.App
 import core.data.favorites.IFavoritesRepository
 import core.data.folders.Folder
 import core.data.folders.IFolderRepository
+import core.data.homerole.IHomeRoleSource
 import core.data.launchables.ILaunchableRepository
 import core.data.launchables.LaunchableReadiness
 import core.data.launchables.LaunchableState
@@ -241,6 +243,7 @@ class LauncherViewModelTest {
     private val mockLaunchCountRepository: ILaunchCountRepository = createLaunchCountRepositoryMock()
 
     private val mockPreferencesRepository: IPreferencesRepository = createPreferencesRepositoryMock(settings = inputSearchRowsOff)
+    private val mockHomeRoleSource: FakeHomeRoleSource = FakeHomeRoleSource()
     private val mockProfileSource: IProfileSource = createProfileSourceMock()
     private val inputPrivateProfile: ProfileInfo = createProfileInfo(userId = PRIVATE_USER_ID, kind = ProfileKind.Private)
     private val inputBuiltinGroup: LaunchableGroup.Builtin = createBuiltinGroup()
@@ -268,6 +271,97 @@ class LauncherViewModelTest {
     @Before
     fun clearSearchHistory() {
         searchHistoryDatabase.value.clearAllTables()
+    }
+
+    @Test
+    fun `shows the default launcher prompt when Rail does not hold the Home role`() = runTest {
+        val viewModel: LauncherViewModel = createViewModelWithoutHomeRole()
+        viewModel.uiState.test {
+            assertTrue(expectHome().isDefaultLauncherPromptShown)
+        }
+    }
+
+    @Test
+    fun `hides the default launcher prompt when Rail holds the Home role`() = runTest {
+        val viewModel: LauncherViewModel = createViewModel()
+        viewModel.uiState.test {
+            assertFalse(expectHome().isDefaultLauncherPromptShown)
+        }
+    }
+
+    @Test
+    fun `hides the default launcher prompt when it is turned off`() = runTest {
+        val mockPreferencesRepository: IPreferencesRepository = createPreferencesRepositoryMock(
+            settings = Settings(defaultLauncherPromptEnabled = false)
+        )
+        val viewModel: LauncherViewModel = createViewModelWithoutHomeRole(mockPreferencesRepository = mockPreferencesRepository)
+        viewModel.uiState.test {
+            assertFalse(expectHome().isDefaultLauncherPromptShown)
+        }
+    }
+
+    @Test
+    fun `keeps the default launcher prompt hidden until settings load`() = runTest {
+        val inputSettings: MutableSharedFlow<Settings> = MutableSharedFlow()
+        val mockPreferencesRepository: IPreferencesRepository = createPreferencesRepositoryMock(settingsFlow = inputSettings)
+        val viewModel: LauncherViewModel = createViewModelWithoutHomeRole(mockPreferencesRepository = mockPreferencesRepository)
+        viewModel.uiState.test {
+            val actualInitialHome: LauncherUiState.Home = awaitFirstMatching { state ->
+                state is LauncherUiState.Home
+            } as LauncherUiState.Home
+            assertFalse(actualInitialHome.isDefaultLauncherPromptShown)
+            inputSettings.emit(Settings(defaultLauncherPromptEnabled = false))
+            runCurrent()
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `keeps the default launcher prompt dismissed across ViewModels until the process restarts`() = runTest {
+        val inputPromptState: DefaultLauncherPromptState = DefaultLauncherPromptState()
+        val viewModel: LauncherViewModel = createViewModelWithoutHomeRole(inputDefaultLauncherPromptState = inputPromptState)
+        viewModel.uiState.test {
+            assertTrue(expectHome().isDefaultLauncherPromptShown)
+            viewModel.dismissDefaultLauncherPrompt()
+            assertFalse(expectHome().isDefaultLauncherPromptShown)
+        }
+        val recreatedViewModel: LauncherViewModel = createViewModelWithoutHomeRole(inputDefaultLauncherPromptState = inputPromptState)
+        recreatedViewModel.uiState.test {
+            assertFalse(expectHome().isDefaultLauncherPromptShown)
+        }
+        val restartedViewModel: LauncherViewModel = createViewModelWithoutHomeRole()
+        restartedViewModel.uiState.test {
+            assertTrue(expectHome().isDefaultLauncherPromptShown)
+        }
+    }
+
+    @Test
+    fun `hides the default launcher prompt when the Home role is granted while Home is visible`() = runTest {
+        val mockHomeRoleSource: FakeHomeRoleSource = FakeHomeRoleSource(isHomeRoleHeld = false)
+        val viewModel: LauncherViewModel = createViewModelWithoutHomeRole(mockHomeRoleSource = mockHomeRoleSource)
+        viewModel.uiState.test {
+            assertTrue(expectHome().isDefaultLauncherPromptShown)
+            mockHomeRoleSource.setHomeRoleHeld(isHeld = true)
+            assertFalse(expectHome().isDefaultLauncherPromptShown)
+        }
+    }
+
+    @Test
+    fun `turns off the default launcher prompt through the preferences repository`() = runTest {
+        val mockPreferencesRepository: IPreferencesRepository = createPreferencesRepositoryMock()
+        val viewModel: LauncherViewModel = createViewModel(mockPreferencesRepository = mockPreferencesRepository)
+        viewModel.turnOffDefaultLauncherPrompt()
+        verify(exactly = 1) { mockPreferencesRepository.setDefaultLauncherPromptEnabled(false) }
+    }
+
+    @Test
+    fun `requests the Home role through the framework source`() = runTest {
+        val inputIntent: Intent = Intent(Intent.ACTION_VIEW)
+        val mockHomeRoleSource: FakeHomeRoleSource = FakeHomeRoleSource(requestIntent = inputIntent)
+        val viewModel: LauncherViewModel = createViewModel(mockHomeRoleSource = mockHomeRoleSource)
+        val actualIntent: Intent? = viewModel.requestHomeRole()
+        assertSame(inputIntent, actualIntent)
+        assertEquals(1, mockHomeRoleSource.requestCount)
     }
 
     @Test
@@ -5278,6 +5372,16 @@ class LauncherViewModelTest {
         } as LauncherUiState.Home
         )
 
+    private fun TestScope.createViewModelWithoutHomeRole(
+        mockPreferencesRepository: IPreferencesRepository = this@LauncherViewModelTest.mockPreferencesRepository,
+        inputDefaultLauncherPromptState: DefaultLauncherPromptState = DefaultLauncherPromptState(),
+        mockHomeRoleSource: IHomeRoleSource = FakeHomeRoleSource(isHomeRoleHeld = false)
+    ): LauncherViewModel = createViewModel(
+        mockPreferencesRepository = mockPreferencesRepository,
+        mockHomeRoleSource = mockHomeRoleSource,
+        inputDefaultLauncherPromptState = inputDefaultLauncherPromptState
+    )
+
     private fun TestScope.createViewModel(
         mockLaunchableRepository: ILaunchableRepository = this@LauncherViewModelTest.mockLaunchableRepository,
         mockFavoritesRepository: IFavoritesRepository = this@LauncherViewModelTest.mockFavoritesFixture.mockFavoritesRepository,
@@ -5286,6 +5390,8 @@ class LauncherViewModelTest {
         mockPopupRepository: IPopupRepository = this@LauncherViewModelTest.mockPopupRepository,
         mockProfileSource: IProfileSource = this@LauncherViewModelTest.mockProfileSource,
         mockPreferencesRepository: IPreferencesRepository = this@LauncherViewModelTest.mockPreferencesRepository,
+        mockHomeRoleSource: IHomeRoleSource = this@LauncherViewModelTest.mockHomeRoleSource,
+        inputDefaultLauncherPromptState: DefaultLauncherPromptState = DefaultLauncherPromptState(),
         privateSpaceLock: IPrivateSpaceLock = createPrivateSpaceLock(profileSource = mockProfileSource),
         mockPrivateSpaceStatus: IPrivateSpaceStatus = createPrivateSpaceStatusMock(),
         mockStandaloneShortcutRepository: IStandaloneShortcutRepository = createStandaloneShortcutRepositoryMock(),
@@ -5313,6 +5419,8 @@ class LauncherViewModelTest {
         listOffsets = ListOffsets(startPx = START_OFFSET_PX, endPx = END_OFFSET_PX),
         launcherItemRepo = mockLaunchableRepository,
         prefsRepo = mockPreferencesRepository,
+        homeRoleSource = mockHomeRoleSource,
+        defaultLauncherPromptState = inputDefaultLauncherPromptState,
         favoritesRepo = mockFavoritesRepository,
         folderRepo = mockFolderRepository,
         popupRepo = mockPopupRepository,
@@ -5458,6 +5566,28 @@ class LauncherViewModelTest {
     }
 
     private fun listedItem(index: Int): Launchable = inputListedGroups[index].items.first()
+}
+
+private class FakeHomeRoleSource(isHomeRoleHeld: Boolean = true, private val requestIntent: Intent? = Intent(Intent.ACTION_VIEW)) :
+    IHomeRoleSource {
+    private var currentIsHomeRoleHeld: Boolean = isHomeRoleHeld
+    override val isHomeRoleHeld: MutableStateFlow<Boolean> = MutableStateFlow(isHomeRoleHeld)
+    var requestCount: Int = 0
+        private set
+
+    override fun createHomeRoleRequestIntent(): Intent? {
+        requestCount++
+        return requestIntent
+    }
+
+    override fun refreshHomeRole() {
+        isHomeRoleHeld.value = currentIsHomeRoleHeld
+    }
+
+    fun setHomeRoleHeld(isHeld: Boolean) {
+        currentIsHomeRoleHeld = isHeld
+        isHomeRoleHeld.value = isHeld
+    }
 }
 
 private data class FolderSummaryFixture(val folder: Folder, val viewModel: LauncherViewModel)
