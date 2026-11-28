@@ -8,6 +8,7 @@ import core.data.calendar.ICalendarPermissionGate
 import core.data.calendar.UpcomingEvent
 import core.data.calendar.buildAgendaDays
 import core.data.calendar.effectiveLookaheadHours
+import core.data.calendar.isPermanentlyDenied
 import core.data.prefs.EventSettings
 import core.data.time.IClockSource
 import core.data.widgets.IWidgetSettingsRepository
@@ -138,7 +139,7 @@ class AgendaViewModel(
                 granted = granted,
                 canAskAgain = canAskAgain
             )
-            if (decision is CalendarPermissionDecision.Denied && decision.permanentlyDenied) {
+            if (decision.isPermanentlyDenied) {
                 eventChannel.send(AgendaEvent.ShowCalendarPermissionDenied)
             }
         }

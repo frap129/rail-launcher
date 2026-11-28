@@ -61,6 +61,21 @@ class ICalendarPermissionGateImplTest {
     }
 
     @Test
+    fun `recognizes only permanent denials`() {
+        val inputDecisions: List<CalendarPermissionDecision> = listOf(
+            CalendarPermissionDecision.Enable,
+            CalendarPermissionDecision.Request,
+            CalendarPermissionDecision.Denied(permanentlyDenied = false),
+            CalendarPermissionDecision.Denied(permanentlyDenied = true)
+        )
+        val expectedDecisions: List<Boolean> = listOf(false, false, false, true)
+        val actualDecisions: List<Boolean> = inputDecisions.map { decision: CalendarPermissionDecision ->
+            decision.isPermanentlyDenied
+        }
+        assertEquals(expectedDecisions, actualDecisions)
+    }
+
+    @Test
     fun `clears a permanent denial once permission is held again`() {
         val permission: MutableStateFlow<Boolean> = MutableStateFlow(false)
         val mockCalendarEventSource: ICalendarEventSource = createCalendarEventSourceMock(permission = permission)

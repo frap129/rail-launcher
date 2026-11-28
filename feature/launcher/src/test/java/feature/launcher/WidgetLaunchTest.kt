@@ -13,6 +13,7 @@ import core.data.widgets.AppWidgetId
 import core.data.widgets.BindRequest
 import core.data.widgets.IAppWidgetHostSource
 import core.data.widgets.WidgetProvider
+import core.ui.composables.PermissionRequestState
 import core.ui.widgets.AppWidgetResults
 import core.ui.widgets.IAppWidgetViewCache
 import core.ui.widgets.WidgetEvent
@@ -41,7 +42,7 @@ class WidgetLaunchTest {
     private val mockAppWidgetViewCache: IAppWidgetViewCache = mockk(relaxed = true)
     private val mockProfileSource: IProfileSource = mockk(relaxed = true)
     private val mockBindLauncher: ManagedActivityResultLauncher<Intent, ActivityResult> = mockk(relaxed = true)
-    private val mockPermissionLauncher: ManagedActivityResultLauncher<String, Boolean> = mockk(relaxed = true)
+    private val mockPermissionState: PermissionRequestState = mockk(relaxed = true)
     private val mockNavController: NavController = mockk(relaxed = true)
 
     @Test
@@ -116,10 +117,9 @@ class WidgetLaunchTest {
             profileSource = mockProfileSource,
             onRequestQuietModeOff = {},
             bindLauncher = mockBindLauncher,
-            permissionLauncher = mockPermissionLauncher,
+            permissionState = mockPermissionState,
             navController = mockNavController,
             callbacks = callbacks,
-            showCalendarPermissionDialog = {},
             showNotificationAccessDialog = {}
         )
     }

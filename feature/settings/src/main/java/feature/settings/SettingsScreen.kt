@@ -1,6 +1,5 @@
 package feature.settings
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Insets
@@ -9,7 +8,6 @@ import android.os.Process
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.WindowMetrics
-import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -122,6 +120,8 @@ import core.ui.composables.CalendarPermissionResumeRefresh
 import core.ui.composables.NotificationAccessRow
 import core.ui.composables.OnResume
 import core.ui.composables.PermissionDeniedDialog
+import core.ui.composables.PermissionRequestState
+import core.ui.composables.RuntimePermission
 import core.ui.composables.SettingsActionRow
 import core.ui.composables.SettingsConfirmedDestructiveRow
 import core.ui.composables.SettingsEmptyState
@@ -132,7 +132,7 @@ import core.ui.composables.SettingsSwitchRow
 import core.ui.composables.SingleChoiceDialog
 import core.ui.composables.SingleChoiceOption
 import core.ui.composables.WarningRow
-import core.ui.composables.rememberPermissionResultLauncher
+import core.ui.composables.rememberPermissionRequestState
 import core.ui.composables.settingsContentPadding
 import core.ui.composables.sheetContainerColor
 import core.ui.layout.isRotationForced
@@ -490,18 +490,17 @@ fun SettingsWidgetsScreen(section: String?, onAddWidget: () -> Unit, viewModel: 
     var scrolledToMedia: Boolean by remember { mutableStateOf(false) }
     var showClockStyleChooser: Boolean by remember { mutableStateOf(false) }
     var openDialog: WidgetSettingsDialog? by remember { mutableStateOf(null) }
-    var showPermissionDialog: Boolean by remember { mutableStateOf(false) }
     var showNotificationAccessDialog: Boolean by remember { mutableStateOf(false) }
-    val permissionLauncher: ManagedActivityResultLauncher<String, Boolean> =
-        rememberPermissionResultLauncher(permission = Manifest.permission.READ_CALENDAR) { granted, canAskAgain ->
+    val permissionState: PermissionRequestState =
+        rememberPermissionRequestState(RuntimePermission.Calendar) { granted: Boolean, canAskAgain: Boolean ->
             viewModel.onCalendarPermissionResult(granted = granted, canAskAgain = canAskAgain)
         }
     LaunchedEffect(viewModel) {
-        viewModel.events.collect { event ->
+        viewModel.events.collect { event: WidgetSettingsEvent ->
             when (event) {
-                WidgetSettingsEvent.RequestCalendarPermission -> permissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+                WidgetSettingsEvent.RequestCalendarPermission -> permissionState.launch()
 
-                is WidgetSettingsEvent.ShowCalendarPermissionDenied -> showPermissionDialog = true
+                is WidgetSettingsEvent.ShowCalendarPermissionDenied -> permissionState.showDenied()
 
                 WidgetSettingsEvent.RequestNotificationAccess -> showNotificationAccessDialog = true
 
@@ -569,17 +568,7 @@ fun SettingsWidgetsScreen(section: String?, onAddWidget: () -> Unit, viewModel: 
             onDismiss = viewModel::closeExcludedApps
         )
     }
-    if (showPermissionDialog) {
-        PermissionDeniedDialog(
-            title = stringResource(CoreUiR.string.calendar_permission_denied_title),
-            message = stringResource(CoreUiR.string.calendar_permission_denied_message),
-            onDismiss = { showPermissionDialog = false },
-            onOpenSettings = {
-                context.openApplicationDetailsSettings()
-                showPermissionDialog = false
-            }
-        )
-    }
+    PermissionDeniedDialog(permissionState)
     if (showNotificationAccessDialog) {
         NotificationAccessDialog(onDismiss = { showNotificationAccessDialog = false })
     }

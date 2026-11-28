@@ -234,7 +234,7 @@ Android's system role for the app that handles the Home button. Rail requests it
 The dismissible panel Home shows while Rail does not hold the Home role. It can be dismissed for the current process or turned off until the user enables it again in Advanced settings.
 
 **Onboarding**:
-The skippable first-run flow that introduces the Rail, Favorites, Search, Pop-ups, the Widget Area and the Home role request before Home. Rail stores its completion so it does not return after a skip, finish or restore, and Rail Settings can replay it.
+The skippable first-run flow that introduces the Rail, Favorites, Search, Pop-ups and the Widget Area, offers optional notification access, calendar and contacts grants, and ends with the Home role request before Home. Rail stores its completion so it does not return after a skip, finish or restore, and Rail Settings can replay it.
 _Avoid_: Setup wizard, intro flow
 
 **Home suggestions**:

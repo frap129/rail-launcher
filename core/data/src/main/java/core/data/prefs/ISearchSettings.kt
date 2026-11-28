@@ -35,6 +35,12 @@ interface ISearchSettings {
     /** Persists Contact results from the permission result and reports a permanent denial. */
     fun onContactsPermissionResult(granted: Boolean, canAskAgain: Boolean): ContactResultsOutcome
 
+    /**
+     * Turns Contact results on after a grant offered outside the setting, leaves the setting unchanged
+     * on a denial, and reports a permanent denial.
+     */
+    fun onOfferedContactsPermissionResult(granted: Boolean, canAskAgain: Boolean): ContactResultsOutcome
+
     /** Rechecks the Contacts permission so the setting follows a change made outside Rail. */
     fun refreshContactsPermission()
 }
