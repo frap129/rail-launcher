@@ -2,21 +2,10 @@ package core.util
 
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.content.pm.LauncherApps
-import android.net.Uri
+import android.os.Process
 import android.os.UserHandle
-import android.provider.Settings
 import timber.log.Timber
-
-fun Context.openApplicationDetailsSettings(packageName: String) {
-    startActivity(
-        Intent(
-            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-            Uri.fromParts("package", packageName, null)
-        )
-    )
-}
 
 /** Opens the app details of [packageName] in [profile], which may be a work profile. */
 fun Context.openApplicationDetailsSettings(packageName: String, profile: UserHandle) {
@@ -33,6 +22,7 @@ fun Context.openApplicationDetailsSettings(componentName: ComponentName, profile
     }
 }
 
+/** Opens Rail's own app details. */
 fun Context.openApplicationDetailsSettings() {
-    openApplicationDetailsSettings(packageName = packageName)
+    openApplicationDetailsSettings(packageName = packageName, profile = Process.myUserHandle())
 }

@@ -87,7 +87,7 @@ fun SettingsNavigationRow(@StringRes title: Int, @StringRes summary: Int, icon: 
 @Composable
 fun SettingsActionRow(
     title: String,
-    value: String,
+    value: String = "",
     onClick: () -> Unit,
     enabled: Boolean = true,
     supportingText: String? = null,

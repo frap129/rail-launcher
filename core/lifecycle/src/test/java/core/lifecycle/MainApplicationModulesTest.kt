@@ -18,18 +18,28 @@ import core.data.shortcuts.IStandaloneShortcutPinSource
 import core.data.shortcuts.IStandaloneShortcutRepository
 import core.data.shortcuts.IStandaloneShortcutSource
 import core.ui.IHomeIconsDrawn
+import core.util.IRailProcess
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
 import org.junit.After
 import org.junit.Assert.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.koin.core.context.GlobalContext
+import org.koin.core.context.loadKoinModules
 import org.koin.core.context.stopKoin
+import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = MainApplication::class, sdk = [35])
 class MainApplicationModulesTest {
+    private val mockRailProcess: IRailProcess = mockk(relaxed = true)
+    private val mockHomeIconsDrawn: IHomeIconsDrawn = mockk(relaxed = true)
+
     @After
     fun stopKoinAfterTest() {
         stopKoin()
@@ -38,7 +48,6 @@ class MainApplicationModulesTest {
     @Test
     fun `resolves the repository singletons without a dependency cycle`() {
         val koin = GlobalContext.get()
-
         assertNotNull(koin.get<IPreferencesRepository>())
         assertNotNull(koin.get<IIconPackSource>())
         assertNotNull(koin.get<IIconImageStore>())
@@ -57,5 +66,33 @@ class MainApplicationModulesTest {
         assertNotNull(koin.get<IStoredKeyClassifier>())
         assertNotNull(koin.get<IStaleKeyCleanup>())
         assertNotNull(koin.get<IHomeIconsDrawn>())
+        assertNotNull(koin.get<IRailProcess>())
+    }
+
+    @Test
+    fun `starts application-scoped work in the main process`() {
+        val inputApplication: MainApplication = mockApplicationProcess(isRestartHelperProcess = false)
+        inputApplication.onCreate()
+        verify(exactly = 1) { mockRailProcess.isRestartHelperProcess() }
+        verify(exactly = 1) { mockHomeIconsDrawn.start() }
+    }
+
+    @Test
+    fun `skips application-scoped work in the phoenix process`() {
+        val inputApplication: MainApplication = mockApplicationProcess(isRestartHelperProcess = true)
+        inputApplication.onCreate()
+        verify(exactly = 1) { mockRailProcess.isRestartHelperProcess() }
+        verify(exactly = 0) { mockHomeIconsDrawn.start() }
+    }
+
+    private fun mockApplicationProcess(isRestartHelperProcess: Boolean): MainApplication {
+        every { mockRailProcess.isRestartHelperProcess() } returns isRestartHelperProcess
+        loadKoinModules(
+            module {
+                single<IRailProcess> { mockRailProcess }
+                single<IHomeIconsDrawn> { mockHomeIconsDrawn }
+            }
+        )
+        return RuntimeEnvironment.getApplication() as MainApplication
     }
 }

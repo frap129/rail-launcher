@@ -13,5 +13,6 @@ android {
 
 dependencies {
     implementation(libs.evalex)
+    implementation(libs.process.phoenix)
     testImplementation(testFixtures(project(":core:data")))
 }
