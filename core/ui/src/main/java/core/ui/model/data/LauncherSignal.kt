@@ -64,5 +64,5 @@ sealed interface LauncherSignal : Serializable {
 }
 
 /** Keeps Home navigation on every destination while limiting Search to a focused HOME intent already on Home. */
-internal fun LauncherSignal.Home.narrowSearchToStartDestination(isStartDestination: Boolean): LauncherSignal.Home =
-    copy(wasFocused = wasFocused && isStartDestination)
+internal fun LauncherSignal.Home.narrowSearchToHome(isShowingHome: Boolean): LauncherSignal.Home =
+    copy(wasFocused = wasFocused && isShowingHome)
