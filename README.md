@@ -1,3 +1,5 @@
+<img src="docs/icon/rail-icon.svg" width="96" alt="Rail icon: a Space Grotesk R with its stem cut into ticks">
+
 # Rail
 
 Rail is a list-based home-screen launcher for Android, inspired by
