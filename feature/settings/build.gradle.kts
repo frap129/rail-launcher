@@ -5,7 +5,6 @@ plugins {
 
 android {
     namespace = "feature.settings"
-    testOptions.unitTests.isIncludeAndroidResources = true
 }
 
 dependencies {

@@ -8,7 +8,6 @@ android {
     testFixtures {
         enable = true
     }
-    testOptions.unitTests.isIncludeAndroidResources = true
 }
 
 dependencies {
