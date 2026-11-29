@@ -60,6 +60,7 @@ internal fun configureAndroid(target: Project, commonExtension: CommonExtension)
 
         buildFeatures.buildConfig = true
 
+        testOptions.unitTests.isIncludeAndroidResources = true
         testOptions.unitTests.all { test ->
             test.maxHeapSize = UNIT_TEST_MAX_HEAP
             test.jvmArgs(ROBOLECTRIC_JVM_ARG)
