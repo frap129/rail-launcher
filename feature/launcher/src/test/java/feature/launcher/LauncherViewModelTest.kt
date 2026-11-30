@@ -181,6 +181,8 @@ private const val LAUNCH_RECORD_DELAY_MS: Long = 50L
 private const val SLOW_LAUNCH_RECORD_DELAY_MS: Long = 100L
 private const val SUMMARY_PACKAGE_NAME: String = "com.example.summary"
 private const val MESSAGES_PUBLISHER: String = "Messages"
+private const val LIVE_SEARCH_QUERY: String = "al"
+private const val LAST_KNOWN_SEARCH_QUERY: String = "last"
 
 // The matching tests assert only the rows they are about; the row tests give Search a Google
 // engine so its web rows show, and the production defaults have no engine.
@@ -236,13 +238,6 @@ class LauncherViewModelTest {
         )
     )
 
-    // Each pair holds the stage that still hides Search and the stage that first shows it.
-    private val searchReadinessCases: List<SearchReadinessCase> = listOf(
-        SearchReadinessCase(hidden = LaunchableReadiness.HomeReady, shown = LaunchableReadiness.AppListReady),
-        SearchReadinessCase(hidden = LaunchableReadiness.LastKnownHomeReady, shown = LaunchableReadiness.LastKnownAppListReady)
-    )
-    private val searchShowingStages: List<LaunchableReadiness> = searchReadinessCases.map { case -> case.shown }
-
     private val mockClockSource: IClockSource = createClockSourceMock(
         reading = createClockReading(instant = Instant.ofEpochMilli(TEST_NOW_EPOCH_MS))
     )
@@ -280,11 +275,34 @@ class LauncherViewModelTest {
     private val inputStarAndFirstListedGroups: List<LaunchableGroup> = inputGroups.take(2)
     private val inputLastKnownApp: App = createApp(name = "Last-known", packageName = "com.example.last-known")
     private val inputLastKnownState: LaunchableState = createLastKnownAppListState()
+    private val inputLastKnownGroup: LaunchableGroup.InitialGroup =
+        LaunchableGroup.InitialGroup(label = "A", items = listOf(inputLastKnownApp))
     private val inputLastKnownSearchState: LaunchableState = createLastKnownAppListState(
-        groups = listOf(
-            LaunchableGroup.Star,
-            LaunchableGroup.InitialGroup(label = "A", items = listOf(inputLastKnownApp)),
-            inputBuiltinGroup
+        groups = listOf(LaunchableGroup.Star, inputLastKnownGroup, inputBuiltinGroup)
+    )
+
+    // Each case holds the stage that still hides Search, the stage that first shows it and the
+    // Search fixture that stage answers.
+    private val searchReadinessCases: List<SearchReadinessCase> = listOf(
+        SearchReadinessCase(
+            hidden = LaunchableReadiness.HomeReady,
+            shown = LaunchableReadiness.AppListReady,
+            inputStage = SearchStageFixture(
+                inputState = createLaunchableState(groups = inputGroups),
+                inputQuery = LIVE_SEARCH_QUERY,
+                inputLaunchable = inputItem,
+                inputTargetGroup = inputListedGroups[0]
+            )
+        ),
+        SearchReadinessCase(
+            hidden = LaunchableReadiness.LastKnownHomeReady,
+            shown = LaunchableReadiness.LastKnownAppListReady,
+            inputStage = SearchStageFixture(
+                inputState = inputLastKnownSearchState,
+                inputQuery = LAST_KNOWN_SEARCH_QUERY,
+                inputLaunchable = inputLastKnownApp,
+                inputTargetGroup = inputLastKnownGroup
+            )
         )
     )
     private val inputRailItems: List<GroupMark> = listOf(
@@ -606,7 +624,7 @@ class LauncherViewModelTest {
 
         viewModel.uiState.test {
             expectHome()
-            openSearchFor(viewModel = viewModel, query = "last")
+            openSearchFor(viewModel = viewModel, query = LAST_KNOWN_SEARCH_QUERY)
             assertEquals(launchableResults(inputLastKnownApp), expectSearch().results)
             viewModel.setSearchQuery("puz")
             assertEquals(launchableResults(inputFolder), expectSearch().results)
@@ -625,7 +643,7 @@ class LauncherViewModelTest {
 
         viewModel.uiState.test {
             expectHome()
-            openSearchFor(viewModel = viewModel, query = "last")
+            openSearchFor(viewModel = viewModel, query = LAST_KNOWN_SEARCH_QUERY)
             val actualLastKnown: LauncherUiState.Search = expectSearch()
             assertEquals(listOf(expectedLastKnownResult), actualLastKnown.results)
 
@@ -3608,14 +3626,14 @@ class LauncherViewModelTest {
     }
 
     @Test
-    fun `waits for every source before showing a late Top result`() = forEachSearchShowingStage { readiness ->
+    fun `waits for every source before showing a late Top result`() = forEachSearchShowingStage { case ->
         val inputApp: App = createApp(name = "New message", packageName = "com.example.messages")
         val inputTopShortcut: ShortcutLaunchable = createShortcut(
             packageName = "com.example.tasks",
             shortLabel = "New",
             longLabel = "New"
         )
-        inputLaunchableState.value = createLoadedLaunchableState(launchables = listOf(inputApp), readiness = readiness)
+        inputLaunchableState.value = createLoadedLaunchableState(launchables = listOf(inputApp), readiness = case.shown)
         val fixture: SearchSourceFixture = createSearchSourceFixture(settings = Settings(searchAutoLaunch = true))
 
         fixture.viewModel.uiState.test {
@@ -3716,7 +3734,7 @@ class LauncherViewModelTest {
             viewModel.openSearch()
             expectSearch()
 
-            viewModel.setSearchQuery("al")
+            viewModel.setSearchQuery(LIVE_SEARCH_QUERY)
             assertEquals(launchableResults(inputItem), expectSearch().results)
 
             viewModel.setSearchQuery("be")
@@ -3730,10 +3748,10 @@ class LauncherViewModelTest {
 
         viewModel.uiState.test {
             expectHome()
-            viewModel.openSearch(startingQuery = "al")
+            viewModel.openSearch(startingQuery = LIVE_SEARCH_QUERY)
 
             val actualSearch: LauncherUiState.Search = expectSearch()
-            assertEquals("al", actualSearch.query)
+            assertEquals(LIVE_SEARCH_QUERY, actualSearch.query)
             assertEquals(launchableResults(inputItem), actualSearch.results)
         }
     }
@@ -3927,7 +3945,7 @@ class LauncherViewModelTest {
             val viewModel: LauncherViewModel = createViewModel()
 
             viewModel.uiState.test {
-                openSearchFor(viewModel = viewModel, query = "al")
+                openSearchFor(viewModel = viewModel, query = LIVE_SEARCH_QUERY)
                 val actualSearch: LauncherUiState.Search = expectSearch()
                 assertEquals(createLaunchableResult(inputItem), actualSearch.topResult)
 
@@ -3942,24 +3960,26 @@ class LauncherViewModelTest {
     }
 
     @Test
-    fun `Go opens the Top result and resets Search`() = forEachSearchShowingStage { readiness ->
-        inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = readiness)
+    fun `Go opens the Top result and resets Search`() = forEachSearchShowingStage { case ->
+        val inputStage: SearchStageFixture = case.inputStage
+        inputLaunchableState.value = inputStage.inputState
+        val inputTargetRailIndex: Int = inputStage.inputState.groups.indexOf(inputStage.inputTargetGroup)
         val viewModel: LauncherViewModel = createViewModel()
 
         viewModel.uiState.test {
             expectHome()
-            viewModel.onRailReleased(railIndex(inputListedGroups[0]))
+            viewModel.onRailReleased(index = inputTargetRailIndex)
             expectAppList()
-            openSearchFor(viewModel = viewModel, query = "al")
+            openSearchFor(viewModel = viewModel, query = inputStage.inputQuery)
             val actualSearch: LauncherUiState.Search = expectSearch()
-            assertEquals(launchableResults(inputItem), actualSearch.results)
-            assertEquals(createLaunchableResult(inputItem), actualSearch.topResult)
+            assertEquals(launchableResults(inputStage.inputLaunchable), actualSearch.results)
+            assertEquals(createLaunchableResult(inputStage.inputLaunchable), actualSearch.topResult)
 
-            val actualTopResult: SearchResult? = viewModel.onSearchGo("al")
-            assertEquals(createLaunchableResult(inputItem), actualTopResult)
-            assertTrue(viewModel.requestLaunch(inputItem))
+            val actualTopResult: SearchResult? = viewModel.onSearchGo(inputStage.inputQuery)
+            assertEquals(createLaunchableResult(inputStage.inputLaunchable), actualTopResult)
+            assertTrue(viewModel.requestLaunch(inputStage.inputLaunchable))
 
-            viewModel.onLaunched(inputItem)
+            viewModel.onLaunched(inputStage.inputLaunchable)
 
             expectAppList()
             viewModel.openSearch()
@@ -3969,8 +3989,8 @@ class LauncherViewModelTest {
     }
 
     @Test
-    fun `Go returns the Calculator row when no Launchable matches`() = forEachSearchShowingStage { readiness ->
-        inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = readiness)
+    fun `Go returns the Calculator row when no Launchable matches`() = forEachSearchShowingStage { case ->
+        inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = case.shown)
         val viewModel: LauncherViewModel = createViewModel()
 
         viewModel.uiState.test {
@@ -4041,8 +4061,8 @@ class LauncherViewModelTest {
     }
 
     @Test
-    fun `Go opens nothing when no Search engine and only the Play Store row matches`() = forEachSearchShowingStage { readiness ->
-        inputLaunchableState.value = createLoadedLaunchableState(launchables = emptyList(), readiness = readiness)
+    fun `Go opens nothing when no Search engine and only the Play Store row matches`() = forEachSearchShowingStage { case ->
+        inputLaunchableState.value = createLoadedLaunchableState(launchables = emptyList(), readiness = case.shown)
         val viewModel: LauncherViewModel = createViewModel(
             mockPreferencesRepository = createPreferencesRepositoryMock(settings = TEST_PLAY_STORE_SETTINGS)
         )
@@ -4082,16 +4102,17 @@ class LauncherViewModelTest {
     }
 
     @Test
-    fun `auto-launches the only Search result`() = forEachSearchShowingStage { readiness ->
-        inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = readiness)
+    fun `auto-launches the only Search result`() = forEachSearchShowingStage { case ->
+        val inputStage: SearchStageFixture = case.inputStage
+        inputLaunchableState.value = inputStage.inputState
         val viewModel: LauncherViewModel = createViewModelWithSettings(inputAutoLaunchRows)
 
         viewModel.uiState.test {
             expectHome()
-            openSearchFor(viewModel = viewModel, query = "al")
+            openSearchFor(viewModel = viewModel, query = inputStage.inputQuery)
 
             val actualResult: SearchResult.LaunchableResult = requireNotNull(expectSearch().autoLaunchResult)
-            assertEquals(createLaunchableResult(inputItem), actualResult)
+            assertEquals(createLaunchableResult(inputStage.inputLaunchable), actualResult)
             assertTrue(viewModel.shouldAutoLaunch(actualResult))
             cancelAndIgnoreRemainingEvents()
         }
@@ -4103,7 +4124,7 @@ class LauncherViewModelTest {
         viewModel.uiState.test {
             expectHome()
             viewModel.openSearch()
-            viewModel.setSearchQuery("al")
+            viewModel.setSearchQuery(LIVE_SEARCH_QUERY)
 
             assertNull(expectSearch().autoLaunchResult)
         }
@@ -4177,7 +4198,7 @@ class LauncherViewModelTest {
         viewModel.uiState.test {
             expectHome()
             viewModel.openSearch()
-            viewModel.setSearchQuery("al")
+            viewModel.setSearchQuery(LIVE_SEARCH_QUERY)
             advanceUntilIdle()
             assertNull(expectSearch().autoLaunchResult)
 
@@ -4201,9 +4222,9 @@ class LauncherViewModelTest {
     }
 
     @Test
-    fun `appends Contact rows after the Launchable results and before the web rows`() = forEachSearchShowingStage { readiness ->
+    fun `appends Contact rows after the Launchable results and before the web rows`() = forEachSearchShowingStage { case ->
         val inputContact: SearchContact = createSearchContact()
-        inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = readiness)
+        inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = case.shown)
         val viewModel: LauncherViewModel = createViewModel(
             mockPreferencesRepository = createPreferencesRepositoryMock(
                 settings = TEST_GOOGLE_PLAY_STORE_SETTINGS.copy(searchContacts = true)
@@ -4216,7 +4237,7 @@ class LauncherViewModelTest {
 
         viewModel.uiState.test {
             expectHome()
-            openSearchFor(viewModel = viewModel, query = "al")
+            openSearchFor(viewModel = viewModel, query = LIVE_SEARCH_QUERY)
             val actualSearch: LauncherUiState.Search = awaitFirstMatching { state ->
                 state is LauncherUiState.Search && state.results.any { result -> result is SearchResult.ContactRow }
             } as LauncherUiState.Search
@@ -4224,10 +4245,10 @@ class LauncherViewModelTest {
             assertEquals(
                 launchableResults(inputItem) + listOf(
                     SearchResult.ContactRow(contact = inputContact),
-                    SearchResult.WebSearchRow(url = "https://www.google.com/search?q=al"),
+                    SearchResult.WebSearchRow(url = "https://www.google.com/search?q=$LIVE_SEARCH_QUERY"),
                     SearchResult.PlayStoreRow(
-                        marketUrl = "market://search?q=al",
-                        webUrl = "https://play.google.com/store/search?q=al&c=apps"
+                        marketUrl = "market://search?q=$LIVE_SEARCH_QUERY",
+                        webUrl = "https://play.google.com/store/search?q=$LIVE_SEARCH_QUERY&c=apps"
                     )
                 ),
                 actualSearch.results
@@ -4258,8 +4279,8 @@ class LauncherViewModelTest {
     }
 
     @Test
-    fun `typed results wait for the first Contact emission`() = forEachSearchShowingStage { readiness ->
-        inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = readiness)
+    fun `typed results wait for the first Contact emission`() = forEachSearchShowingStage { case ->
+        inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = case.shown)
         val inputContacts: MutableSharedFlow<List<SearchContact>> = MutableSharedFlow()
         val viewModel: LauncherViewModel = createViewModel(
             mockPreferencesRepository = createPreferencesRepositoryMock(settings = inputSearchRowsOff.copy(searchContacts = true)),
@@ -4271,7 +4292,7 @@ class LauncherViewModelTest {
 
         viewModel.uiState.test {
             expectHome()
-            openSearchFor(viewModel = viewModel, query = "al")
+            openSearchFor(viewModel = viewModel, query = LIVE_SEARCH_QUERY)
             advanceUntilIdle()
             assertTrue(expectSearch().results.isEmpty())
 
@@ -4328,7 +4349,7 @@ class LauncherViewModelTest {
         viewModel.uiState.test {
             expectHome()
             viewModel.openSearch()
-            viewModel.setSearchQuery("al")
+            viewModel.setSearchQuery(LIVE_SEARCH_QUERY)
             val actualSearch: LauncherUiState.Search = awaitFirstMatching { state ->
                 state is LauncherUiState.Search && state.results.any { result -> result is SearchResult.ContactRow }
             } as LauncherUiState.Search
@@ -4351,7 +4372,7 @@ class LauncherViewModelTest {
         viewModel.uiState.test {
             expectHome()
             viewModel.openSearch()
-            viewModel.setSearchQuery("al")
+            viewModel.setSearchQuery(LIVE_SEARCH_QUERY)
 
             assertEquals(createLaunchableResult(inputItem), awaitAutoLaunch())
         }
@@ -4369,7 +4390,7 @@ class LauncherViewModelTest {
         viewModel.uiState.test {
             expectHome()
             viewModel.openSearch()
-            viewModel.setSearchQuery("al")
+            viewModel.setSearchQuery(LIVE_SEARCH_QUERY)
             advanceUntilIdle()
 
             assertEquals(launchableResults(inputItem), expectSearch().results)
@@ -4389,7 +4410,7 @@ class LauncherViewModelTest {
         viewModel.uiState.test {
             expectHome()
             viewModel.openSearch()
-            viewModel.setSearchQuery("al")
+            viewModel.setSearchQuery(LIVE_SEARCH_QUERY)
             assertEquals(launchableResults(inputItem), expectSearch().results)
 
             inputSuggestions.emit(listOf(TEST_ALPHA_WEB_SUGGESTION))
@@ -4408,8 +4429,8 @@ class LauncherViewModelTest {
     }
 
     @Test
-    fun `appends Web suggestion rows below every local row`() = forEachSearchShowingStage { readiness ->
-        inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = readiness)
+    fun `appends Web suggestion rows below every local row`() = forEachSearchShowingStage { case ->
+        inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = case.shown)
         val viewModel: LauncherViewModel = createViewModel(
             mockPreferencesRepository = createPreferencesRepositoryMock(
                 settings = TEST_GOOGLE_PLAY_STORE_SETTINGS.copy(searchWebSuggestions = true)
@@ -4421,16 +4442,16 @@ class LauncherViewModelTest {
 
         viewModel.uiState.test {
             expectHome()
-            openSearchFor(viewModel = viewModel, query = "al")
+            openSearchFor(viewModel = viewModel, query = LIVE_SEARCH_QUERY)
             advanceUntilIdle()
             val actualSearch: LauncherUiState.Search = expectSearch()
 
             assertEquals(
                 launchableResults(inputItem) + listOf(
-                    SearchResult.WebSearchRow(url = "https://www.google.com/search?q=al"),
+                    SearchResult.WebSearchRow(url = "https://www.google.com/search?q=$LIVE_SEARCH_QUERY"),
                     SearchResult.PlayStoreRow(
-                        marketUrl = "market://search?q=al",
-                        webUrl = "https://play.google.com/store/search?q=al&c=apps"
+                        marketUrl = "market://search?q=$LIVE_SEARCH_QUERY",
+                        webUrl = "https://play.google.com/store/search?q=$LIVE_SEARCH_QUERY&c=apps"
                     ),
                     createWebSuggestionRow(
                         suggestion = TEST_ALPHA_WEB_SUGGESTION,
@@ -4453,14 +4474,14 @@ class LauncherViewModelTest {
                 settings = inputSearchRowsOff.copy(searchWebSuggestions = true)
             ),
             mockWebSuggestionSource = createWebSuggestionSourceMock(
-                suggestionsByQuery = mapOf("al" to inputOldSuggestions, "be" to inputNewSuggestions)
+                suggestionsByQuery = mapOf(LIVE_SEARCH_QUERY to inputOldSuggestions, "be" to inputNewSuggestions)
             )
         )
 
         viewModel.uiState.test {
             expectHome()
             viewModel.openSearch()
-            viewModel.setSearchQuery("al")
+            viewModel.setSearchQuery(LIVE_SEARCH_QUERY)
             assertEquals(launchableResults(inputItem), expectSearch().results)
             viewModel.setSearchQuery("be")
             assertEquals(launchableResults(listedItem(1)), expectSearch().results)
@@ -4567,7 +4588,7 @@ class LauncherViewModelTest {
         viewModel.uiState.test {
             expectHome()
             viewModel.openSearch()
-            viewModel.setSearchQuery("al")
+            viewModel.setSearchQuery(LIVE_SEARCH_QUERY)
             advanceUntilIdle()
 
             assertEquals(createLaunchableResult(inputItem), expectSearch().autoLaunchResult)
@@ -4581,7 +4602,7 @@ class LauncherViewModelTest {
             expectHome()
             viewModel.openSearch()
             viewModel.setSearchQuery("alx")
-            viewModel.setSearchQuery("al")
+            viewModel.setSearchQuery(LIVE_SEARCH_QUERY)
             assertNull(expectSearch().autoLaunchResult)
 
             viewModel.setSearchQuery("alp")
@@ -4600,7 +4621,7 @@ class LauncherViewModelTest {
         viewModel.uiState.test {
             expectHome()
             viewModel.openSearch()
-            viewModel.setSearchQuery("al")
+            viewModel.setSearchQuery(LIVE_SEARCH_QUERY)
             assertEquals(expectedResult, expectSearch().autoLaunchResult)
         }
         assertTrue(viewModel.shouldAutoLaunch(expectedResult))
@@ -4623,7 +4644,7 @@ class LauncherViewModelTest {
         viewModel.uiState.test {
             expectHome()
             viewModel.openSearch()
-            viewModel.setSearchQuery("al")
+            viewModel.setSearchQuery(LIVE_SEARCH_QUERY)
             assertEquals(expectedResult, expectSearch().autoLaunchResult)
             assertTrue(viewModel.shouldAutoLaunch(expectedResult))
 
@@ -4690,7 +4711,7 @@ class LauncherViewModelTest {
             viewModel.onRailReleased(railIndex(inputListedGroups[0]))
             expectAppList()
             viewModel.openSearch()
-            viewModel.setSearchQuery("al")
+            viewModel.setSearchQuery(LIVE_SEARCH_QUERY)
             assertEquals(launchableResults(inputItem), expectSearch().results)
 
             viewModel.onBack()
@@ -4712,7 +4733,7 @@ class LauncherViewModelTest {
         viewModel.uiState.test {
             expectHome()
             viewModel.openSearch()
-            viewModel.setSearchQuery("al")
+            viewModel.setSearchQuery(LIVE_SEARCH_QUERY)
             assertEquals(launchableResults(inputItem), expectSearch().results)
 
             viewModel.sendHomeIntent()
@@ -4732,7 +4753,7 @@ class LauncherViewModelTest {
             viewModel.onRailReleased(railIndex(inputListedGroups[0]))
             expectAppList()
             viewModel.openSearch()
-            viewModel.setSearchQuery("al")
+            viewModel.setSearchQuery(LIVE_SEARCH_QUERY)
 
             viewModel.onLaunched(inputItem)
 
@@ -4751,7 +4772,7 @@ class LauncherViewModelTest {
             viewModel.onRailReleased(railIndex(inputListedGroups[0]))
             expectAppList()
             viewModel.openSearch()
-            viewModel.setSearchQuery("al")
+            viewModel.setSearchQuery(LIVE_SEARCH_QUERY)
             assertEquals(launchableResults(inputItem), expectSearch().results)
 
             viewModel.onLaunched(inputItem)
@@ -4816,7 +4837,7 @@ class LauncherViewModelTest {
         viewModel.uiState.test {
             expectHome()
             viewModel.openSearch()
-            viewModel.setSearchQuery("al")
+            viewModel.setSearchQuery(LIVE_SEARCH_QUERY)
             expectSearch()
         }
         viewModel.onLaunched(inputItem)
@@ -4909,7 +4930,7 @@ class LauncherViewModelTest {
         viewModel.uiState.test {
             expectHome()
             viewModel.openSearch()
-            viewModel.setSearchQuery("al")
+            viewModel.setSearchQuery(LIVE_SEARCH_QUERY)
             assertEquals(launchableResults(inputItem), expectSearch().results)
         }
 
@@ -4986,7 +5007,7 @@ class LauncherViewModelTest {
         viewModel.uiState.test {
             expectHome()
             viewModel.openSearch()
-            viewModel.setSearchQuery("al")
+            viewModel.setSearchQuery(LIVE_SEARCH_QUERY)
             assertEquals(launchableResults(inputItem), expectSearch().results)
 
             viewModel.editFavorites()
@@ -5038,8 +5059,8 @@ class LauncherViewModelTest {
     }
 
     @Test
-    fun `the first Search state with results contains a Shortcut result`() = forEachSearchShowingStage { readiness ->
-        val fixture: ShortcutSearchFixture = createShortcutSearchFixture(readiness = readiness)
+    fun `the first Search state with results contains a Shortcut result`() = forEachSearchShowingStage { case ->
+        val fixture: ShortcutSearchFixture = createShortcutSearchFixture(readiness = case.shown)
 
         fixture.viewModel.uiState.test {
             expectHome()
@@ -5346,12 +5367,12 @@ class LauncherViewModelTest {
         viewModel.uiState.test {
             expectHome()
             viewModel.openSearch()
-            viewModel.setSearchQuery("al")
+            viewModel.setSearchQuery(LIVE_SEARCH_QUERY)
             val expectedRows: List<SearchResult> = launchableResults(inputItem) + listOf(
-                SearchResult.WebSearchRow(url = "https://www.google.com/search?q=al"),
+                SearchResult.WebSearchRow(url = "https://www.google.com/search?q=$LIVE_SEARCH_QUERY"),
                 SearchResult.PlayStoreRow(
-                    marketUrl = "market://search?q=al",
-                    webUrl = "https://play.google.com/store/search?q=al&c=apps"
+                    marketUrl = "market://search?q=$LIVE_SEARCH_QUERY",
+                    webUrl = "https://play.google.com/store/search?q=$LIVE_SEARCH_QUERY&c=apps"
                 )
             )
             assertEquals(expectedRows, expectSearch().results)
@@ -5863,14 +5884,14 @@ class LauncherViewModelTest {
      * Runs [block] at every Launchable readiness stage that shows Search,
      * rethrowing any failure as an [AssertionError] that names the stage.
      */
-    private fun forEachSearchShowingStage(block: suspend TestScope.(LaunchableReadiness) -> Unit) = runTest {
-        for (readiness in searchShowingStages) {
+    private fun forEachSearchShowingStage(block: suspend TestScope.(SearchReadinessCase) -> Unit) = runTest {
+        for (case in searchReadinessCases) {
             try {
-                block(readiness)
+                block(case)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: Throwable) {
-                throw AssertionError("Search test failed at $readiness: ${error.message}", error)
+                throw AssertionError("Search test failed at ${case.shown}: ${error.message}", error)
             }
         }
     }
@@ -5925,8 +5946,16 @@ private data class SuggestionHomeFixture(
 
 private data class SuggestionFixture(val app: App, val viewModel: LauncherViewModel)
 
-/** The readiness stage that still hides Search and the one that first shows its results. */
-private data class SearchReadinessCase(val hidden: LaunchableReadiness, val shown: LaunchableReadiness)
+/** The stage that still hides Search, the stage that first shows its results and the fixture that stage answers. */
+private data class SearchReadinessCase(val hidden: LaunchableReadiness, val shown: LaunchableReadiness, val inputStage: SearchStageFixture)
+
+/** The Search input at a showing stage: its state, query, matching Launchable and Rail target group. */
+private data class SearchStageFixture(
+    val inputState: LaunchableState,
+    val inputQuery: String,
+    val inputLaunchable: Launchable,
+    val inputTargetGroup: LaunchableGroup.Listed
+)
 
 private data class ShortcutSearchFixture(val publisher: App, val shortcut: ShortcutLaunchable, val viewModel: LauncherViewModel)
 
