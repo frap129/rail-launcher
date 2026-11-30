@@ -250,23 +250,27 @@ The Rail Settings switch that shows or hides Home suggestions. It defaults to on
 _Avoid_: Suggestions toggle, predictions setting
 
 **Home Apps**:
-The Apps Home resolves its Favorites from: the Last-known App list until the live LauncherApps load finishes, then the live Apps. Only Favorites, Folders and Pop-ups resolve from a Last-known Home Apps state; the App List, Rail groups, picker groups, stale-key cleanup and App Widget reconciliation require live Apps.
+The Apps Home resolves its Favorites from and builds the App List groups from: the Last-known App list until the live LauncherApps load finishes, then the live Apps. A Last-known Home Apps state builds the App List groups too, and the Rail, App List and Search show them at Last-known App List readiness, but its picker groups stay empty; stale-key cleanup, App Widget reconciliation and every consumer that needs exactly the installed Apps wait for live Apps and App List readiness.
 _Avoid_: Saved Apps, cached Apps
 
 **Home readiness**:
-The first Launchable readiness stage: Apps have loaded, either from the Last-known App list before the live LauncherApps load finishes or from that live load itself, so Home resolves its Favorites with Launchable customizations, Folder membership and Private Space rules. Only Favorites wait for this stage; every other Launchable consumer waits for App List readiness.
+The Launchable readiness stage reached when Apps have loaded, either from the Last-known App list before the live LauncherApps load finishes or from that live load itself, so Home resolves its Favorites with Launchable customizations, Folder membership and Private Space rules. A Last-known state also builds its App List groups and shows them at Last-known App List readiness; with live Apps, it is seen only while the Launch counts that order those groups are still loading.
 _Avoid_: Home loaded, Favorites loaded (when meaning readiness)
 
 **Last-known Home readiness**:
-Home readiness reached from the Last-known App list before the live LauncherApps load finishes. Only Favorites, Folders and Pop-ups resolve from it, and its groups and picker groups are empty; the App List, Rail groups, stale-key cleanup and App Widget reconciliation wait for the live load and App List readiness.
+Home readiness reached from the Last-known App list before the Launch counts that order its App List groups load. Home resolves Favorites, Folders and Pop-ups and the App List groups are built, but the Rail, App List and Search wait for Last-known App List readiness and the picker groups stay empty. A Locked Private Space container is listed; an Unlocked group waits for the live load. Stale-key cleanup and App Widget reconciliation wait for the live load and App List readiness.
 _Avoid_: Saved readiness, cached Home
 
+**Last-known App List readiness**:
+The Launchable readiness stage reached when the Launchable State resolved from the Last-known App list and the Launch counts have loaded, so the groups built from that list are complete and ordered. The Rail shows every mark and the App List and Search may show those groups; a Locked Private Space container is listed and an Unlocked one waits for the live load, while the picker groups stay empty. The live load moves the state straight to App List readiness, where the live groups replace these.
+_Avoid_: Cached App List readiness, Last-known ready (alone)
+
 **App List readiness**:
-The Launchable readiness stage after Home readiness: the Launch counts that order the App List groups have loaded, so every group is complete and ordered, and App List visibility is true. Consumers that need exactly the installed Apps still wait for this stage: Stale-key cleanup, App Widget reconciliation, the pickers, Pop-up target-loss detection and the reopen-after-add flow, the Shortcut pin coordinator, Header tap action displayability, the Hidden apps screen, Widget Settings loading and Home suggestions projection.
+The Launchable readiness stage reached once the live LauncherApps load has resolved and the Launch counts that order the App List groups have loaded, so every live group is complete and ordered, and App List visibility is true. It follows Home readiness in the stage order, but Home readiness is seen only while those Launch counts are still loading, and a Last-known App List-ready state moves straight here. Consumers that need exactly the installed Apps still wait for this stage: Stale-key cleanup, App Widget reconciliation, the pickers, Pop-up target-loss detection and the reopen-after-add flow, the Shortcut pin coordinator, Header tap action displayability, the Hidden apps screen, Widget Settings loading and Home suggestions projection.
 _Avoid_: Launchables loaded, App List loaded
 
 **App List visibility**:
-The Launchable readiness property (`canShowAppList`) stating whether the Rail items, the App List and Scrolling UI state and the Search UI state may show the App List groups; true only at App List readiness for now. The Rail index lookup still resolves against the full groups, so a Rail release before this property is true is held until the App List can be shown.
+The Launchable readiness property (`canShowAppList`) stating whether the Rail items, the App List and Scrolling UI state and the Search UI state may show the App List groups; true at Last-known App List readiness and App List readiness. The Rail index lookup resolves against the same groups as the Rail items, so before this property is true a Rail touch reaches only the Star and every other Rail index is ignored.
 _Avoid_: App List shown, Rail ready
 
 **Home fully drawn**:

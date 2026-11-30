@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 data class LaunchableState(
     val groups: List<LaunchableGroup>,
     val launchables: List<Launchable>,
-    /** How far the Launchables have resolved: no Apps yet, Last-known or live Home-ready, or App List-ready. */
+    /** How far the Launchables have resolved: no Apps yet, Last-known Home- or App List-ready, live Home-ready, or App List-ready. */
     val readiness: LaunchableReadiness,
     /**
      * The Profile tokens of every Private Space whose Launchable and Shortcut keys Rail keeps:
@@ -51,7 +51,7 @@ data class LaunchableState(
     /** Whether Home's Launchables can be resolved. */
     val isHomeReady: Boolean get() = readiness.isHomeReady
 
-    /** Whether the App List groups are complete and ordered. */
+    /** Whether the App List groups are complete and ordered from the live App load. */
     val isAppListReady: Boolean get() = readiness.isAppListReady
 
     /** Whether the Rail items, App List and Search UI states may show the App List groups. */
@@ -128,11 +128,12 @@ interface ILaunchableRepository {
 
     /**
      * The shared Launchable State, computed off the main thread. Starts
-     * [LaunchableReadiness.Loading], becomes [LaunchableReadiness.LastKnownHomeReady] once the
-     * Last-known App list resolves and [LaunchableReadiness.HomeReady] once the live installed
-     * Apps have resolved, then [LaunchableReadiness.AppListReady] once the Launch counts that
-     * order its groups arrive. Keeps its upstream subscription for
-     * [WHILE_SUBSCRIBED_TIMEOUT_MS] after the last collector leaves.
+     * [LaunchableReadiness.Loading]; the Last-known App list moves it through
+     * [LaunchableReadiness.LastKnownHomeReady] and, once the Launch counts arrive,
+     * [LaunchableReadiness.LastKnownAppListReady]. When the live installed Apps resolve, it moves
+     * to [LaunchableReadiness.AppListReady] if the Launch counts already loaded, or through
+     * [LaunchableReadiness.HomeReady] to [LaunchableReadiness.AppListReady] once they do. Keeps
+     * its upstream subscription for [WHILE_SUBSCRIBED_TIMEOUT_MS] after the last collector leaves.
      */
     val launchableState: StateFlow<LaunchableState>
 }

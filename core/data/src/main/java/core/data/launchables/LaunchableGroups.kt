@@ -76,15 +76,6 @@ internal fun List<Launchable>.toLaunchableGroups(
 private fun Locale.initialGroupCollation(): InitialGroupCollation =
     collationsByLocale.computeIfAbsent(this) { key -> InitialGroupCollation(locale = key) }
 
-/**
- * Resolves the Group keys of [names] in [locale] ahead of the first grouping, so the collators and,
- * when a name needs one, the transliterator are built before the App List groups are.
- */
-internal fun prewarmGroupKeys(names: List<String>, locale: Locale) {
-    val collation: InitialGroupCollation = locale.initialGroupCollation()
-    names.forEach { name -> collation.labelOf(name = name) }
-}
-
 /** How many names' Group keys [locale] keeps cached. */
 internal fun cachedGroupKeyCount(locale: Locale): Int = locale.initialGroupCollation().cachedLabelCount
 

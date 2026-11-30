@@ -135,7 +135,7 @@ class IWidgetLifecycleReconcilerImplTest : InMemoryDatabaseTest() {
         val reconciler: IWidgetLifecycleReconcilerImpl =
             IWidgetLifecycleReconcilerImpl(dao = dao, host = mockHost, profileSource = createProfileSourceMock())
         val inputLaunchableState: MutableStateFlow<LaunchableState> = MutableStateFlow(
-            createLaunchableState(groups = emptyList(), readiness = LaunchableReadiness.LastKnownHomeReady)
+            createLaunchableState(groups = emptyList(), readiness = LaunchableReadiness.LastKnownAppListReady)
         )
         val collection = backgroundScope.launch {
             reconciler.removeGoneProvidersWhenAppListReady(

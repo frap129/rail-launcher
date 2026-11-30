@@ -741,6 +741,44 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
+    fun `keeps App List readiness when the Launch counts stay loaded across a retry`() = databaseTest {
+        val inputApp: App = createApp(name = ORIGINAL_NAME, packageName = APP_PACKAGE_NAME)
+        val inputCounts: MutableSharedFlow<List<LaunchCountRecord>> = MutableSharedFlow()
+        val mockFolderDao: FolderDao = mockk()
+        val failureRequests: Channel<Unit> = Channel(Channel.UNLIMITED)
+        val actualFailureDelivered: CompletableDeferred<Unit> = CompletableDeferred()
+        every { mockFolderDao.observeAll() } returns database.getFolderDao().observeAll()
+            .failOnRequest(
+                failureRequests = failureRequests,
+                onFailure = { actualFailureDelivered.complete(Unit) }
+            )
+        val repository: ILaunchableRepository = createRepository(
+            mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp)),
+            folderDao = mockFolderDao,
+            launchCountRepository = createLaunchCountRepositoryMock(counts = inputCounts),
+            scope = backgroundScope
+        )
+        val collection: Job = backgroundScope.launch { repository.launchableState.collect() }
+        try {
+            finishPendingWork()
+            inputCounts.emit(emptyList())
+            finishPendingWork()
+            assertEquals(LaunchableReadiness.AppListReady, repository.launchableState.value.readiness)
+
+            failureRequests.send(Unit)
+            actualFailureDelivered.await()
+            runCurrent()
+            advanceTimeBy(INITIAL_RETRY_DELAY_MS)
+            runCurrent()
+            finishPendingWork()
+
+            assertEquals(LaunchableReadiness.AppListReady, repository.launchableState.value.readiness)
+        } finally {
+            collection.cancel()
+        }
+    }
+
+    @Test
     fun `resolves Launchable State only when the injected dispatcher runs`() = databaseTest {
         val inputDispatcher: TestDispatcher = StandardTestDispatcher(testScheduler)
         val inputAppState: MutableStateFlow<List<App>?> =
@@ -928,47 +966,115 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
-    fun `resolves only Home's Launchables from the Last-known App list`() = databaseTest {
+    fun `builds the App List groups from the Last-known App list once the Launch counts load`() = databaseTest {
+        val inputLocale: Locale = Locale.forLanguageTag("sv")
+        val mockClockSource: MutableClockSource = createMutableClockSourceMock()
+        mockClockSource.readings.value = mockClockSource.readings.value.copy(locale = inputLocale)
         val inputPrivateProfile: ProfileInfo = createProfileInfo(userId = PRIVATE_USER_ID, kind = ProfileKind.Private, isQuiet = true)
-        val inputPrivateApp: App = createApp(name = "Secret", packageName = PRIVATE_PACKAGE_NAME, profileInfo = inputPrivateProfile)
-        val inputLastKnownApp: App = createApp(name = ORIGINAL_NAME, packageName = APP_PACKAGE_NAME)
+        val inputRenamedApp: App = createApp(
+            name = "Zulu",
+            packageName = "com.example.zulu",
+            firstInstallTime = TEST_NOW_EPOCH_MS - MILLIS_PER_MINUTE
+        )
+        val inputSecondApp: App = createApp(name = "Alpine", packageName = "com.example.alpine")
+        val inputHiddenApp: App = createApp(name = "Beta", packageName = "com.example.beta")
         val inputFolderMember: App = createApp(name = "Member", packageName = "com.example.member")
+        val inputLocaleApp: App = createApp(name = "Öl", packageName = "com.example.ol")
         val inputFolder: Folder = Folder(folderId = FOLDER_ID)
-        database.getLaunchableCustomizationDao().setName(key = inputLastKnownApp.key, name = RENAMED_NAME)
-        database.getFolderDao().insert(FolderRecord(id = inputFolder.folderId))
+        val inputShortcutKey: ShortcutKey = ShortcutKey(
+            packageName = APP_PACKAGE_NAME,
+            id = FIRST_SHORTCUT_ID,
+            profile = createUserHandle(userId = PERSONAL_USER_ID)
+        )
+        val inputShortcut: ShortcutLaunchable = createShortcut(
+            packageName = APP_PACKAGE_NAME,
+            profile = inputShortcutKey.profile,
+            longLabel = "Example site"
+        )
+        database.getSettingsDao().upsert(Settings(appListOrder = AppListOrder.MOST_USED, showRecentlyInstalled = true))
+        seedFavorite(key = inputRenamedApp.key, position = FIRST_POSITION)
+        database.getLaunchableCustomizationDao().setName(key = inputRenamedApp.key, name = "Alpha")
+        database.getLaunchableCustomizationDao().setName(key = inputFolder.key, name = "Games")
+        database.getLaunchableCustomizationDao().setHidden(key = inputHiddenApp.key, hidden = true)
+        database.getFolderDao().insert(FolderRecord(id = FOLDER_ID))
         database.getPopupDao().insertItems(
             listOf(PopupItemRecord(ownerKey = inputFolder.key, itemKey = inputFolderMember.key, position = FIRST_POSITION))
         )
-        seedFavorite(key = inputLastKnownApp.key, position = FIRST_POSITION)
-        seedFavorite(key = inputPrivateApp.key, position = SECOND_POSITION)
-        val inputHomeApps: MutableStateFlow<HomeApps?> = MutableStateFlow(
-            HomeApps.LastKnown(apps = listOf(inputPrivateApp, inputLastKnownApp, inputFolderMember))
+        database.getStandaloneShortcutDao().insert(StandaloneShortcutRecord(key = inputShortcutKey.format(), addedAt = 1L))
+        val mockProfileSource: IProfileSource = createProfileSourceMock(
+            state = ProfileSourceState(profiles = listOf(createProfileInfo(userId = PERSONAL_USER_ID), inputPrivateProfile))
         )
+        val inputHomeApps: MutableStateFlow<HomeApps?> = MutableStateFlow(
+            HomeApps.LastKnown(apps = listOf(inputRenamedApp, inputSecondApp, inputHiddenApp, inputFolderMember, inputLocaleApp))
+        )
+        val mockLaunchCountRepository: ILaunchCountRepository = createLaunchCountRepository(
+            launchCountDao = database.getLaunchCountDao(),
+            clockSource = mockClockSource.source,
+            dispatcher = databaseDispatcher
+        )
+        repeat(3) { mockLaunchCountRepository.recordLaunch(key = inputSecondApp.key) }
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputHomeApps = inputHomeApps),
-            mockPreferencesRepository = createPreferencesRepository(
-                launchableCustomizationDao = database.getLaunchableCustomizationDao()
+            mockPreferencesRepository = createPreferencesRepository(),
+            mockProfileSource = mockProfileSource,
+            standaloneShortcutSource = createStandaloneShortcutSource(
+                standaloneShortcutDao = database.getStandaloneShortcutDao(),
+                shortcutSource = createShortcutSourceMock(
+                    resolution = MutableStateFlow(ShortcutResolution(shortcuts = mapOf(inputShortcutKey to inputShortcut)))
+                ),
+                profileSource = mockProfileSource
             ),
-            mockProfileSource = createProfileSourceMock(profile = inputPrivateProfile)
+            launchCountRepository = mockLaunchCountRepository,
+            clockSource = mockClockSource.source
         )
         val favoritesRepository: IFavoritesRepositoryImpl = createFavoritesRepository(
             favoriteDao = database.getFavoriteDao(),
             launchableRepository = repository
         )
+
         repository.launchableState.test {
             finishPendingWork()
-            val actualLastKnownState: LaunchableState = expectMostRecentItem()
+            val actualState: LaunchableState = expectMostRecentItem()
 
-            assertEquals(LaunchableReadiness.LastKnownHomeReady, actualLastKnownState.readiness)
-            assertFalse(actualLastKnownState.readiness.isLive)
-            assertFalse(actualLastKnownState.isAppListReady)
-            assertTrue(actualLastKnownState.groups.isEmpty())
-            assertTrue(actualLastKnownState.pickerGroups.isEmpty())
-            assertEquals(RENAMED_NAME, actualLastKnownState.app(key = inputLastKnownApp.key).name)
-            assertTrue(actualLastKnownState.launchableFor(key = inputFolderMember.key) != null)
-            assertTrue(actualLastKnownState.launchableFor(key = inputFolder.key) != null)
-            assertNull(actualLastKnownState.launchableFor(key = inputPrivateApp.key))
-            assertEquals(listOf(RENAMED_NAME), favoritesRepository.favorites.first().map { favorite -> favorite.name })
+            assertEquals(LaunchableReadiness.LastKnownAppListReady, actualState.readiness)
+            assertTrue(actualState.canShowAppList)
+            assertFalse(actualState.isAppListReady)
+            assertEquals(
+                listOf("★", "A", "B", "E", "G", "Ö", "⌂", LaunchableGroup.PrivateSpace.LABEL),
+                actualState.groups.map { group -> group.label }
+            )
+            assertEquals(
+                listOf("A", "E", "G", "Ö", "⌂", LaunchableGroup.PrivateSpace.LABEL),
+                actualState.listedGroups.map { group -> group.label }
+            )
+            val actualInitialGroups: List<LaunchableGroup.InitialGroup> =
+                actualState.listedGroups.filterIsInstance<LaunchableGroup.InitialGroup>()
+            assertEquals(
+                listOf(inputSecondApp.key, inputRenamedApp.key),
+                actualInitialGroups.single { group -> group.label == "A" }.items.map { item -> item.key }
+            )
+            assertEquals(
+                listOf(inputShortcutKey.format()),
+                actualInitialGroups.single { group -> group.label == "E" }.items.map { item -> item.key }
+            )
+            assertEquals(
+                listOf(inputFolder.key),
+                actualInitialGroups.single { group -> group.label == "G" }.items.map { item -> item.key }
+            )
+            assertEquals("Alpha", actualState.app(key = inputRenamedApp.key).name)
+            assertTrue(actualState.hiddenKeys.contains(inputHiddenApp.key))
+            assertTrue(actualInitialGroups.none { group -> group.label == "B" })
+            assertEquals(
+                listOf(inputHiddenApp.key),
+                actualState.groups.filterIsInstance<LaunchableGroup.InitialGroup>()
+                    .single { group -> group.label == "B" }.items.map { item -> item.key }
+            )
+            assertTrue(actualState.launchableFor(key = inputFolderMember.key) != null)
+            assertTrue(actualState.listedGroups.flatMap { group -> group.items }.none { item -> item.key == inputFolderMember.key })
+            assertEquals(listOf(inputRenamedApp.key), actualState.recentlyInstalled?.apps?.map { app -> app.key })
+            assertTrue(actualState.pickerGroups.isEmpty())
+            assertTrue(actualState.groups.last() is LaunchableGroup.PrivateSpace.Locked)
+            assertEquals(listOf("Alpha"), favoritesRepository.favorites.first().map { favorite -> favorite.name })
         }
     }
 
@@ -997,28 +1103,32 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
-    fun `resolves the Group keys of a Last-known App list before the live Apps arrive`() = databaseTest {
-        val inputLocale: Locale = Locale.forLanguageTag("en-x-lknown")
-        val inputLastKnownApp: App = createApp(name = "Яндекс", packageName = APP_PACKAGE_NAME)
+    fun `builds the Last-known App List groups in the current locale before the Launch counts load`() = databaseTest {
+        val inputLocale: Locale = Locale.forLanguageTag("sv")
+        val inputLastKnownApp: App = createApp(name = "Öl", packageName = APP_PACKAGE_NAME)
         val mockClockSource: MutableClockSource = createMutableClockSourceMock()
         mockClockSource.readings.value = mockClockSource.readings.value.copy(locale = inputLocale)
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(
                 inputHomeApps = MutableStateFlow(HomeApps.LastKnown(apps = listOf(inputLastKnownApp)))
             ),
+            launchCountRepository = createLaunchCountRepositoryMock(counts = MutableSharedFlow()),
             clockSource = mockClockSource.source
         )
 
         repository.launchableState.test {
             finishPendingWork()
-            assertTrue(expectMostRecentItem().groups.isEmpty())
+            val actualState: LaunchableState = expectMostRecentItem()
 
-            assertEquals(1, cachedGroupKeyCount(locale = inputLocale))
+            assertEquals(LaunchableReadiness.LastKnownHomeReady, actualState.readiness)
+            assertFalse(actualState.canShowAppList)
+            assertEquals(listOf("★", "Ö", "⌂"), actualState.groups.map { group -> group.label })
+            assertTrue(actualState.pickerGroups.isEmpty())
         }
     }
 
     @Test
-    fun `promotes Home to the live Apps and the App List once they replace the Last-known App list`() = databaseTest {
+    fun `moves a Last-known App List-ready state straight to App List readiness when the live Apps land`() = databaseTest {
         val inputLastKnownApp: App = createApp(name = "Last-known", packageName = APP_PACKAGE_NAME)
         val inputLiveApp: App = createApp(name = ORIGINAL_NAME, packageName = APP_PACKAGE_NAME)
         val inputHomeApps: MutableStateFlow<HomeApps?> = MutableStateFlow(HomeApps.LastKnown(apps = listOf(inputLastKnownApp)))
@@ -1028,18 +1138,67 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         repository.launchableState.test {
             finishPendingWork()
             val actualLastKnownState: LaunchableState = expectMostRecentItem()
-            assertEquals(LaunchableReadiness.LastKnownHomeReady, actualLastKnownState.readiness)
+            assertEquals(LaunchableReadiness.LastKnownAppListReady, actualLastKnownState.readiness)
+            assertTrue(actualLastKnownState.canShowAppList)
             assertFalse(actualLastKnownState.isAppListReady)
-            assertTrue(actualLastKnownState.groups.isEmpty())
             assertEquals("Last-known", actualLastKnownState.singleAppName())
 
             inputHomeApps.value = HomeApps.Live(apps = listOf(inputLiveApp))
             finishPendingWork()
-            val actualLiveState: LaunchableState = expectMostRecentItem()
+            val actualLiveState: LaunchableState = awaitItem()
 
             assertEquals(ORIGINAL_NAME, actualLiveState.singleAppName())
             assertEquals(LaunchableReadiness.AppListReady, actualLiveState.readiness)
             assertTrue(actualLiveState.isAppListReady)
+        }
+    }
+
+    @Test
+    fun `leaves an Unlocked Private Space group out of the Last-known App List groups`() = databaseTest {
+        val inputPrivateProfile: ProfileInfo = createProfileInfo(userId = PRIVATE_USER_ID, kind = ProfileKind.Private)
+        val inputPrivateApp: App = createApp(name = "Secret", packageName = PRIVATE_PACKAGE_NAME, profileInfo = inputPrivateProfile)
+        val inputLastKnownApp: App = createApp(name = "Alpha", packageName = APP_PACKAGE_NAME)
+        val inputHomeApps: MutableStateFlow<HomeApps?> = MutableStateFlow(HomeApps.LastKnown(apps = listOf(inputLastKnownApp)))
+        val repository: ILaunchableRepository = createRepository(
+            mockAppRepository = createAppRepositoryMock(inputHomeApps = inputHomeApps),
+            mockProfileSource = createProfileSourceMock(profile = inputPrivateProfile)
+        )
+        repository.launchableState.test {
+            finishPendingWork()
+            val actualLastKnownState: LaunchableState = expectMostRecentItem()
+
+            assertEquals(listOf("★", "A", "⌂"), actualLastKnownState.groups.map { group -> group.label })
+            assertTrue(actualLastKnownState.groups.none { group -> group is LaunchableGroup.PrivateSpace })
+
+            inputHomeApps.value = HomeApps.Live(apps = listOf(inputLastKnownApp, inputPrivateApp))
+            finishPendingWork()
+            val actualLiveState: LaunchableState = expectMostRecentItem()
+
+            val actualPrivateSpace: LaunchableGroup.PrivateSpace =
+                actualLiveState.groups.last() as LaunchableGroup.PrivateSpace
+            assertFalse(actualPrivateSpace.isLocked)
+            assertEquals(listOf(inputPrivateApp.key), actualPrivateSpace.items.map { item -> item.key })
+        }
+    }
+
+    @Test
+    fun `stays Loading without a Last-known App list until the live Apps land`() = databaseTest {
+        val inputLiveApp: App = createApp(name = ORIGINAL_NAME, packageName = APP_PACKAGE_NAME)
+        val inputHomeApps: MutableStateFlow<HomeApps?> = MutableStateFlow(null)
+        val repository: ILaunchableRepository = createRepository(
+            mockAppRepository = createAppRepositoryMock(inputHomeApps = inputHomeApps),
+            launchCountRepository = createLaunchCountRepositoryMock(counts = MutableSharedFlow())
+        )
+        repository.launchableState.test {
+            finishPendingWork()
+            assertEquals(LaunchableReadiness.Loading, expectMostRecentItem().readiness)
+
+            inputHomeApps.value = HomeApps.Live(apps = listOf(inputLiveApp))
+            finishPendingWork()
+            val actualLiveState: LaunchableState = awaitItem()
+
+            assertEquals(LaunchableReadiness.HomeReady, actualLiveState.readiness)
+            assertEquals(ORIGINAL_NAME, actualLiveState.singleAppName())
         }
     }
 

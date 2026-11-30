@@ -1,6 +1,7 @@
 package feature.launcher
 
 import android.content.IntentSender
+import androidx.lifecycle.viewModelScope
 import app.cash.turbine.TurbineTestContext
 import app.cash.turbine.test
 import core.data.apps.model.App
@@ -134,6 +135,7 @@ import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -153,6 +155,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import org.junit.After
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -267,10 +270,17 @@ class LauncherViewModelTest {
     private val mockFolderRepository: IFolderRepository = createFolderRepositoryMock(inputFolders)
     private val mockPopupRepository: IPopupRepository = createPopupRepositoryMock()
     private val notificationRelay: INotificationListenerRelayImpl = INotificationListenerRelayImpl()
+    private val createdViewModels: MutableList<LauncherViewModel> = mutableListOf()
 
     @Before
     fun clearSearchHistory() {
         searchHistoryDatabase.value.clearAllTables()
+    }
+
+    @After
+    fun clearViewModels() {
+        createdViewModels.forEach { viewModel -> viewModel.viewModelScope.cancel() }
+        createdViewModels.clear()
     }
 
     @Test
@@ -371,13 +381,16 @@ class LauncherViewModelTest {
     @Test
     fun `shows only the Star on the Rail until the App List is ready`() {
         runTest {
-            inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = LaunchableReadiness.HomeReady)
+            inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = LaunchableReadiness.Loading)
             val viewModel: LauncherViewModel = createViewModel()
             viewModel.railItems.test {
                 assertEquals(
                     listOf(GroupMark.Label("★")),
                     awaitRailItems(listOf(GroupMark.Label("★")))
                 )
+                inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = LaunchableReadiness.HomeReady)
+                runCurrent()
+                assertEquals(listOf(GroupMark.Label("★")), viewModel.railItems.value)
                 inputLaunchableState.value = createLaunchableState(groups = inputGroups)
                 awaitRailItems(inputRailItems)
             }
@@ -385,7 +398,7 @@ class LauncherViewModelTest {
     }
 
     @Test
-    fun `reads Loading for the App List until it is ready`() {
+    fun `ignores Rail events until the App List can be shown`() {
         runTest {
             inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = LaunchableReadiness.HomeReady)
             val viewModel: LauncherViewModel = createViewModel()
@@ -393,10 +406,10 @@ class LauncherViewModelTest {
                 expectHome()
                 viewModel.onRailReleased(index = railIndex(inputListedGroups[0]))
                 runCurrent()
-                assertEquals(LauncherUiState.Loading, expectMostRecentItem())
+                expectNoEvents()
                 inputLaunchableState.value = createLaunchableState(groups = inputGroups)
-                val actualAppList: LauncherUiState.AppList.Browsing =
-                    awaitFirstMatching { state -> state is LauncherUiState.AppList.Browsing } as LauncherUiState.AppList.Browsing
+                viewModel.onRailReleased(index = railIndex(inputListedGroups[0]))
+                val actualAppList: LauncherUiState.AppList.Browsing = expectAppList()
                 assertEquals(inputListedGroups, actualAppList.groups)
             }
         }
@@ -445,11 +458,11 @@ class LauncherViewModelTest {
     }
 
     @Test
-    fun `shows Favorites from the Last-known App list while the Rail keeps only the Star`() {
+    fun `shows Favorites from the Last-known App list while the Rail keeps only the Star without Launch counts`() {
         runTest {
             val inputLastKnownApp: App = createApp(name = "Last-known", customName = "Last-known name")
             inputLaunchableState.value = createLaunchableState(
-                groups = emptyList(),
+                groups = inputGroups,
                 readiness = LaunchableReadiness.LastKnownHomeReady
             )
             mockFavoritesFixture.state.setFavorites(listOf(inputLastKnownApp))
@@ -459,16 +472,65 @@ class LauncherViewModelTest {
                 val actualHome: LauncherUiState.Home = expectHome()
                 assertTrue(actualHome.isFavoritesLoaded)
                 assertEquals(listOf(inputLastKnownApp), actualHome.favorites)
-
-                viewModel.onRailReleased(index = 1)
+                viewModel.onRailReleased(index = railIndex(inputListedGroups[0]))
                 runCurrent()
-
                 expectNoEvents()
                 assertSame(actualHome, viewModel.uiState.value)
             }
             viewModel.railItems.test {
                 assertEquals(listOf(GroupMark.Label("★")), awaitRailItems(listOf(GroupMark.Label("★"))))
             }
+        }
+    }
+
+    @Test
+    fun `shows every Rail mark and opens the App List from Last-known App List readiness`() {
+        runTest {
+            inputLaunchableState.value = createLaunchableState(
+                groups = inputGroups,
+                readiness = LaunchableReadiness.LastKnownAppListReady
+            )
+            val viewModel: LauncherViewModel = createViewModel()
+            viewModel.railItems.test {
+                assertEquals(inputRailItems, awaitRailItems(inputRailItems))
+            }
+            viewModel.uiState.test {
+                expectHome()
+                viewModel.onRailPreview(index = railIndex(inputListedGroups[0]))
+                assertEquals(
+                    LauncherUiState.AppList.Scrolling(group = inputListedGroups[0], railIndex = 1, isEditingFavorites = false),
+                    expectMostRecentItem()
+                )
+                viewModel.onRailPreview(index = railIndex(inputListedGroups[1]))
+                assertEquals(
+                    LauncherUiState.AppList.Scrolling(group = inputListedGroups[1], railIndex = 2, isEditingFavorites = false),
+                    expectMostRecentItem()
+                )
+                viewModel.onRailReleased(index = railIndex(inputListedGroups[1]))
+                val actualAppList: LauncherUiState.AppList.Browsing = expectAppList()
+
+                assertEquals(inputListedGroups, actualAppList.groups)
+                assertEquals(2, actualAppList.lazyListState.firstVisibleItemIndex)
+            }
+        }
+    }
+
+    @Test
+    fun `opens the Last-known App List through the swipe toggle at its readiness`() = runTest {
+        inputLaunchableState.value = createLaunchableState(
+            groups = inputGroups,
+            readiness = LaunchableReadiness.LastKnownAppListReady
+        )
+        val viewModel: LauncherViewModel = createViewModel()
+
+        viewModel.uiState.test {
+            expectHome()
+            assertTrue(viewModel.canToggleAppList(isPopupOpen = false))
+            viewModel.toggleAppList()
+            val actualAppList: LauncherUiState.AppList.Browsing = expectAppList()
+
+            assertEquals(inputListedGroups, actualAppList.groups)
+            assertEquals(1, actualAppList.lazyListState.firstVisibleItemIndex)
         }
     }
 
@@ -1305,7 +1367,7 @@ class LauncherViewModelTest {
     }
 
     @Test
-    fun `follows the selected Group key when a group is added before it`() = runTest {
+    fun `follows the selected Group key and the Rail when the live groups replace the Last-known ones`() = runTest {
         val inputAddedGroup: LaunchableGroup.InitialGroup = LaunchableGroup.InitialGroup(
             label = "#",
             items = listOf(createRailLaunchable(name = "1Password"))
@@ -1317,6 +1379,10 @@ class LauncherViewModelTest {
             inputListedGroups[1],
             inputBuiltinGroup
         )
+        inputLaunchableState.value = createLaunchableState(
+            groups = inputGroups,
+            readiness = LaunchableReadiness.LastKnownAppListReady
+        )
         val viewModel: LauncherViewModel = createViewModel()
 
         viewModel.uiState.test {
@@ -1326,10 +1392,23 @@ class LauncherViewModelTest {
                 LauncherUiState.AppList.Scrolling(group = inputListedGroups[1], railIndex = 2, isEditingFavorites = false),
                 expectMostRecentItem()
             )
-            inputLaunchableState.value = createLaunchableState(groups = inputShiftedGroups)
+            inputLaunchableState.value = createLaunchableState(
+                groups = inputShiftedGroups,
+                readiness = LaunchableReadiness.AppListReady
+            )
             val actualScrolling: LauncherUiState.AppList.Scrolling = awaitItem() as LauncherUiState.AppList.Scrolling
             assertEquals(inputListedGroups[1], actualScrolling.group)
             assertEquals(3, actualScrolling.railIndex)
+        }
+        viewModel.railItems.test {
+            val expectedRailItems: List<GroupMark> = listOf(
+                GroupMark.Label("★"),
+                GroupMark.Label("#"),
+                GroupMark.Label("A"),
+                GroupMark.Label("B"),
+                GroupMark.Label("⌂")
+            )
+            assertEquals(expectedRailItems, awaitRailItems(expectedRailItems))
         }
     }
 
@@ -2138,6 +2217,7 @@ class LauncherViewModelTest {
                 LaunchableGroup.InitialGroup(label = "Z", items = listOf(inputHiddenApp)),
                 inputBuiltinGroup
             ),
+            readiness = LaunchableReadiness.LastKnownAppListReady,
             hiddenKeys = setOf(inputHiddenApp.key)
         )
         val viewModel: LauncherViewModel = createViewModel()
@@ -5687,7 +5767,7 @@ class LauncherViewModelTest {
         shortcutSearchSource = mockShortcutSearchSource,
         searchSettings = mockSearchSettings,
         clockSource = mockClockSource
-    )
+    ).also { viewModel -> createdViewModels += viewModel }
 
     private fun createPrivateSpaceGroups(privateSpace: LaunchableGroup.PrivateSpace): List<LaunchableGroup> = listOf(
         LaunchableGroup.Star,
