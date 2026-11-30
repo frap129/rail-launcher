@@ -64,26 +64,11 @@ class LaunchableGroupsTest {
     @Test
     fun `keeps at most the cache size of Group keys per locale`() {
         val inputLocale: Locale = Locale.forLanguageTag("en-x-gcache")
-        val inputNames: List<String> = (0 until GROUP_KEY_CACHE_SIZE + 10).map { index -> "App $index" }
+        val inputItems: List<Launchable> = (0 until GROUP_KEY_CACHE_SIZE + 10).map { index -> createLaunchable("App $index") }
 
-        prewarmGroupKeys(names = inputNames, locale = inputLocale)
+        inputItems.toLaunchableGroups(inputBuiltinGroup, locale = inputLocale)
 
         assertEquals(GROUP_KEY_CACHE_SIZE, cachedGroupKeyCount(locale = inputLocale))
-    }
-
-    @Test
-    fun `prewarmed Group keys match the keys a cold grouping forms`() {
-        val inputItems: List<Launchable> = listOf("Яндекс", "東京", "Zebra").map { name -> createLaunchable(name) }
-        val inputWarmLocale: Locale = Locale.forLanguageTag("en-x-gwarm")
-        prewarmGroupKeys(names = inputItems.map { item -> item.name }, locale = inputWarmLocale)
-
-        val expectedGroups: List<LaunchableGroup> = inputItems.toLaunchableGroups(
-            inputBuiltinGroup,
-            locale = Locale.forLanguageTag("en-x-gcold")
-        )
-        val actualGroups: List<LaunchableGroup> = inputItems.toLaunchableGroups(inputBuiltinGroup, locale = inputWarmLocale)
-
-        assertEquals(expectedGroups, actualGroups)
     }
 
     @Test

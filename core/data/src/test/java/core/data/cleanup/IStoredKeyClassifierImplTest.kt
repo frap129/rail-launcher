@@ -48,7 +48,8 @@ class IStoredKeyClassifierImplTest {
     fun `emits null until the live Launchables load`() = runTest {
         val inputStates: List<LaunchableState> = listOf(
             createLaunchableState(groups = emptyList(), readiness = LaunchableReadiness.Loading),
-            createLaunchableState(groups = emptyList(), readiness = LaunchableReadiness.LastKnownHomeReady)
+            createLaunchableState(groups = emptyList(), readiness = LaunchableReadiness.LastKnownHomeReady),
+            createLaunchableState(groups = emptyList(), readiness = LaunchableReadiness.LastKnownAppListReady)
         )
         inputStates.forEach { inputState ->
             val classifier: IStoredKeyClassifier = createClassifier(state = MutableStateFlow(inputState))

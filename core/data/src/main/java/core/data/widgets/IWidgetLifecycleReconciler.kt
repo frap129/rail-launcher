@@ -24,7 +24,7 @@ interface IWidgetLifecycleReconciler {
 
     /**
      * Removes gone providers whenever [launchableState] reports the live App List ready and
-     * [providerChanges] emits; a Last-known Home state never triggers it.
+     * [providerChanges] emits; a Last-known state never triggers it.
      */
     suspend fun removeGoneProvidersWhenAppListReady(launchableState: Flow<LaunchableState>, providerChanges: Flow<Unit>)
 }

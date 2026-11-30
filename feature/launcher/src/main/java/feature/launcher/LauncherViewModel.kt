@@ -1145,13 +1145,14 @@ class LauncherViewModel(
     }
 
     /**
-     * The group a Rail event at [index] acts on. A release while scrubbing acts on the group the
-     * scrub showed, re-resolved by its Group key, so a Launchable State change that shortens the
-     * Rail still opens the group the user previewed; every other event resolves [index].
+     * The group a Rail event at [index] acts on, resolved against the groups the Rail shows. A
+     * release while scrubbing acts on the group the scrub showed, re-resolved by its Group key,
+     * so a Launchable State change that shortens the Rail still opens the group the user
+     * previewed; every other event resolves [index].
      */
     private fun railGroupFor(index: Int, isReleasing: Boolean): LaunchableGroup? {
         val state: LaunchableState = launchableState.value
-        val groups: List<LaunchableGroup> = state.groupsFor(includeHidden = isEditingFavorites.value)
+        val groups: List<LaunchableGroup> = state.railGroups(includeHidden = isEditingFavorites.value)
         val groupAtRailIndex: LaunchableGroup? = groups.getOrNull(index)
         if (!isReleasing || !navigation.value.isScrolling) {
             if (groupAtRailIndex == null) {

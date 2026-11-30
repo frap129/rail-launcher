@@ -53,9 +53,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 private data class FolderAppList(val records: List<FolderRecord>, val memberKeys: Set<String>)
 
@@ -148,9 +146,15 @@ class ILaunchableRepositoryImpl(
         )
     }
 
-    private val launchCounts: Flow<LaunchCounts> = launchCountRepository.counts
+    // Shared so a re-collection or retry keeps the last loaded counts, and readiness never drops
+    // back to a stage that hides the App List.
+    private val launchCounts: StateFlow<LaunchCounts> = launchCountRepository.counts
         .map<List<LaunchCountRecord>, LaunchCounts> { records -> LaunchCounts.Loaded(records = records) }
-        .onStart { emit(LaunchCounts.Loading) }
+        .stateIn(
+            scope = scope,
+            started = SharingStarted.WhileSubscribed(WHILE_SUBSCRIBED_TIMEOUT_MS),
+            initialValue = LaunchCounts.Loading
+        )
 
     override val launchableState: StateFlow<LaunchableState> = combine(
         unorderedLaunchableState,
@@ -179,7 +183,12 @@ class ILaunchableRepositoryImpl(
         LaunchCounts.Loading -> state
 
         is LaunchCounts.Loaded -> {
-            if (!state.readiness.isLive) {
+            val orderedReadiness: LaunchableReadiness? = when (state.readiness) {
+                LaunchableReadiness.LastKnownHomeReady -> LaunchableReadiness.LastKnownAppListReady
+                LaunchableReadiness.HomeReady -> LaunchableReadiness.AppListReady
+                else -> null
+            }
+            if (orderedReadiness == null) {
                 state
             } else {
                 val ranking: AppListRanking = appListOrder.toAppListRanking(
@@ -190,7 +199,7 @@ class ILaunchableRepositoryImpl(
                 )
                 state.copy(
                     groups = state.groups.withAppListOrder(ranking = ranking),
-                    readiness = LaunchableReadiness.AppListReady
+                    readiness = orderedReadiness
                 )
             }
         }
@@ -248,19 +257,15 @@ class ILaunchableRepositoryImpl(
         )
         val appListLaunchables: List<Launchable> = resolvedLaunchables
             .filterNot { launchable -> launchable.key in appListSources.folderAppList.memberKeys } + folders
-        // A Last-known state exposes only Home's Launchables; the App List and picker groups wait for live Apps,
-        // while their Group keys are resolved in the background so the first live grouping finds them ready.
-        val groups: List<LaunchableGroup> = if (isLastKnown) {
-            val lastKnownNames: List<String> = appListLaunchables.map { launchable -> launchable.name }
-            scope.launch { prewarmGroupKeys(names = lastKnownNames, locale = appState.locale) }
-            emptyList()
-        } else {
-            appListLaunchables.toLaunchableGroups(
+        // A Last-known state builds the same App List groups as the live one, except that its Unlocked Private
+        // Space group waits for the live Apps; the picker groups always wait for them.
+        val groups: List<LaunchableGroup> = appListLaunchables
+            .toLaunchableGroups(
                 builtinGroup = resolvedBuiltinGroup,
                 privateSpaceStatus = appState.privateSpaceStatus,
                 locale = appState.locale
             )
-        }
+            .let { builtGroups -> if (isLastKnown) builtGroups.withoutUnlockedPrivateSpace() else builtGroups }
         val pickerGroups: List<LaunchableGroup.Listed> = if (isLastKnown) {
             emptyList()
         } else {
@@ -365,6 +370,13 @@ internal fun Flow<LaunchableState>.withRecentlyInstalled(isShown: Flow<Boolean>,
             state
         }
     }
+
+/**
+ * [this] without an Unlocked Private Space group, so a Last-known state never shows the empty
+ * group the live Apps fill once they land.
+ */
+private fun List<LaunchableGroup>.withoutUnlockedPrivateSpace(): List<LaunchableGroup> =
+    filterNot { group -> group is LaunchableGroup.PrivateSpace.Unlocked }
 
 /**
  * Applies [ranking] to the items of each Initial group and of the Unlocked Private Space
