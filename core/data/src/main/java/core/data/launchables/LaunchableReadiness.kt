@@ -7,6 +7,10 @@ package core.data.launchables
  * Widget reconciliation. [HomeReady] means the live App load did, so Home resolves its
  * Favorites with Launchable customizations, Folder membership and Private Space rules;
  * [AppListReady] also has the Launch counts that order the App List groups.
+ *
+ * [canShowAppList] is the gate for the Rail items, the App List and Scrolling UI state and the
+ * Search UI state. The Rail index lookup still resolves against the full groups, so a release
+ * before the App List can be shown is held until it can be.
  */
 enum class LaunchableReadiness {
     Loading,
@@ -19,6 +23,9 @@ enum class LaunchableReadiness {
 
     /** Whether the App List groups are complete and ordered. */
     val isAppListReady: Boolean get() = this == AppListReady
+
+    /** Whether the Rail items, App List and Search UI states may show the App List groups; for now only [AppListReady]. */
+    val canShowAppList: Boolean get() = isAppListReady
 
     /** Whether the Launchables came from the live App load, the only source the App List may show. */
     val isLive: Boolean get() = this == HomeReady || this == AppListReady

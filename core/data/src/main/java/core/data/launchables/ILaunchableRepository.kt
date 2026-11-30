@@ -54,6 +54,9 @@ data class LaunchableState(
     /** Whether the App List groups are complete and ordered. */
     val isAppListReady: Boolean get() = readiness.isAppListReady
 
+    /** Whether the Rail items, App List and Search UI states may show the App List groups. */
+    val canShowAppList: Boolean get() = readiness.canShowAppList
+
     private val launchablesByKey: Map<String, Launchable> by lazy { launchables.associateBy { launchable -> launchable.key } }
     private val groupsWithoutHidden: List<LaunchableGroup> by lazy {
         groups.withoutHiddenApps(isHidden = { launchable -> isHidden(launchable) })

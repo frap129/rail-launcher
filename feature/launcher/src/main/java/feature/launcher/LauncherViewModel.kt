@@ -226,11 +226,11 @@ private fun LaunchableGroup.Listed.refresh(groups: List<LaunchableGroup.Listed>)
     }
 
 /**
- * The groups the Rail shows: every group once the App List is ready, otherwise only the Star,
- * so a Rail action can only reach a group the Rail shows.
+ * The groups the Rail shows: every group once the App List may be shown, otherwise only the
+ * Star.
  */
 private fun LaunchableState.railGroups(includeHidden: Boolean): List<LaunchableGroup> =
-    if (isAppListReady) groupsFor(includeHidden = includeHidden) else listOf(LaunchableGroup.Star)
+    if (canShowAppList) groupsFor(includeHidden = includeHidden) else listOf(LaunchableGroup.Star)
 
 private fun Settings.toSearchOptions(hasContactsPermission: Boolean): SearchOptions = SearchOptions(
     openSearchOnSwipeUp = openSearchOnSwipeUp,
@@ -309,7 +309,7 @@ private fun toLauncherUiState(
             isDefaultLauncherPromptShown = homeContent.isDefaultLauncherPromptShown
         )
     }
-    if (!state.isAppListReady) {
+    if (!state.canShowAppList) {
         return LauncherUiState.Loading
     }
     val listedGroups: List<LaunchableGroup.Listed> = state.listedGroupsFor(includeHidden = isEditingFavorites)
@@ -434,7 +434,7 @@ class LauncherViewModel(
 
     /**
      * The Rail items in index order, shared with the Rail. Edit Favorites lists Hidden apps so
-     * they can be favorited. Before the App List is ready the Rail shows only the Star.
+     * they can be favorited. Until the App List may be shown the Rail shows only the Star.
      */
     val railItems: StateFlow<List<GroupMark>> = combine(launchableState, isEditingFavorites) { state, isEditing ->
         state.railGroups(includeHidden = isEditing).map { group -> group.toGroupMark() }
@@ -646,7 +646,7 @@ class LauncherViewModel(
                 flowOf(null)
             } else {
                 combine(launchableState, currentSettings, searchProjection) { state, settings, projection ->
-                    if (state.isAppListReady) {
+                    if (state.canShowAppList) {
                         toSearchUiState(search = search, state = state, settings = settings, projection = projection)
                     } else {
                         LauncherUiState.Loading
