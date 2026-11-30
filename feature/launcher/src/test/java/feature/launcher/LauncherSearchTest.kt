@@ -47,6 +47,8 @@ import core.data.prefs.SearchEngine
 import core.data.profiles.ProfileKind
 import core.data.search.SearchResult
 import core.data.shortcuts.ShortcutLaunchable
+import core.data.testing.TEST_CALCULATOR_QUERY
+import core.data.testing.TEST_CALCULATOR_VALUE
 import core.data.testing.TEST_SDK
 import core.data.testing.TEST_WEB_SUGGESTION
 import core.data.testing.TEST_WEB_SUGGESTION_URL
@@ -314,12 +316,15 @@ class LauncherSearchTest {
 
     @Test
     fun `announces a Calculator Top result as copied by Enter`() {
-        val inputRow: SearchResult.CalculatorRow = SearchResult.CalculatorRow(expression = "12*7", value = "84")
+        val inputRow: SearchResult.CalculatorRow = SearchResult.CalculatorRow(
+            expression = TEST_CALCULATOR_QUERY,
+            value = TEST_CALCULATOR_VALUE
+        )
         setSearchContent(results = listOf(inputRow))
 
         assertRowDescription(
-            rowText = "12*7 = 84",
-            expectedDescription = "12*7 = 84, Top result, Enter copies"
+            rowText = "$TEST_CALCULATOR_QUERY = $TEST_CALCULATOR_VALUE",
+            expectedDescription = "$TEST_CALCULATOR_QUERY = $TEST_CALCULATOR_VALUE, Top result, Enter copies"
         )
     }
 

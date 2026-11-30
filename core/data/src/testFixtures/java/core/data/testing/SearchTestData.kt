@@ -27,6 +27,9 @@ val TEST_GOOGLE_PLAY_STORE_SETTINGS: Settings = TEST_GOOGLE_SETTINGS.copy(search
 /** A query that shows the Calculator row. */
 const val TEST_CALCULATOR_QUERY: String = "12*7"
 
+/** The result the Calculator row shows for [TEST_CALCULATOR_QUERY]. */
+const val TEST_CALCULATOR_VALUE: String = "84"
+
 /** A query that shows the typed-URL row. */
 const val TEST_TYPED_URL_QUERY: String = "example.com"
 
