@@ -146,10 +146,12 @@ class ILaunchableRepositoryImpl(
         )
     }
 
-    // Shared so a re-collection or retry keeps the last loaded counts, and readiness never drops
-    // back to a stage that hides the App List.
+    // The retry wraps only the counts, so a count failure never restarts the other sources. Shared so
+    // a re-collection or retry keeps the last loaded counts, and readiness never drops back to a
+    // stage that hides the App List.
     private val launchCounts: StateFlow<LaunchCounts> = launchCountRepository.counts
         .map<List<LaunchCountRecord>, LaunchCounts> { records -> LaunchCounts.Loaded(records = records) }
+        .retryWithExponentialBackoff()
         .stateIn(
             scope = scope,
             started = SharingStarted.WhileSubscribed(WHILE_SUBSCRIBED_TIMEOUT_MS),
