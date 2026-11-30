@@ -102,12 +102,6 @@ private const val REVEAL_FADE_IN_DELAY_MILLIS: Int = 75
 private const val REVEAL_FADE_OUT_MILLIS: Int = 1
 private const val REVEAL_FADE_OUT_DELAY_MILLIS: Int = 275
 
-/** The Rail index of the Star, which stands for Home. */
-internal const val HOME_RAIL_INDEX: Int = 0
-
-/** The Rail index of the first Listed group: the Star occupies Rail index 0 before it. */
-internal const val FIRST_GROUP_RAIL_INDEX: Int = 1
-
 /** The test tag on the Rail scrub strip on [side]. */
 internal fun railScrubStripTestTag(side: RailSide): String = if (side.isStart) "railScrubStripStart" else "railScrubStripEnd"
 
@@ -380,18 +374,16 @@ private fun rememberHomeFullyDrawn(isHomeDrawable: Boolean): Boolean {
 private fun Modifier.testTagWhen(isTagged: Boolean, tag: String): Modifier = then(if (isTagged) Modifier.testTag(tag) else Modifier)
 
 /** The Rail mark for the group this launcher state shows, or the Star outside the App List. */
-internal fun LauncherUiState.findShownRailIndex(railItems: List<GroupMark>): Int {
-    val firstVisibleItemIndex: Int = (this as? LauncherUiState.AppList.Browsing)
-        ?.lazyListState
-        ?.firstVisibleItemIndex
-        ?: FIRST_GROUP_RAIL_INDEX
-    // App List item 0 is the top spacer; item 1 is the first group.
-    val groupIndex: Int = (firstVisibleItemIndex - FIRST_GROUP_RAIL_INDEX).coerceAtLeast(HOME_RAIL_INDEX)
-    return when (this) {
-        LauncherUiState.Loading, is LauncherUiState.Home, is LauncherUiState.Search -> HOME_RAIL_INDEX
-        is LauncherUiState.AppList.Scrolling -> railIndex
-        is LauncherUiState.AppList.Browsing -> (groupIndex + FIRST_GROUP_RAIL_INDEX).coerceAtMost(railItems.lastIndex)
-    }
+internal fun LauncherUiState.findShownRailIndex(railItems: List<GroupMark>): Int = when (this) {
+    LauncherUiState.Loading, is LauncherUiState.Home, is LauncherUiState.Search -> HOME_RAIL_INDEX
+
+    is LauncherUiState.AppList.Scrolling -> railIndex
+
+    // App List item 0 is the top spacer, so a group's item index is its Rail index.
+    is LauncherUiState.AppList.Browsing ->
+        lazyListState.firstVisibleItemIndex
+            .coerceAtLeast(FIRST_GROUP_RAIL_INDEX)
+            .coerceAtMost(railItems.lastIndex)
 }
 
 @Composable

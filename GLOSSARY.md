@@ -250,7 +250,7 @@ The Rail Settings switch that shows or hides Home suggestions. It defaults to on
 _Avoid_: Suggestions toggle, predictions setting
 
 **Home Apps**:
-The Apps Home resolves its Favorites from and builds the App List groups from: the Last-known App list until the live LauncherApps load finishes, then the live Apps. A Last-known Home Apps state builds the App List groups too, and the Rail, App List and Search show them at Last-known App List readiness, but its picker groups stay empty; stale-key cleanup, App Widget reconciliation and every consumer that needs exactly the installed Apps wait for live Apps and App List readiness.
+The Apps Home resolves its Favorites and builds the App List groups from: the Last-known App list until the live LauncherApps load finishes, then the live Apps. A Last-known Home Apps state builds the App List groups too, and the Rail, App List and Search show them at Last-known App List readiness, but its picker groups stay empty; stale-key cleanup, App Widget reconciliation and every consumer that needs exactly the installed Apps wait for live Apps and App List readiness.
 _Avoid_: Saved Apps, cached Apps
 
 **Home readiness**:
@@ -474,7 +474,7 @@ The index of marks along the screen edge used to jump through the App List; touc
 _Avoid_: Scroll bar, alphabet, wave
 
 **Last touched Rail index**:
-The Rail index of the most recent Rail touch while scrubbing. The selected group is re-resolved by its Group key whenever the Launchables change; if that Group key disappears, the selection moves to the group now at the Last touched Rail index, clamped to the Rail, and releasing the Rail opens the App List at that group.
+The Rail index stored when the Rail is scrubbed or released on a group, and the first group's Rail index when the App List toggle opens the App List. The selected group is re-resolved by its Group key whenever the Launchables change; if that Group key disappears, the selection moves to the group now at the Last touched Rail index, clamped to the Rail, and releasing the Rail opens the App List at that group.
 _Avoid_: Finger index, preview index
 
 **Rail side**:
