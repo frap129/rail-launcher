@@ -262,8 +262,12 @@ Home readiness reached from the Last-known App list before the live LauncherApps
 _Avoid_: Saved readiness, cached Home
 
 **App List readiness**:
-The Launchable readiness stage after Home readiness: the Launch counts that order the App List groups have loaded, so every group is complete and ordered. The App List, Rail, Search and every non-Home Launchable consumer wait for this stage.
+The Launchable readiness stage after Home readiness: the Launch counts that order the App List groups have loaded, so every group is complete and ordered, and App List visibility is true. Consumers that need exactly the installed Apps still wait for this stage: Stale-key cleanup, App Widget reconciliation, the pickers, Pop-up target-loss detection and the reopen-after-add flow, the Shortcut pin coordinator, Header tap action displayability, the Hidden apps screen, Widget Settings loading and Home suggestions projection.
 _Avoid_: Launchables loaded, App List loaded
+
+**App List visibility**:
+The Launchable readiness property (`canShowAppList`) stating whether the Rail items, the App List and Scrolling UI state and the Search UI state may show the App List groups; true only at App List readiness for now. The Rail index lookup still resolves against the full groups, so a Rail release before this property is true is held until the App List can be shown.
+_Avoid_: App List shown, Rail ready
 
 **Home fully drawn**:
 The point when Home has been drawn with its Header, Widget Area and Favorites loaded, and Rail has reported it through the activity's fully-drawn reporter; an empty Home counts.
