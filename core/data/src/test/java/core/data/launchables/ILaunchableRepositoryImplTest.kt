@@ -66,6 +66,7 @@ import core.data.testing.ProfileSourceState
 import core.data.testing.SECOND_ICON_PACK_PACKAGE
 import core.data.testing.SECOND_POSITION
 import core.data.testing.SECOND_SHORTCUT_ID
+import core.data.testing.SWEDISH_LOCALE_TAG
 import core.data.testing.TEST_CUSTOM_ICON_DRAWABLE_NAME
 import core.data.testing.TEST_FOURTEEN_DAYS_MS
 import core.data.testing.TEST_ICON_PACK_PACKAGE
@@ -108,7 +109,6 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.spyk
 import java.time.Instant
-import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -175,7 +175,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             createPreferencesRepository(launchableCustomizationDao = inputCustomizationDao)
         createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputPersonalApp)),
-            mockPreferencesRepository = inputPreferencesRepository,
+            preferencesRepository = inputPreferencesRepository,
             mockProfileSource = createProfileSourceMock(state = inputProfileState)
         )
         finishPendingWork()
@@ -235,7 +235,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         val inputResolution: MutableStateFlow<ShortcutResolution> =
             MutableStateFlow(ShortcutResolution(shortcuts = mapOf(inputKey to inputShortcut)))
         val mockShortcutSource = createShortcutSourceMock(resolution = inputResolution)
-        val mockPreferencesRepository: IPreferencesRepository = createPreferencesRepository()
+        val preferencesRepository: IPreferencesRepository = createPreferencesRepository()
         database.getLaunchableCustomizationDao().setName(key = inputKey.format(), name = RENAMED_NAME)
         database.getStandaloneShortcutDao().insert(StandaloneShortcutRecord(key = inputKey.format(), addedAt = 1L))
         val mockProfileSource: IProfileSource = createProfileSourceMock(profile = inputProfile)
@@ -246,21 +246,21 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         )
         val launchableRepository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(),
-            mockPreferencesRepository = mockPreferencesRepository,
+            preferencesRepository = preferencesRepository,
             mockProfileSource = mockProfileSource,
             standaloneShortcutSource = standaloneShortcutSource,
             cleanupShortcutSource = mockShortcutSource
         )
         val privateSpaceStatus: IPrivateSpaceStatus = createPrivateSpaceStatus(
             profileSource = mockProfileSource,
-            preferencesRepository = mockPreferencesRepository
+            preferencesRepository = preferencesRepository
         )
         val standaloneRepository: IStandaloneShortcutRepository = IStandaloneShortcutRepositoryImpl(
             source = standaloneShortcutSource,
             standaloneShortcutDao = database.getStandaloneShortcutDao(),
             favoriteDao = database.getFavoriteDao(),
             headerSettingsDao = database.getHeaderSettingsDao(),
-            preferencesRepository = mockPreferencesRepository,
+            preferencesRepository = preferencesRepository,
             shortcutPinCoordinator = createShortcutPinCoordinator(
                 launchableRepository = launchableRepository,
                 privateSpaceStatus = privateSpaceStatus,
@@ -666,7 +666,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             createIconRepositoryMock(inputIcon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME))
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = mockAppRepository,
-            mockPreferencesRepository = createPreferencesRepositoryMock(settings = Settings(iconPack = TEST_ICON_PACK_PACKAGE)),
+            preferencesRepository = createPreferencesRepositoryMock(settings = Settings(iconPack = TEST_ICON_PACK_PACKAGE)),
             mockIconRepository = mockIconRepository
         )
         database.getFavoriteDao().add(inputApp.key)
@@ -771,7 +771,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
     fun `retries a failed Launch count load without re-collecting the other sources`() = databaseTest {
         val inputLastKnownApp: App = createApp(name = ORIGINAL_NAME, packageName = APP_PACKAGE_NAME)
         val inputLiveApp: App = createApp(name = RENAMED_NAME, packageName = APP_PACKAGE_NAME)
-        val inputHomeApps: MutableStateFlow<HomeApps?> = MutableStateFlow(HomeApps.LastKnown(apps = listOf(inputLastKnownApp)))
+        val inputHomeApps: MutableStateFlow<HomeApps?> = createLastKnownHomeApps(inputApps = listOf(inputLastKnownApp))
         var actualHomeCollections: Int = 0
         val inputCounts: MutableSharedFlow<List<LaunchCountRecord>> = MutableSharedFlow(replay = 1)
         val inputCountFlow: FailingFlow<List<LaunchCountRecord>> = FailingFlow(source = inputCounts)
@@ -875,7 +875,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             createIconRepositoryMock(inputIcon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME))
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputAppState = inputAppState),
-            mockPreferencesRepository = createPreferencesRepositoryMock(settings = Settings(iconPack = TEST_ICON_PACK_PACKAGE)),
+            preferencesRepository = createPreferencesRepositoryMock(settings = Settings(iconPack = TEST_ICON_PACK_PACKAGE)),
             mockIconRepository = mockIconRepository,
             scope = CoroutineScope(inputDispatcher)
         )
@@ -928,9 +928,10 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             firstInstallTime = TEST_NOW_EPOCH_MS - MILLIS_PER_WEEK
         )
         database.getSettingsDao().upsert(Settings(showRecentlyInstalled = true))
+        val preferencesRepository: IPreferencesRepository = createPreferencesRepository()
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputOldApp, inputRecentApp)),
-            mockPreferencesRepository = createPreferencesRepository()
+            preferencesRepository = preferencesRepository
         )
 
         repository.launchableState.test {
@@ -997,9 +998,10 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         val inputFreshApp: App = createInstalledApp(name = "Fresh", installedAtEpochMs = TEST_NOW_EPOCH_MS)
         database.getSettingsDao().upsert(Settings(showRecentlyInstalled = true))
         val mockClockSource: MutableClockSource = createMutableClockSourceMock()
+        val preferencesRepository: IPreferencesRepository = createPreferencesRepository()
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputFreshApp)),
-            mockPreferencesRepository = createPreferencesRepository(),
+            preferencesRepository = preferencesRepository,
             clockSource = mockClockSource.source
         )
 
@@ -1033,7 +1035,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         )
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputPrivateApp, inputCustomApp, inputFolderMember)),
-            mockPreferencesRepository = createPreferencesRepository(
+            preferencesRepository = createPreferencesRepository(
                 launchableCustomizationDao = database.getLaunchableCustomizationDao()
             ),
             mockProfileSource = createProfileSourceMock(profile = inputPrivateProfile),
@@ -1055,9 +1057,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `builds the App List groups from the Last-known App list once the Launch counts load`() = databaseTest {
-        val inputLocale: Locale = Locale.forLanguageTag("sv")
-        val mockClockSource: MutableClockSource = createMutableClockSourceMock()
-        mockClockSource.readings.value = mockClockSource.readings.value.copy(locale = inputLocale)
+        val mockClockSource: MutableClockSource = createMutableClockSourceMock().apply { moveTo(localeTag = SWEDISH_LOCALE_TAG) }
         val inputPrivateProfile: ProfileInfo = createProfileInfo(userId = PRIVATE_USER_ID, kind = ProfileKind.Private, isQuiet = true)
         val inputRenamedApp: App = createApp(
             name = "Zulu",
@@ -1092,18 +1092,19 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         val mockProfileSource: IProfileSource = createProfileSourceMock(
             state = ProfileSourceState(profiles = listOf(createProfileInfo(userId = PERSONAL_USER_ID), inputPrivateProfile))
         )
-        val inputHomeApps: MutableStateFlow<HomeApps?> = MutableStateFlow(
-            HomeApps.LastKnown(apps = listOf(inputRenamedApp, inputSecondApp, inputHiddenApp, inputFolderMember, inputLocaleApp))
+        val inputHomeApps: MutableStateFlow<HomeApps?> = createLastKnownHomeApps(
+            inputApps = listOf(inputRenamedApp, inputSecondApp, inputHiddenApp, inputFolderMember, inputLocaleApp)
         )
-        val mockLaunchCountRepository: ILaunchCountRepository = createLaunchCountRepository(
+        val launchCountRepository: ILaunchCountRepository = createLaunchCountRepository(
             launchCountDao = database.getLaunchCountDao(),
             clockSource = mockClockSource.source,
             dispatcher = databaseDispatcher
         )
-        repeat(3) { mockLaunchCountRepository.recordLaunch(key = inputSecondApp.key) }
+        repeat(3) { launchCountRepository.recordLaunch(key = inputSecondApp.key) }
+        val preferencesRepository: IPreferencesRepository = createPreferencesRepository()
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputHomeApps = inputHomeApps),
-            mockPreferencesRepository = createPreferencesRepository(),
+            preferencesRepository = preferencesRepository,
             mockProfileSource = mockProfileSource,
             standaloneShortcutSource = createStandaloneShortcutSource(
                 standaloneShortcutDao = database.getStandaloneShortcutDao(),
@@ -1112,7 +1113,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
                 ),
                 profileSource = mockProfileSource
             ),
-            launchCountRepository = mockLaunchCountRepository,
+            launchCountRepository = launchCountRepository,
             clockSource = mockClockSource.source
         )
         val favoritesRepository: IFavoritesRepositoryImpl = createFavoritesRepository(
@@ -1171,7 +1172,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         val inputLastKnownApp: App = createApp(name = "Gone", packageName = APP_PACKAGE_NAME)
         val inputLiveApp: App = createApp(name = "Present", packageName = "com.example.present")
         seedFavorite(key = inputLastKnownApp.key, position = FIRST_POSITION)
-        val inputHomeApps: MutableStateFlow<HomeApps?> = MutableStateFlow(HomeApps.LastKnown(apps = listOf(inputLastKnownApp)))
+        val inputHomeApps: MutableStateFlow<HomeApps?> = createLastKnownHomeApps(inputApps = listOf(inputLastKnownApp))
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputHomeApps = inputHomeApps)
         )
@@ -1192,13 +1193,11 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `builds the Last-known App List groups in the current locale before the Launch counts load`() = databaseTest {
-        val inputLocale: Locale = Locale.forLanguageTag("sv")
+        val mockClockSource: MutableClockSource = createMutableClockSourceMock().apply { moveTo(localeTag = SWEDISH_LOCALE_TAG) }
         val inputLastKnownApp: App = createApp(name = "Öl", packageName = APP_PACKAGE_NAME)
-        val mockClockSource: MutableClockSource = createMutableClockSourceMock()
-        mockClockSource.readings.value = mockClockSource.readings.value.copy(locale = inputLocale)
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(
-                inputHomeApps = MutableStateFlow(HomeApps.LastKnown(apps = listOf(inputLastKnownApp)))
+                inputHomeApps = createLastKnownHomeApps(inputApps = listOf(inputLastKnownApp))
             ),
             launchCountRepository = createLaunchCountRepositoryMock(counts = MutableSharedFlow()),
             clockSource = mockClockSource.source
@@ -1219,7 +1218,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
     fun `moves a Last-known App List-ready state straight to App List readiness when the live Apps land`() = databaseTest {
         val inputLastKnownApp: App = createApp(name = "Last-known", packageName = APP_PACKAGE_NAME)
         val inputLiveApp: App = createApp(name = ORIGINAL_NAME, packageName = APP_PACKAGE_NAME)
-        val inputHomeApps: MutableStateFlow<HomeApps?> = MutableStateFlow(HomeApps.LastKnown(apps = listOf(inputLastKnownApp)))
+        val inputHomeApps: MutableStateFlow<HomeApps?> = createLastKnownHomeApps(inputApps = listOf(inputLastKnownApp))
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputHomeApps = inputHomeApps)
         )
@@ -1246,7 +1245,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         val inputPrivateProfile: ProfileInfo = createProfileInfo(userId = PRIVATE_USER_ID, kind = ProfileKind.Private)
         val inputPrivateApp: App = createApp(name = "Secret", packageName = PRIVATE_PACKAGE_NAME, profileInfo = inputPrivateProfile)
         val inputLastKnownApp: App = createApp(name = "Alpha", packageName = APP_PACKAGE_NAME)
-        val inputHomeApps: MutableStateFlow<HomeApps?> = MutableStateFlow(HomeApps.LastKnown(apps = listOf(inputLastKnownApp)))
+        val inputHomeApps: MutableStateFlow<HomeApps?> = createLastKnownHomeApps(inputApps = listOf(inputLastKnownApp))
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputHomeApps = inputHomeApps),
             mockProfileSource = createProfileSourceMock(profile = inputPrivateProfile)
@@ -1315,7 +1314,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
                 expectMostRecentItem().groups.filterIsInstance<LaunchableGroup.InitialGroup>().map { group -> group.label }
             )
 
-            mockClockSource.readings.value = mockClockSource.readings.value.copy(locale = Locale.forLanguageTag("sv"))
+            mockClockSource.moveTo(localeTag = SWEDISH_LOCALE_TAG)
             finishPendingWork()
 
             assertEquals(
@@ -1496,7 +1495,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         )
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp)),
-            mockPreferencesRepository = mockPreferencesRepository
+            preferencesRepository = mockPreferencesRepository
         )
 
         val actualApp: App = loadedState(repository).launchables.filterIsInstance<App>().single()
@@ -1526,7 +1525,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         }
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp)),
-            mockPreferencesRepository = createPreferencesRepositoryMock(
+            preferencesRepository = createPreferencesRepositoryMock(
                 customizations = listOf(LaunchableCustomization(key = inputApp.key, name = RENAMED_NAME))
             ),
             mockProfileSource = createProfileSourceMock(state = inputProfileState)
@@ -1549,7 +1548,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         val mockIconRepository: IIconRepository = createIconRepositoryMock(inputIcon = expectedIcon)
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp)),
-            mockPreferencesRepository = createPreferencesRepositoryMock(
+            preferencesRepository = createPreferencesRepositoryMock(
                 settings = Settings(iconPack = TEST_ICON_PACK_PACKAGE)
             ),
             mockIconRepository = mockIconRepository
@@ -1588,7 +1587,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         val mockPackIconDao: PackIconDao = spyk(database.getPackIconDao())
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputAppState = inputAppState),
-            mockPreferencesRepository = createPreferencesRepositoryMock(
+            preferencesRepository = createPreferencesRepositoryMock(
                 customizations = listOf(LaunchableCustomization(key = inputCustomApp.key, icon = PACK_CUSTOM_ICON.customIcon)),
                 settings = Settings(iconPack = TEST_ICON_PACK_PACKAGE)
             ),
@@ -1674,7 +1673,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         database.getSettingsDao().upsert(Settings(iconPack = TEST_ICON_PACK_PACKAGE))
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp)),
-            mockPreferencesRepository = createPreferencesRepository(launchableCustomizationDao = launchableCustomizationDao),
+            preferencesRepository = createPreferencesRepository(launchableCustomizationDao = launchableCustomizationDao),
             mockIconRepository = mockIconRepository
         )
 
@@ -1696,7 +1695,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         launchableCustomizationDao.setIcon(key = inputApp.key, icon = inputCustomIcon)
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp)),
-            mockPreferencesRepository = createPreferencesRepository(launchableCustomizationDao = launchableCustomizationDao),
+            preferencesRepository = createPreferencesRepository(launchableCustomizationDao = launchableCustomizationDao),
             mockIconRepository = mockIconRepository
         )
 
@@ -1822,7 +1821,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         )
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp)),
-            mockPreferencesRepository = createPreferencesRepositoryMock(
+            preferencesRepository = createPreferencesRepositoryMock(
                 customizations = listOf(LaunchableCustomization(key = inputApp.key, icon = inputCustomIcon))
             ),
             mockIconRepository = mockIconRepository
@@ -1839,7 +1838,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         folderDao.insert(FolderRecord(id = 1L))
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(),
-            mockPreferencesRepository = createPreferencesRepositoryMock(
+            preferencesRepository = createPreferencesRepositoryMock(
                 customizations = listOf(LaunchableCustomization(key = Folder(folderId = 1L).key, name = "Games"))
             ),
             folderDao = folderDao
@@ -1909,7 +1908,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         inputCustomizationDao.setHidden(key = inputApp.key, hidden = true)
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp)),
-            mockPreferencesRepository = createPreferencesRepository(launchableCustomizationDao = inputCustomizationDao),
+            preferencesRepository = createPreferencesRepository(launchableCustomizationDao = inputCustomizationDao),
             mockIconRepository = createIconRepositoryMock(
                 inputIcon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME),
                 customIcon = expectedCustomIcon
@@ -1955,7 +1954,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         inputCustomizationDao.setHidden(key = inputApp.key, hidden = true)
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp, inputOwner)),
-            mockPreferencesRepository = createPreferencesRepository(launchableCustomizationDao = inputCustomizationDao),
+            preferencesRepository = createPreferencesRepository(launchableCustomizationDao = inputCustomizationDao),
             folderDao = database.getFolderDao(),
             popupDao = database.getPopupDao()
         )
@@ -1999,7 +1998,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         inputCustomizationDao.setHidden(key = inputWorkApp.key, hidden = true)
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputPersonalApp, inputWorkApp)),
-            mockPreferencesRepository = createPreferencesRepository(launchableCustomizationDao = inputCustomizationDao),
+            preferencesRepository = createPreferencesRepository(launchableCustomizationDao = inputCustomizationDao),
             mockProfileSource = createProfileSourceMock(
                 state = ProfileSourceState(profiles = listOf(inputPersonalProfile, inputWorkProfile))
             )
@@ -2029,7 +2028,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         inputCustomizationDao.setHidden(key = inputPrivateApp.key, hidden = true)
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputPrivateApp)),
-            mockPreferencesRepository = createPreferencesRepository(launchableCustomizationDao = inputCustomizationDao),
+            preferencesRepository = createPreferencesRepository(launchableCustomizationDao = inputCustomizationDao),
             mockProfileSource = createProfileSourceMock(state = inputProfileState)
         )
 
@@ -2058,7 +2057,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         inputCustomizationDao.setHidden(key = inputWorkApp.key, hidden = true)
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputWorkApp)),
-            mockPreferencesRepository = createPreferencesRepository(launchableCustomizationDao = inputCustomizationDao),
+            preferencesRepository = createPreferencesRepository(launchableCustomizationDao = inputCustomizationDao),
             mockProfileSource = createProfileSourceMock(profile = inputWorkProfile)
         )
 
@@ -2078,7 +2077,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         inputCustomizationDao.setHidden(key = inputApp.key, hidden = true)
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputAppState = inputAppState),
-            mockPreferencesRepository = createPreferencesRepository(launchableCustomizationDao = inputCustomizationDao)
+            preferencesRepository = createPreferencesRepository(launchableCustomizationDao = inputCustomizationDao)
         )
         val collection: Job = backgroundScope.launch { repository.launchableState.collect() }
         try {
@@ -2108,7 +2107,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         inputCustomizationDao.setIcon(key = inputApp.key, icon = inputCustomIcon)
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp, inputRenamedApp, inputVisibleApp)),
-            mockPreferencesRepository = createPreferencesRepository(launchableCustomizationDao = inputCustomizationDao),
+            preferencesRepository = createPreferencesRepository(launchableCustomizationDao = inputCustomizationDao),
             mockIconRepository = createIconRepositoryMock(inputIcon = inputRenamedApp.defaultIcon, customIcon = expectedCustomIcon)
         )
 
@@ -2127,7 +2126,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         inputCustomizationDao.setName(key = inputApp.key, name = CURRENT_NAME)
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp)),
-            mockPreferencesRepository = createPreferencesRepository(launchableCustomizationDao = inputCustomizationDao)
+            preferencesRepository = createPreferencesRepository(launchableCustomizationDao = inputCustomizationDao)
         )
 
         val actualState: LaunchableState = loadedState(repository)
@@ -2227,7 +2226,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         folderDao.insert(FolderRecord(id = 1L))
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(),
-            mockPreferencesRepository = createPreferencesRepositoryMock(settings = Settings(iconPack = TEST_ICON_PACK_PACKAGE)),
+            preferencesRepository = createPreferencesRepositoryMock(settings = Settings(iconPack = TEST_ICON_PACK_PACKAGE)),
             folderDao = folderDao
         )
 
@@ -2249,7 +2248,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         )
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(),
-            mockPreferencesRepository = createPreferencesRepositoryMock(
+            preferencesRepository = createPreferencesRepositoryMock(
                 customizations = listOf(LaunchableCustomization(key = Folder(folderId = 1L).key, icon = inputCustomIcon))
             ),
             mockIconRepository = mockIconRepository,
@@ -2295,7 +2294,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         )
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(),
-            mockPreferencesRepository = createPreferencesRepositoryMock(settings = Settings(hidePrivateSpaceWhenLocked = true)),
+            preferencesRepository = createPreferencesRepositoryMock(settings = Settings(hidePrivateSpaceWhenLocked = true)),
             mockProfileSource = createProfileSourceMock(profile = inputPrivateProfile)
         )
 
@@ -2321,7 +2320,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         )
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(),
-            mockPreferencesRepository = mockPreferencesRepository,
+            preferencesRepository = mockPreferencesRepository,
             mockProfileSource = mockProfileSource,
             privateSpaceStatus = privateSpaceStatus
         )
@@ -2369,7 +2368,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         val inputPrivateApp: App = createApp(name = "Secret", packageName = PRIVATE_PACKAGE_NAME, profileInfo = inputPrivateProfile)
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputPrivateApp)),
-            mockPreferencesRepository = createPreferencesRepositoryMock(settings = Settings(hidePrivateSpaceWhenLocked = true)),
+            preferencesRepository = createPreferencesRepositoryMock(settings = Settings(hidePrivateSpaceWhenLocked = true)),
             mockProfileSource = createProfileSourceMock(profile = inputPrivateProfile.copy(isEntrypointHidden = true))
         )
 
@@ -2912,6 +2911,9 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         }
     }
 
+    private fun createLastKnownHomeApps(inputApps: List<App>): MutableStateFlow<HomeApps?> =
+        MutableStateFlow(HomeApps.LastKnown(apps = inputApps))
+
     private fun TestScope.createCustomIconFixture(): CustomIconFixture {
         val inputCustomApp: App = createApp(name = ORIGINAL_NAME, packageName = APP_PACKAGE_NAME)
         val inputPlainApp: App = createApp(packageName = PLAIN_APP_PACKAGE_NAME)
@@ -2944,7 +2946,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         val inputSettings: MutableStateFlow<Settings> = MutableStateFlow(Settings(iconPack = TEST_ICON_PACK_PACKAGE))
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputCustomApp, inputPlainApp)),
-            mockPreferencesRepository = createPreferencesRepositoryMock(
+            preferencesRepository = createPreferencesRepositoryMock(
                 customizations = listOf(LaunchableCustomization(key = inputCustomApp.key, icon = inputCustomIcon)),
                 settingsFlow = inputSettings
             ),
@@ -2979,7 +2981,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         )
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputFirstApp, inputSecondApp)),
-            mockPreferencesRepository = createPreferencesRepositoryMock(
+            preferencesRepository = createPreferencesRepositoryMock(
                 customizations = inputCustomizations,
                 settingsFlow = inputSettings ?: MutableStateFlow(Settings())
             ),
@@ -3025,7 +3027,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         database.getStandaloneShortcutDao().insert(StandaloneShortcutRecord(key = inputKey.format(), addedAt = 1L))
         return createRepository(
             mockAppRepository = mockAppRepository,
-            mockPreferencesRepository = mockPreferencesRepository,
+            preferencesRepository = mockPreferencesRepository,
             mockIconRepository = mockIconRepository,
             mockProfileSource = mockProfileSource,
             standaloneShortcutSource = createStandaloneShortcutSource(
@@ -3038,7 +3040,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
 
     private fun TestScope.createRepository(
         mockAppRepository: IAppRepository,
-        mockPreferencesRepository: IPreferencesRepository = createPreferencesRepositoryMock(),
+        preferencesRepository: IPreferencesRepository = createPreferencesRepositoryMock(),
         mockIconRepository: IIconRepository =
             createIconRepositoryMock(inputIcon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME)),
         mockProfileSource: IProfileSource = createProfileSourceMock(),
@@ -3046,7 +3048,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         privateSpaceStatus: IPrivateSpaceStatus = createPrivateSpaceStatus(
             profileSource = mockProfileSource,
             privateSpaceLock = privateSpaceLock,
-            preferencesRepository = mockPreferencesRepository
+            preferencesRepository = preferencesRepository
         ),
         folderDao: FolderDao = database.getFolderDao(),
         popupDao: PopupDao = database.getPopupDao(),
@@ -3068,7 +3070,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             appRepository = mockAppRepository,
             iconRepository = mockIconRepository,
             profileSource = mockProfileSource,
-            preferencesRepository = mockPreferencesRepository,
+            preferencesRepository = preferencesRepository,
             folderDao = folderDao,
             popupDao = popupDao,
             standaloneShortcutSource = standaloneShortcutSource,
@@ -3080,7 +3082,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         createStaleKeyCleanup(
             launchableRepository = launchableRepository,
             shortcutSource = cleanupShortcutSource,
-            rows = listOf(launchableCustomizationCleanupRow(preferencesRepository = mockPreferencesRepository)),
+            rows = listOf(launchableCustomizationCleanupRow(preferencesRepository = preferencesRepository)),
             scope = backgroundScope
         )
         return launchableRepository
@@ -3101,7 +3103,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         )
         val launchables: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputAppState = appState),
-            mockPreferencesRepository = preferencesRepository,
+            preferencesRepository = preferencesRepository,
             mockProfileSource = mockProfileSource,
             privateSpaceLock = privateSpaceLock,
             privateSpaceStatus = privateSpaceStatus

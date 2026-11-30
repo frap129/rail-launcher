@@ -36,6 +36,11 @@ data class MutableClockSource(val source: IClockSource, val readings: MutableSta
     fun moveTo(instant: Instant) {
         readings.value = readings.value.copy(instant = instant)
     }
+
+    /** Emits a reading in [localeTag]. */
+    fun moveTo(localeTag: String) {
+        readings.value = readings.value.copy(locale = Locale.forLanguageTag(localeTag))
+    }
 }
 
 /**

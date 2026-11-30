@@ -3,6 +3,9 @@ package core.data.testing
 /** [names] grouped in [localeTag], expected to form the Initial groups labelled [expectedLabels] in order. */
 data class LocaleGroupingCase(val localeTag: String, val names: List<String>, val expectedLabels: List<String>)
 
+/** The locale tag whose Initial grouping the locale grouping and Launchable repository tests share. */
+const val SWEDISH_LOCALE_TAG: String = "sv"
+
 /**
  * The locales the Initial grouping covers, each with names exercising its letters: letters the
  * locale keeps apart, accents it folds into a base letter, variants it merges into the locale's
@@ -21,7 +24,7 @@ val localeGroupingCases: List<LocaleGroupingCase> = listOf(
         expectedLabels = listOf("#", "B", "Z", "Æ", "Ø", "Å")
     ),
     LocaleGroupingCase(
-        localeTag = "sv",
+        localeTag = SWEDISH_LOCALE_TAG,
         names = listOf("Zebra", "Ål", "Äpple", "Öl", "Beta"),
         expectedLabels = listOf("B", "Z", "Å", "Ä", "Ö")
     ),
