@@ -5,6 +5,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 
 /**
@@ -19,5 +20,30 @@ fun <T> Flow<T>.failOnRequest(failureRequests: Channel<Unit>, onFailure: () -> U
             throw IllegalStateException("Upstream failure")
         }
         emitAll(this@failOnRequest)
+    }
+}
+
+/**
+ * A [source] flow that counts its collections and, when [requestFailure] runs, fails the current
+ * collection so a collector that retries subscribes again; [awaitFailure] waits until that failure
+ * reaches the collector.
+ */
+class FailingFlow<T>(source: Flow<T>) {
+    private val failureRequests: Channel<Unit> = Channel(Channel.UNLIMITED)
+    private val failureDeliveries: Channel<Unit> = Channel(Channel.UNLIMITED)
+    private var collectedCount: Int = 0
+
+    val flow: Flow<T> = source
+        .onStart { collectedCount++ }
+        .failOnRequest(failureRequests = failureRequests, onFailure = { failureDeliveries.trySend(Unit) })
+
+    val collections: Int get() = collectedCount
+
+    suspend fun requestFailure() {
+        failureRequests.send(Unit)
+    }
+
+    suspend fun awaitFailure() {
+        failureDeliveries.receive()
     }
 }
