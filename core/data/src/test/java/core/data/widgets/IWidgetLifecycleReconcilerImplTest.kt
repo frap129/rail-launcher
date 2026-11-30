@@ -134,8 +134,14 @@ class IWidgetLifecycleReconcilerImplTest : InMemoryDatabaseTest() {
         )
         val reconciler: IWidgetLifecycleReconcilerImpl =
             IWidgetLifecycleReconcilerImpl(dao = dao, host = mockHost, profileSource = createProfileSourceMock())
+        val inputNotReadyStages: List<LaunchableReadiness> = listOf(
+            LaunchableReadiness.Loading,
+            LaunchableReadiness.LastKnownHomeReady,
+            LaunchableReadiness.LastKnownAppListReady,
+            LaunchableReadiness.HomeReady
+        )
         val inputLaunchableState: MutableStateFlow<LaunchableState> = MutableStateFlow(
-            createLaunchableState(groups = emptyList(), readiness = LaunchableReadiness.LastKnownAppListReady)
+            createLaunchableState(groups = emptyList(), readiness = inputNotReadyStages.first())
         )
         val collection = backgroundScope.launch {
             reconciler.removeGoneProvidersWhenAppListReady(
@@ -144,10 +150,15 @@ class IWidgetLifecycleReconcilerImplTest : InMemoryDatabaseTest() {
             )
         }
         try {
-            finishPendingWork()
+            inputNotReadyStages.forEachIndexed { inputIndex, inputReadiness ->
+                if (inputIndex > 0) {
+                    inputLaunchableState.value = createLaunchableState(groups = emptyList(), readiness = inputReadiness)
+                }
+                finishPendingWork()
 
-            assertEquals(1, dao.getAppWidgets().size)
-            verify(exactly = 0) { mockHost.deleteId(any()) }
+                assertEquals("at $inputReadiness", 1, dao.getAppWidgets().size)
+                verify(exactly = 0) { mockHost.deleteId(any()) }
+            }
 
             inputLaunchableState.value =
                 createLaunchableState(groups = emptyList(), readiness = LaunchableReadiness.AppListReady)

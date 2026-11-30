@@ -6,18 +6,6 @@ import org.junit.Test
 
 class LaunchableReadinessTest {
     @Test
-    fun `shows the App List at Last-known App List readiness and App List readiness`() {
-        val expectedStages: List<LaunchableReadiness> = listOf(
-            LaunchableReadiness.LastKnownAppListReady,
-            LaunchableReadiness.AppListReady
-        )
-        val actualStages: List<LaunchableReadiness> =
-            LaunchableReadiness.entries.filter { readiness -> readiness.canShowAppList }
-
-        assertEquals(expectedStages, actualStages)
-    }
-
-    @Test
     fun `exposes the App List visibility on the Launchable State`() {
         val expectedByStage: Map<LaunchableReadiness, Boolean> = mapOf(
             LaunchableReadiness.Loading to false,
@@ -26,6 +14,8 @@ class LaunchableReadinessTest {
             LaunchableReadiness.HomeReady to false,
             LaunchableReadiness.AppListReady to true
         )
+
+        assertEquals(LaunchableReadiness.entries.toSet(), expectedByStage.keys)
 
         expectedByStage.forEach { (inputReadiness, expectedCanShowAppList) ->
             val actualCanShowAppList: Boolean =
