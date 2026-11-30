@@ -469,6 +469,10 @@ _Avoid_: Glyph, icon (when meaning a mark)
 The index of marks along the screen edge used to jump through the App List; touching it or any Scrub edge from Home opens the App List. Its marks are the Star, which stands for Home, the Initial groups, the Builtin group and, when a Private Space exists, its shield last. While Show Rail is off it draws no marks, and its Scrub edges still scrub the App List.
 _Avoid_: Scroll bar, alphabet, wave
 
+**Last touched Rail index**:
+The Rail index of the most recent Rail touch while scrubbing. The selected group is re-resolved by its Group key whenever the Launchables change; if that Group key disappears, the selection moves to the group now at the Last touched Rail index, clamped to the Rail, and releasing the Rail opens the App List at that group.
+_Avoid_: Finger index, preview index
+
 **Rail side**:
 The screen side, relative to the layout direction, where the Rail is drawn: the layout start or the layout end. It defaults to the layout end.
 _Avoid_: Rail position, rail alignment

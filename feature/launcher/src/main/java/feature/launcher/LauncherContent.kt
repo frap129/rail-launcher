@@ -101,8 +101,12 @@ private const val REVEAL_FADE_IN_MILLIS: Int = 200
 private const val REVEAL_FADE_IN_DELAY_MILLIS: Int = 75
 private const val REVEAL_FADE_OUT_MILLIS: Int = 1
 private const val REVEAL_FADE_OUT_DELAY_MILLIS: Int = 275
-private const val HOME_RAIL_INDEX: Int = 0
-private const val FIRST_GROUP_RAIL_INDEX: Int = 1
+
+/** The Rail index of the Star, which stands for Home. */
+internal const val HOME_RAIL_INDEX: Int = 0
+
+/** The Rail index of the first Listed group: the Star occupies Rail index 0 before it. */
+internal const val FIRST_GROUP_RAIL_INDEX: Int = 1
 
 /** The test tag on the Rail scrub strip on [side]. */
 internal fun railScrubStripTestTag(side: RailSide): String = if (side.isStart) "railScrubStripStart" else "railScrubStripEnd"
