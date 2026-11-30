@@ -1240,6 +1240,15 @@ class LauncherViewModelTest {
                     ),
                     expectMostRecentItem()
                 )
+                viewModel.onRailPreview(index = 4)
+                assertEquals(
+                    LauncherUiState.AppList.Scrolling(
+                        group = inputBuiltinGroup,
+                        railIndex = 4,
+                        isEditingFavorites = false
+                    ),
+                    expectMostRecentItem()
+                )
                 viewModel.onRailReleased(index = 4)
                 assertEquals(4, expectAppList().lazyListState.firstVisibleItemIndex)
             }
@@ -1264,6 +1273,256 @@ class LauncherViewModelTest {
                 expectMostRecentItem() as LauncherUiState.AppList.Scrolling
             assertEquals(inputBuiltinGroup, actualScrolling.group)
             assertEquals(2, actualScrolling.railIndex)
+        }
+    }
+
+    @Test
+    fun `shows the selected group's current Launchables after they change`() = runTest {
+        val inputUpdatedGroup: LaunchableGroup.InitialGroup = LaunchableGroup.InitialGroup(
+            label = inputListedGroups[1].label,
+            items = listOf(createRailLaunchable(name = "Bravo"))
+        )
+        val inputUpdatedGroups: List<LaunchableGroup> = listOf(
+            LaunchableGroup.Star,
+            inputListedGroups[0],
+            inputUpdatedGroup,
+            inputBuiltinGroup
+        )
+        val viewModel: LauncherViewModel = createViewModel()
+
+        viewModel.uiState.test {
+            expectHome()
+            viewModel.onRailPreview(index = railIndex(inputListedGroups[1]))
+            assertEquals(
+                LauncherUiState.AppList.Scrolling(group = inputListedGroups[1], railIndex = 2, isEditingFavorites = false),
+                expectMostRecentItem()
+            )
+            inputLaunchableState.value = createLaunchableState(groups = inputUpdatedGroups)
+            val actualScrolling: LauncherUiState.AppList.Scrolling = awaitItem() as LauncherUiState.AppList.Scrolling
+            assertEquals(inputUpdatedGroup, actualScrolling.group)
+            assertEquals(2, actualScrolling.railIndex)
+        }
+    }
+
+    @Test
+    fun `follows the selected Group key when a group is added before it`() = runTest {
+        val inputAddedGroup: LaunchableGroup.InitialGroup = LaunchableGroup.InitialGroup(
+            label = "#",
+            items = listOf(createRailLaunchable(name = "1Password"))
+        )
+        val inputShiftedGroups: List<LaunchableGroup> = listOf(
+            LaunchableGroup.Star,
+            inputAddedGroup,
+            inputListedGroups[0],
+            inputListedGroups[1],
+            inputBuiltinGroup
+        )
+        val viewModel: LauncherViewModel = createViewModel()
+
+        viewModel.uiState.test {
+            expectHome()
+            viewModel.onRailPreview(index = railIndex(inputListedGroups[1]))
+            assertEquals(
+                LauncherUiState.AppList.Scrolling(group = inputListedGroups[1], railIndex = 2, isEditingFavorites = false),
+                expectMostRecentItem()
+            )
+            inputLaunchableState.value = createLaunchableState(groups = inputShiftedGroups)
+            val actualScrolling: LauncherUiState.AppList.Scrolling = awaitItem() as LauncherUiState.AppList.Scrolling
+            assertEquals(inputListedGroups[1], actualScrolling.group)
+            assertEquals(3, actualScrolling.railIndex)
+        }
+    }
+
+    @Test
+    fun `follows the selected Group key when a group before it is removed`() = runTest {
+        val inputGroupsWithoutAlpha: List<LaunchableGroup> = listOf(
+            LaunchableGroup.Star,
+            inputListedGroups[1],
+            inputBuiltinGroup
+        )
+        val viewModel: LauncherViewModel = createViewModel()
+
+        viewModel.uiState.test {
+            expectHome()
+            viewModel.onRailPreview(index = railIndex(inputListedGroups[1]))
+            assertEquals(
+                LauncherUiState.AppList.Scrolling(group = inputListedGroups[1], railIndex = 2, isEditingFavorites = false),
+                expectMostRecentItem()
+            )
+            inputLaunchableState.value = createLaunchableState(groups = inputGroupsWithoutAlpha)
+            val actualScrolling: LauncherUiState.AppList.Scrolling = awaitItem() as LauncherUiState.AppList.Scrolling
+            assertEquals(inputListedGroups[1], actualScrolling.group)
+            assertEquals(1, actualScrolling.railIndex)
+        }
+    }
+
+    @Test
+    fun `shows a browsed group's current Launchables after they change`() = runTest {
+        val inputUpdatedGroup: LaunchableGroup.InitialGroup = LaunchableGroup.InitialGroup(
+            label = inputListedGroups[1].label,
+            items = listOf(createRailLaunchable(name = "Bravo"))
+        )
+        val inputUpdatedGroups: List<LaunchableGroup> = listOf(
+            LaunchableGroup.Star,
+            inputListedGroups[0],
+            inputUpdatedGroup,
+            inputBuiltinGroup
+        )
+        val viewModel: LauncherViewModel = createViewModel()
+
+        viewModel.uiState.test {
+            expectHome()
+            viewModel.onRailReleased(index = railIndex(inputListedGroups[1]))
+            val actualInitialAppList: LauncherUiState.AppList.Browsing = expectAppList()
+            inputLaunchableState.value = createLaunchableState(groups = inputUpdatedGroups)
+            val actualUpdatedAppList: LauncherUiState.AppList.Browsing =
+                awaitFirstMatching { state -> state is LauncherUiState.AppList.Browsing } as LauncherUiState.AppList.Browsing
+            assertSame(actualInitialAppList.lazyListState, actualUpdatedAppList.lazyListState)
+            assertEquals(listOf(inputListedGroups[0], inputUpdatedGroup, inputBuiltinGroup), actualUpdatedAppList.groups)
+        }
+    }
+
+    @Test
+    fun `moves the selected group to the last touched Rail index when its Group key is gone`() = runTest {
+        val inputGroupsWithoutBeta: List<LaunchableGroup> = listOf(
+            LaunchableGroup.Star,
+            inputListedGroups[0],
+            inputBuiltinGroup
+        )
+        val viewModel: LauncherViewModel = createViewModel()
+
+        viewModel.uiState.test {
+            expectHome()
+            viewModel.onRailPreview(index = railIndex(inputListedGroups[1]))
+            assertEquals(
+                LauncherUiState.AppList.Scrolling(group = inputListedGroups[1], railIndex = 2, isEditingFavorites = false),
+                expectMostRecentItem()
+            )
+            inputLaunchableState.value = createLaunchableState(groups = inputGroupsWithoutBeta)
+            val actualScrolling: LauncherUiState.AppList.Scrolling = awaitItem() as LauncherUiState.AppList.Scrolling
+            assertEquals(inputBuiltinGroup, actualScrolling.group)
+            assertEquals(2, actualScrolling.railIndex)
+        }
+    }
+
+    @Test
+    fun `clamps the last touched Rail index when the selected Group key is gone`() = runTest {
+        val inputShortenedGroups: List<LaunchableGroup> = listOf(LaunchableGroup.Star, inputListedGroups[0])
+        val viewModel: LauncherViewModel = createViewModel()
+
+        viewModel.uiState.test {
+            expectHome()
+            viewModel.onRailPreview(index = railIndex(inputBuiltinGroup))
+            assertEquals(
+                LauncherUiState.AppList.Scrolling(group = inputBuiltinGroup, railIndex = 3, isEditingFavorites = false),
+                expectMostRecentItem()
+            )
+            inputLaunchableState.value = createLaunchableState(groups = inputShortenedGroups)
+            val actualScrolling: LauncherUiState.AppList.Scrolling = awaitItem() as LauncherUiState.AppList.Scrolling
+            assertEquals(inputListedGroups[0], actualScrolling.group)
+            assertEquals(1, actualScrolling.railIndex)
+        }
+    }
+
+    @Test
+    fun `opens the previewed group when a release lands outside the shortened Rail`() = runTest {
+        val inputGroupsWithoutBuiltin: List<LaunchableGroup> = listOf(LaunchableGroup.Star, inputListedGroups[0])
+        val viewModel: LauncherViewModel = createViewModel()
+
+        viewModel.uiState.test {
+            expectHome()
+            viewModel.onRailPreview(index = railIndex(inputBuiltinGroup))
+            assertEquals(
+                LauncherUiState.AppList.Scrolling(group = inputBuiltinGroup, railIndex = 3, isEditingFavorites = false),
+                expectMostRecentItem()
+            )
+            inputLaunchableState.value = createLaunchableState(groups = inputGroupsWithoutBuiltin)
+            awaitFirstMatching { state -> state is LauncherUiState.AppList.Scrolling }
+            viewModel.onRailReleased(index = railIndex(inputBuiltinGroup))
+            val actualAppList: LauncherUiState.AppList.Browsing =
+                awaitFirstMatching { state -> state is LauncherUiState.AppList.Browsing } as LauncherUiState.AppList.Browsing
+            assertEquals(listOf(inputListedGroups[0]), actualAppList.groups)
+            assertEquals(1, actualAppList.lazyListState.firstVisibleItemIndex)
+        }
+    }
+
+    @Test
+    fun `opens the fallback group when a release lands inside the shortened Rail`() = runTest {
+        val inputGroupsWithoutBeta: List<LaunchableGroup> = listOf(
+            LaunchableGroup.Star,
+            inputListedGroups[0],
+            inputBuiltinGroup
+        )
+        val viewModel: LauncherViewModel = createViewModel()
+
+        viewModel.uiState.test {
+            expectHome()
+            viewModel.onRailPreview(index = railIndex(inputListedGroups[1]))
+            assertEquals(
+                LauncherUiState.AppList.Scrolling(group = inputListedGroups[1], railIndex = 2, isEditingFavorites = false),
+                expectMostRecentItem()
+            )
+            inputLaunchableState.value = createLaunchableState(groups = inputGroupsWithoutBeta)
+            awaitFirstMatching { state -> state is LauncherUiState.AppList.Scrolling }
+            viewModel.onRailReleased(index = railIndex(inputListedGroups[1]))
+            val actualAppList: LauncherUiState.AppList.Browsing =
+                awaitFirstMatching { state -> state is LauncherUiState.AppList.Browsing } as LauncherUiState.AppList.Browsing
+            assertEquals(listOf(inputListedGroups[0], inputBuiltinGroup), actualAppList.groups)
+            assertEquals(2, actualAppList.lazyListState.firstVisibleItemIndex)
+        }
+    }
+
+    @Test
+    fun `opens the previewed group when a release lands on another group`() = runTest {
+        val inputGroupsWithoutAlpha: List<LaunchableGroup> = listOf(
+            LaunchableGroup.Star,
+            inputListedGroups[1],
+            inputBuiltinGroup
+        )
+        val viewModel: LauncherViewModel = createViewModel()
+
+        viewModel.uiState.test {
+            expectHome()
+            viewModel.onRailPreview(index = railIndex(inputListedGroups[1]))
+            assertEquals(
+                LauncherUiState.AppList.Scrolling(group = inputListedGroups[1], railIndex = 2, isEditingFavorites = false),
+                expectMostRecentItem()
+            )
+            inputLaunchableState.value = createLaunchableState(groups = inputGroupsWithoutAlpha)
+            awaitFirstMatching { state -> state is LauncherUiState.AppList.Scrolling }
+            viewModel.onRailReleased(index = 2)
+            val actualAppList: LauncherUiState.AppList.Browsing =
+                awaitFirstMatching { state -> state is LauncherUiState.AppList.Browsing } as LauncherUiState.AppList.Browsing
+            assertEquals(listOf(inputListedGroups[1], inputBuiltinGroup), actualAppList.groups)
+            assertEquals(1, actualAppList.lazyListState.firstVisibleItemIndex)
+        }
+    }
+
+    @Test
+    fun `follows the Private Space container while scrolling`() = runTest {
+        val inputPrivateApp: App = createPrivateApp()
+        val inputLockedGroups: List<LaunchableGroup> = createPrivateSpaceGroups(privateSpace = LaunchableGroup.PrivateSpace.Locked)
+        val inputUnlockedGroups: List<LaunchableGroup> = createPrivateSpaceGroups(
+            privateSpace = LaunchableGroup.PrivateSpace.Unlocked(items = listOf(inputPrivateApp))
+        )
+        inputLaunchableState.value = createLaunchableState(groups = inputLockedGroups)
+        val viewModel: LauncherViewModel = createViewModel()
+
+        viewModel.uiState.test {
+            expectHome()
+            viewModel.onRailPreview(index = inputLockedGroups.lastIndex)
+            assertEquals(
+                LauncherUiState.AppList.Scrolling(
+                    group = LaunchableGroup.PrivateSpace.Locked,
+                    railIndex = 3,
+                    isEditingFavorites = false
+                ),
+                expectMostRecentItem()
+            )
+            inputLaunchableState.value = createLaunchableState(groups = inputUnlockedGroups)
+            val actualScrolling: LauncherUiState.AppList.Scrolling = awaitItem() as LauncherUiState.AppList.Scrolling
+            assertEquals(LaunchableGroup.PrivateSpace.Unlocked(items = listOf(inputPrivateApp)), actualScrolling.group)
+            assertEquals(3, actualScrolling.railIndex)
         }
     }
 
