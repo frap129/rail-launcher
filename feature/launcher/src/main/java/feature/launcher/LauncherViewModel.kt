@@ -208,6 +208,12 @@ private data class SearchState(val origin: LauncherMode, val query: String = "",
 private fun SearchResult.canBeTopResult(): Boolean =
     this !is SearchResult.ContactRow && this !is SearchResult.WebSuggestionRow && this !is SearchResult.PlayStoreRow
 
+/** The Rail index of the Star, which stands for Home. */
+internal const val HOME_RAIL_INDEX: Int = 0
+
+/** The Rail index of the first Listed group: the Star at [HOME_RAIL_INDEX] comes first. */
+internal const val FIRST_GROUP_RAIL_INDEX: Int = 1
+
 private data class RailNavigation(
     val mode: LauncherMode = LauncherMode.Home,
     val isScrolling: Boolean = false,
@@ -218,28 +224,60 @@ private data class RailNavigation(
     val search: SearchState? = null
 )
 
+/** A Listed group and the Rail index it sits at, with the Star at [HOME_RAIL_INDEX] before it. */
+private data class RailIndexedGroup(val group: LaunchableGroup.Listed, val railIndex: Int) {
+    /** The group's index among the listed groups; the App List draws it one item past the top spacer. */
+    val groupIndex: Int get() = groupIndexOf(railIndex = railIndex)
+}
+
+/** The Rail index of the Listed group at [groupIndex]: the Star at [HOME_RAIL_INDEX] comes first. */
+private fun railIndexOf(groupIndex: Int): Int = groupIndex + FIRST_GROUP_RAIL_INDEX
+
+/** The App List group index at [railIndex], the inverse of [railIndexOf]. */
+private fun groupIndexOf(railIndex: Int): Int = railIndex - FIRST_GROUP_RAIL_INDEX
+
+/** This Listed group at [railIndex], which the caller has checked against the Rail. */
+private fun LaunchableGroup.Listed.atRailIndex(railIndex: Int): RailIndexedGroup = RailIndexedGroup(group = this, railIndex = railIndex)
+
+/** The Listed group at [railIndex] in this list, clamped to it, or null when the list is empty. */
+private fun List<LaunchableGroup.Listed>.clampedGroupAt(railIndex: Int): RailIndexedGroup? {
+    if (isEmpty()) {
+        return null
+    }
+    val groupIndex: Int = groupIndexOf(railIndex = railIndex).coerceIn(0, lastIndex)
+    return this[groupIndex].atRailIndex(railIndex = railIndexOf(groupIndex = groupIndex))
+}
+
+/** The group under [groupKey] with its Rail index, or null when this list holds none. */
+private fun List<LaunchableGroup.Listed>.groupWithKey(groupKey: String): RailIndexedGroup? {
+    val groupIndex: Int = indexOfFirst { group -> group.appListKey() == groupKey }
+    if (groupIndex < 0) {
+        return null
+    }
+    return this[groupIndex].atRailIndex(railIndex = railIndexOf(groupIndex = groupIndex))
+}
+
+/** The first Listed group on the Rail, or null when this list holds none. */
+private fun List<LaunchableGroup.Listed>.firstGroup(): RailIndexedGroup? = clampedGroupAt(railIndex = railIndexOf(groupIndex = 0))
+
+/** [railIndex] clamped to the Rail: the Star at [HOME_RAIL_INDEX] first, then every group in this list. */
+private fun List<LaunchableGroup.Listed>.clampRailIndex(railIndex: Int): Int =
+    railIndex.coerceIn(HOME_RAIL_INDEX, railIndexOf(groupIndex = lastIndex))
+
 /**
- * The group [groups] holds under [selectedGroupKey], so a new Launchable State never shows a
- * stale group, or, when the key is gone, the group at [touchedRailIndex] clamped to the listed
- * groups. Null when nothing is selected or no listed group is left.
+ * The group a new Launchable State shows, so it never shows a stale group: the group under
+ * [selectedGroupKey], or, when the key is gone, the group at [touchedRailIndex] clamped to the
+ * listed groups. Null when nothing is selected or no listed group is left.
  */
 private fun resolveSelectedGroup(
     selectedGroupKey: String?,
     groups: List<LaunchableGroup.Listed>,
     touchedRailIndex: Int
-): LaunchableGroup.Listed? {
+): RailIndexedGroup? {
     if (selectedGroupKey == null) {
         return null
     }
-    val groupWithKey: LaunchableGroup.Listed? = groups.firstOrNull { group -> group.appListKey() == selectedGroupKey }
-    if (groupWithKey != null) {
-        return groupWithKey
-    }
-    if (groups.isEmpty()) {
-        return null
-    }
-    val listedIndex: Int = (touchedRailIndex - FIRST_GROUP_RAIL_INDEX).coerceIn(0, groups.lastIndex)
-    return groups[listedIndex]
+    return groups.groupWithKey(groupKey = selectedGroupKey) ?: groups.clampedGroupAt(railIndex = touchedRailIndex)
 }
 
 /**
@@ -331,7 +369,7 @@ private fun toLauncherUiState(
     }
     val listedGroups: List<LaunchableGroup.Listed> = state.listedGroupsFor(includeHidden = isEditingFavorites)
     if (navigation.isScrolling) {
-        val selected: LaunchableGroup.Listed? = resolveSelectedGroup(
+        val selected: RailIndexedGroup? = resolveSelectedGroup(
             selectedGroupKey = navigation.selectedGroupKey,
             groups = listedGroups,
             touchedRailIndex = navigation.touchedRailIndex
@@ -339,10 +377,9 @@ private fun toLauncherUiState(
         return if (selected == null) {
             LauncherUiState.Loading
         } else {
-            val railIndex: Int = listedGroups.indexOfFirst { group -> group.appListKey() == selected.appListKey() } + FIRST_GROUP_RAIL_INDEX
             LauncherUiState.AppList.Scrolling(
-                group = selected,
-                railIndex = railIndex,
+                group = selected.group,
+                railIndex = selected.railIndex,
                 isEditingFavorites = isEditingFavorites
             )
         }
@@ -1130,61 +1167,68 @@ class LauncherViewModel(
             showHome(resetScroll = false)
             return
         }
-        val group: LaunchableGroup.Listed = launchableState.value
-            .listedGroupsFor(includeHidden = isEditingFavorites.value)
-            .firstOrNull()
-            ?: return
-        showAppList(group = group, isScrolling = false, touchedRailIndex = FIRST_GROUP_RAIL_INDEX)
-    }
-
-    private fun handleRailGroup(index: Int, isScrolling: Boolean) {
-        when (val group = railGroupFor(index = index, isReleasing = !isScrolling) ?: return) {
-            LaunchableGroup.Star -> showHomeFromRail()
-            is LaunchableGroup.Listed -> showAppList(group = group, isScrolling = isScrolling, touchedRailIndex = index)
-        }
+        val listedGroups: List<LaunchableGroup.Listed> = launchableState.value.listedGroupsFor(includeHidden = isEditingFavorites.value)
+        val group: RailIndexedGroup = listedGroups.firstGroup() ?: return
+        showAppList(group = group, listedGroups = listedGroups, isScrolling = false)
     }
 
     /**
-     * The group a Rail event at [index] acts on, resolved against the groups the Rail shows. A
-     * release while scrubbing acts on the group the scrub showed, re-resolved by its Group key,
-     * so a Launchable State change that shortens the Rail still opens the group the user
-     * previewed; every other event resolves [index].
+     * Acts on a Rail touch at [index]. A release while scrubbing opens the group the scrub showed,
+     * re-resolved by its Group key, so a Launchable State change that shortens the Rail still
+     * opens the group the user previewed; every other touch acts on the group the Rail shows there.
      */
-    private fun railGroupFor(index: Int, isReleasing: Boolean): LaunchableGroup? {
+    private fun handleRailGroup(index: Int, isScrolling: Boolean) {
         val state: LaunchableState = launchableState.value
-        val groups: List<LaunchableGroup> = state.railGroups(includeHidden = isEditingFavorites.value)
-        val groupAtRailIndex: LaunchableGroup? = groups.getOrNull(index)
-        if (!isReleasing || !navigation.value.isScrolling) {
-            if (groupAtRailIndex == null) {
-                Timber.w("Ignoring Rail index %d outside %d groups", index, groups.size)
+        if (!isScrolling && navigation.value.isScrolling) {
+            if (!state.canShowAppList) {
+                return
             }
-            return groupAtRailIndex
+            val listedGroups: List<LaunchableGroup.Listed> = state.listedGroupsFor(includeHidden = isEditingFavorites.value)
+            val selected: RailIndexedGroup = resolveSelectedGroup(
+                selectedGroupKey = navigation.value.selectedGroupKey,
+                groups = listedGroups,
+                touchedRailIndex = navigation.value.touchedRailIndex
+            ) ?: return
+            // The released index stays the Last touched Rail index when the group opened has moved.
+            showAppList(group = selected, listedGroups = listedGroups, isScrolling = false, touchedRailIndex = index)
+            return
         }
-        return resolveSelectedGroup(
-            selectedGroupKey = navigation.value.selectedGroupKey,
-            groups = groups.filterIsInstance<LaunchableGroup.Listed>(),
-            touchedRailIndex = navigation.value.touchedRailIndex
-        ) ?: groupAtRailIndex
+        val railGroups: List<LaunchableGroup> = state.railGroups(includeHidden = isEditingFavorites.value)
+        when (val railGroup = railGroups.getOrNull(index)) {
+            null -> Timber.w("Ignoring Rail index %d outside %d groups", index, railGroups.size)
+
+            LaunchableGroup.Star -> showHomeFromRail()
+
+            is LaunchableGroup.Listed -> showAppList(
+                group = railGroup.atRailIndex(railIndex = index),
+                listedGroups = state.listedGroupsFor(includeHidden = isEditingFavorites.value),
+                isScrolling = isScrolling
+            )
+        }
     }
 
-    private fun showAppList(group: LaunchableGroup.Listed, isScrolling: Boolean, touchedRailIndex: Int) {
-        val state: LaunchableState = launchableState.value
-        val listedGroups: List<LaunchableGroup.Listed> = state.listedGroupsFor(includeHidden = isEditingFavorites.value)
+    private fun showAppList(
+        group: RailIndexedGroup,
+        listedGroups: List<LaunchableGroup.Listed>,
+        isScrolling: Boolean,
+        touchedRailIndex: Int = group.railIndex
+    ) {
+        // Builds the scroll state before update so a retried update cannot build a second one.
         val appListState: LazyListState? = if (isScrolling) {
             null
         } else {
             createReleasedAppListState(
-                groupIndex = listedGroups.indexOfFirst { listed -> listed == group },
+                groupIndex = group.groupIndex,
                 listStartOffsetPx = listStartOffsetPx
             )
         }
         navigation.update { current ->
             toAppListNavigation(
                 current = current,
-                group = group,
+                group = group.group,
                 isScrolling = isScrolling,
                 appListState = appListState ?: current.appListState,
-                touchedRailIndex = touchedRailIndex.coerceIn(HOME_RAIL_INDEX, listedGroups.size)
+                touchedRailIndex = listedGroups.clampRailIndex(railIndex = touchedRailIndex)
             )
         }
     }
