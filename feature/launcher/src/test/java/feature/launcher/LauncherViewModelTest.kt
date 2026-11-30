@@ -66,6 +66,7 @@ import core.data.testing.TEST_ALPHA_WEB_SUGGESTION_URL
 import core.data.testing.TEST_BETA_WEB_SUGGESTION
 import core.data.testing.TEST_BETA_WEB_SUGGESTION_URL
 import core.data.testing.TEST_CALCULATOR_QUERY
+import core.data.testing.TEST_CALCULATOR_VALUE
 import core.data.testing.TEST_GOOGLE_PLAY_STORE_SETTINGS
 import core.data.testing.TEST_GOOGLE_SETTINGS
 import core.data.testing.TEST_NOTIFICATION_KEY
@@ -132,6 +133,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -264,10 +266,26 @@ class LauncherViewModelTest {
     )
     private val inputGroups: List<LaunchableGroup> = listOf(LaunchableGroup.Star) + inputListedGroups
     private val inputItem: Launchable = inputListedGroups.first().items.first()
+    private val inputUpdatedGroup: LaunchableGroup.InitialGroup = LaunchableGroup.InitialGroup(
+        label = inputListedGroups[1].label,
+        items = listOf(createRailLaunchable(name = "Bravo"))
+    )
+    private val inputUpdatedGroups: List<LaunchableGroup> = inputGroups.map { group ->
+        if (group == inputListedGroups[1]) inputUpdatedGroup else group
+    }
+    private val inputGroupsWithoutAlpha: List<LaunchableGroup> =
+        inputGroups.filterNot { group -> group == inputListedGroups[0] }
+    private val inputGroupsWithoutBeta: List<LaunchableGroup> =
+        inputGroups.filterNot { group -> group == inputListedGroups[1] }
+    private val inputStarAndFirstListedGroups: List<LaunchableGroup> = inputGroups.take(2)
     private val inputLastKnownApp: App = createApp(name = "Last-known", packageName = "com.example.last-known")
-    private val inputLastKnownState: LaunchableState = createLoadedLaunchableState(
-        launchables = listOf(inputLastKnownApp),
-        readiness = LaunchableReadiness.LastKnownAppListReady
+    private val inputLastKnownState: LaunchableState = createLastKnownAppListState()
+    private val inputLastKnownSearchState: LaunchableState = createLastKnownAppListState(
+        groups = listOf(
+            LaunchableGroup.Star,
+            LaunchableGroup.InitialGroup(label = "A", items = listOf(inputLastKnownApp)),
+            inputBuiltinGroup
+        )
     )
     private val inputRailItems: List<GroupMark> = listOf(
         GroupMark.Label("★"),
@@ -396,10 +414,7 @@ class LauncherViewModelTest {
             inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = LaunchableReadiness.Loading)
             val viewModel: LauncherViewModel = createViewModel()
             viewModel.railItems.test {
-                assertEquals(
-                    listOf(GroupMark.Label("★")),
-                    awaitRailItems(listOf(GroupMark.Label("★")))
-                )
+                awaitRailItems(listOf(GroupMark.Label("★")))
                 inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = LaunchableReadiness.HomeReady)
                 runCurrent()
                 assertEquals(listOf(GroupMark.Label("★")), viewModel.railItems.value)
@@ -490,7 +505,7 @@ class LauncherViewModelTest {
                 assertSame(actualHome, viewModel.uiState.value)
             }
             viewModel.railItems.test {
-                assertEquals(listOf(GroupMark.Label("★")), awaitRailItems(listOf(GroupMark.Label("★"))))
+                awaitRailItems(listOf(GroupMark.Label("★")))
             }
         }
     }
@@ -498,26 +513,15 @@ class LauncherViewModelTest {
     @Test
     fun `shows every Rail mark and opens the App List from Last-known App List readiness`() {
         runTest {
-            inputLaunchableState.value = createLaunchableState(
-                groups = inputGroups,
-                readiness = LaunchableReadiness.LastKnownAppListReady
-            )
+            inputLaunchableState.value = inputLastKnownState
             val viewModel: LauncherViewModel = createViewModel()
             viewModel.railItems.test {
-                assertEquals(inputRailItems, awaitRailItems(inputRailItems))
+                awaitRailItems(inputRailItems)
             }
             viewModel.uiState.test {
                 expectHome()
-                viewModel.onRailPreview(index = railIndex(inputListedGroups[0]))
-                assertEquals(
-                    LauncherUiState.AppList.Scrolling(group = inputListedGroups[0], railIndex = 1, isEditingFavorites = false),
-                    expectMostRecentItem()
-                )
-                viewModel.onRailPreview(index = railIndex(inputListedGroups[1]))
-                assertEquals(
-                    LauncherUiState.AppList.Scrolling(group = inputListedGroups[1], railIndex = 2, isEditingFavorites = false),
-                    expectMostRecentItem()
-                )
+                previewRailAndExpectScrolling(viewModel = viewModel, group = inputListedGroups[0], index = railIndex(inputListedGroups[0]))
+                previewRailAndExpectScrolling(viewModel = viewModel, group = inputListedGroups[1], index = railIndex(inputListedGroups[1]))
                 viewModel.onRailReleased(index = railIndex(inputListedGroups[1]))
                 val actualAppList: LauncherUiState.AppList.Browsing = expectAppList()
 
@@ -529,10 +533,7 @@ class LauncherViewModelTest {
 
     @Test
     fun `opens the Last-known App List through the swipe toggle at its readiness`() = runTest {
-        inputLaunchableState.value = createLaunchableState(
-            groups = inputGroups,
-            readiness = LaunchableReadiness.LastKnownAppListReady
-        )
+        inputLaunchableState.value = inputLastKnownState
         val viewModel: LauncherViewModel = createViewModel()
 
         viewModel.uiState.test {
@@ -567,7 +568,7 @@ class LauncherViewModelTest {
 
     @Test
     fun `shows Search suggestions from the Search history at Last-known App List readiness`() = runTest {
-        inputLaunchableState.value = inputLastKnownState
+        inputLaunchableState.value = inputLastKnownSearchState
         mockSearchHistoryRepository.recordLaunch(key = inputLastKnownApp.key)
         advanceUntilIdle()
         val viewModel: LauncherViewModel = createViewModel()
@@ -592,15 +593,14 @@ class LauncherViewModelTest {
             shortLabel = "New message",
             longLabel = "New message"
         )
-        inputLaunchableState.value = createLaunchableState(
+        inputLaunchableState.value = createLastKnownAppListState(
             groups = listOf(
                 LaunchableGroup.Star,
                 LaunchableGroup.InitialGroup(label = "L", items = listOf(inputLastKnownApp)),
                 LaunchableGroup.InitialGroup(label = "P", items = listOf(inputFolder)),
                 LaunchableGroup.InitialGroup(label = "N", items = listOf(inputShortcut)),
                 inputBuiltinGroup
-            ),
-            readiness = LaunchableReadiness.LastKnownAppListReady
+            )
         )
         val viewModel: LauncherViewModel = createViewModel()
 
@@ -620,7 +620,7 @@ class LauncherViewModelTest {
         val inputLiveApp: App = createApp(name = "Last-known Live", packageName = "com.example.live")
         val expectedLastKnownResult: SearchResult.LaunchableResult = createLaunchableResult(inputLastKnownApp)
         val expectedLiveResult: SearchResult.LaunchableResult = createLaunchableResult(inputLiveApp)
-        inputLaunchableState.value = inputLastKnownState
+        inputLaunchableState.value = inputLastKnownSearchState
         val viewModel: LauncherViewModel = createViewModel()
 
         viewModel.uiState.test {
@@ -1363,44 +1363,12 @@ class LauncherViewModelTest {
             val viewModel: LauncherViewModel = createViewModel()
             viewModel.uiState.test {
                 expectHome()
-                viewModel.onRailPreview(index = 1)
-                assertEquals(
-                    LauncherUiState.AppList.Scrolling(
-                        group = inputDigitGroup,
-                        railIndex = 1,
-                        isEditingFavorites = false
-                    ),
-                    expectMostRecentItem()
-                )
-                viewModel.onRailPreview(index = 2)
-                assertEquals(
-                    LauncherUiState.AppList.Scrolling(
-                        group = inputListedGroups[0],
-                        railIndex = 2,
-                        isEditingFavorites = false
-                    ),
-                    expectMostRecentItem()
-                )
+                previewRailAndExpectScrolling(viewModel = viewModel, group = inputDigitGroup, index = 1)
+                previewRailAndExpectScrolling(viewModel = viewModel, group = inputListedGroups[0], index = 2)
                 viewModel.onRailPreview(index = 0)
                 expectHome()
-                viewModel.onRailPreview(index = 3)
-                assertEquals(
-                    LauncherUiState.AppList.Scrolling(
-                        group = inputListedGroups[1],
-                        railIndex = 3,
-                        isEditingFavorites = false
-                    ),
-                    expectMostRecentItem()
-                )
-                viewModel.onRailPreview(index = 4)
-                assertEquals(
-                    LauncherUiState.AppList.Scrolling(
-                        group = inputBuiltinGroup,
-                        railIndex = 4,
-                        isEditingFavorites = false
-                    ),
-                    expectMostRecentItem()
-                )
+                previewRailAndExpectScrolling(viewModel = viewModel, group = inputListedGroups[1], index = 3)
+                previewRailAndExpectScrolling(viewModel = viewModel, group = inputBuiltinGroup, index = 4)
                 viewModel.onRailReleased(index = 4)
                 assertEquals(4, expectAppList().lazyListState.firstVisibleItemIndex)
             }
@@ -1420,35 +1388,17 @@ class LauncherViewModelTest {
         val viewModel: LauncherViewModel = createViewModel()
         viewModel.uiState.test {
             expectHome()
-            viewModel.onRailPreview(index = 2)
-            val actualScrolling: LauncherUiState.AppList.Scrolling =
-                expectMostRecentItem() as LauncherUiState.AppList.Scrolling
-            assertEquals(inputBuiltinGroup, actualScrolling.group)
-            assertEquals(2, actualScrolling.railIndex)
+            previewRailAndExpectScrolling(viewModel = viewModel, group = inputBuiltinGroup, index = 2)
         }
     }
 
     @Test
     fun `shows the selected group's current Launchables after they change`() = runTest {
-        val inputUpdatedGroup: LaunchableGroup.InitialGroup = LaunchableGroup.InitialGroup(
-            label = inputListedGroups[1].label,
-            items = listOf(createRailLaunchable(name = "Bravo"))
-        )
-        val inputUpdatedGroups: List<LaunchableGroup> = listOf(
-            LaunchableGroup.Star,
-            inputListedGroups[0],
-            inputUpdatedGroup,
-            inputBuiltinGroup
-        )
         val viewModel: LauncherViewModel = createViewModel()
 
         viewModel.uiState.test {
             expectHome()
-            viewModel.onRailPreview(index = railIndex(inputListedGroups[1]))
-            assertEquals(
-                LauncherUiState.AppList.Scrolling(group = inputListedGroups[1], railIndex = 2, isEditingFavorites = false),
-                expectMostRecentItem()
-            )
+            previewRailAndExpectScrolling(viewModel = viewModel, group = inputListedGroups[1], index = railIndex(inputListedGroups[1]))
             inputLaunchableState.value = createLaunchableState(groups = inputUpdatedGroups)
             val actualScrolling: LauncherUiState.AppList.Scrolling = awaitItem() as LauncherUiState.AppList.Scrolling
             assertEquals(inputUpdatedGroup, actualScrolling.group)
@@ -1469,19 +1419,12 @@ class LauncherViewModelTest {
             inputListedGroups[1],
             inputBuiltinGroup
         )
-        inputLaunchableState.value = createLaunchableState(
-            groups = inputGroups,
-            readiness = LaunchableReadiness.LastKnownAppListReady
-        )
+        inputLaunchableState.value = inputLastKnownState
         val viewModel: LauncherViewModel = createViewModel()
 
         viewModel.uiState.test {
             expectHome()
-            viewModel.onRailPreview(index = railIndex(inputListedGroups[1]))
-            assertEquals(
-                LauncherUiState.AppList.Scrolling(group = inputListedGroups[1], railIndex = 2, isEditingFavorites = false),
-                expectMostRecentItem()
-            )
+            previewRailAndExpectScrolling(viewModel = viewModel, group = inputListedGroups[1], index = railIndex(inputListedGroups[1]))
             inputLaunchableState.value = createLaunchableState(
                 groups = inputShiftedGroups,
                 readiness = LaunchableReadiness.AppListReady
@@ -1498,26 +1441,17 @@ class LauncherViewModelTest {
                 GroupMark.Label("B"),
                 GroupMark.Label("⌂")
             )
-            assertEquals(expectedRailItems, awaitRailItems(expectedRailItems))
+            awaitRailItems(expectedRailItems)
         }
     }
 
     @Test
     fun `follows the selected Group key when a group before it is removed`() = runTest {
-        val inputGroupsWithoutAlpha: List<LaunchableGroup> = listOf(
-            LaunchableGroup.Star,
-            inputListedGroups[1],
-            inputBuiltinGroup
-        )
         val viewModel: LauncherViewModel = createViewModel()
 
         viewModel.uiState.test {
             expectHome()
-            viewModel.onRailPreview(index = railIndex(inputListedGroups[1]))
-            assertEquals(
-                LauncherUiState.AppList.Scrolling(group = inputListedGroups[1], railIndex = 2, isEditingFavorites = false),
-                expectMostRecentItem()
-            )
+            previewRailAndExpectScrolling(viewModel = viewModel, group = inputListedGroups[1], index = railIndex(inputListedGroups[1]))
             inputLaunchableState.value = createLaunchableState(groups = inputGroupsWithoutAlpha)
             val actualScrolling: LauncherUiState.AppList.Scrolling = awaitItem() as LauncherUiState.AppList.Scrolling
             assertEquals(inputListedGroups[1], actualScrolling.group)
@@ -1527,16 +1461,6 @@ class LauncherViewModelTest {
 
     @Test
     fun `shows a browsed group's current Launchables after they change`() = runTest {
-        val inputUpdatedGroup: LaunchableGroup.InitialGroup = LaunchableGroup.InitialGroup(
-            label = inputListedGroups[1].label,
-            items = listOf(createRailLaunchable(name = "Bravo"))
-        )
-        val inputUpdatedGroups: List<LaunchableGroup> = listOf(
-            LaunchableGroup.Star,
-            inputListedGroups[0],
-            inputUpdatedGroup,
-            inputBuiltinGroup
-        )
         val viewModel: LauncherViewModel = createViewModel()
 
         viewModel.uiState.test {
@@ -1553,20 +1477,11 @@ class LauncherViewModelTest {
 
     @Test
     fun `moves the selected group to the last touched Rail index when its Group key is gone`() = runTest {
-        val inputGroupsWithoutBeta: List<LaunchableGroup> = listOf(
-            LaunchableGroup.Star,
-            inputListedGroups[0],
-            inputBuiltinGroup
-        )
         val viewModel: LauncherViewModel = createViewModel()
 
         viewModel.uiState.test {
             expectHome()
-            viewModel.onRailPreview(index = railIndex(inputListedGroups[1]))
-            assertEquals(
-                LauncherUiState.AppList.Scrolling(group = inputListedGroups[1], railIndex = 2, isEditingFavorites = false),
-                expectMostRecentItem()
-            )
+            previewRailAndExpectScrolling(viewModel = viewModel, group = inputListedGroups[1], index = railIndex(inputListedGroups[1]))
             inputLaunchableState.value = createLaunchableState(groups = inputGroupsWithoutBeta)
             val actualScrolling: LauncherUiState.AppList.Scrolling = awaitItem() as LauncherUiState.AppList.Scrolling
             assertEquals(inputBuiltinGroup, actualScrolling.group)
@@ -1576,17 +1491,12 @@ class LauncherViewModelTest {
 
     @Test
     fun `clamps the last touched Rail index when the selected Group key is gone`() = runTest {
-        val inputShortenedGroups: List<LaunchableGroup> = listOf(LaunchableGroup.Star, inputListedGroups[0])
         val viewModel: LauncherViewModel = createViewModel()
 
         viewModel.uiState.test {
             expectHome()
-            viewModel.onRailPreview(index = railIndex(inputBuiltinGroup))
-            assertEquals(
-                LauncherUiState.AppList.Scrolling(group = inputBuiltinGroup, railIndex = 3, isEditingFavorites = false),
-                expectMostRecentItem()
-            )
-            inputLaunchableState.value = createLaunchableState(groups = inputShortenedGroups)
+            previewRailAndExpectScrolling(viewModel = viewModel, group = inputBuiltinGroup, index = railIndex(inputBuiltinGroup))
+            inputLaunchableState.value = createLaunchableState(groups = inputStarAndFirstListedGroups)
             val actualScrolling: LauncherUiState.AppList.Scrolling = awaitItem() as LauncherUiState.AppList.Scrolling
             assertEquals(inputListedGroups[0], actualScrolling.group)
             assertEquals(1, actualScrolling.railIndex)
@@ -1594,18 +1504,13 @@ class LauncherViewModelTest {
     }
 
     @Test
-    fun `opens the previewed group when a release lands outside the shortened Rail`() = runTest {
-        val inputGroupsWithoutBuiltin: List<LaunchableGroup> = listOf(LaunchableGroup.Star, inputListedGroups[0])
+    fun `opens the fallback group when a release lands outside the shortened Rail`() = runTest {
         val viewModel: LauncherViewModel = createViewModel()
 
         viewModel.uiState.test {
             expectHome()
-            viewModel.onRailPreview(index = railIndex(inputBuiltinGroup))
-            assertEquals(
-                LauncherUiState.AppList.Scrolling(group = inputBuiltinGroup, railIndex = 3, isEditingFavorites = false),
-                expectMostRecentItem()
-            )
-            inputLaunchableState.value = createLaunchableState(groups = inputGroupsWithoutBuiltin)
+            previewRailAndExpectScrolling(viewModel = viewModel, group = inputBuiltinGroup, index = railIndex(inputBuiltinGroup))
+            inputLaunchableState.value = createLaunchableState(groups = inputStarAndFirstListedGroups)
             awaitFirstMatching { state -> state is LauncherUiState.AppList.Scrolling }
             viewModel.onRailReleased(index = railIndex(inputBuiltinGroup))
             val actualAppList: LauncherUiState.AppList.Browsing =
@@ -1617,20 +1522,11 @@ class LauncherViewModelTest {
 
     @Test
     fun `opens the fallback group when a release lands inside the shortened Rail`() = runTest {
-        val inputGroupsWithoutBeta: List<LaunchableGroup> = listOf(
-            LaunchableGroup.Star,
-            inputListedGroups[0],
-            inputBuiltinGroup
-        )
         val viewModel: LauncherViewModel = createViewModel()
 
         viewModel.uiState.test {
             expectHome()
-            viewModel.onRailPreview(index = railIndex(inputListedGroups[1]))
-            assertEquals(
-                LauncherUiState.AppList.Scrolling(group = inputListedGroups[1], railIndex = 2, isEditingFavorites = false),
-                expectMostRecentItem()
-            )
+            previewRailAndExpectScrolling(viewModel = viewModel, group = inputListedGroups[1], index = railIndex(inputListedGroups[1]))
             inputLaunchableState.value = createLaunchableState(groups = inputGroupsWithoutBeta)
             awaitFirstMatching { state -> state is LauncherUiState.AppList.Scrolling }
             viewModel.onRailReleased(index = railIndex(inputListedGroups[1]))
@@ -1643,20 +1539,11 @@ class LauncherViewModelTest {
 
     @Test
     fun `opens the previewed group when a release lands on another group`() = runTest {
-        val inputGroupsWithoutAlpha: List<LaunchableGroup> = listOf(
-            LaunchableGroup.Star,
-            inputListedGroups[1],
-            inputBuiltinGroup
-        )
         val viewModel: LauncherViewModel = createViewModel()
 
         viewModel.uiState.test {
             expectHome()
-            viewModel.onRailPreview(index = railIndex(inputListedGroups[1]))
-            assertEquals(
-                LauncherUiState.AppList.Scrolling(group = inputListedGroups[1], railIndex = 2, isEditingFavorites = false),
-                expectMostRecentItem()
-            )
+            previewRailAndExpectScrolling(viewModel = viewModel, group = inputListedGroups[1], index = railIndex(inputListedGroups[1]))
             inputLaunchableState.value = createLaunchableState(groups = inputGroupsWithoutAlpha)
             awaitFirstMatching { state -> state is LauncherUiState.AppList.Scrolling }
             viewModel.onRailReleased(index = 2)
@@ -1679,14 +1566,10 @@ class LauncherViewModelTest {
 
         viewModel.uiState.test {
             expectHome()
-            viewModel.onRailPreview(index = inputLockedGroups.lastIndex)
-            assertEquals(
-                LauncherUiState.AppList.Scrolling(
-                    group = LaunchableGroup.PrivateSpace.Locked,
-                    railIndex = 3,
-                    isEditingFavorites = false
-                ),
-                expectMostRecentItem()
+            previewRailAndExpectScrolling(
+                viewModel = viewModel,
+                group = LaunchableGroup.PrivateSpace.Locked,
+                index = inputLockedGroups.lastIndex
             )
             inputLaunchableState.value = createLaunchableState(groups = inputUnlockedGroups)
             val actualScrolling: LauncherUiState.AppList.Scrolling = awaitItem() as LauncherUiState.AppList.Scrolling
@@ -1859,8 +1742,11 @@ class LauncherViewModelTest {
             expectHome()
             viewModel.onRailReleased(index = railIndex(inputListedGroups[1]))
             expectAppList()
-            viewModel.onRailPreview(index = railIndex(inputListedGroups[1]))
-            expectState<LauncherUiState.AppList.Scrolling>()
+            previewRailAndExpectScrolling(
+                viewModel = viewModel,
+                group = inputListedGroups[1],
+                index = railIndex(inputListedGroups[1])
+            )
             assertEquals(LauncherRowTarget.OpenLaunchable(listedItem(1)), viewModel.rowTargetForOpenIndex(index = 0))
             assertNull(viewModel.rowTargetForOpenIndex(index = 1))
         }
@@ -1893,8 +1779,11 @@ class LauncherViewModelTest {
             assertEquals(LauncherRowTarget.OpenLaunchable(listedItem(2)), viewModel.rowTargetForOpenIndex(index = 1))
             assertEquals(LauncherRowTarget.UnlockPrivateSpace, viewModel.rowTargetForOpenIndex(index = 2))
             assertNull(viewModel.rowTargetForOpenIndex(index = 3))
-            viewModel.onRailPreview(index = inputGroups.lastIndex)
-            expectState<LauncherUiState.AppList.Scrolling>()
+            previewRailAndExpectScrolling(
+                viewModel = viewModel,
+                group = LaunchableGroup.PrivateSpace.Locked,
+                index = inputGroups.lastIndex
+            )
             assertEquals(LauncherRowTarget.UnlockPrivateSpace, viewModel.rowTargetForOpenIndex(index = 0))
         }
     }
@@ -2020,11 +1909,7 @@ class LauncherViewModelTest {
         runTest {
             val viewModel: LauncherViewModel = createViewModel()
             viewModel.uiState.test {
-                viewModel.onRailPreview(railIndex(inputListedGroups[1]))
-                assertEquals(
-                    LauncherUiState.AppList.Scrolling(group = inputListedGroups[1], railIndex = 2, isEditingFavorites = false),
-                    expectMostRecentItem()
-                )
+                previewRailAndExpectScrolling(viewModel = viewModel, group = inputListedGroups[1], index = railIndex(inputListedGroups[1]))
             }
         }
     }
@@ -2035,11 +1920,7 @@ class LauncherViewModelTest {
             val viewModel: LauncherViewModel = createViewModel()
             viewModel.uiState.test {
                 viewModel.onRailPreview(railIndex(inputListedGroups[0]))
-                viewModel.onRailPreview(railIndex(inputListedGroups[2]))
-                assertEquals(
-                    LauncherUiState.AppList.Scrolling(group = inputListedGroups[2], railIndex = 3, isEditingFavorites = false),
-                    expectMostRecentItem()
-                )
+                previewRailAndExpectScrolling(viewModel = viewModel, group = inputListedGroups[2], index = railIndex(inputListedGroups[2]))
             }
         }
     }
@@ -2066,11 +1947,7 @@ class LauncherViewModelTest {
             val viewModel: LauncherViewModel = createViewModel()
             viewModel.uiState.test {
                 expectHome()
-                viewModel.onRailPreview(railIndex(inputListedGroups[1]))
-                assertEquals(
-                    LauncherUiState.AppList.Scrolling(group = inputListedGroups[1], railIndex = 2, isEditingFavorites = false),
-                    expectMostRecentItem()
-                )
+                previewRailAndExpectScrolling(viewModel = viewModel, group = inputListedGroups[1], index = railIndex(inputListedGroups[1]))
                 viewModel.onRailPreview(railIndex(LaunchableGroup.Star))
                 viewModel.onRailReleased(railIndex(LaunchableGroup.Star))
                 expectHome()
@@ -2098,18 +1975,10 @@ class LauncherViewModelTest {
             val viewModel: LauncherViewModel = createViewModel()
             viewModel.uiState.test {
                 expectHome()
-                viewModel.onRailPreview(railIndex(inputListedGroups[0]))
-                assertEquals(
-                    LauncherUiState.AppList.Scrolling(group = inputListedGroups[0], railIndex = 1, isEditingFavorites = false),
-                    expectMostRecentItem()
-                )
+                previewRailAndExpectScrolling(viewModel = viewModel, group = inputListedGroups[0], index = railIndex(inputListedGroups[0]))
                 viewModel.onRailPreview(railIndex(LaunchableGroup.Star))
                 expectHome()
-                viewModel.onRailPreview(railIndex(inputListedGroups[2]))
-                assertEquals(
-                    LauncherUiState.AppList.Scrolling(group = inputListedGroups[2], railIndex = 3, isEditingFavorites = false),
-                    expectMostRecentItem()
-                )
+                previewRailAndExpectScrolling(viewModel = viewModel, group = inputListedGroups[2], index = railIndex(inputListedGroups[2]))
                 viewModel.onRailReleased(railIndex(inputListedGroups[2]))
                 val actualAppListState: LauncherUiState.AppList.Browsing = expectAppList()
                 assertEquals(3, actualAppListState.lazyListState.firstVisibleItemIndex)
@@ -2187,11 +2056,7 @@ class LauncherViewModelTest {
             val viewModel: LauncherViewModel = createViewModel()
             viewModel.uiState.test {
                 expectHome()
-                viewModel.onRailPreview(railIndex(inputListedGroups[1]))
-                assertEquals(
-                    LauncherUiState.AppList.Scrolling(group = inputListedGroups[1], railIndex = 2, isEditingFavorites = false),
-                    expectMostRecentItem()
-                )
+                previewRailAndExpectScrolling(viewModel = viewModel, group = inputListedGroups[1], index = railIndex(inputListedGroups[1]))
                 viewModel.onBack()
                 expectHome()
             }
@@ -2300,14 +2165,13 @@ class LauncherViewModelTest {
     fun `lists a Hidden app in the App List while editing Favorites`() = runTest {
         val inputHiddenApp: App = createApp(name = "Zulu", packageName = "com.example.zulu")
         val inputVisibleApp: App = createApp(name = "Alpha", packageName = "com.example.alpha")
-        inputLaunchableState.value = createLaunchableState(
+        inputLaunchableState.value = createLastKnownAppListState(
             groups = listOf(
                 LaunchableGroup.Star,
                 LaunchableGroup.InitialGroup(label = "A", items = listOf(inputVisibleApp)),
                 LaunchableGroup.InitialGroup(label = "Z", items = listOf(inputHiddenApp)),
                 inputBuiltinGroup
             ),
-            readiness = LaunchableReadiness.LastKnownAppListReady,
             hiddenKeys = setOf(inputHiddenApp.key)
         )
         val viewModel: LauncherViewModel = createViewModel()
@@ -2722,10 +2586,11 @@ class LauncherViewModelTest {
             viewModel.uiState.test {
                 expectHome()
                 viewModel.editFavorites()
-                viewModel.onRailPreview(railIndex(inputListedGroups[1]))
-                assertEquals(
-                    LauncherUiState.AppList.Scrolling(group = inputListedGroups[1], railIndex = 2, isEditingFavorites = true),
-                    expectMostRecentItem()
+                previewRailAndExpectScrolling(
+                    viewModel = viewModel,
+                    group = inputListedGroups[1],
+                    index = railIndex(inputListedGroups[1]),
+                    isEditingFavorites = true
                 )
             }
         }
@@ -3316,11 +3181,11 @@ class LauncherViewModelTest {
             awaitAppListMatching { groups -> groups.any { group -> group is LaunchableGroup.PrivateSpace } }
         }
         viewModel.railItems.test {
-            assertEquals(inputRailItems, awaitRailItems(inputRailItems))
+            awaitRailItems(inputRailItems)
             inputState.value = createLaunchableState(groups = inputHiddenGroups)
-            assertEquals(expectedHiddenRailItems, awaitRailItems(expectedHiddenRailItems))
+            awaitRailItems(expectedHiddenRailItems)
             inputState.value = createLaunchableState(groups = inputGroups)
-            assertEquals(inputRailItems, awaitRailItems(inputRailItems))
+            awaitRailItems(inputRailItems)
         }
     }
 
@@ -3448,7 +3313,7 @@ class LauncherViewModelTest {
     fun `does not restore a Favorite the repository stopped emitting`() {
         runTest {
             val inputState: MutableStateFlow<LaunchableState> = MutableStateFlow(
-                createLaunchableState(groups = listOf(LaunchableGroup.Star) + inputListedGroups.drop(1))
+                createLaunchableState(groups = inputGroupsWithoutAlpha)
             )
             val mockLaunchableRepository: ILaunchableRepository = createLaunchableRepositoryMock(inputState)
             val viewModel: LauncherViewModel = createViewModel(mockLaunchableRepository = mockLaunchableRepository)
@@ -3743,37 +3608,35 @@ class LauncherViewModelTest {
     }
 
     @Test
-    fun `waits for every source before showing a late Top result`() = runTest {
+    fun `waits for every source before showing a late Top result`() = forEachSearchShowingStage { readiness ->
         val inputApp: App = createApp(name = "New message", packageName = "com.example.messages")
         val inputTopShortcut: ShortcutLaunchable = createShortcut(
             packageName = "com.example.tasks",
             shortLabel = "New",
             longLabel = "New"
         )
-        for (readiness in searchShowingStages) {
-            inputLaunchableState.value = createLoadedLaunchableState(launchables = listOf(inputApp), readiness = readiness)
-            val fixture: SearchSourceFixture = createSearchSourceFixture(settings = Settings(searchAutoLaunch = true))
+        inputLaunchableState.value = createLoadedLaunchableState(launchables = listOf(inputApp), readiness = readiness)
+        val fixture: SearchSourceFixture = createSearchSourceFixture(settings = Settings(searchAutoLaunch = true))
 
-            fixture.viewModel.uiState.test {
-                expectHome()
-                fixture.viewModel.openSearch(startingQuery = "new")
-                fixture.emitSuggestionSources()
-                fixture.inputContacts.emit(emptyList())
-                runCurrent()
+        fixture.viewModel.uiState.test {
+            expectHome()
+            fixture.viewModel.openSearch(startingQuery = "new")
+            fixture.emitSuggestionSources()
+            fixture.inputContacts.emit(emptyList())
+            runCurrent()
 
-                val actualWaiting: LauncherUiState.Search = expectSearch()
-                assertTrue(actualWaiting.results.isEmpty())
-                assertNull(actualWaiting.topResult)
-                assertNull(actualWaiting.autoLaunchResult)
+            val actualWaiting: LauncherUiState.Search = expectSearch()
+            assertTrue(actualWaiting.results.isEmpty())
+            assertNull(actualWaiting.topResult)
+            assertNull(actualWaiting.autoLaunchResult)
 
-                fixture.inputShortcuts.emit(listOf(SearchShortcut(shortcut = inputTopShortcut, publisherName = "Tasks", isHidden = false)))
+            fixture.inputShortcuts.emit(listOf(SearchShortcut(shortcut = inputTopShortcut, publisherName = "Tasks", isHidden = false)))
 
-                val actualSearch: LauncherUiState.Search = awaitSearchWithResults()
-                assertEquals(createLaunchableResult(inputTopShortcut.copy(publisherName = "Tasks")), actualSearch.topResult)
-                assertEquals(2, actualSearch.results.size)
-                assertNull(actualSearch.autoLaunchResult)
-                cancelAndIgnoreRemainingEvents()
-            }
+            val actualSearch: LauncherUiState.Search = awaitSearchWithResults()
+            assertEquals(createLaunchableResult(inputTopShortcut.copy(publisherName = "Tasks")), actualSearch.topResult)
+            assertEquals(2, actualSearch.results.size)
+            assertNull(actualSearch.autoLaunchResult)
+            cancelAndIgnoreRemainingEvents()
         }
     }
 
@@ -4079,51 +3942,47 @@ class LauncherViewModelTest {
     }
 
     @Test
-    fun `Go opens the Top result and resets Search`() = runTest {
-        for (readiness in searchShowingStages) {
-            inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = readiness)
-            val viewModel: LauncherViewModel = createViewModel()
+    fun `Go opens the Top result and resets Search`() = forEachSearchShowingStage { readiness ->
+        inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = readiness)
+        val viewModel: LauncherViewModel = createViewModel()
 
-            viewModel.uiState.test {
-                expectHome()
-                viewModel.onRailReleased(railIndex(inputListedGroups[0]))
-                expectAppList()
-                openSearchFor(viewModel = viewModel, query = "al")
-                val actualSearch: LauncherUiState.Search = expectSearch()
-                assertEquals(launchableResults(inputItem), actualSearch.results)
-                assertEquals(createLaunchableResult(inputItem), actualSearch.topResult)
+        viewModel.uiState.test {
+            expectHome()
+            viewModel.onRailReleased(railIndex(inputListedGroups[0]))
+            expectAppList()
+            openSearchFor(viewModel = viewModel, query = "al")
+            val actualSearch: LauncherUiState.Search = expectSearch()
+            assertEquals(launchableResults(inputItem), actualSearch.results)
+            assertEquals(createLaunchableResult(inputItem), actualSearch.topResult)
 
-                val actualTopResult: SearchResult? = viewModel.onSearchGo("al")
-                assertEquals(createLaunchableResult(inputItem), actualTopResult)
-                assertTrue(viewModel.requestLaunch(inputItem))
+            val actualTopResult: SearchResult? = viewModel.onSearchGo("al")
+            assertEquals(createLaunchableResult(inputItem), actualTopResult)
+            assertTrue(viewModel.requestLaunch(inputItem))
 
-                viewModel.onLaunched(inputItem)
+            viewModel.onLaunched(inputItem)
 
-                expectAppList()
-                viewModel.openSearch()
-                assertEquals("", expectSearch().query)
-                cancelAndIgnoreRemainingEvents()
-            }
+            expectAppList()
+            viewModel.openSearch()
+            assertEquals("", expectSearch().query)
+            cancelAndIgnoreRemainingEvents()
         }
     }
 
     @Test
-    fun `Go returns the Calculator row when no Launchable matches`() = runTest {
-        for (readiness in searchShowingStages) {
-            inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = readiness)
-            val viewModel: LauncherViewModel = createViewModel()
+    fun `Go returns the Calculator row when no Launchable matches`() = forEachSearchShowingStage { readiness ->
+        inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = readiness)
+        val viewModel: LauncherViewModel = createViewModel()
 
-            viewModel.uiState.test {
-                expectHome()
-                openSearchFor(viewModel = viewModel, query = TEST_CALCULATOR_QUERY)
+        viewModel.uiState.test {
+            expectHome()
+            openSearchFor(viewModel = viewModel, query = TEST_CALCULATOR_QUERY)
 
-                val actualSearch: LauncherUiState.Search = expectSearch()
-                val expectedResult: SearchResult = SearchResult.CalculatorRow(expression = TEST_CALCULATOR_QUERY, value = "84")
-                assertEquals(listOf(expectedResult), actualSearch.results)
-                assertEquals(expectedResult, actualSearch.topResult)
-                assertEquals(expectedResult, viewModel.onSearchGo(TEST_CALCULATOR_QUERY))
-                cancelAndIgnoreRemainingEvents()
-            }
+            val actualSearch: LauncherUiState.Search = expectSearch()
+            val expectedResult: SearchResult = SearchResult.CalculatorRow(expression = TEST_CALCULATOR_QUERY, value = TEST_CALCULATOR_VALUE)
+            assertEquals(listOf(expectedResult), actualSearch.results)
+            assertEquals(expectedResult, actualSearch.topResult)
+            assertEquals(expectedResult, viewModel.onSearchGo(TEST_CALCULATOR_QUERY))
+            cancelAndIgnoreRemainingEvents()
         }
     }
 
@@ -4182,27 +4041,25 @@ class LauncherViewModelTest {
     }
 
     @Test
-    fun `Go opens nothing when no Search engine and only the Play Store row matches`() = runTest {
-        for (readiness in searchShowingStages) {
-            inputLaunchableState.value = createLoadedLaunchableState(launchables = emptyList(), readiness = readiness)
-            val viewModel: LauncherViewModel = createViewModel(
-                mockPreferencesRepository = createPreferencesRepositoryMock(settings = TEST_PLAY_STORE_SETTINGS)
+    fun `Go opens nothing when no Search engine and only the Play Store row matches`() = forEachSearchShowingStage { readiness ->
+        inputLaunchableState.value = createLoadedLaunchableState(launchables = emptyList(), readiness = readiness)
+        val viewModel: LauncherViewModel = createViewModel(
+            mockPreferencesRepository = createPreferencesRepositoryMock(settings = TEST_PLAY_STORE_SETTINGS)
+        )
+
+        viewModel.uiState.test {
+            expectHome()
+            openSearchFor(viewModel = viewModel, query = "unmatched")
+
+            val expectedResult: SearchResult = SearchResult.PlayStoreRow(
+                marketUrl = "market://search?q=unmatched",
+                webUrl = "https://play.google.com/store/search?q=unmatched&c=apps"
             )
-
-            viewModel.uiState.test {
-                expectHome()
-                openSearchFor(viewModel = viewModel, query = "unmatched")
-
-                val expectedResult: SearchResult = SearchResult.PlayStoreRow(
-                    marketUrl = "market://search?q=unmatched",
-                    webUrl = "https://play.google.com/store/search?q=unmatched&c=apps"
-                )
-                val actualSearch: LauncherUiState.Search = expectSearch()
-                assertEquals(listOf(expectedResult), actualSearch.results)
-                assertNull(actualSearch.topResult)
-                assertNull(viewModel.onSearchGo("unmatched"))
-                cancelAndIgnoreRemainingEvents()
-            }
+            val actualSearch: LauncherUiState.Search = expectSearch()
+            assertEquals(listOf(expectedResult), actualSearch.results)
+            assertNull(actualSearch.topResult)
+            assertNull(viewModel.onSearchGo("unmatched"))
+            cancelAndIgnoreRemainingEvents()
         }
     }
 
@@ -4225,20 +4082,18 @@ class LauncherViewModelTest {
     }
 
     @Test
-    fun `auto-launches the only Search result`() = runTest {
-        for (readiness in searchShowingStages) {
-            inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = readiness)
-            val viewModel: LauncherViewModel = createViewModelWithSettings(inputAutoLaunchRows)
+    fun `auto-launches the only Search result`() = forEachSearchShowingStage { readiness ->
+        inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = readiness)
+        val viewModel: LauncherViewModel = createViewModelWithSettings(inputAutoLaunchRows)
 
-            viewModel.uiState.test {
-                expectHome()
-                openSearchFor(viewModel = viewModel, query = "al")
+        viewModel.uiState.test {
+            expectHome()
+            openSearchFor(viewModel = viewModel, query = "al")
 
-                val actualResult: SearchResult.LaunchableResult = requireNotNull(expectSearch().autoLaunchResult)
-                assertEquals(createLaunchableResult(inputItem), actualResult)
-                assertTrue(viewModel.shouldAutoLaunch(actualResult))
-                cancelAndIgnoreRemainingEvents()
-            }
+            val actualResult: SearchResult.LaunchableResult = requireNotNull(expectSearch().autoLaunchResult)
+            assertEquals(createLaunchableResult(inputItem), actualResult)
+            assertTrue(viewModel.shouldAutoLaunch(actualResult))
+            cancelAndIgnoreRemainingEvents()
         }
     }
 
@@ -4271,13 +4126,13 @@ class LauncherViewModelTest {
 
     @Test
     fun `does not auto-launch while the Calculator row is showing`() = runTest {
-        val inputApp: App = createApp(name = "12*7", packageName = "com.example.calculator")
+        val inputApp: App = createApp(name = TEST_CALCULATOR_QUERY, packageName = "com.example.calculator")
         inputLaunchableState.value = createLoadedLaunchableState(listOf(inputApp))
         val viewModel: LauncherViewModel = createViewModelWithSettings(inputAutoLaunchRows)
         viewModel.uiState.test {
             expectHome()
             viewModel.openSearch()
-            viewModel.setSearchQuery("12*7")
+            viewModel.setSearchQuery(TEST_CALCULATOR_QUERY)
 
             assertNull(expectSearch().autoLaunchResult)
         }
@@ -4346,40 +4201,38 @@ class LauncherViewModelTest {
     }
 
     @Test
-    fun `appends Contact rows after the Launchable results and before the web rows`() = runTest {
+    fun `appends Contact rows after the Launchable results and before the web rows`() = forEachSearchShowingStage { readiness ->
         val inputContact: SearchContact = createSearchContact()
-        for (readiness in searchShowingStages) {
-            inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = readiness)
-            val viewModel: LauncherViewModel = createViewModel(
-                mockPreferencesRepository = createPreferencesRepositoryMock(
-                    settings = TEST_GOOGLE_PLAY_STORE_SETTINGS.copy(searchContacts = true)
-                ),
-                mockContactSearchSource = createContactSearchSourceMock(
-                    contacts = MutableStateFlow(listOf(inputContact)),
-                    hasPermission = MutableStateFlow(true)
-                )
+        inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = readiness)
+        val viewModel: LauncherViewModel = createViewModel(
+            mockPreferencesRepository = createPreferencesRepositoryMock(
+                settings = TEST_GOOGLE_PLAY_STORE_SETTINGS.copy(searchContacts = true)
+            ),
+            mockContactSearchSource = createContactSearchSourceMock(
+                contacts = MutableStateFlow(listOf(inputContact)),
+                hasPermission = MutableStateFlow(true)
             )
+        )
 
-            viewModel.uiState.test {
-                expectHome()
-                openSearchFor(viewModel = viewModel, query = "al")
-                val actualSearch: LauncherUiState.Search = awaitFirstMatching { state ->
-                    state is LauncherUiState.Search && state.results.any { result -> result is SearchResult.ContactRow }
-                } as LauncherUiState.Search
+        viewModel.uiState.test {
+            expectHome()
+            openSearchFor(viewModel = viewModel, query = "al")
+            val actualSearch: LauncherUiState.Search = awaitFirstMatching { state ->
+                state is LauncherUiState.Search && state.results.any { result -> result is SearchResult.ContactRow }
+            } as LauncherUiState.Search
 
-                assertEquals(
-                    launchableResults(inputItem) + listOf(
-                        SearchResult.ContactRow(contact = inputContact),
-                        SearchResult.WebSearchRow(url = "https://www.google.com/search?q=al"),
-                        SearchResult.PlayStoreRow(
-                            marketUrl = "market://search?q=al",
-                            webUrl = "https://play.google.com/store/search?q=al&c=apps"
-                        )
-                    ),
-                    actualSearch.results
-                )
-                cancelAndIgnoreRemainingEvents()
-            }
+            assertEquals(
+                launchableResults(inputItem) + listOf(
+                    SearchResult.ContactRow(contact = inputContact),
+                    SearchResult.WebSearchRow(url = "https://www.google.com/search?q=al"),
+                    SearchResult.PlayStoreRow(
+                        marketUrl = "market://search?q=al",
+                        webUrl = "https://play.google.com/store/search?q=al&c=apps"
+                    )
+                ),
+                actualSearch.results
+            )
+            cancelAndIgnoreRemainingEvents()
         }
     }
 
@@ -4405,32 +4258,30 @@ class LauncherViewModelTest {
     }
 
     @Test
-    fun `typed results wait for the first Contact emission`() = runTest {
-        for (readiness in searchShowingStages) {
-            inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = readiness)
-            val inputContacts: MutableSharedFlow<List<SearchContact>> = MutableSharedFlow()
-            val viewModel: LauncherViewModel = createViewModel(
-                mockPreferencesRepository = createPreferencesRepositoryMock(settings = inputSearchRowsOff.copy(searchContacts = true)),
-                mockContactSearchSource = createContactSearchSourceMock(
-                    contacts = inputContacts,
-                    hasPermission = MutableStateFlow(true)
-                )
+    fun `typed results wait for the first Contact emission`() = forEachSearchShowingStage { readiness ->
+        inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = readiness)
+        val inputContacts: MutableSharedFlow<List<SearchContact>> = MutableSharedFlow()
+        val viewModel: LauncherViewModel = createViewModel(
+            mockPreferencesRepository = createPreferencesRepositoryMock(settings = inputSearchRowsOff.copy(searchContacts = true)),
+            mockContactSearchSource = createContactSearchSourceMock(
+                contacts = inputContacts,
+                hasPermission = MutableStateFlow(true)
             )
+        )
 
-            viewModel.uiState.test {
-                expectHome()
-                openSearchFor(viewModel = viewModel, query = "al")
-                advanceUntilIdle()
-                assertTrue(expectSearch().results.isEmpty())
+        viewModel.uiState.test {
+            expectHome()
+            openSearchFor(viewModel = viewModel, query = "al")
+            advanceUntilIdle()
+            assertTrue(expectSearch().results.isEmpty())
 
-                inputContacts.emit(emptyList())
+            inputContacts.emit(emptyList())
 
-                val actualSearch: LauncherUiState.Search = awaitFirstMatching { state ->
-                    state is LauncherUiState.Search && state.results.isNotEmpty()
-                } as LauncherUiState.Search
-                assertEquals(launchableResults(inputItem), actualSearch.results)
-                cancelAndIgnoreRemainingEvents()
-            }
+            val actualSearch: LauncherUiState.Search = awaitFirstMatching { state ->
+                state is LauncherUiState.Search && state.results.isNotEmpty()
+            } as LauncherUiState.Search
+            assertEquals(launchableResults(inputItem), actualSearch.results)
+            cancelAndIgnoreRemainingEvents()
         }
     }
 
@@ -4557,41 +4408,39 @@ class LauncherViewModelTest {
     }
 
     @Test
-    fun `appends Web suggestion rows below every local row`() = runTest {
-        for (readiness in searchShowingStages) {
-            inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = readiness)
-            val viewModel: LauncherViewModel = createViewModel(
-                mockPreferencesRepository = createPreferencesRepositoryMock(
-                    settings = TEST_GOOGLE_PLAY_STORE_SETTINGS.copy(searchWebSuggestions = true)
-                ),
-                mockWebSuggestionSource = createWebSuggestionSourceMock(
-                    suggestions = MutableStateFlow(listOf(TEST_ALPHA_WEB_SUGGESTION))
-                )
+    fun `appends Web suggestion rows below every local row`() = forEachSearchShowingStage { readiness ->
+        inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = readiness)
+        val viewModel: LauncherViewModel = createViewModel(
+            mockPreferencesRepository = createPreferencesRepositoryMock(
+                settings = TEST_GOOGLE_PLAY_STORE_SETTINGS.copy(searchWebSuggestions = true)
+            ),
+            mockWebSuggestionSource = createWebSuggestionSourceMock(
+                suggestions = MutableStateFlow(listOf(TEST_ALPHA_WEB_SUGGESTION))
             )
+        )
 
-            viewModel.uiState.test {
-                expectHome()
-                openSearchFor(viewModel = viewModel, query = "al")
-                advanceUntilIdle()
-                val actualSearch: LauncherUiState.Search = expectSearch()
+        viewModel.uiState.test {
+            expectHome()
+            openSearchFor(viewModel = viewModel, query = "al")
+            advanceUntilIdle()
+            val actualSearch: LauncherUiState.Search = expectSearch()
 
-                assertEquals(
-                    launchableResults(inputItem) + listOf(
-                        SearchResult.WebSearchRow(url = "https://www.google.com/search?q=al"),
-                        SearchResult.PlayStoreRow(
-                            marketUrl = "market://search?q=al",
-                            webUrl = "https://play.google.com/store/search?q=al&c=apps"
-                        ),
-                        createWebSuggestionRow(
-                            suggestion = TEST_ALPHA_WEB_SUGGESTION,
-                            url = TEST_ALPHA_WEB_SUGGESTION_URL
-                        )
+            assertEquals(
+                launchableResults(inputItem) + listOf(
+                    SearchResult.WebSearchRow(url = "https://www.google.com/search?q=al"),
+                    SearchResult.PlayStoreRow(
+                        marketUrl = "market://search?q=al",
+                        webUrl = "https://play.google.com/store/search?q=al&c=apps"
                     ),
-                    actualSearch.results
-                )
-                assertEquals(createLaunchableResult(inputItem), actualSearch.topResult)
-                cancelAndIgnoreRemainingEvents()
-            }
+                    createWebSuggestionRow(
+                        suggestion = TEST_ALPHA_WEB_SUGGESTION,
+                        url = TEST_ALPHA_WEB_SUGGESTION_URL
+                    )
+                ),
+                actualSearch.results
+            )
+            assertEquals(createLaunchableResult(inputItem), actualSearch.topResult)
+            cancelAndIgnoreRemainingEvents()
         }
     }
 
@@ -5189,20 +5038,18 @@ class LauncherViewModelTest {
     }
 
     @Test
-    fun `the first Search state with results contains a Shortcut result`() = runTest {
-        for (readiness in searchShowingStages) {
-            val fixture: ShortcutSearchFixture = createShortcutSearchFixture(readiness = readiness)
+    fun `the first Search state with results contains a Shortcut result`() = forEachSearchShowingStage { readiness ->
+        val fixture: ShortcutSearchFixture = createShortcutSearchFixture(readiness = readiness)
 
-            fixture.viewModel.uiState.test {
-                expectHome()
-                fixture.viewModel.openSearch(startingQuery = "ne")
+        fixture.viewModel.uiState.test {
+            expectHome()
+            fixture.viewModel.openSearch(startingQuery = "ne")
 
-                val actualSearch: LauncherUiState.Search = awaitSearchWithResults()
-                val expectedResult: ShortcutLaunchable = fixture.shortcut.copy(publisherName = fixture.publisher.name)
-                assertEquals(launchableResults(expectedResult), actualSearch.results)
-                assertEquals(createLaunchableResult(expectedResult), actualSearch.topResult)
-                cancelAndIgnoreRemainingEvents()
-            }
+            val actualSearch: LauncherUiState.Search = awaitSearchWithResults()
+            val expectedResult: ShortcutLaunchable = fixture.shortcut.copy(publisherName = fixture.publisher.name)
+            assertEquals(launchableResults(expectedResult), actualSearch.results)
+            assertEquals(createLaunchableResult(expectedResult), actualSearch.topResult)
+            cancelAndIgnoreRemainingEvents()
         }
     }
 
@@ -5889,6 +5736,15 @@ class LauncherViewModelTest {
         clockSource = mockClockSource
     ).also { viewModel -> createdViewModels += viewModel }
 
+    private fun createLastKnownAppListState(
+        groups: List<LaunchableGroup> = inputGroups,
+        hiddenKeys: Set<String> = emptySet()
+    ): LaunchableState = createLaunchableState(
+        groups = groups,
+        readiness = LaunchableReadiness.LastKnownAppListReady,
+        hiddenKeys = hiddenKeys
+    )
+
     private fun createPrivateSpaceGroups(privateSpace: LaunchableGroup.PrivateSpace): List<LaunchableGroup> = listOf(
         LaunchableGroup.Star,
         LaunchableGroup.InitialGroup(label = "A", items = listOf(createRailLaunchable("Alpha"))),
@@ -5934,9 +5790,16 @@ class LauncherViewModelTest {
         awaitFirstMatching { state -> state is LauncherUiState.Search && state.results.isNotEmpty() } as LauncherUiState.Search
 
     private suspend fun TurbineTestContext<List<GroupMark>>.awaitRailItems(expected: List<GroupMark>): List<GroupMark> {
-        var actualRailItems: List<GroupMark> = awaitItem()
-        while (actualRailItems != expected) {
+        var actualRailItems: List<GroupMark> = emptyList()
+        try {
             actualRailItems = awaitItem()
+            while (actualRailItems != expected) {
+                actualRailItems = awaitItem()
+            }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Throwable) {
+            throw AssertionError("Expected Rail items $expected but the last was $actualRailItems", error)
         }
         return actualRailItems
     }
@@ -5982,6 +5845,35 @@ class LauncherViewModelTest {
     private fun TurbineTestContext<LauncherUiState>.expectAppList(): LauncherUiState.AppList.Browsing = expectState()
 
     private fun TurbineTestContext<LauncherUiState>.expectSearch(): LauncherUiState.Search = expectState()
+
+    private fun TurbineTestContext<LauncherUiState>.previewRailAndExpectScrolling(
+        viewModel: LauncherViewModel,
+        group: LaunchableGroup.Listed,
+        index: Int,
+        isEditingFavorites: Boolean = false
+    ) {
+        viewModel.onRailPreview(index = index)
+        assertEquals(
+            LauncherUiState.AppList.Scrolling(group = group, railIndex = index, isEditingFavorites = isEditingFavorites),
+            expectMostRecentItem()
+        )
+    }
+
+    /**
+     * Runs [block] at every Launchable readiness stage that shows Search,
+     * rethrowing any failure as an [AssertionError] that names the stage.
+     */
+    private fun forEachSearchShowingStage(block: suspend TestScope.(LaunchableReadiness) -> Unit) = runTest {
+        for (readiness in searchShowingStages) {
+            try {
+                block(readiness)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Throwable) {
+                throw AssertionError("Search test failed at $readiness: ${error.message}", error)
+            }
+        }
+    }
 
     private fun TestScope.openSearchFor(viewModel: LauncherViewModel, query: String) {
         viewModel.openSearch()

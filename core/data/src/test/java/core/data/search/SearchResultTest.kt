@@ -7,6 +7,7 @@ import core.data.prefs.SearchEngine
 import core.data.prefs.Settings
 import core.data.shortcuts.ShortcutLaunchable
 import core.data.testing.TEST_CALCULATOR_QUERY
+import core.data.testing.TEST_CALCULATOR_VALUE
 import core.data.testing.TEST_CUSTOM_SEARCH_ENGINE_TEMPLATE
 import core.data.testing.TEST_GOOGLE_PLAY_STORE_SETTINGS
 import core.data.testing.TEST_GOOGLE_SETTINGS
@@ -100,7 +101,7 @@ class SearchResultTest {
 
         assertEquals(
             listOf(
-                SearchResult.CalculatorRow(expression = TEST_CALCULATOR_QUERY, value = "84"),
+                SearchResult.CalculatorRow(expression = TEST_CALCULATOR_QUERY, value = TEST_CALCULATOR_VALUE),
                 SearchResult.WebSearchRow(url = "https://www.google.com/search?q=12%2A7"),
                 SearchResult.PlayStoreRow(
                     marketUrl = "market://search?q=12%2A7",
@@ -237,7 +238,10 @@ class SearchResultTest {
     fun `makes the Calculator row the Top result when nothing else matches`() {
         val actualResults: List<SearchResult> = searchRows(state = inputEmptyState, query = TEST_CALCULATOR_QUERY)
 
-        assertEquals(SearchResult.CalculatorRow(expression = TEST_CALCULATOR_QUERY, value = "84"), actualResults.firstOrNull())
+        assertEquals(
+            SearchResult.CalculatorRow(expression = TEST_CALCULATOR_QUERY, value = TEST_CALCULATOR_VALUE),
+            actualResults.firstOrNull()
+        )
     }
 
     @Test
@@ -350,7 +354,7 @@ class SearchResultTest {
 
         assertEquals(
             listOf(
-                SearchResult.CalculatorRow(expression = TEST_CALCULATOR_QUERY, value = "84"),
+                SearchResult.CalculatorRow(expression = TEST_CALCULATOR_QUERY, value = TEST_CALCULATOR_VALUE),
                 SearchResult.ContactRow(contact = inputContact),
                 SearchResult.WebSearchRow(url = "https://www.google.com/search?q=12%2A7"),
                 SearchResult.PlayStoreRow(

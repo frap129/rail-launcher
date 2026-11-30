@@ -5,6 +5,7 @@ import core.data.launchables.model.Launchable
 import core.data.prefs.Settings
 import core.data.shortcuts.ShortcutLaunchable
 import core.data.testing.TEST_CALCULATOR_QUERY
+import core.data.testing.TEST_CALCULATOR_VALUE
 import core.data.testing.TEST_SDK
 import core.data.testing.createLaunchableResult
 import core.data.testing.createPausedWorkApp
@@ -75,7 +76,7 @@ class AutoLaunchTest {
                 description = "a Calculator row",
                 results = listOf(
                     createLaunchableResult(inputCalculatorQuery),
-                    SearchResult.CalculatorRow(expression = TEST_CALCULATOR_QUERY, value = "84")
+                    SearchResult.CalculatorRow(expression = TEST_CALCULATOR_QUERY, value = TEST_CALCULATOR_VALUE)
                 ),
                 expectedResult = null
             ),
@@ -106,7 +107,7 @@ class AutoLaunchTest {
             ),
             AutoLaunchCase(
                 description = "no Launchable result",
-                results = listOf(SearchResult.CalculatorRow(expression = TEST_CALCULATOR_QUERY, value = "84")),
+                results = listOf(SearchResult.CalculatorRow(expression = TEST_CALCULATOR_QUERY, value = TEST_CALCULATOR_VALUE)),
                 expectedResult = null
             )
         )
