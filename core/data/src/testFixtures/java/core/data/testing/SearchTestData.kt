@@ -30,6 +30,13 @@ const val TEST_CALCULATOR_QUERY: String = "12*7"
 /** The result the Calculator row shows for [TEST_CALCULATOR_QUERY]. */
 const val TEST_CALCULATOR_VALUE: String = "84"
 
+/** The Calculator row for [expression] and [value], by default the shared calculator query and its value. */
+fun createCalculatorRow(expression: String = TEST_CALCULATOR_QUERY, value: String = TEST_CALCULATOR_VALUE): SearchResult.CalculatorRow =
+    SearchResult.CalculatorRow(expression = expression, value = value)
+
+/** The text the Calculator row shows, mirroring the `calculator_row` string format. */
+const val TEST_CALCULATOR_ROW_TEXT: String = "$TEST_CALCULATOR_QUERY = $TEST_CALCULATOR_VALUE"
+
 /** A query that shows the typed-URL row. */
 const val TEST_TYPED_URL_QUERY: String = "example.com"
 

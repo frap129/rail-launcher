@@ -7,7 +7,6 @@ import core.data.prefs.SearchEngine
 import core.data.prefs.Settings
 import core.data.shortcuts.ShortcutLaunchable
 import core.data.testing.TEST_CALCULATOR_QUERY
-import core.data.testing.TEST_CALCULATOR_VALUE
 import core.data.testing.TEST_CUSTOM_SEARCH_ENGINE_TEMPLATE
 import core.data.testing.TEST_GOOGLE_PLAY_STORE_SETTINGS
 import core.data.testing.TEST_GOOGLE_SETTINGS
@@ -19,6 +18,7 @@ import core.data.testing.TEST_TYPED_URL_QUERY
 import core.data.testing.TEST_WEB_SUGGESTION
 import core.data.testing.TEST_WEB_SUGGESTION_URL
 import core.data.testing.createApp
+import core.data.testing.createCalculatorRow
 import core.data.testing.createLaunchableResult
 import core.data.testing.createLoadedLaunchableState
 import core.data.testing.createRailLaunchable
@@ -88,7 +88,7 @@ class SearchResultTest {
             ),
             actualResults.take(n = 2)
         )
-        assertEquals(SearchResult.CalculatorRow(expression = "2+2", value = "4"), actualResults[2])
+        assertEquals(createCalculatorRow(expression = "2+2", value = "4"), actualResults[2])
     }
 
     @Test
@@ -101,7 +101,7 @@ class SearchResultTest {
 
         assertEquals(
             listOf(
-                SearchResult.CalculatorRow(expression = TEST_CALCULATOR_QUERY, value = TEST_CALCULATOR_VALUE),
+                createCalculatorRow(),
                 SearchResult.WebSearchRow(url = "https://www.google.com/search?q=12%2A7"),
                 SearchResult.PlayStoreRow(
                     marketUrl = "market://search?q=12%2A7",
@@ -239,7 +239,7 @@ class SearchResultTest {
         val actualResults: List<SearchResult> = searchRows(state = inputEmptyState, query = TEST_CALCULATOR_QUERY)
 
         assertEquals(
-            SearchResult.CalculatorRow(expression = TEST_CALCULATOR_QUERY, value = TEST_CALCULATOR_VALUE),
+            createCalculatorRow(),
             actualResults.firstOrNull()
         )
     }
@@ -343,7 +343,7 @@ class SearchResultTest {
 
     @Test
     fun `places the Contact row after the Calculator row and before the web rows`() {
-        val inputContact: SearchContact = createSearchContact(name = "12*7")
+        val inputContact: SearchContact = createSearchContact(name = TEST_CALCULATOR_QUERY)
 
         val actualResults: List<SearchResult> = searchRows(
             state = inputEmptyState,
@@ -354,7 +354,7 @@ class SearchResultTest {
 
         assertEquals(
             listOf(
-                SearchResult.CalculatorRow(expression = TEST_CALCULATOR_QUERY, value = TEST_CALCULATOR_VALUE),
+                createCalculatorRow(),
                 SearchResult.ContactRow(contact = inputContact),
                 SearchResult.WebSearchRow(url = "https://www.google.com/search?q=12%2A7"),
                 SearchResult.PlayStoreRow(

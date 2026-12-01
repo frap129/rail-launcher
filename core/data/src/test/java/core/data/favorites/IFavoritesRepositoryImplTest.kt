@@ -14,6 +14,7 @@ import core.data.profiles.ProfileToken
 import core.data.profiles.toProfileToken
 import core.data.room.dao.FavoriteDao
 import core.data.testing.FIRST_POSITION
+import core.data.testing.FailingFlow
 import core.data.testing.InMemoryDatabaseTest
 import core.data.testing.PRIVATE_PACKAGE_NAME
 import core.data.testing.PRIVATE_USER_ID
@@ -26,7 +27,6 @@ import core.data.testing.createLaunchableRepositoryMock
 import core.data.testing.createLaunchableState
 import core.data.testing.createLoadedLaunchableState
 import core.data.testing.createProfileInfo
-import core.data.testing.failOnRequest
 import core.data.testing.packageLevelKey
 import io.mockk.Runs
 import io.mockk.coEvery
@@ -37,7 +37,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
@@ -517,17 +516,15 @@ class IFavoritesRepositoryImplTest : InMemoryDatabaseTest() {
         val inputOtherLaunchable: Launchable = createLaunchable(name = "Other")
         seedFavorite(key = inputLaunchable.key, position = FIRST_POSITION)
         val mockFavoriteDao: FavoriteDao = spyk(database.getFavoriteDao())
-        val failureRequests: Channel<Unit> = Channel(Channel.UNLIMITED)
-        val failureDelivered: CompletableDeferred<Unit> = CompletableDeferred()
-        every { mockFavoriteDao.observeAll() } returns database.getFavoriteDao().observeAll()
-            .failOnRequest(failureRequests = failureRequests, onFailure = { failureDelivered.complete(Unit) })
+        val inputFavoritesFlow: FailingFlow<List<FavoriteRecord>> = FailingFlow(database.getFavoriteDao().observeAll())
+        every { mockFavoriteDao.observeAll() } returns inputFavoritesFlow.flow
         val repository: IFavoritesRepositoryImpl = createRepository(
             favoriteDao = mockFavoriteDao,
             mockLaunchableRepository = createLaunchableRepositoryMock(launchables = listOf(inputLaunchable, inputOtherLaunchable))
         )
         assertResolvedFavorites(repository = repository, expected = listOf(inputLaunchable))
-        failureRequests.send(Unit)
-        failureDelivered.await()
+        inputFavoritesFlow.requestFailure()
+        inputFavoritesFlow.awaitFailure()
         runCurrent()
         mockFavoriteDao.add(inputOtherLaunchable.key)
         runCurrent()
