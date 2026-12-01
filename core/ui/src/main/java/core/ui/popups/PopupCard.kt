@@ -1,5 +1,6 @@
 package core.ui.popups
 
+import core.ui.notifications.notificationAgeLabel
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -83,7 +84,6 @@ import core.ui.composables.suspendedIconColorFilter
 import core.ui.composables.tracksTextFieldFocus
 import core.ui.layout.compactIconSize
 import core.ui.layout.minTouchTargetSize
-import core.ui.notifications.notificationAgeLabel
 import core.ui.util.consumeTouches
 import core.ui.util.performLongPressHaptic
 import core.ui.widgets.AppWidgetContent

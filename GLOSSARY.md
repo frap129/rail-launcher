@@ -205,7 +205,7 @@ The Launchable whose row a Pop-up is attached to; the Pop-up shows that Launchab
 _Avoid_: Parent, source app, host
 
 **Notification**:
-An active system notification belonging to an App, shown in that App's Pop-up and, under an Added item's row or a Folder member's row, inside a Pop-up, and as a Notification preview on its Home row. In an App's Pop-up the Owner's notifications start expanded to their full text, actions and inline reply; a Folder member's or Added item's notifications start collapsed. Either can be toggled when expandable.
+An active system notification belonging to an App, shown in that App's Pop-up and, under an Added item's row or a Folder member's row, inside a Pop-up, and as a Notification preview on its Home row or, for a Folder member, on the Folder's Home row. In an App's Pop-up the Owner's notifications start expanded to their full text, actions and inline reply; a Folder member's or Added item's notifications start collapsed. Either can be toggled when expandable.
 _Avoid_: Alert, message (when meaning a notification)
 
 **Notification action**:
@@ -220,8 +220,12 @@ _Avoid_: Notification controller, reply manager
 The Rail preference, on by default, that shows Notification previews on Home rows; it takes effect only with notification access.
 _Avoid_: Home notification rows
 
+**Show notifications in Pop-ups**:
+The Rail preference, off by default, that shows Notifications in Pop-ups; Folder summaries follow it and count every Notification, and it takes effect only with notification access.
+_Avoid_: Pop-up notifications (as a preference name)
+
 **Notification preview**:
-The second line of a Home row showing an App's newest Previewable Notification: its sender or title, its text, its age and how many older Previewable Notifications it has. Shown only while Home Notifications is on, notification access is granted, and the App is its package's representative.
+The second line of a Home row showing its newest Previewable Notification: the sender or title, the text, the age and how many older Previewable Notifications it has. An App's row shows its own, only while the App is its package's representative; a Folder's row shows the newest across its Folder members and counts the rest. Shown only while Home Notifications is on and notification access is granted.
 _Avoid_: Notification row, alert line
 
 **Notification traits**:
@@ -233,7 +237,7 @@ A Notification Home previews and counts: one whose Notification traits are not o
 _Avoid_: Unread, important
 
 **Folder summary**:
-The second line of a Folder row naming the Folder members whose Apps have notifications, with a trailing chevron.
+The second line of a Folder row on Home or in the App List naming the Folder members whose Apps have notifications, with a trailing chevron. It follows the Show notifications in Pop-ups preference and counts every Notification, not only Previewable Notifications, and a Notification preview replaces it while one shows.
 _Avoid_: Badge, count, preview
 
 **Favorite**:

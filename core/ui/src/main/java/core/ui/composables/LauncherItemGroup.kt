@@ -6,6 +6,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import core.data.folders.Folder
 import core.data.launchables.model.Launchable
 import core.data.launchables.model.LaunchableGroup
 import core.ui.popups.PopupRow
@@ -43,7 +44,7 @@ fun LauncherItemGroup(
     group: LaunchableGroup.Listed,
     rowState: AppListRowState,
     itemActions: LauncherItemActions,
-    folderSummaries: Map<String, String> = emptyMap()
+    folderSummaryLines: Map<String, String> = emptyMap()
 ) {
     Column(modifier = modifier) {
         LaunchableGroupHeader(group = group)
@@ -59,7 +60,7 @@ fun LauncherItemGroup(
                 popupRow = PopupRow.Group,
                 rowState = rowState,
                 itemActions = itemActions,
-                folderSummaries = folderSummaries
+                folderSummaryLines = folderSummaryLines
             )
         }
         if (group is LaunchableGroup.PrivateSpace && !group.isLocked) {
@@ -75,8 +76,9 @@ fun LauncherAppListRow(
     popupRow: PopupRow,
     rowState: AppListRowState,
     itemActions: LauncherItemActions,
-    folderSummaries: Map<String, String>
+    folderSummaryLines: Map<String, String>
 ) {
+    val folderSummaryLine: String? = folderSummaryLines[item.key]
     LauncherItem(
         item = item,
         isEditingFavorites = rowState.isEditingFavorites,
@@ -85,6 +87,7 @@ fun LauncherAppListRow(
         isPopupSwipeEnabled = rowState.isPopupSwipeEnabled,
         popupRow = popupRow,
         itemActions = itemActions,
-        secondaryText = folderSummaries[item.key]
+        secondaryText = folderSummaryLine,
+        showFolderSummaryChevron = item is Folder && folderSummaryLine != null
     )
 }

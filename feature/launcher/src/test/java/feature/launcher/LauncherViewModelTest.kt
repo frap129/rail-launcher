@@ -1,6 +1,15 @@
 package feature.launcher
 
 import android.content.IntentSender
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.filterToOne
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.lifecycle.viewModelScope
 import app.cash.turbine.TurbineTestContext
 import app.cash.turbine.test
@@ -124,6 +133,7 @@ import core.data.testing.setLoaded
 import core.data.time.ClockReading
 import core.data.time.IClockSource
 import core.ui.GroupMark
+import core.ui.composables.FOLDER_SUMMARY_CHEVRON_TEST_TAG
 import core.ui.composables.MenuSuggestion
 import core.ui.layout.HomeEditMode
 import core.ui.layout.HomeEditState
@@ -228,6 +238,9 @@ class LauncherViewModelTest {
 
     @get:Rule
     val mainDispatcherRule: MainDispatcherRule = MainDispatcherRule()
+
+    @get:Rule
+    val composeRule: ComposeContentTestRule = createComposeRule()
 
     // A blank starting query asks the Search engine for no Web suggestions, so only a Typed
     // character queries the source when Search opens.
@@ -967,23 +980,24 @@ class LauncherViewModelTest {
             launchables = listOf(inputApp),
             mockPopupRepository = createPopupRepositoryMock(state = inputPopupState)
         )
-
-        runCurrent()
-        val actualProjecting: List<Int> = listOf(
+        fun subscriptionCounts(): List<Int> = listOf(
             fixture.inputCounts.subscriptionCount.value,
             mockFavoritesFixture.state.favoritesState.subscriptionCount.value,
             inputPopupState.itemsByOwner.subscriptionCount.value
         )
+
+        runCurrent()
+        val actualProjecting: List<Int> = subscriptionCounts()
         mockFavoritesFixture.state.setLoaded(true)
         runCurrent()
-        val actualProjected: List<Int> = listOf(
-            fixture.inputCounts.subscriptionCount.value,
-            mockFavoritesFixture.state.favoritesState.subscriptionCount.value,
-            inputPopupState.itemsByOwner.subscriptionCount.value
-        )
+        val actualProjected: List<Int> = subscriptionCounts()
 
         assertTrue(actualProjecting.all { count -> count > 0 })
-        assertEquals(listOf(0, 0, 0), actualProjected)
+        // The shared Folder-membership pipeline keeps its Pop-up items source through its stop timeout.
+        assertEquals(listOf(0, 0, 1), actualProjected)
+        advanceTimeBy(WHILE_SUBSCRIBED_TIMEOUT_MS + 1)
+        runCurrent()
+        assertEquals(listOf(0, 0, 0), subscriptionCounts())
         fixture.viewModel.uiState.test {
             assertEquals(listOf<Launchable>(inputApp), awaitSuggestions())
             cancelAndIgnoreRemainingEvents()
@@ -3471,99 +3485,209 @@ class LauncherViewModelTest {
     @Test
     fun `summarises the Folder members with notifications in item order`() = runTest {
         val inputSecondApp: App = createApp(name = "Signal", packageName = "com.example.signal")
-        val fixture: FolderSummaryFixture = createFolderSummaryFixture(
+        val fixture: FolderMembersFixture = createFolderMembersFixture(
             members = listOf(createApp(name = "WhatsApp", packageName = SUMMARY_PACKAGE_NAME), inputSecondApp)
         )
-        backgroundScope.launch { fixture.viewModel.folderSummaries.collect { } }
-        backgroundScope.launch { fixture.viewModel.folderSummaryLines.collect { } }
-        runCurrent()
 
-        notificationRelay.post(
-            record = createNotificationRecord(packageName = SUMMARY_PACKAGE_NAME),
-            handle = createNotificationHandle()
-        )
-        runCurrent()
-        assertEquals(mapOf(fixture.folder.key to listOf("WhatsApp")), fixture.viewModel.folderSummaries.value)
+        fixture.viewModel.uiState.test {
+            runCurrent()
+            notificationRelay.post(
+                record = createNotificationRecord(packageName = SUMMARY_PACKAGE_NAME),
+                handle = createNotificationHandle()
+            )
+            runCurrent()
+            assertEquals(mapOf(fixture.folder.key to "WhatsApp"), expectFolderSummaryLines())
 
-        notificationRelay.post(
-            record = createNotificationRecord(key = "second", packageName = inputSecondApp.packageName),
-            handle = createNotificationHandle()
-        )
-        runCurrent()
-        assertEquals(mapOf(fixture.folder.key to listOf("WhatsApp", "Signal")), fixture.viewModel.folderSummaries.value)
-        assertEquals(mapOf(fixture.folder.key to "WhatsApp, Signal"), fixture.viewModel.folderSummaryLines.value)
+            notificationRelay.post(
+                record = createNotificationRecord(key = "second", packageName = inputSecondApp.packageName),
+                handle = createNotificationHandle()
+            )
+            runCurrent()
+            assertEquals(mapOf(fixture.folder.key to "WhatsApp, Signal"), expectFolderSummaryLines())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
 
-        val quietFixture: FolderSummaryFixture = createFolderSummaryFixture(
+    @Test
+    fun `summarises the Folder members with Home Notifications off`() = runTest {
+        val fixture: FolderMembersFixture = createFolderMembersFixture(
             members = listOf(createApp(name = "WhatsApp", packageName = SUMMARY_PACKAGE_NAME)),
             homeNotificationsEnabled = false
         )
-        backgroundScope.launch { quietFixture.viewModel.folderSummaries.collect { } }
-        runCurrent()
-        assertEquals(emptyMap<String, List<String>>(), quietFixture.viewModel.folderSummaries.value)
+
+        fixture.viewModel.uiState.test {
+            runCurrent()
+            notificationRelay.post(
+                record = createNotificationRecord(packageName = SUMMARY_PACKAGE_NAME),
+                handle = createNotificationHandle()
+            )
+            runCurrent()
+
+            assertEquals(mapOf(fixture.folder.key to "WhatsApp"), expectFolderSummaryLines())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `shows no Folder summary while Show notifications in Pop-ups is off`() = runTest {
+        val fixture: FolderMembersFixture = createFolderMembersFixture(
+            members = listOf(createApp(name = "WhatsApp", packageName = SUMMARY_PACKAGE_NAME)),
+            showNotificationsInPopupsEnabled = false
+        )
+
+        fixture.viewModel.uiState.test {
+            runCurrent()
+            notificationRelay.post(
+                record = createNotificationRecord(packageName = SUMMARY_PACKAGE_NAME),
+                handle = createNotificationHandle()
+            )
+            runCurrent()
+
+            assertEquals(emptyMap<String, String>(), expectFolderSummaryLines())
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     @Test
     fun `drops the Folder summary when its last notification is gone`() = runTest {
-        val fixture: FolderSummaryFixture = createFolderSummaryFixture(
+        val fixture: FolderMembersFixture = createFolderMembersFixture(
             members = listOf(createApp(name = "WhatsApp", packageName = SUMMARY_PACKAGE_NAME))
         )
-        backgroundScope.launch { fixture.viewModel.folderSummaries.collect { } }
-        backgroundScope.launch { fixture.viewModel.folderSummaryLines.collect { } }
-        runCurrent()
-        notificationRelay.post(
-            record = createNotificationRecord(packageName = SUMMARY_PACKAGE_NAME),
-            handle = createNotificationHandle()
-        )
-        runCurrent()
-        assertEquals(mapOf(fixture.folder.key to listOf("WhatsApp")), fixture.viewModel.folderSummaries.value)
 
-        notificationRelay.remove(key = TEST_NOTIFICATION_KEY)
-        runCurrent()
+        fixture.viewModel.uiState.test {
+            runCurrent()
+            notificationRelay.post(
+                record = createNotificationRecord(packageName = SUMMARY_PACKAGE_NAME),
+                handle = createNotificationHandle()
+            )
+            runCurrent()
+            assertEquals(mapOf(fixture.folder.key to "WhatsApp"), expectFolderSummaryLines())
 
-        assertEquals(emptyMap<String, List<String>>(), fixture.viewModel.folderSummaries.value)
-        assertEquals(emptyMap<String, String>(), fixture.viewModel.folderSummaryLines.value)
+            notificationRelay.remove(key = TEST_NOTIFICATION_KEY)
+            runCurrent()
+
+            assertEquals(emptyMap<String, String>(), expectFolderSummaryLines())
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     @Test
     fun `keeps the Folder summary when another App is notified`() = runTest {
-        val fixture: FolderSummaryFixture = createFolderSummaryFixture(
+        val fixture: FolderMembersFixture = createFolderMembersFixture(
             members = listOf(createApp(name = "WhatsApp", packageName = SUMMARY_PACKAGE_NAME))
         )
-        backgroundScope.launch { fixture.viewModel.folderSummaries.collect { } }
-        runCurrent()
+
+        fixture.viewModel.uiState.test {
+            runCurrent()
+            notificationRelay.post(
+                record = createNotificationRecord(packageName = SUMMARY_PACKAGE_NAME),
+                handle = createNotificationHandle()
+            )
+            runCurrent()
+            notificationRelay.post(
+                record = createNotificationRecord(key = "other", packageName = "com.example.other"),
+                handle = createNotificationHandle()
+            )
+            runCurrent()
+
+            assertEquals(mapOf(fixture.folder.key to "WhatsApp"), expectFolderSummaryLines())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `counts a Folder member whose Notification is not previewable`() = runTest {
+        val fixture: FolderMembersFixture = createFolderMembersFixture(
+            members = listOf(createApp(name = "WhatsApp", packageName = SUMMARY_PACKAGE_NAME))
+        )
+
+        fixture.viewModel.uiState.test {
+            runCurrent()
+            notificationRelay.post(
+                record = createNotificationRecord(
+                    packageName = SUMMARY_PACKAGE_NAME,
+                    traits = NotificationTraits(isOngoing = true)
+                ),
+                handle = createNotificationHandle()
+            )
+            runCurrent()
+
+            assertEquals(mapOf(fixture.folder.key to "WhatsApp"), expectFolderSummaryLines())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `previews a Folder's newest member notification and updates as they go`() = runTest {
+        val inputFirstMember: App = createApp(name = "WhatsApp", packageName = SUMMARY_PACKAGE_NAME)
+        val inputSecondMember: App = createApp(name = "Signal", packageName = "com.example.signal")
+        val fixture: FolderMembersFixture = createFavoriteFolderMembersFixture(members = listOf(inputFirstMember, inputSecondMember))
+        val inputOlder: NotificationSnapshot = createNotificationSnapshot(packageName = SUMMARY_PACKAGE_NAME, postTime = 1_000L)
+        val inputNewest: NotificationSnapshot = createNotificationSnapshot(
+            key = "newest",
+            packageName = inputSecondMember.packageName,
+            postTime = 2_000L
+        )
+
+        fixture.viewModel.uiState.test {
+            assertTrue(awaitLoadedHome().notificationPreviews.isEmpty())
+
+            notificationRelay.post(
+                record = createNotificationRecord(packageName = SUMMARY_PACKAGE_NAME, text = inputOlder.body),
+                handle = createNotificationHandle()
+            )
+            awaitNotificationPreview(key = fixture.folder.key, expected = NotificationPreview(newest = inputOlder, olderCount = 0))
+
+            notificationRelay.post(
+                record = createNotificationRecord(
+                    key = inputNewest.key,
+                    packageName = inputSecondMember.packageName,
+                    postTime = inputNewest.postTime,
+                    text = inputNewest.body
+                ),
+                handle = createNotificationHandle()
+            )
+            awaitNotificationPreview(key = fixture.folder.key, expected = NotificationPreview(newest = inputNewest, olderCount = 1))
+
+            notificationRelay.remove(key = inputNewest.key)
+            awaitNotificationPreview(key = fixture.folder.key, expected = NotificationPreview(newest = inputOlder, olderCount = 0))
+
+            notificationRelay.remove(key = TEST_NOTIFICATION_KEY)
+            awaitNoNotificationPreviews()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `shows Folder summaries on Home and in the App List with Home Notifications off`() = runTest {
+        val inputMember: App = createApp(name = "WhatsApp", packageName = SUMMARY_PACKAGE_NAME)
+        val inputFolder: Folder = Folder(folderId = FAVORITE_FOLDER_ID)
+        inputLaunchableState.value = createLoadedLaunchableState(launchables = listOf(inputFolder), folders = listOf(inputFolder))
+        val fixture: FolderMembersFixture = createFolderMembersFixture(
+            members = listOf(inputMember),
+            homeNotificationsEnabled = false,
+            showNotificationsInPopupsEnabled = true,
+            isFavorite = true
+        )
+
+        composeRule.setLauncherContent(viewModel = fixture.viewModel)
         notificationRelay.post(
             record = createNotificationRecord(packageName = SUMMARY_PACKAGE_NAME),
             handle = createNotificationHandle()
         )
         runCurrent()
+        composeRule.waitForIdle()
 
-        notificationRelay.post(
-            record = createNotificationRecord(key = "other", packageName = "com.example.other"),
-            handle = createNotificationHandle()
-        )
+        composeRule.onNodeWithText(inputMember.name).assertIsDisplayed()
+        composeRule.onNodeWithTag(FOLDER_SUMMARY_CHEVRON_TEST_TAG, useUnmergedTree = true).assertExists()
+
+        fixture.viewModel.toggleAppList()
         runCurrent()
-
-        assertEquals(mapOf(fixture.folder.key to listOf("WhatsApp")), fixture.viewModel.folderSummaries.value)
-    }
-
-    @Test
-    fun `shows no Folder summary for a member whose only notification is excluded`() = runTest {
-        val fixture: FolderSummaryFixture = createFolderSummaryFixture(
-            members = listOf(createApp(name = "WhatsApp", packageName = SUMMARY_PACKAGE_NAME))
-        )
-        backgroundScope.launch { fixture.viewModel.folderSummaries.collect { } }
-        runCurrent()
-
-        notificationRelay.post(
-            record = createNotificationRecord(
-                packageName = SUMMARY_PACKAGE_NAME,
-                traits = NotificationTraits(isOngoing = true)
-            ),
-            handle = createNotificationHandle()
-        )
-        runCurrent()
-
-        assertEquals(emptyMap<String, List<String>>(), fixture.viewModel.folderSummaries.value)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(inputMember.name).assertIsDisplayed()
+        composeRule.onAllNodesWithTag(FOLDER_SUMMARY_CHEVRON_TEST_TAG, useUnmergedTree = true)
+            .filterToOne(hasAnyAncestor(hasTestTag(APP_LIST_TEST_TAG)))
+            .assertExists()
     }
 
     @Test
@@ -3593,17 +3717,12 @@ class LauncherViewModelTest {
             assertTrue(awaitLoadedHome().notificationPreviews.isEmpty())
 
             mockNotificationSource.setNotifications(listOf(inputOlder))
-            val actualFirst: LauncherUiState.Home = awaitFirstMatching { state ->
-                state is LauncherUiState.Home && state.notificationPreviews.isNotEmpty()
-            } as LauncherUiState.Home
-            assertEquals(NotificationPreview(newest = inputOlder, olderCount = 0), actualFirst.notificationPreviews[inputApp.key])
+            val actualFirst: LauncherUiState.Home =
+                awaitNotificationPreview(key = inputApp.key, expected = NotificationPreview(newest = inputOlder, olderCount = 0))
             assertEquals(TEST_NOW_EPOCH_MS, actualFirst.nowMillis)
 
             mockNotificationSource.setNotifications(listOf(inputOlder, inputNewest))
-            val actualUpdated: LauncherUiState.Home = awaitFirstMatching { state ->
-                (state as? LauncherUiState.Home)?.notificationPreviews?.get(inputApp.key)?.olderCount == 1
-            } as LauncherUiState.Home
-            assertEquals(NotificationPreview(newest = inputNewest, olderCount = 1), actualUpdated.notificationPreviews[inputApp.key])
+            awaitNotificationPreview(key = inputApp.key, expected = NotificationPreview(newest = inputNewest, olderCount = 1))
 
             val inputLater: Long = TEST_NOW_EPOCH_MS + 2 * MILLIS_PER_MINUTE
             inputClock.moveTo(Instant.ofEpochMilli(inputLater))
@@ -3613,10 +3732,7 @@ class LauncherViewModelTest {
             assertEquals(NotificationPreview(newest = inputNewest, olderCount = 1), actualAged.notificationPreviews[inputApp.key])
 
             mockNotificationSource.setNotifications(emptyList())
-            val actualLost: LauncherUiState.Home = awaitFirstMatching { state ->
-                state is LauncherUiState.Home && state.notificationPreviews.isEmpty()
-            } as LauncherUiState.Home
-            assertEquals(emptyMap<String, NotificationPreview>(), actualLost.notificationPreviews)
+            awaitNoNotificationPreviews()
         }
     }
 
@@ -6026,28 +6142,45 @@ class LauncherViewModelTest {
         relay = notificationRelay
     )
 
-    private suspend fun TestScope.createFolderSummaryFixture(
+    private suspend fun TestScope.createFolderMembersFixture(
         members: List<App>,
-        homeNotificationsEnabled: Boolean = true
-    ): FolderSummaryFixture {
+        homeNotificationsEnabled: Boolean = true,
+        showNotificationsInPopupsEnabled: Boolean = true,
+        isFavorite: Boolean = false,
+        otherFavorites: List<Launchable> = emptyList(),
+        notificationSource: INotificationSource? = null
+    ): FolderMembersFixture {
         val folder: Folder = Folder(folderId = FAVORITE_FOLDER_ID)
+        val itemsByOwner: MutableStateFlow<Map<String, List<PopupItem>>> = MutableStateFlow(
+            mapOf(folder.key to members.map { member -> PopupItem.Launchable(launchable = member) })
+        )
         val mockPopupRepositoryState: PopupRepositoryState = PopupRepositoryState(
-            notificationsEnabled = MutableStateFlow(true),
-            itemsByOwner = MutableStateFlow(
-                mapOf(folder.key to members.map { member -> PopupItem.Launchable(launchable = member) })
-            )
+            notificationsEnabled = MutableStateFlow(showNotificationsInPopupsEnabled),
+            itemsByOwner = itemsByOwner
+        )
+        val mockPopupRepository: IPopupRepository = createPopupRepositoryMock(state = mockPopupRepositoryState)
+        val mockPreferencesRepository: IPreferencesRepository = createPreferencesRepositoryMock(
+            settings = Settings(homeNotificationsEnabled = homeNotificationsEnabled)
         )
         inputFolders.value = listOf(folder)
-        return FolderSummaryFixture(
+        mockFavoritesFixture.state.setFavorites(if (isFavorite) listOf(folder) + otherFavorites else otherFavorites)
+        return FolderMembersFixture(
             folder = folder,
+            itemsByOwner = itemsByOwner,
             viewModel = createViewModel(
-                mockPopupRepository = createPopupRepositoryMock(state = mockPopupRepositoryState),
-                mockPreferencesRepository = createPreferencesRepositoryMock(
-                    settings = Settings(homeNotificationsEnabled = homeNotificationsEnabled)
+                mockPopupRepository = mockPopupRepository,
+                mockPreferencesRepository = mockPreferencesRepository,
+                mockNotificationSource = notificationSource ?: createNotificationSource(
+                    mockPopupRepository = mockPopupRepository,
+                    mockPreferencesRepository = mockPreferencesRepository
                 )
             )
         )
     }
+
+    /** A Folder with [members] that Home shows as a Favorite. */
+    private suspend fun TestScope.createFavoriteFolderMembersFixture(members: List<App>): FolderMembersFixture =
+        createFolderMembersFixture(members = members, isFavorite = true)
 
     private inline fun <reified T : LauncherUiState> checkState(actualState: LauncherUiState): T {
         assertTrue("Expected ${T::class.simpleName} but was $actualState", actualState is T)
@@ -6061,8 +6194,22 @@ class LauncherViewModelTest {
 
     private fun TurbineTestContext<LauncherUiState>.expectHome(): LauncherUiState.Home = expectState()
 
+    private fun TurbineTestContext<LauncherUiState>.expectFolderSummaryLines(): Map<String, String> = expectHome().folderSummaryLines
+
     private suspend fun TurbineTestContext<LauncherUiState>.awaitLoadedHome(): LauncherUiState.Home =
         awaitFirstMatching { state -> state is LauncherUiState.Home && state.isFavoritesLoaded } as LauncherUiState.Home
+
+    private suspend fun TurbineTestContext<LauncherUiState>.awaitNotificationPreview(
+        key: String,
+        expected: NotificationPreview
+    ): LauncherUiState.Home = awaitFirstMatching { state ->
+        (state as? LauncherUiState.Home)?.notificationPreviews?.get(key) == expected
+    } as LauncherUiState.Home
+
+    private suspend fun TurbineTestContext<LauncherUiState>.awaitNoNotificationPreviews(): LauncherUiState.Home =
+        awaitFirstMatching { state ->
+            state is LauncherUiState.Home && state.notificationPreviews.isEmpty()
+        } as LauncherUiState.Home
 
     private fun TurbineTestContext<LauncherUiState>.expectAppList(): LauncherUiState.AppList.Browsing = expectState()
 
@@ -6131,7 +6278,11 @@ class LauncherViewModelTest {
     private fun listedItem(index: Int): Launchable = inputListedGroups[index].items.first()
 }
 
-private data class FolderSummaryFixture(val folder: Folder, val viewModel: LauncherViewModel)
+private data class FolderMembersFixture(
+    val folder: Folder,
+    val itemsByOwner: MutableStateFlow<Map<String, List<PopupItem>>>,
+    val viewModel: LauncherViewModel
+)
 
 private data class HiddenSearchFixture(val launchable: Launchable, val query: String, val viewModel: LauncherViewModel)
 

@@ -69,7 +69,7 @@ class PopupRowAnchorTest : PopupSessionTestBase() {
                 lazyListState = LazyListState(),
                 rowState = rowState,
                 itemActions = inputItemActions,
-                folderSummaries = emptyMap(),
+                folderSummaryLines = emptyMap(),
                 topOffset = 0.dp,
                 bottomOffset = 0.dp,
                 railSide = inputItemActions.railSide,

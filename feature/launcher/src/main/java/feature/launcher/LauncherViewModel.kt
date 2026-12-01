@@ -20,14 +20,15 @@ import core.data.launchables.model.RecentlyInstalledSection
 import core.data.launchables.model.appListKey
 import core.data.launchables.model.toListedGroups
 import core.data.launches.ILaunchCountRepository
+import core.data.notifications.FolderNotifications
 import core.data.notifications.INotificationShade
 import core.data.notifications.INotificationSource
 import core.data.notifications.NotificationPreview
 import core.data.notifications.NotificationSnapshot
+import core.data.notifications.foldersWithNotifications
 import core.data.notifications.notificationPreviews
 import core.data.notifications.notificationsWhileEnabled
 import core.data.popups.IPopupRepository
-import core.data.popups.PopupContentResolver
 import core.data.popups.PopupItem
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.ISearchSettings
@@ -110,10 +111,12 @@ sealed class LauncherUiState {
         val isSwipeDownEnabled: Boolean,
         val isEditingFavorites: Boolean = false,
         val isDefaultLauncherPromptShown: Boolean = false,
-        /** Each Favorite's newest notification preview, keyed by its Launchable key. */
+        /** Each Favorite's newest notification preview, keyed by its Launchable key; a Folder's covers its members. */
         val notificationPreviews: Map<String, NotificationPreview> = emptyMap(),
         /** The clock Home reads notification ages at. */
-        val nowMillis: Long = 0L
+        val nowMillis: Long = 0L,
+        /** Home's Folder rows' summary lines, keyed by the Folder key. */
+        val folderSummaryLines: Map<String, String> = emptyMap()
     ) : LauncherUiState()
 
     sealed class AppList : LauncherUiState() {
@@ -123,10 +126,18 @@ sealed class LauncherUiState {
             val groups: List<LaunchableGroup.Listed>,
             val recentlyInstalled: RecentlyInstalledSection?,
             val lazyListState: LazyListState,
-            override val isEditingFavorites: Boolean
+            override val isEditingFavorites: Boolean,
+            /** The rows' Folder summary lines, keyed by the Folder key. */
+            val folderSummaryLines: Map<String, String> = emptyMap()
         ) : AppList()
 
-        data class Scrolling(val group: LaunchableGroup.Listed, val railIndex: Int, override val isEditingFavorites: Boolean) : AppList()
+        data class Scrolling(
+            val group: LaunchableGroup.Listed,
+            val railIndex: Int,
+            override val isEditingFavorites: Boolean,
+            /** The rows' Folder summary lines, keyed by the Folder key. */
+            val folderSummaryLines: Map<String, String> = emptyMap()
+        ) : AppList()
     }
 
     /**
@@ -196,15 +207,6 @@ private fun resolvePausedPrompt(requested: Launchable?, state: LaunchableState):
     state.launchables.firstOrNull { current -> current.key == launchable.key }?.takeIf { current -> current.isPaused }
 }
 
-/** The names of the Folder members whose App has at least one visible notification. */
-private fun memberNamesWithNotifications(items: List<PopupItem>, notifications: List<NotificationSnapshot>): List<String> {
-    val notificationsByItem: Map<String, List<NotificationSnapshot>> =
-        PopupContentResolver.itemNotifications(items = items, notifications = notifications)
-    return items
-        .filter { item -> item.launchable.key in notificationsByItem }
-        .map { item -> item.launchable.name }
-}
-
 /** The Favorites, Home suggestions and default launcher prompt visibility Home shows. */
 private data class HomeContent(
     val favoritesState: FavoritesState,
@@ -216,6 +218,9 @@ private data class HomeContent(
 
 /** Home's notification previews and the clock their ages are read at. */
 private data class HomeNotifications(val previews: Map<String, NotificationPreview>, val nowMillis: Long)
+
+/** Home's content and its Folder summary lines, which the launcher UI state combines. */
+private data class LauncherContentInputs(val home: HomeContent, val folderSummaryLines: Map<String, String>)
 
 private data class SearchState(val origin: LauncherMode, val query: String = "", val isForwardTyping: Boolean = false)
 
@@ -366,22 +371,23 @@ private fun toSearchUiState(
 private fun toLauncherUiState(
     navigation: RailNavigation,
     state: LaunchableState,
-    homeContent: HomeContent,
+    contentInputs: LauncherContentInputs,
     isEditingFavorites: Boolean,
     settings: Settings
 ): LauncherUiState {
     if (navigation.mode == LauncherMode.Home) {
         return LauncherUiState.Home(
             lazyListState = navigation.homeListState,
-            favorites = homeContent.favoritesState.favorites,
-            isFavoritesLoaded = homeContent.favoritesState.isLoaded,
-            suggestions = if (isEditingFavorites || !settings.suggestOftenUsedApps) emptyList() else homeContent.suggestions,
+            favorites = contentInputs.home.favoritesState.favorites,
+            isFavoritesLoaded = contentInputs.home.favoritesState.isLoaded,
+            suggestions = if (isEditingFavorites || !settings.suggestOftenUsedApps) emptyList() else contentInputs.home.suggestions,
             isSwipeUpEnabled = settings.openSearchOnSwipeUp,
             isSwipeDownEnabled = settings.expandNotificationsOnSwipeDown,
             isEditingFavorites = isEditingFavorites,
-            isDefaultLauncherPromptShown = homeContent.isDefaultLauncherPromptShown,
-            notificationPreviews = homeContent.notificationPreviews,
-            nowMillis = homeContent.nowMillis
+            isDefaultLauncherPromptShown = contentInputs.home.isDefaultLauncherPromptShown,
+            notificationPreviews = contentInputs.home.notificationPreviews,
+            nowMillis = contentInputs.home.nowMillis,
+            folderSummaryLines = contentInputs.folderSummaryLines
         )
     }
     if (!state.canShowAppList) {
@@ -400,7 +406,8 @@ private fun toLauncherUiState(
             LauncherUiState.AppList.Scrolling(
                 group = selected.group,
                 railIndex = selected.railIndex,
-                isEditingFavorites = isEditingFavorites
+                isEditingFavorites = isEditingFavorites,
+                folderSummaryLines = contentInputs.folderSummaryLines
             )
         }
     }
@@ -409,7 +416,8 @@ private fun toLauncherUiState(
         groups = listedGroups,
         recentlyInstalled = state.recentlyInstalled,
         lazyListState = appListState,
-        isEditingFavorites = isEditingFavorites
+        isEditingFavorites = isEditingFavorites,
+        folderSummaryLines = contentInputs.folderSummaryLines
     )
 }
 
@@ -651,7 +659,8 @@ class LauncherViewModel(
         replay = 1
     )
 
-    /** The items of every Folder, keyed by the Folder key. */
+    /** Each Folder's members, keyed by the Folder key. */
+    // One collected Folder-membership pipeline serves Home, its suggestions and its Folder rows.
     private val folderMembers: Flow<Map<String, List<PopupItem>>> = folderRepo.folders
         .flatMapLatest { folders ->
             if (folders.isEmpty()) {
@@ -662,6 +671,11 @@ class LauncherViewModel(
                 }
             }
         }
+        .shareIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(WHILE_SUBSCRIBED_TIMEOUT_MS),
+            replay = 1
+        )
 
     private val homeLaunchableContent: Flow<HomeContent> = combine(
         favoritesState,
@@ -683,18 +697,53 @@ class LauncherViewModel(
         )
     }
 
-    // Home previews and Folder summaries share the previewable Notifications the Home setting admits.
-    private val homeNotifications: Flow<List<NotificationSnapshot>> = notificationSource.notifications
+    // Home previews share the previewable Notifications the Home setting admits; Notification
+    // traits decide which can be previewed.
+    private val previewableNotifications: Flow<List<NotificationSnapshot>> = notificationSource.notifications
         .notificationsWhileEnabled(isEnabled = prefsRepo.homeNotificationsEnabled)
         .map { notifications -> notifications.filter { snapshot -> snapshot.traits.isPreviewable } }
 
-    // Home previews follow the Favorites and those Notifications. Ages read the clock only while
-    // previews exist, so Home stays quiet when there is nothing to age.
+    // Folder summaries follow the Show notifications in Pop-ups preference and count every
+    // Notification, so the previews' exclusions never hide a Folder's activity.
+    private val popupNotifications: Flow<List<NotificationSnapshot>> = notificationSource.notifications
+        .notificationsWhileEnabled(isEnabled = popupRepo.notificationsEnabled)
+
+    /** Each Folder's members with the Notifications [notifications] match, shared while a surface shows it. */
+    private fun matchFolderNotifications(notifications: Flow<List<NotificationSnapshot>>): Flow<Map<String, FolderNotifications>> =
+        combine(folderMembers, notifications) { members, matchedNotifications ->
+            foldersWithNotifications(folderMembers = members, notifications = matchedNotifications)
+        }.shareIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(WHILE_SUBSCRIBED_TIMEOUT_MS),
+            replay = 1
+        )
+
+    private val folderSummaryNotifications: Flow<Map<String, FolderNotifications>> = matchFolderNotifications(popupNotifications)
+    private val folderPreviewNotifications: Flow<Map<String, FolderNotifications>> = matchFolderNotifications(previewableNotifications)
+
+    // The Folder rows' summary lines, naming each Folder's members with notifications in item
+    // order, keyed by the Folder key.
+    private val folderSummaryLines: Flow<Map<String, String>> = folderSummaryNotifications
+        .map { folders ->
+            folders.mapNotNull { (folderKey, folder) ->
+                folderSummaryLine(names = folder.memberNames)?.let { line -> folderKey to line }
+            }.toMap()
+        }
+        // The rows render before the source's first emission, then summaries follow.
+        .onStart { emit(emptyMap()) }
+
+    // Home previews follow the Favorites, their Folders' notifications and those Notifications.
+    // Ages read the clock only while previews exist, so Home stays quiet when there is nothing to age.
     private val homeNotificationPreviews: Flow<Map<String, NotificationPreview>> = combine(
         favoritesState,
-        homeNotifications
-    ) { favoritesState, notifications ->
-        notificationPreviews(launchables = favoritesState.favorites, notifications = notifications)
+        previewableNotifications,
+        folderPreviewNotifications
+    ) { favoritesState, notifications, folders ->
+        notificationPreviews(
+            launchables = favoritesState.favorites,
+            notifications = notifications,
+            folderNotifications = folders
+        )
     }.distinctUntilChanged()
 
     private val homeNotificationState: Flow<HomeNotifications> = homeNotificationPreviews
@@ -725,19 +774,26 @@ class LauncherViewModel(
         )
     }
 
+    private val launcherContentInputs: Flow<LauncherContentInputs> = combine(
+        homeContent,
+        folderSummaryLines
+    ) { home, summaryLines ->
+        LauncherContentInputs(home = home, folderSummaryLines = summaryLines)
+    }
+
     // Home and the App List never read the Search projection; only the Search state collects it.
     private val launcherUiState: Flow<LauncherUiState> = combine(
         navigation,
         launchableState,
-        homeContent,
+        launcherContentInputs,
         isEditingFavorites,
         currentSettings
-    ) { navigation, state, homeContent, isEditingFavorites, settings ->
+    ) { navigation, state, contentInputs, isEditingFavorites, settings ->
         if (navigation.search == null) {
             toLauncherUiState(
                 navigation = navigation,
                 state = state,
-                homeContent = homeContent,
+                contentInputs = contentInputs,
                 isEditingFavorites = isEditingFavorites,
                 settings = settings
             )
@@ -836,38 +892,6 @@ class LauncherViewModel(
                 }
         }
     }
-
-    /** The names of each Folder's members with notifications, in item order, keyed by the Folder key. */
-    val folderSummaries: StateFlow<Map<String, List<String>>> = combine(
-        folderMembers,
-        homeNotifications
-    ) { members, notifications ->
-        if (notifications.isEmpty()) {
-            emptyMap()
-        } else {
-            members.mapValues { (_, items) ->
-                memberNamesWithNotifications(items = items, notifications = notifications)
-            }
-                .filterValues { names -> names.isNotEmpty() }
-        }
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(WHILE_SUBSCRIBED_TIMEOUT_MS),
-        initialValue = emptyMap()
-    )
-
-    /** The Folder rows' summary lines, keyed by the Folder key. */
-    val folderSummaryLines: StateFlow<Map<String, String>> = folderSummaries
-        .map { summaries ->
-            summaries.mapNotNull { (folderKey, names) ->
-                folderSummaryLine(names = names)?.let { line -> folderKey to line }
-            }.toMap()
-        }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(WHILE_SUBSCRIBED_TIMEOUT_MS),
-            initialValue = emptyMap()
-        )
 
     private val requestedMenuState: MutableStateFlow<MenuRequest> = MutableStateFlow(MenuRequest.Closed)
     private val requestedMenuItem: MutableStateFlow<MenuItemRequest?> = MutableStateFlow(null)

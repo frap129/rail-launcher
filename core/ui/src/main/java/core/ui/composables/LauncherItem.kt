@@ -33,6 +33,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
@@ -66,6 +67,9 @@ private val favoriteStarOutlineSize: Dp = 36.dp
 private val launchableIconCenterOffset: Dp = 32.dp
 private val folderSummaryChevronSize: Dp = 16.dp
 private val secondaryTrailingGap: Dp = 4.dp
+
+/** The test tag on a Folder row's summary chevron. */
+const val FOLDER_SUMMARY_CHEVRON_TEST_TAG: String = "folderSummaryChevron"
 
 @Immutable
 data class LauncherItemActions(
@@ -131,6 +135,8 @@ fun LauncherItem(
     secondaryText: String? = null,
     secondaryTrailingText: String? = null,
     secondaryAnnouncement: String? = null,
+    /** Whether the row shows its Folder summary, whose trailing chevron a Notification preview never draws. */
+    showFolderSummaryChevron: Boolean = false,
     accessibilityAnnouncement: String? = null,
     menuSuggestion: MenuSuggestion = MenuSuggestion.None,
     onIconSettled: (() -> Unit)? = null,
@@ -275,9 +281,11 @@ fun LauncherItem(
                     }
                 }
             }
-            if (item is Folder && secondaryText != null) {
+            if (showFolderSummaryChevron) {
                 Icon(
-                    modifier = Modifier.size(folderSummaryChevronSize),
+                    modifier = Modifier
+                        .size(folderSummaryChevronSize)
+                        .testTag(FOLDER_SUMMARY_CHEVRON_TEST_TAG),
                     imageVector = FontAwesomeIcons.Solid.ChevronRight,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
