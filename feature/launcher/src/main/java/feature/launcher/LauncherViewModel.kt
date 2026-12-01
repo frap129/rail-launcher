@@ -683,9 +683,10 @@ class LauncherViewModel(
         )
     }
 
-    // Home previews and Folder summaries share the Notifications the Home setting admits.
+    // Home previews and Folder summaries share the previewable Notifications the Home setting admits.
     private val homeNotifications: Flow<List<NotificationSnapshot>> = notificationSource.notifications
         .notificationsWhileEnabled(isEnabled = prefsRepo.homeNotificationsEnabled)
+        .map { notifications -> notifications.filter { snapshot -> snapshot.traits.isPreviewable } }
 
     // Home previews follow the Favorites and those Notifications. Ages read the clock only while
     // previews exist, so Home stays quiet when there is nothing to age.

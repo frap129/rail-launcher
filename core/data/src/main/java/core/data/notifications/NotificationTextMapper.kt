@@ -37,6 +37,7 @@ object NotificationTextMapper {
         body = body(),
         expandedBody = expandedBody(),
         actions = actions,
-        isClearable = isClearable
+        isClearable = isClearable,
+        traits = traits
     )
 }

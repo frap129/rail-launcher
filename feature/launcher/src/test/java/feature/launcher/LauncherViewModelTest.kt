@@ -22,6 +22,7 @@ import core.data.notifications.INotificationShade
 import core.data.notifications.INotificationSource
 import core.data.notifications.NotificationPreview
 import core.data.notifications.NotificationSnapshot
+import core.data.notifications.NotificationTraits
 import core.data.popups.IPopupRepository
 import core.data.popups.PopupItem
 import core.data.prefs.IPreferencesRepository
@@ -3546,6 +3547,26 @@ class LauncherViewModelTest {
     }
 
     @Test
+    fun `shows no Folder summary for a member whose only notification is excluded`() = runTest {
+        val fixture: FolderSummaryFixture = createFolderSummaryFixture(
+            members = listOf(createApp(name = "WhatsApp", packageName = SUMMARY_PACKAGE_NAME))
+        )
+        backgroundScope.launch { fixture.viewModel.folderSummaries.collect { } }
+        runCurrent()
+
+        notificationRelay.post(
+            record = createNotificationRecord(
+                packageName = SUMMARY_PACKAGE_NAME,
+                traits = NotificationTraits(isOngoing = true)
+            ),
+            handle = createNotificationHandle()
+        )
+        runCurrent()
+
+        assertEquals(emptyMap<String, List<String>>(), fixture.viewModel.folderSummaries.value)
+    }
+
+    @Test
     fun `shows and updates a Favorite App's notification preview`() = runTest {
         val inputApp: App = createApp(name = "Messages", packageName = SUMMARY_PACKAGE_NAME)
         mockFavoritesFixture.state.setFavorites(listOf(inputApp))
@@ -3596,6 +3617,44 @@ class LauncherViewModelTest {
                 state is LauncherUiState.Home && state.notificationPreviews.isEmpty()
             } as LauncherUiState.Home
             assertEquals(emptyMap<String, NotificationPreview>(), actualLost.notificationPreviews)
+        }
+    }
+
+    @Test
+    fun `leaves silent, ongoing and media-style notifications out of previews`() = runTest {
+        val inputApp: App = createApp(name = "Messages", packageName = SUMMARY_PACKAGE_NAME)
+        mockFavoritesFixture.state.setFavorites(listOf(inputApp))
+        mockFavoritesFixture.state.setLoaded(true)
+        val inputPreviewable: NotificationSnapshot = createNotificationSnapshot(packageName = SUMMARY_PACKAGE_NAME, postTime = 1_000L)
+        val inputExcluded: List<NotificationSnapshot> = listOf(
+            createNotificationSnapshot(
+                key = "ongoing",
+                packageName = SUMMARY_PACKAGE_NAME,
+                postTime = 2_000L,
+                traits = NotificationTraits(isOngoing = true)
+            ),
+            createNotificationSnapshot(
+                key = "silent",
+                packageName = SUMMARY_PACKAGE_NAME,
+                postTime = 3_000L,
+                traits = NotificationTraits(isSilent = true)
+            ),
+            createNotificationSnapshot(
+                key = "media-style",
+                packageName = SUMMARY_PACKAGE_NAME,
+                postTime = 4_000L,
+                traits = NotificationTraits(isMediaStyle = true)
+            )
+        )
+        val viewModel: LauncherViewModel = createViewModel(
+            mockNotificationSource = FakeNotificationSource(notifications = inputExcluded + inputPreviewable)
+        )
+
+        viewModel.uiState.test {
+            val actualHome: LauncherUiState.Home = awaitFirstMatching { state ->
+                (state as? LauncherUiState.Home)?.notificationPreviews?.get(inputApp.key) != null
+            } as LauncherUiState.Home
+            assertEquals(NotificationPreview(newest = inputPreviewable, olderCount = 0), actualHome.notificationPreviews[inputApp.key])
         }
     }
 

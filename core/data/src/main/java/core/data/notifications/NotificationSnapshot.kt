@@ -13,7 +13,8 @@ data class NotificationSnapshot(
     val body: String,
     val expandedBody: String,
     val actions: List<NotificationAction>,
-    val isClearable: Boolean
+    val isClearable: Boolean,
+    val traits: NotificationTraits
 ) {
     /** The App this notification belongs to. */
     val owner: AppProfile get() = AppProfile(packageName = packageName, profile = profile)

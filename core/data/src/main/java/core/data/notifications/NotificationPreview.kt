@@ -7,7 +7,7 @@ import core.data.popups.PopupContentResolver
 data class NotificationPreview(val newest: NotificationSnapshot, val olderCount: Int)
 
 /**
- * The newest notification preview of each Launchable that has one, keyed by the Launchable key.
+ * The newest notification of each Launchable that has one, keyed by the Launchable key.
  * The notifications are matched by package and Profile exactly as a Pop-up matches its owner's.
  */
 fun notificationPreviews(launchables: List<Launchable>, notifications: List<NotificationSnapshot>): Map<String, NotificationPreview> =
@@ -16,6 +16,7 @@ fun notificationPreviews(launchables: List<Launchable>, notifications: List<Noti
             owner = launchable,
             notifications = notifications
         )
-        val newest: NotificationSnapshot = ownerNotifications.maxByOrNull { snapshot -> snapshot.postTime } ?: return@mapNotNull null
+        val newest: NotificationSnapshot = ownerNotifications.maxByOrNull { snapshot -> snapshot.postTime }
+            ?: return@mapNotNull null
         launchable.key to NotificationPreview(newest = newest, olderCount = ownerNotifications.size - 1)
     }.toMap()

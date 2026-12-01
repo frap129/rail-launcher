@@ -216,4 +216,20 @@ class NotificationTextMapperTest {
         assertEquals(TEST_NOTIFICATION_KEY, actualSnapshot.key)
         assertFalse(actualSnapshot.isClearable)
     }
+
+    @Test
+    fun `carries whether the notification is ongoing, silent or media-style`() {
+        val actualSnapshot: NotificationSnapshot = NotificationTextMapper.snapshots(
+            records = listOf(
+                createNotificationRecord(
+                    traits = NotificationTraits(isOngoing = true, isSilent = true, isMediaStyle = true)
+                )
+            ),
+            ownPackageName = RAIL_PACKAGE_NAME
+        ).single()
+
+        assertTrue(actualSnapshot.traits.isOngoing)
+        assertTrue(actualSnapshot.traits.isSilent)
+        assertTrue(actualSnapshot.traits.isMediaStyle)
+    }
 }

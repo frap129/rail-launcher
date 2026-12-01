@@ -221,8 +221,16 @@ The Rail preference, on by default, that shows Notification previews on Home row
 _Avoid_: Home notification rows
 
 **Notification preview**:
-The second line of a Home row showing an App's newest Notification: its sender or title, its text, its age and how many older Notifications it has. Shown only while Home Notifications is on, notification access is granted, and the App is its package's representative.
+The second line of a Home row showing an App's newest Previewable Notification: its sender or title, its text, its age and how many older Previewable Notifications it has. Shown only while Home Notifications is on, notification access is granted, and the App is its package's representative.
 _Avoid_: Notification row, alert line
+
+**Notification traits**:
+What decides whether Home previews a Notification: whether it is ongoing (including a foreground service), silent (its ranked importance is low or minimum, so it makes no sound) or media-style.
+_Avoid_: Flags, metadata
+
+**Previewable Notification**:
+A Notification Home previews and counts: one whose Notification traits are not ongoing, silent or media-style. Pop-ups apply no such exclusion.
+_Avoid_: Unread, important
 
 **Folder summary**:
 The second line of a Folder row naming the Folder members whose Apps have notifications, with a trailing chevron.

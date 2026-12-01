@@ -5,11 +5,14 @@ import android.app.PendingIntent
 import android.app.RemoteInput
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.os.UserHandle
+import android.service.notification.StatusBarNotification
 import core.data.notifications.NotificationAction
 import core.data.notifications.NotificationHandle
 import core.data.notifications.NotificationRecord
 import core.data.notifications.NotificationSnapshot
+import core.data.notifications.NotificationTraits
 
 const val TEST_NOTIFICATION_PACKAGE_NAME: String = "com.example.app"
 const val TEST_NOTIFICATION_KEY: String = "notification-key"
@@ -55,7 +58,8 @@ fun createNotificationRecord(
     messages: List<String> = emptyList(),
     isClearable: Boolean = true,
     actions: List<NotificationAction> = emptyList(),
-    isGroupSummary: Boolean = false
+    isGroupSummary: Boolean = false,
+    traits: NotificationTraits = NotificationTraits()
 ): NotificationRecord = NotificationRecord(
     key = key,
     packageName = packageName,
@@ -68,7 +72,26 @@ fun createNotificationRecord(
     isClearable = isClearable,
     actions = actions,
     isGroupSummary = isGroupSummary,
-    groupKey = TEST_NOTIFICATION_GROUP_KEY
+    groupKey = TEST_NOTIFICATION_GROUP_KEY,
+    traits = traits
+)
+
+fun createPlatformNotification(flags: Int = 0, extras: Bundle = Bundle()): Notification = Notification().apply {
+    this.flags = flags
+    this.extras = extras
+}
+
+fun createStatusBarNotification(notification: Notification): StatusBarNotification = StatusBarNotification(
+    TEST_NOTIFICATION_PACKAGE_NAME,
+    TEST_NOTIFICATION_PACKAGE_NAME,
+    1,
+    null,
+    0,
+    0,
+    0,
+    notification,
+    createNotificationProfile(),
+    1_000L
 )
 
 fun createNotificationHandle(
@@ -84,7 +107,8 @@ fun createNotificationSnapshot(
     postTime: Long = 1_000L,
     body: String = "Body",
     expandedBody: String = body,
-    actions: List<NotificationAction> = emptyList()
+    actions: List<NotificationAction> = emptyList(),
+    traits: NotificationTraits = NotificationTraits()
 ): NotificationSnapshot = NotificationSnapshot(
     key = key,
     packageName = packageName,
@@ -94,5 +118,6 @@ fun createNotificationSnapshot(
     body = body,
     expandedBody = expandedBody,
     actions = actions,
-    isClearable = true
+    isClearable = true,
+    traits = traits
 )
