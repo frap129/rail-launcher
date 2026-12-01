@@ -7,6 +7,7 @@ import core.data.folders.Folder
 import core.data.folders.IFolderRepository
 import core.data.notifications.INotificationSource
 import core.data.popups.IPopupRepository
+import core.data.prefs.IPreferencesRepository
 import core.ui.popups.IPopupCollaborators
 import core.util.EventChannel
 import core.util.WHILE_SUBSCRIBED_TIMEOUT_MS
@@ -34,12 +35,14 @@ data class PopupSettingsUiState(
     val selectedFolder: PopupSettingsFolder? = null,
     val isNewFolderDialogOpen: Boolean = false,
     val notificationsEnabled: Boolean = false,
+    val homeNotificationsEnabled: Boolean = false,
     val notificationAccess: Boolean = false
 )
 
 private data class PopupSettingsRows(
     val folders: List<PopupSettingsFolder>,
     val notificationsEnabled: Boolean,
+    val homeNotificationsEnabled: Boolean,
     val notificationAccess: Boolean
 )
 
@@ -47,6 +50,7 @@ private data class PopupSettingsRows(
 class PopupSettingsViewModel(
     private val folderRepository: IFolderRepository,
     private val popupRepository: IPopupRepository,
+    private val preferencesRepository: IPreferencesRepository,
     private val notificationSource: INotificationSource,
     private val favoritesRepository: IFavoritesRepository,
     val collaborators: IPopupCollaborators
@@ -85,17 +89,24 @@ class PopupSettingsViewModel(
     private val rows: StateFlow<PopupSettingsRows> = combine(
         folders,
         popupRepository.notificationsEnabled,
+        preferencesRepository.settings,
         notificationSource.hasAccess
-    ) { folderRows, notificationsEnabled, notificationAccess ->
+    ) { folderRows, notificationsEnabled, settings, notificationAccess ->
         PopupSettingsRows(
             folders = folderRows,
             notificationsEnabled = notificationsEnabled,
+            homeNotificationsEnabled = settings.homeNotificationsEnabled && notificationAccess,
             notificationAccess = notificationAccess
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(WHILE_SUBSCRIBED_TIMEOUT_MS),
-        initialValue = PopupSettingsRows(folders = emptyList(), notificationsEnabled = false, notificationAccess = false)
+        initialValue = PopupSettingsRows(
+            folders = emptyList(),
+            notificationsEnabled = false,
+            homeNotificationsEnabled = false,
+            notificationAccess = false
+        )
     )
 
     val uiState: StateFlow<PopupSettingsUiState> = combine(
@@ -109,6 +120,7 @@ class PopupSettingsViewModel(
             selectedFolder = selectedFolder,
             isNewFolderDialogOpen = isNaming,
             notificationsEnabled = settingsRows.notificationsEnabled,
+            homeNotificationsEnabled = settingsRows.homeNotificationsEnabled,
             notificationAccess = settingsRows.notificationAccess
         )
     }.stateIn(
@@ -118,10 +130,27 @@ class PopupSettingsViewModel(
     )
 
     /** Persists whether Pop-ups show notifications, explaining access when it is missing. */
-    fun setNotificationsEnabled(enabled: Boolean) {
-        viewModelScope.launchLogged(message = "Failed to change whether Pop-ups show notifications") {
-            popupRepository.setNotificationsEnabled(enabled)
-        }
+    fun setNotificationsEnabled(enabled: Boolean) = persistNotificationSetting(
+        message = "Failed to change whether Pop-ups show notifications",
+        enabled = enabled,
+        persist = popupRepository::setNotificationsEnabled
+    )
+
+    /** Persists whether Home rows show Notification previews, asking for access when it turns on without it. */
+    fun setHomeNotificationsEnabled(enabled: Boolean) = persistNotificationSetting(
+        message = "Failed to change whether Home shows Notification previews",
+        enabled = enabled,
+        persist = preferencesRepository::setHomeNotificationsEnabled
+    )
+
+    /** Stores a Notifications switch, then asks for access when it turns on without it. */
+    private fun persistNotificationSetting(message: String, enabled: Boolean, persist: suspend (Boolean) -> Unit) {
+        viewModelScope.launchLogged(message = message) { persist(enabled) }
+        requestNotificationAccessIfEnabled(enabled = enabled)
+    }
+
+    /** Asks for notification access when a Notifications switch turns on without it. */
+    private fun requestNotificationAccessIfEnabled(enabled: Boolean) {
         if (enabled && !notificationSource.hasAccess.value) {
             eventChannel.trySend(WidgetSettingsEvent.RequestNotificationAccess)
         }

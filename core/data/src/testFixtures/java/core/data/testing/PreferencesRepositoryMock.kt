@@ -42,6 +42,7 @@ fun createPreferencesRepositoryMock(
     every { mockPreferencesRepository.setOnboardingCompleted(any()) } just Runs
     every { mockPreferencesRepository.setOpenSearchOnSwipeUp(any()) } just Runs
     every { mockPreferencesRepository.setExpandNotificationsOnSwipeDown(any()) } just Runs
+    every { mockPreferencesRepository.setHomeNotificationsEnabled(any()) } just Runs
     every { mockPreferencesRepository.setOpenSearchOnHomePress(any()) } just Runs
     every { mockPreferencesRepository.setSearchSuggestions(any()) } just Runs
     every { mockPreferencesRepository.setSearchAutoLaunch(any()) } just Runs

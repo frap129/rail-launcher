@@ -5,13 +5,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
 import core.data.testing.TEST_SDK
 import core.ui.R as CoreUiR
 import core.ui.composables.getString
@@ -33,11 +31,11 @@ class SettingsAdvancedSectionTest {
     @Test
     fun `given main Settings, when Advanced loads, then its labelled rows and version are shown`() {
         setMainContent()
-        showLabel(getString(R.string.advanced))
+        composeRule.showSettingsLabel(getString(R.string.advanced))
         showAdvancedRow(getString(R.string.restart_rail))
         showAdvancedRow(getString(R.string.change_default_launcher))
         showAdvancedRow(getString(R.string.uninstall_rail))
-        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(getString(CoreUiR.string.app_info)))
+        composeRule.showSettingsLabel(getString(CoreUiR.string.app_info))
         composeRule.onNode(
             hasText(getString(CoreUiR.string.app_info)) and hasText(INPUT_VERSION_NAME) and hasClickAction()
         ).assertIsDisplayed()
@@ -113,13 +111,8 @@ class SettingsAdvancedSectionTest {
         composeRule.runOnIdle { assertEquals(1, actualRequests) }
     }
 
-    private fun showLabel(label: String): SemanticsNodeInteraction {
-        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(label))
-        return composeRule.onNodeWithText(label).assertIsDisplayed()
-    }
-
     private fun showAdvancedRow(label: String): SemanticsNodeInteraction {
-        showLabel(label)
+        composeRule.showSettingsLabel(label)
         return composeRule.onNode(hasText(label) and hasClickAction()).assertIsDisplayed()
     }
 
