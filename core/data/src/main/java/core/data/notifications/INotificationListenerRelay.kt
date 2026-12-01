@@ -1,6 +1,7 @@
 package core.data.notifications
 
 import android.service.notification.NotificationListenerService
+import android.service.notification.NotificationListenerService.RankingMap
 import kotlinx.coroutines.flow.StateFlow
 
 /** Keeps the notifications reported by the listener and the actions Rail can run on them. */
@@ -28,6 +29,9 @@ interface INotificationListenerRelay {
 
     /** Rebuilds the records from the notifications the system still reports. */
     fun refreshFromService()
+
+    /** Re-derives the active records' traits from [rankingMap]. */
+    fun refreshTraits(rankingMap: RankingMap)
 
     fun clear()
 }

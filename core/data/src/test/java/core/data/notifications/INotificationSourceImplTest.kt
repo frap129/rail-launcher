@@ -6,7 +6,6 @@ import android.app.RemoteInput
 import android.content.Intent
 import android.os.Bundle
 import android.service.notification.NotificationListenerService
-import android.service.notification.StatusBarNotification
 import app.cash.turbine.test
 import core.data.media.RailNotificationListener
 import core.data.popups.IPopupRepository
@@ -15,17 +14,17 @@ import core.data.prefs.Settings
 import core.data.testing.PopupRepositoryState
 import core.data.testing.TEST_NOTIFICATION_ACTION_ACTION
 import core.data.testing.TEST_NOTIFICATION_KEY
-import core.data.testing.TEST_NOTIFICATION_PACKAGE_NAME
 import core.data.testing.TEST_NOTIFICATION_REPLY_ACTION
 import core.data.testing.TEST_NOTIFICATION_REPLY_KEY
 import core.data.testing.TEST_NOTIFICATION_REPLY_TEXT
 import core.data.testing.TEST_SDK
 import core.data.testing.createNotificationHandle
-import core.data.testing.createNotificationProfile
 import core.data.testing.createNotificationRecord
+import core.data.testing.createPlatformNotification
 import core.data.testing.createPlatformNotificationAction
 import core.data.testing.createPopupRepositoryMock
 import core.data.testing.createPreferencesRepositoryMock
+import core.data.testing.createStatusBarNotification
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
@@ -109,7 +108,13 @@ class INotificationSourceImplTest {
     fun `rebuilds the notification map from the service on subscribe`() = runTest {
         val mockPopupRepository: IPopupRepository = createPopupRepositoryMock(notificationsEnabled = true)
         val service: NotificationListenerService = Robolectric.buildService(RailNotificationListener::class.java).create().get()
-        shadowOf(service).addActiveNotification(createStatusBarNotification())
+        shadowOf(service).addActiveNotification(
+            createStatusBarNotification(
+                notification = createPlatformNotification(
+                    extras = Bundle().apply { putCharSequence(Notification.EXTRA_TITLE, SERVICE_NOTIFICATION_TITLE) }
+                )
+            )
+        )
         relay.attach(service)
         val source: INotificationSourceImpl = createSource(
             mockPopupRepository = mockPopupRepository,
@@ -390,23 +395,5 @@ class INotificationSourceImplTest {
         }
         runCurrent()
         return source
-    }
-
-    private fun createStatusBarNotification(): StatusBarNotification {
-        val notification: Notification = Notification().apply {
-            extras = Bundle().apply { putCharSequence(Notification.EXTRA_TITLE, SERVICE_NOTIFICATION_TITLE) }
-        }
-        return StatusBarNotification(
-            TEST_NOTIFICATION_PACKAGE_NAME,
-            TEST_NOTIFICATION_PACKAGE_NAME,
-            1,
-            null,
-            0,
-            0,
-            0,
-            notification,
-            createNotificationProfile(),
-            1_000L
-        )
     }
 }

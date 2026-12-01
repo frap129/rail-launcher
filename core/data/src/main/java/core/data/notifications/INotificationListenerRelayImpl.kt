@@ -1,6 +1,7 @@
 package core.data.notifications
 
 import android.service.notification.NotificationListenerService
+import android.service.notification.NotificationListenerService.RankingMap
 import android.service.notification.StatusBarNotification
 import core.util.logTypeName
 import java.util.concurrent.ConcurrentHashMap
@@ -67,6 +68,14 @@ class INotificationListenerRelayImpl : INotificationListenerRelay {
     }
 
     override fun refreshFromService() {
+        refresh(rankingMap = listener?.currentRanking)
+    }
+
+    override fun refreshTraits(rankingMap: RankingMap) {
+        refresh(rankingMap = rankingMap)
+    }
+
+    private fun refresh(rankingMap: RankingMap?) {
         val service: NotificationListenerService = listener ?: return
         val active: List<StatusBarNotification> = try {
             service.activeNotifications.orEmpty().toList()
@@ -78,7 +87,13 @@ class INotificationListenerRelayImpl : INotificationListenerRelay {
         mutableRecords.update { records -> records.filter { record -> record.key in activeKeys } }
         handles.keys.retainAll(activeKeys)
         active.forEach { notification ->
-            post(record = notification.toNotificationRecord(), handle = notification.toNotificationHandle())
+            post(
+                record = notification.toNotificationRecord(
+                    rankingMap = rankingMap,
+                    previousTraits = record(key = notification.key)?.traits
+                ),
+                handle = notification.toNotificationHandle()
+            )
         }
     }
 

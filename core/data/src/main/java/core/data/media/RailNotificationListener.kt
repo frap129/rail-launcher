@@ -1,6 +1,7 @@
 package core.data.media
 
 import android.service.notification.NotificationListenerService
+import android.service.notification.NotificationListenerService.RankingMap
 import android.service.notification.StatusBarNotification
 import core.data.notifications.INotificationListenerRelay
 import core.data.notifications.toNotificationHandle
@@ -33,11 +34,18 @@ class RailNotificationListener :
         mutableConnections.tryEmit(false)
     }
 
-    override fun onNotificationPosted(statusBarNotification: StatusBarNotification) {
+    override fun onNotificationPosted(statusBarNotification: StatusBarNotification, rankingMap: RankingMap) {
         relay.post(
-            record = statusBarNotification.toNotificationRecord(),
+            record = statusBarNotification.toNotificationRecord(
+                rankingMap = rankingMap,
+                previousTraits = relay.record(key = statusBarNotification.key)?.traits
+            ),
             handle = statusBarNotification.toNotificationHandle()
         )
+    }
+
+    override fun onNotificationRankingUpdate(rankingMap: RankingMap) {
+        relay.refreshTraits(rankingMap = rankingMap)
     }
 
     override fun onNotificationRemoved(statusBarNotification: StatusBarNotification) {
