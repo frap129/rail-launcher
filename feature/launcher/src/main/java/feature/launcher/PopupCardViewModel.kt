@@ -7,7 +7,9 @@ import core.data.apps.model.App
 import core.data.folders.Folder
 import core.data.launchables.ILaunchableRepository
 import core.data.launchables.model.Launchable
+import core.data.notifications.INotificationActionHandler
 import core.data.notifications.INotificationSource
+import core.data.notifications.NotificationActionResult
 import core.data.notifications.NotificationSnapshot
 import core.data.notifications.notificationsWhileEnabled
 import core.data.popups.EMPTY_SHORTCUTS
@@ -50,6 +52,7 @@ import core.data.widgets.stackResizeBounds
 import core.ui.R as CoreUiR
 import core.ui.layout.HomeEditMode
 import core.ui.layout.HomeEditState
+import core.ui.notifications.toWidgetEvent
 import core.ui.popups.IPopupCard
 import core.ui.popups.IPopupCollaborators
 import core.ui.popups.IPopupSession
@@ -131,6 +134,7 @@ class PopupCardViewModel(
     private val shortcutSource: IShortcutSource,
     private val popupRepository: IPopupRepository,
     private val notificationSource: INotificationSource,
+    private val notificationActionHandler: INotificationActionHandler,
     private val clockSource: IClockSource,
     private val homeEditState: HomeEditState,
     private val widgetRepository: IWidgetAreaRepository,
@@ -499,7 +503,7 @@ class PopupCardViewModel(
     internal fun onOpenNotification(key: String) {
         val target: ShortcutTarget = openShortcutTarget() ?: return
         viewModelScope.launch {
-            notificationSource.open(key)
+            notificationActionHandler.open(key)
             if (openRequest.value?.target == target) {
                 close()
             }
@@ -510,7 +514,7 @@ class PopupCardViewModel(
     internal fun onDismissNotification(key: String) {
         openShortcutTarget() ?: return
         viewModelScope.launch {
-            notificationSource.dismiss(key)
+            notificationActionHandler.dismiss(key)
         }
     }
 
@@ -533,11 +537,12 @@ class PopupCardViewModel(
             return
         }
         viewModelScope.launch {
-            val didRun: Boolean = notificationSource.runAction(key = key, index = index, replyText = replyText)
-            when {
-                didRun && replyText != null -> sentNotifications.update { keys -> keys + key }
-                !didRun && replyText != null -> widgetEvents.send(WidgetEvent.ShowMessage(message = CoreUiR.string.couldnt_send))
+            val result: NotificationActionResult =
+                notificationActionHandler.runAction(key = key, index = index, replyText = replyText)
+            if (result == NotificationActionResult.ReplySent) {
+                sentNotifications.update { keys -> keys + key }
             }
+            result.toWidgetEvent()?.let { event -> widgetEvents.send(event) }
         }
     }
 

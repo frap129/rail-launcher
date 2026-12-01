@@ -373,7 +373,7 @@ class PopupCardViewModelTest : PopupSessionTestBase() {
     }
 
     @Test
-    fun `a delivered reply marks the notification as sent`() = runTest {
+    fun `a delivered reply marks the notification as sent for the open card`() = runTest {
         val context = RuntimeEnvironment.getApplication()
         val viewModel: PopupCardViewModel = openNotificationCard(
             handle = createNotificationHandle(
@@ -394,6 +394,12 @@ class PopupCardViewModelTest : PopupSessionTestBase() {
             TEST_NOTIFICATION_REPLY_TEXT,
             RemoteInput.getResultsFromIntent(sentIntent)?.getCharSequence(TEST_NOTIFICATION_REPLY_KEY)?.toString()
         )
+
+        viewModel.close()
+        viewModel.open(owner = inputApp, anchor = TEST_INPUT_ANCHOR)
+        runCurrent()
+
+        assertEquals(emptySet<String>(), viewModel.sentNotificationKeys.value)
     }
 
     @Test

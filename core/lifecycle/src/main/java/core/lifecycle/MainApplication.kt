@@ -61,6 +61,8 @@ import core.data.media.IMediaSessionSourceImpl
 import core.data.media.MediaArtworkFetcher
 import core.data.media.MediaArtworkKeyer
 import core.data.media.MediaArtworkStore
+import core.data.notifications.INotificationActionHandler
+import core.data.notifications.INotificationActionHandlerImpl
 import core.data.notifications.INotificationListenerRelay
 import core.data.notifications.INotificationListenerRelayImpl
 import core.data.notifications.INotificationShade
@@ -432,6 +434,7 @@ class MainApplication :
                 relay = get()
             )
         }
+        single<INotificationActionHandler> { INotificationActionHandlerImpl(notificationSource = get()) }
         single { AppWidgetHostCallbacks() }
         single<AppWidgetHost> { RailAppWidgetHost(androidContext(), IAppWidgetHostSource.HOST_ID, get()) }
         single<AppWidgetResults> { AppWidgetResults() }
@@ -586,6 +589,7 @@ class MainApplication :
                 shortcutSource = get(),
                 popupRepository = get(),
                 notificationSource = get(),
+                notificationActionHandler = get(),
                 clockSource = get(),
                 homeEditState = get(),
                 widgetRepository = get(),

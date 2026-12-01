@@ -212,6 +212,10 @@ _Avoid_: Alert, message (when meaning a notification)
 A button a Notification offers, including the inline reply field shown when it accepts a RemoteInput.
 _Avoid_: Notification button, quick action
 
+**Notification action handler**:
+The one `core:data` handler every surface runs a Notification's open, dismiss and action requests through. It keeps no state: a surface owns the Notifications whose inline reply it delivered, which its rows show as Sent, and each call hands that surface its own reply result, so only the surface that sent a reply shows its couldn't-send message.
+_Avoid_: Notification controller, reply manager
+
 **Home Notifications**:
 The Rail preference, on by default, that shows Notification previews on Home rows; it takes effect only with notification access.
 _Avoid_: Home notification rows
