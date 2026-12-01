@@ -41,6 +41,11 @@ data class MutableClockSource(val source: IClockSource, val readings: MutableSta
     fun moveTo(localeTag: String) {
         readings.value = readings.value.copy(locale = Locale.forLanguageTag(localeTag))
     }
+
+    /** Emits a reading in [SWEDISH_LOCALE_TAG]. */
+    fun moveToSwedishLocale() {
+        moveTo(localeTag = SWEDISH_LOCALE_TAG)
+    }
 }
 
 /**
@@ -59,3 +64,6 @@ fun createMutableClockSourceMock(now: (() -> Instant)? = null): MutableClockSour
 /** A MockK [IClockSource] held at [TEST_NOW_EPOCH_MS]. */
 fun createTestClockSourceMock(): IClockSource =
     createClockSourceMock(reading = createClockReading(instant = Instant.ofEpochMilli(TEST_NOW_EPOCH_MS)))
+
+/** A [MutableClockSource] reading in [SWEDISH_LOCALE_TAG], for the locale-grouping Launchable tests. */
+fun createSwedishClockSourceMock(): MutableClockSource = createMutableClockSourceMock().apply { moveToSwedishLocale() }

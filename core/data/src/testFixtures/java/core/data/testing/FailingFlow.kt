@@ -9,21 +9,6 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 
 /**
- * Fails each collection as soon as [failureRequests] receives, so a collector that retries
- * subscribes again. Lets tests drive an upstream without waiting on a Room executor.
- */
-fun <T> Flow<T>.failOnRequest(failureRequests: Channel<Unit>, onFailure: () -> Unit = {}): Flow<T> = flow {
-    coroutineScope {
-        launch {
-            failureRequests.receive()
-            onFailure()
-            throw IllegalStateException("Upstream failure")
-        }
-        emitAll(this@failOnRequest)
-    }
-}
-
-/**
  * A [source] flow that counts its collections and, when [requestFailure] runs, fails the current
  * collection so a collector that retries subscribes again; [awaitFailure] waits until that failure
  * reaches the collector.
@@ -35,7 +20,7 @@ class FailingFlow<T>(source: Flow<T>) {
 
     val flow: Flow<T> = source
         .onStart { collectedCount++ }
-        .failOnRequest(failureRequests = failureRequests, onFailure = { failureDeliveries.trySend(Unit) })
+        .failOnRequest()
 
     val collections: Int get() = collectedCount
 
@@ -45,5 +30,20 @@ class FailingFlow<T>(source: Flow<T>) {
 
     suspend fun awaitFailure() {
         failureDeliveries.receive()
+    }
+
+    /**
+     * Fails each collection as soon as [failureRequests] receives, so a collector that retries
+     * subscribes again. Lets tests drive an upstream without waiting on a Room executor.
+     */
+    private fun Flow<T>.failOnRequest(): Flow<T> = flow {
+        coroutineScope {
+            launch {
+                failureRequests.receive()
+                failureDeliveries.trySend(Unit)
+                throw IllegalStateException("Upstream failure")
+            }
+            emitAll(this@failOnRequest)
+        }
     }
 }

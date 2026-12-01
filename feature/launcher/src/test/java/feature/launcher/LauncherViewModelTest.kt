@@ -66,7 +66,6 @@ import core.data.testing.TEST_ALPHA_WEB_SUGGESTION_URL
 import core.data.testing.TEST_BETA_WEB_SUGGESTION
 import core.data.testing.TEST_BETA_WEB_SUGGESTION_URL
 import core.data.testing.TEST_CALCULATOR_QUERY
-import core.data.testing.TEST_CALCULATOR_VALUE
 import core.data.testing.TEST_GOOGLE_PLAY_STORE_SETTINGS
 import core.data.testing.TEST_GOOGLE_SETTINGS
 import core.data.testing.TEST_NOTIFICATION_KEY
@@ -79,6 +78,7 @@ import core.data.testing.TimberLogRecorder
 import core.data.testing.WORK_USER_ID
 import core.data.testing.createApp
 import core.data.testing.createBuiltinGroup
+import core.data.testing.createCalculatorRow
 import core.data.testing.createClockReading
 import core.data.testing.createClockSourceMock
 import core.data.testing.createContactSearchSourceMock
@@ -4030,7 +4030,7 @@ class LauncherViewModelTest {
             openSearchFor(viewModel = viewModel, query = TEST_CALCULATOR_QUERY)
 
             val actualSearch: LauncherUiState.Search = expectSearch()
-            val expectedResult: SearchResult = SearchResult.CalculatorRow(expression = TEST_CALCULATOR_QUERY, value = TEST_CALCULATOR_VALUE)
+            val expectedResult: SearchResult = createCalculatorRow()
             assertEquals(listOf(expectedResult), actualSearch.results)
             assertEquals(expectedResult, actualSearch.topResult)
             assertEquals(expectedResult, viewModel.onSearchGo(TEST_CALCULATOR_QUERY))

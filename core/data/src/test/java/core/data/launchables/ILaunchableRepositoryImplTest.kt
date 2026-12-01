@@ -55,6 +55,7 @@ import core.data.shortcuts.StandaloneShortcutRecord
 import core.data.testing.FIRST_POSITION
 import core.data.testing.FIRST_SHORTCUT_ID
 import core.data.testing.FailingFlow
+import core.data.testing.FailingFolderDaoMock
 import core.data.testing.InMemoryDatabaseTest
 import core.data.testing.MISSING_PRIVATE_USER_ID
 import core.data.testing.MISSING_WORK_USER_ID
@@ -66,7 +67,6 @@ import core.data.testing.ProfileSourceState
 import core.data.testing.SECOND_ICON_PACK_PACKAGE
 import core.data.testing.SECOND_POSITION
 import core.data.testing.SECOND_SHORTCUT_ID
-import core.data.testing.SWEDISH_LOCALE_TAG
 import core.data.testing.TEST_CUSTOM_ICON_DRAWABLE_NAME
 import core.data.testing.TEST_FOURTEEN_DAYS_MS
 import core.data.testing.TEST_ICON_PACK_PACKAGE
@@ -93,6 +93,7 @@ import core.data.testing.createShortcutPinCoordinator
 import core.data.testing.createShortcutSourceMock
 import core.data.testing.createStaleKeyCleanup
 import core.data.testing.createStandaloneShortcutSource
+import core.data.testing.createSwedishClockSourceMock
 import core.data.testing.createTestClockSourceMock
 import core.data.testing.createUserHandle
 import core.data.testing.createWidgetAreaRepositoryMock
@@ -696,54 +697,50 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         val inputApp: App = createApp(name = ORIGINAL_NAME, packageName = APP_PACKAGE_NAME)
         val inputRenamedApp: App = createApp(name = RENAMED_NAME, packageName = APP_PACKAGE_NAME)
         val inputAppState: MutableStateFlow<List<App>?> = MutableStateFlow(listOf(inputApp))
-        val mockFolderDao: FolderDao = mockk()
-        val inputFolderFlow: FailingFlow<List<FolderRecord>> = FailingFlow(database.getFolderDao().observeAll())
-        every { mockFolderDao.observeAll() } returns inputFolderFlow.flow
+        val mockFailingFolderDao: FailingFolderDaoMock = FailingFolderDaoMock(database.getFolderDao())
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputAppState = inputAppState),
-            folderDao = mockFolderDao,
+            folderDao = mockFailingFolderDao.dao,
             scope = backgroundScope
         )
         backgroundScope.launch { repository.launchableState.collect() }
         loadedState(repository)
-        assertEquals(1, inputFolderFlow.collections)
-        inputFolderFlow.requestFailure()
-        inputFolderFlow.requestFailure()
-        inputFolderFlow.awaitFailure()
+        assertEquals(1, mockFailingFolderDao.collections)
+        mockFailingFolderDao.requestFailure()
+        mockFailingFolderDao.requestFailure()
+        mockFailingFolderDao.awaitFailure()
         runCurrent()
         inputAppState.value = listOf(inputRenamedApp)
         runCurrent()
-        assertEquals(1, inputFolderFlow.collections)
+        assertEquals(1, mockFailingFolderDao.collections)
         assertEquals(ORIGINAL_NAME, repository.launchableState.value.singleAppName())
         advanceTimeBy(INITIAL_RETRY_DELAY_MS - 1)
         runCurrent()
-        assertEquals(1, inputFolderFlow.collections)
+        assertEquals(1, mockFailingFolderDao.collections)
         assertEquals(ORIGINAL_NAME, repository.launchableState.value.singleAppName())
         advanceTimeBy(1)
         runCurrent()
-        assertEquals(2, inputFolderFlow.collections)
+        assertEquals(2, mockFailingFolderDao.collections)
         assertEquals(ORIGINAL_NAME, repository.launchableState.value.singleAppName())
         advanceTimeBy(2 * INITIAL_RETRY_DELAY_MS - 1)
         runCurrent()
-        assertEquals(2, inputFolderFlow.collections)
+        assertEquals(2, mockFailingFolderDao.collections)
         assertEquals(ORIGINAL_NAME, repository.launchableState.value.singleAppName())
         advanceTimeBy(1)
         runCurrent()
         val actualRecoveredName: String = repository.launchableState.value.singleAppName()
         assertEquals(RENAMED_NAME, actualRecoveredName)
-        assertEquals(3, inputFolderFlow.collections)
+        assertEquals(3, mockFailingFolderDao.collections)
     }
 
     @Test
     fun `keeps App List readiness when the Launch counts stay loaded across a retry`() = databaseTest {
         val inputApp: App = createApp(name = ORIGINAL_NAME, packageName = APP_PACKAGE_NAME)
         val inputCounts: MutableSharedFlow<List<LaunchCountRecord>> = MutableSharedFlow()
-        val mockFolderDao: FolderDao = mockk()
-        val inputFolderFlow: FailingFlow<List<FolderRecord>> = FailingFlow(database.getFolderDao().observeAll())
-        every { mockFolderDao.observeAll() } returns inputFolderFlow.flow
+        val mockFailingFolderDao: FailingFolderDaoMock = FailingFolderDaoMock(database.getFolderDao())
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp)),
-            folderDao = mockFolderDao,
+            folderDao = mockFailingFolderDao.dao,
             launchCountRepository = createLaunchCountRepositoryMock(counts = inputCounts),
             scope = backgroundScope
         )
@@ -754,8 +751,8 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             finishPendingWork()
             assertEquals(LaunchableReadiness.AppListReady, repository.launchableState.value.readiness)
 
-            inputFolderFlow.requestFailure()
-            inputFolderFlow.awaitFailure()
+            mockFailingFolderDao.requestFailure()
+            mockFailingFolderDao.awaitFailure()
             runCurrent()
             advanceTimeBy(INITIAL_RETRY_DELAY_MS)
             runCurrent()
@@ -775,14 +772,12 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         var actualHomeCollections: Int = 0
         val inputCounts: MutableSharedFlow<List<LaunchCountRecord>> = MutableSharedFlow(replay = 1)
         val inputCountFlow: FailingFlow<List<LaunchCountRecord>> = FailingFlow(source = inputCounts)
-        val mockFolderDao: FolderDao = mockk()
-        val inputFolderFlow: FailingFlow<List<FolderRecord>> = FailingFlow(database.getFolderDao().observeAll())
-        every { mockFolderDao.observeAll() } returns inputFolderFlow.flow
+        val mockFailingFolderDao: FailingFolderDaoMock = FailingFolderDaoMock(database.getFolderDao())
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(
                 inputHomeApps = inputHomeApps.onStart { actualHomeCollections++ }
             ),
-            folderDao = mockFolderDao,
+            folderDao = mockFailingFolderDao.dao,
             launchCountRepository = createLaunchCountRepositoryMock(counts = inputCountFlow.flow)
         )
         repository.launchableState.test {
@@ -791,13 +786,13 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             assertEquals(LaunchableReadiness.LastKnownHomeReady, actualLastKnownState.readiness)
             assertFalse(actualLastKnownState.canShowAppList)
             assertEquals(1, actualHomeCollections)
-            assertEquals(1, inputFolderFlow.collections)
+            assertEquals(1, mockFailingFolderDao.collections)
             assertEquals(1, inputCountFlow.collections)
 
             inputCountFlow.requestFailure()
             inputCountFlow.awaitFailure()
             runCurrent()
-            assertEquals(1, inputFolderFlow.collections)
+            assertEquals(1, mockFailingFolderDao.collections)
             assertEquals(1, inputCountFlow.collections)
             expectNoEvents()
 
@@ -808,7 +803,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             runCurrent()
             assertEquals(2, inputCountFlow.collections)
             assertEquals(1, actualHomeCollections)
-            assertEquals(1, inputFolderFlow.collections)
+            assertEquals(1, mockFailingFolderDao.collections)
             expectNoEvents()
 
             inputCounts.emit(emptyList())
@@ -830,7 +825,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             assertEquals(LaunchableReadiness.LastKnownAppListReady, repository.launchableState.value.readiness)
             assertTrue(repository.launchableState.value.canShowAppList)
             assertEquals(1, actualHomeCollections)
-            assertEquals(1, inputFolderFlow.collections)
+            assertEquals(1, mockFailingFolderDao.collections)
             expectNoEvents()
 
             inputHomeApps.value = HomeApps.Live(apps = listOf(inputLiveApp))
@@ -839,7 +834,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             assertEquals(LaunchableReadiness.AppListReady, actualLiveState.readiness)
             assertEquals(RENAMED_NAME, actualLiveState.singleAppName())
             assertEquals(1, actualHomeCollections)
-            assertEquals(1, inputFolderFlow.collections)
+            assertEquals(1, mockFailingFolderDao.collections)
             assertEquals(3, inputCountFlow.collections)
 
             inputCountFlow.requestFailure()
@@ -855,7 +850,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             assertEquals(LaunchableReadiness.AppListReady, repository.launchableState.value.readiness)
             assertTrue(repository.launchableState.value.canShowAppList)
             assertEquals(1, actualHomeCollections)
-            assertEquals(1, inputFolderFlow.collections)
+            assertEquals(1, mockFailingFolderDao.collections)
             expectNoEvents()
 
             inputCounts.emit(emptyList())
@@ -1057,7 +1052,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `builds the App List groups from the Last-known App list once the Launch counts load`() = databaseTest {
-        val mockClockSource: MutableClockSource = createMutableClockSourceMock().apply { moveTo(localeTag = SWEDISH_LOCALE_TAG) }
+        val mockClockSource: MutableClockSource = createSwedishClockSourceMock()
         val inputPrivateProfile: ProfileInfo = createProfileInfo(userId = PRIVATE_USER_ID, kind = ProfileKind.Private, isQuiet = true)
         val inputRenamedApp: App = createApp(
             name = "Zulu",
@@ -1193,7 +1188,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `builds the Last-known App List groups in the current locale before the Launch counts load`() = databaseTest {
-        val mockClockSource: MutableClockSource = createMutableClockSourceMock().apply { moveTo(localeTag = SWEDISH_LOCALE_TAG) }
+        val mockClockSource: MutableClockSource = createSwedishClockSourceMock()
         val inputLastKnownApp: App = createApp(name = "Öl", packageName = APP_PACKAGE_NAME)
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(
@@ -1314,7 +1309,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
                 expectMostRecentItem().groups.filterIsInstance<LaunchableGroup.InitialGroup>().map { group -> group.label }
             )
 
-            mockClockSource.moveTo(localeTag = SWEDISH_LOCALE_TAG)
+            mockClockSource.moveToSwedishLocale()
             finishPendingWork()
 
             assertEquals(
