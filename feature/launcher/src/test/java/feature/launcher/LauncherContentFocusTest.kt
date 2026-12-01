@@ -1,9 +1,6 @@
 package feature.launcher
 
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasAnyDescendant
@@ -17,17 +14,11 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import core.data.launchables.model.Launchable
 import core.data.launchables.model.LaunchableGroup
-import core.data.prefs.RailSide
 import core.data.testing.TEST_SDK
-import core.ui.IHomeIconsDrawn
 import core.ui.composables.row
-import core.ui.composables.scrollrail.RailBounds
-import core.ui.layout.HomeEditMode
 import core.ui.testing.createLauncherItemActions
 import core.ui.testing.testFirstApp
 import core.ui.testing.testSecondApp
-import feature.launcher.widgets.WidgetAreaViewModel
-import feature.launcher.widgets.createWidgetAreaViewModelMock
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -103,40 +94,16 @@ class LauncherContentFocusTest {
     }
 
     private fun setSwitchingLauncherContent(inputUiState: MutableStateFlow<LauncherUiState>, actualOpened: MutableList<Launchable>) {
-        val mockLauncherViewModel: LauncherViewModel = createLauncherViewModelMock(inputUiState = inputUiState)
-        val mockWidgetAreaViewModel: WidgetAreaViewModel = createWidgetAreaViewModelMock()
-        val mockHomeIconsDrawn: IHomeIconsDrawn = mockk(relaxed = true)
-        composeRule.setContent {
-            val inputRailBounds: RailBounds = remember { RailBounds() }
-            LauncherContent(
-                modifier = Modifier.fillMaxSize(),
-                viewModel = mockLauncherViewModel,
-                widgetViewModel = mockWidgetAreaViewModel,
-                railBounds = inputRailBounds,
-                railSide = RailSide.DEFAULT,
-                showRail = false,
-                onItemLaunch = { launchable: Launchable -> actualOpened += launchable },
-                onRowTap = { launchable: Launchable, _ -> actualOpened += launchable },
-                onOpenAgenda = {},
-                onRequestHomeRole = {},
-                onItemOpenPopup = { _, _ -> },
-                onItemAnchorChanged = { _, _ -> },
-                onCopyCalculatorRow = {},
-                onOpenSearchRow = {},
-                onContactRowAction = { _, _ -> },
-                onOpenSearchSettings = {},
-                homeIconsDrawn = mockHomeIconsDrawn,
-                isResizing = false,
-                isEditingWidgets = false,
-                homeEditMode = HomeEditMode.None
-            )
-        }
+        composeRule.setLauncherContent(
+            viewModel = createLauncherViewModelMock(inputUiState = inputUiState),
+            onItemLaunch = { launchable: Launchable -> actualOpened += launchable },
+            onRowTap = { launchable: Launchable, _ -> actualOpened += launchable }
+        )
     }
 
     private fun createLauncherViewModelMock(inputUiState: MutableStateFlow<LauncherUiState>): LauncherViewModel {
         val mockLauncherViewModel: LauncherViewModel = mockk(relaxed = true)
         every { mockLauncherViewModel.uiState } returns inputUiState
-        every { mockLauncherViewModel.folderSummaryLines } returns MutableStateFlow(emptyMap())
         every { mockLauncherViewModel.privateSpaceSettingsIntent } returns MutableStateFlow(null)
         every { mockLauncherViewModel.favorites } returns flowOf(emptyList())
         every { mockLauncherViewModel.listStartOffsetPx } returns 0

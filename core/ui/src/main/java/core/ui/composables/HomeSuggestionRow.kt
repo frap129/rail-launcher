@@ -1,16 +1,17 @@
 package core.ui.composables
 
+import core.ui.notifications.notificationPreviewText
+import core.ui.notifications.NotificationPreviewText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
+import core.data.folders.Folder
 import core.data.launchables.model.Launchable
 import core.data.notifications.NotificationPreview
 import core.data.prefs.RailSide
 import core.ui.R
 import core.ui.layout.favoritesContentPadding
-import core.ui.notifications.NotificationPreviewText
-import core.ui.notifications.notificationPreviewText
 import core.ui.popups.PopupRow
 
 private const val SUGGESTION_ALPHA: Float = 0.7f
@@ -50,7 +51,7 @@ fun HomeItem(
     itemActions: LauncherItemActions,
     menuSuggestion: MenuSuggestion,
     modifier: Modifier,
-    secondaryText: String? = null,
+    folderSummaryLine: String? = null,
     notificationPreview: NotificationPreview? = null,
     nowMillis: Long = 0L,
     accessibilityAnnouncement: String? = null,
@@ -59,6 +60,7 @@ fun HomeItem(
     val previewText: NotificationPreviewText? = notificationPreview?.let { preview ->
         notificationPreviewText(preview = preview, nowMillis = nowMillis)
     }
+    val secondaryText: String? = previewText?.content ?: folderSummaryLine
     LauncherItem(
         item = item,
         isEditingFavorites = isEditingFavorites,
@@ -67,9 +69,10 @@ fun HomeItem(
         isPopupSwipeEnabled = isPopupSwipeEnabled,
         popupRow = PopupRow.Home,
         itemActions = itemActions,
-        secondaryText = previewText?.content ?: secondaryText,
+        secondaryText = secondaryText,
         secondaryTrailingText = previewText?.details,
         secondaryAnnouncement = previewText?.announcement,
+        showFolderSummaryChevron = item is Folder && previewText == null && folderSummaryLine != null,
         accessibilityAnnouncement = accessibilityAnnouncement,
         menuSuggestion = menuSuggestion,
         onIconSettled = onIconSettled,

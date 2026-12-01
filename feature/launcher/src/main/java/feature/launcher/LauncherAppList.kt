@@ -38,6 +38,9 @@ import core.ui.popups.PopupRow
 /** The LazyColumn key of the Recently installed section, which is not one of the App List's groups. */
 private const val RECENTLY_INSTALLED_ITEM_KEY: String = "recentlyInstalled"
 
+/** The test tag on the App List's LazyColumn. */
+internal const val APP_LIST_TEST_TAG: String = "launcherList"
+
 @Composable
 fun LauncherAppList(
     modifier: Modifier = Modifier,
@@ -46,7 +49,7 @@ fun LauncherAppList(
     lazyListState: LazyListState,
     rowState: AppListRowState,
     itemActions: LauncherItemActions,
-    folderSummaries: Map<String, String>,
+    folderSummaryLines: Map<String, String>,
     topOffset: Dp,
     bottomOffset: Dp,
     railSide: RailSide,
@@ -65,7 +68,7 @@ fun LauncherAppList(
     LazyColumn(
         modifier = modifier
             .padding(start = appListStartInset(railSide = railSide, showRail = showRail), end = homeEdgePadding)
-            .testTag("launcherList"),
+            .testTag(APP_LIST_TEST_TAG),
         state = lazyListState,
         horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.Top
@@ -78,7 +81,7 @@ fun LauncherAppList(
                 group = itemGroup,
                 rowState = rowState,
                 itemActions = itemActions,
-                folderSummaries = folderSummaries
+                folderSummaryLines = folderSummaryLines
             )
         }
         if (recentlyInstalled != null) {
@@ -87,7 +90,7 @@ fun LauncherAppList(
                     section = recentlyInstalled,
                     rowState = rowState,
                     itemActions = itemActions,
-                    folderSummaries = folderSummaries
+                    folderSummaryLines = folderSummaryLines
                 )
             }
         }
@@ -106,7 +109,7 @@ private fun LauncherRecentlyInstalledGroup(
     section: RecentlyInstalledSection,
     rowState: AppListRowState,
     itemActions: LauncherItemActions,
-    folderSummaries: Map<String, String>
+    folderSummaryLines: Map<String, String>
 ) {
     Column {
         LaunchableSectionHeader(title = stringResource(R.string.recently_installed))
@@ -116,7 +119,7 @@ private fun LauncherRecentlyInstalledGroup(
                 popupRow = PopupRow.RecentlyInstalled,
                 rowState = rowState,
                 itemActions = itemActions,
-                folderSummaries = folderSummaries
+                folderSummaryLines = folderSummaryLines
             )
         }
     }

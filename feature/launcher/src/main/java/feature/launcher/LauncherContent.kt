@@ -129,7 +129,6 @@ internal fun LauncherContent(
     homeEditMode: HomeEditMode
 ) {
     val uiState: LauncherUiState by viewModel.uiState.collectAsState()
-    val folderSummaries: Map<String, String> by viewModel.folderSummaryLines.collectAsState()
     val privateSpaceSettingsIntent: IntentSender? by viewModel.privateSpaceSettingsIntent.collectAsState()
     val context: Context = LocalContext.current
     val defaultLauncherPromptActions: DefaultLauncherPromptActions = remember(viewModel, onRequestHomeRole) {
@@ -229,7 +228,6 @@ internal fun LauncherContent(
                 widgetArea = widgetArea,
                 railSide = railSide,
                 itemActions = itemActions,
-                folderSummaries = folderSummaries,
                 defaultLauncherPromptActions = defaultLauncherPromptActions,
                 onFavoriteIconSettled = homeIconsDrawnReport.settledIcons::settle,
                 onFavoriteMoved = viewModel::moveFavorite,
@@ -285,7 +283,7 @@ internal fun LauncherContent(
                         lazyListState = state.lazyListState,
                         rowState = rowState,
                         itemActions = itemActions,
-                        folderSummaries = folderSummaries,
+                        folderSummaryLines = state.folderSummaryLines,
                         topOffset = viewModel.listStartOffsetPx.toDp(context).dp,
                         bottomOffset = viewModel.listEndOffsetPx.toDp(context).dp,
                         railSide = railSide,
@@ -310,7 +308,7 @@ internal fun LauncherContent(
                         group = state.group,
                         rowState = rowState,
                         itemActions = itemActions,
-                        folderSummaries = folderSummaries
+                        folderSummaryLines = state.folderSummaryLines
                     )
                 }
 
