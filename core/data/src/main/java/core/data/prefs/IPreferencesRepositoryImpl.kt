@@ -27,6 +27,7 @@ class IPreferencesRepositoryImpl(
     private val iconWriteMutex: Mutex = Mutex()
     override val launchableCustomizations: Flow<List<LaunchableCustomization>> = launchableCustomizationDao.observeAll()
     override val settings: Flow<Settings> = settingsDao.observe()
+    override val homeNotificationsEnabled: Flow<Boolean> = settings.homeNotificationsEnabled
 
     override fun setItemName(item: Launchable, name: String) {
         if (name.isBlank()) {

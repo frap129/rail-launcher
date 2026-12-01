@@ -11,7 +11,10 @@ interface INotificationSource {
     /** Whether Rail's notification listener is enabled in system settings. */
     val hasAccess: StateFlow<Boolean>
 
-    /** The visible notifications, newest first; empty while access or the setting is missing. */
+    /**
+     * The visible notifications, newest first; empty while access is missing, or the Home and
+     * Pop-up notification settings are both off.
+     */
     val notifications: Flow<List<NotificationSnapshot>>
 
     fun refreshAccess()

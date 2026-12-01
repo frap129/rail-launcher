@@ -60,7 +60,9 @@ data class Settings(
     @ColumnInfo(name = Settings.COLUMN_DEFAULT_LAUNCHER_PROMPT_ENABLED, defaultValue = "1")
     val defaultLauncherPromptEnabled: Boolean = true,
     @ColumnInfo(name = Settings.COLUMN_ONBOARDING_COMPLETED, defaultValue = "0")
-    val onboardingCompleted: Boolean = false
+    val onboardingCompleted: Boolean = false,
+    @ColumnInfo(name = Settings.COLUMN_HOME_NOTIFICATIONS_ENABLED, defaultValue = "1")
+    val homeNotificationsEnabled: Boolean = true
 ) {
     companion object {
         const val TABLE_NAME: String = "settings"
@@ -91,5 +93,6 @@ data class Settings(
         const val COLUMN_ROTATE_HOME: String = "rotate_home"
         const val COLUMN_DEFAULT_LAUNCHER_PROMPT_ENABLED: String = "default_launcher_prompt_enabled"
         const val COLUMN_ONBOARDING_COMPLETED: String = "onboarding_completed"
+        const val COLUMN_HOME_NOTIFICATIONS_ENABLED: String = "home_notifications_enabled"
     }
 }

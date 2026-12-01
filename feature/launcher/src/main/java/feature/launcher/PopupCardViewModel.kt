@@ -9,6 +9,7 @@ import core.data.launchables.ILaunchableRepository
 import core.data.launchables.model.Launchable
 import core.data.notifications.INotificationSource
 import core.data.notifications.NotificationSnapshot
+import core.data.notifications.notificationsWhileEnabled
 import core.data.popups.EMPTY_SHORTCUTS
 import core.data.popups.HiddenShortcutIds
 import core.data.popups.IPopupRepository
@@ -762,7 +763,8 @@ class PopupCardViewModel(
         targets = targets.map { target -> target?.ownerKey },
         emptyValue = { ownerKey -> OwnerNotifications(ownerKey = ownerKey, notifications = emptyList()) },
         source = { ownerKey ->
-            notificationSource.notifications.map { notifications -> OwnerNotifications(ownerKey = ownerKey, notifications = notifications) }
+            notificationSource.notifications.notificationsWhileEnabled(isEnabled = popupRepository.notificationsEnabled)
+                .map { notifications -> OwnerNotifications(ownerKey = ownerKey, notifications = notifications) }
         }
     )
 

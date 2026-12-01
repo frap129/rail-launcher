@@ -176,6 +176,19 @@ class PopupCardViewModelTest : PopupSessionTestBase() {
     }
 
     @Test
+    fun `shows no notifications while the Pop-up setting is off`() = runTest {
+        setNotificationsEnabled(false)
+        val viewModel: PopupCardViewModel = createCard()
+        openPopup(card = viewModel, owner = inputApp, flows = listOf(viewModel.popupState))
+
+        notificationRelay.post(record = createNotificationRecord(), handle = createNotificationHandle())
+        runCurrent()
+
+        val actualState: PopupUiState.Open = viewModel.popupState.value as PopupUiState.Open
+        assertEquals(emptyList<NotificationSnapshot>(), actualState.content.ownerNotifications)
+    }
+
+    @Test
     fun `advances notification ages with the clock`() = runTest {
         val inputClockReadings: MutableStateFlow<ClockReading> = MutableStateFlow(createClockReading(instant = TEST_NOW))
         val mockClockSource: IClockSource = createClockSourceMock(inputClockReadings)

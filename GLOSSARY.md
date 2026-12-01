@@ -205,15 +205,23 @@ The Launchable whose row a Pop-up is attached to; the Pop-up shows that Launchab
 _Avoid_: Parent, source app, host
 
 **Notification**:
-An active system notification belonging to an App, shown in that App's Pop-up and, under an Added item's row or a Folder member's row, inside a Pop-up. In an App's Pop-up the Owner's notifications start expanded to their full text, actions and inline reply; a Folder member's or Added item's notifications start collapsed. Either can be toggled when expandable.
+An active system notification belonging to an App, shown in that App's Pop-up and, under an Added item's row or a Folder member's row, inside a Pop-up, and as a Notification preview on its Home row. In an App's Pop-up the Owner's notifications start expanded to their full text, actions and inline reply; a Folder member's or Added item's notifications start collapsed. Either can be toggled when expandable.
 _Avoid_: Alert, message (when meaning a notification)
 
 **Notification action**:
 A button a Notification offers, including the inline reply field shown when it accepts a RemoteInput.
 _Avoid_: Notification button, quick action
 
+**Home Notifications**:
+The Rail preference, on by default, that shows Notification previews on Home rows; it takes effect only with notification access.
+_Avoid_: Home notification rows
+
+**Notification preview**:
+The second line of a Home row showing an App's newest Notification: its sender or title, its text, its age and how many older Notifications it has. Shown only while Home Notifications is on, notification access is granted, and the App is its package's representative.
+_Avoid_: Notification row, alert line
+
 **Folder summary**:
-The second line of a Folder row naming the Folder members whose Apps have notifications, with a trailing chevron; the only notification-derived content on a row.
+The second line of a Folder row naming the Folder members whose Apps have notifications, with a trailing chevron.
 _Avoid_: Badge, count, preview
 
 **Favorite**:

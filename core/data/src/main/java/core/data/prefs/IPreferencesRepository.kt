@@ -8,6 +8,10 @@ import kotlinx.coroutines.flow.Flow
 interface IPreferencesRepository {
     val launchableCustomizations: Flow<List<LaunchableCustomization>>
     val settings: Flow<Settings>
+
+    /** Whether Home rows show Notification previews. */
+    val homeNotificationsEnabled: Flow<Boolean>
+
     fun setItemName(item: Launchable, name: String)
 
     /** Removes [item]'s stored name so it uses its default name again. */

@@ -3,6 +3,7 @@ package core.data.testing
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.LaunchableCustomization
 import core.data.prefs.Settings
+import core.data.prefs.homeNotificationsEnabled
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.every
@@ -11,7 +12,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/** A MockK [IPreferencesRepository] exposing [customizations] and [settingsFlow], with successful writes. */
+/** A MockK [IPreferencesRepository] exposing [customizations], [settingsFlow] and the Home Notifications flow, with successful writes. */
 fun createPreferencesRepositoryMock(
     customizations: List<LaunchableCustomization> = emptyList(),
     settings: Settings = Settings(),
@@ -20,6 +21,7 @@ fun createPreferencesRepositoryMock(
     val mockPreferencesRepository: IPreferencesRepository = mockk()
     every { mockPreferencesRepository.launchableCustomizations } returns MutableStateFlow(customizations)
     every { mockPreferencesRepository.settings } returns settingsFlow
+    every { mockPreferencesRepository.homeNotificationsEnabled } returns settingsFlow.homeNotificationsEnabled
     every { mockPreferencesRepository.setItemName(any(), any()) } just Runs
     every { mockPreferencesRepository.setCustomIcon(any(), any()) } just Runs
     every { mockPreferencesRepository.resetCustomIcon(any()) } just Runs

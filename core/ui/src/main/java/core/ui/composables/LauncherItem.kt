@@ -65,6 +65,7 @@ private val favoriteStarSize: Dp = 28.dp
 private val favoriteStarOutlineSize: Dp = 36.dp
 private val launchableIconCenterOffset: Dp = 32.dp
 private val folderSummaryChevronSize: Dp = 16.dp
+private val secondaryTrailingGap: Dp = 4.dp
 
 @Immutable
 data class LauncherItemActions(
@@ -128,6 +129,8 @@ fun LauncherItem(
     popupRow: PopupRow,
     itemActions: LauncherItemActions,
     secondaryText: String? = null,
+    secondaryTrailingText: String? = null,
+    secondaryAnnouncement: String? = null,
     accessibilityAnnouncement: String? = null,
     menuSuggestion: MenuSuggestion = MenuSuggestion.None,
     onIconSettled: (() -> Unit)? = null,
@@ -157,7 +160,7 @@ fun LauncherItem(
     val canFocusRow: Boolean = isRowFocusEnabled && canLongPressRow
     val rowDetails: String? = launcherItemDescription(
         label = item.accessibilityName,
-        detail = secondaryText,
+        detail = secondaryAnnouncement ?: secondaryText,
         announcement = accessibilityAnnouncement
     ).takeIf { !isEditingFavorites }
     // A Row focus row without details still announces its own name, so TalkBack hears it.
@@ -247,13 +250,29 @@ fun LauncherItem(
                     text = item.name
                 )
                 if (secondaryText != null) {
-                    Text(
-                        text = secondaryText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(secondaryTrailingGap),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            modifier = Modifier.weight(1f),
+                            text = secondaryText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (secondaryTrailingText != null) {
+                            Text(
+                                text = secondaryTrailingText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
                 }
             }
             if (item is Folder && secondaryText != null) {

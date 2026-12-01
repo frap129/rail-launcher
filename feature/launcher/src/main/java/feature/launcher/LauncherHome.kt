@@ -452,6 +452,8 @@ private fun LazyListScope.favoriteItems(
                         itemActions = itemActions,
                         menuSuggestion = MenuSuggestion.None,
                         secondaryText = folderSummaries[favorite.key],
+                        notificationPreview = home.notificationPreviews[favorite.key],
+                        nowMillis = home.nowMillis,
                         onIconSettled = { onFavoriteIconSettled(favorite) },
                         modifier = Modifier
                             .weight(1f)

@@ -428,6 +428,7 @@ class MainApplication :
                 context = androidContext(),
                 scope = get(named(APP_SCOPE_QUALIFIER)),
                 popupRepository = get(),
+                preferencesRepository = get(),
                 relay = get()
             )
         }
