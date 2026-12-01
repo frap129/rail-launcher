@@ -1,20 +1,23 @@
 package feature.settings
 
+import app.cash.turbine.TurbineTestContext
 import app.cash.turbine.test
 import core.data.folders.Folder
 import core.data.folders.IFolderRepository
 import core.data.launchables.model.Launchable
-import core.data.notifications.INotificationListenerRelayImpl
+import core.data.prefs.IPreferencesRepository
+import core.data.prefs.Settings
 import core.data.testing.FavoritesRepositoryFixture
 import core.data.testing.TEST_SDK
 import core.data.testing.createFavoritesRepositoryFixture
 import core.data.testing.createFolderRepositoryMock
+import core.data.testing.createPreferencesRepositoryMock
 import core.data.testing.createRailLaunchable
-import core.data.testing.createTestNotificationSource
 import core.data.testing.setFavorites
 import core.ui.popups.PopupTestBase
 import io.mockk.coVerify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -25,7 +28,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 private const val FOLDER_NAME: String = "Work"
@@ -169,8 +171,7 @@ class PopupSettingsViewModelTest : PopupTestBase() {
         val viewModel: PopupSettingsViewModel = createViewModel(accessCheck = { false })
 
         viewModel.events.test {
-            viewModel.setNotificationsEnabled(true)
-            assertEquals(WidgetSettingsEvent.RequestNotificationAccess, awaitItem())
+            assertAsksForAccess { viewModel.setNotificationsEnabled(true) }
         }
     }
 
@@ -204,21 +205,103 @@ class PopupSettingsViewModelTest : PopupTestBase() {
         }
     }
 
+    @Test
+    fun `turning Home Notifications on without access asks to allow it`() = runTest {
+        val viewModel: PopupSettingsViewModel = createViewModel(accessCheck = { false })
+
+        viewModel.events.test {
+            assertAsksForAccess { viewModel.setHomeNotificationsEnabled(enabled = true) }
+        }
+        coVerify(exactly = 1) { mockPreferencesRepository.setHomeNotificationsEnabled(true) }
+    }
+
+    @Test
+    fun `turning Home Notifications on with access does not ask to allow it`() = runTest {
+        val viewModel: PopupSettingsViewModel = createViewModel(accessCheck = { true })
+
+        viewModel.events.test {
+            viewModel.setHomeNotificationsEnabled(enabled = true)
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `shows Home Notifications off without access even when it is stored on`() = runTest {
+        val viewModel: PopupSettingsViewModel = createViewModel(
+            accessCheck = { false },
+            mockPreferencesRepository = createPreferencesRepositoryMock(
+                settings = Settings(homeNotificationsEnabled = true)
+            )
+        )
+
+        viewModel.uiState.test {
+            assertFalse(expectMostRecentItem().homeNotificationsEnabled)
+        }
+    }
+
+    @Test
+    fun `shows Home Notifications on with access and the setting on`() = runTest {
+        val viewModel: PopupSettingsViewModel = createViewModel(
+            accessCheck = { true },
+            mockPreferencesRepository = createPreferencesRepositoryMock(
+                settings = Settings(homeNotificationsEnabled = true)
+            )
+        )
+
+        viewModel.uiState.test {
+            assertTrue(expectMostRecentItem().homeNotificationsEnabled)
+        }
+    }
+
+    @Test
+    fun `shows Home Notifications off with access and the setting off`() = runTest {
+        val viewModel: PopupSettingsViewModel = createViewModel(
+            accessCheck = { true },
+            mockPreferencesRepository = createPreferencesRepositoryMock(
+                settings = Settings(homeNotificationsEnabled = false)
+            )
+        )
+
+        viewModel.uiState.test {
+            assertFalse(expectMostRecentItem().homeNotificationsEnabled)
+        }
+    }
+
+    @Test
+    fun `persists the Home Notifications switch`() = runTest {
+        val viewModel: PopupSettingsViewModel = createViewModel()
+
+        viewModel.setHomeNotificationsEnabled(enabled = false)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { mockPreferencesRepository.setHomeNotificationsEnabled(false) }
+    }
+
+    @Test
+    fun `starts Home Notifications off before the setting loads`() = runTest {
+        val viewModel: PopupSettingsViewModel = createViewModel(
+            mockPreferencesRepository = createPreferencesRepositoryMock(settingsFlow = emptyFlow())
+        )
+
+        assertFalse(viewModel.uiState.value.homeNotificationsEnabled)
+    }
+
+    private suspend fun TurbineTestContext<WidgetSettingsEvent>.assertAsksForAccess(trigger: () -> Unit) {
+        trigger()
+        assertEquals(WidgetSettingsEvent.RequestNotificationAccess, awaitItem())
+    }
+
     private fun TestScope.createViewModel(
         accessCheck: () -> Boolean = { true },
-        mockFolderRepository: IFolderRepository = this@PopupSettingsViewModelTest.mockFolderRepository
-    ): PopupSettingsViewModel = PopupSettingsViewModel(
-        folderRepository = mockFolderRepository,
-        popupRepository = mockPopupRepository,
-        notificationSource = createTestNotificationSource(
-            context = RuntimeEnvironment.getApplication(),
-            scope = backgroundScope,
-            mockPopupRepository = mockPopupRepository,
-            mockPreferencesRepository = mockPreferencesRepository,
-            relay = INotificationListenerRelayImpl(),
-            isAccessGranted = accessCheck
-        ),
-        favoritesRepository = mockFavoritesFixture.mockFavoritesRepository,
-        collaborators = createCollaborators()
+        mockFolderRepository: IFolderRepository = this@PopupSettingsViewModelTest.mockFolderRepository,
+        mockPreferencesRepository: IPreferencesRepository = this@PopupSettingsViewModelTest.mockPreferencesRepository
+    ): PopupSettingsViewModel = createPopupSettingsViewModel(
+        scope = backgroundScope,
+        collaborators = createCollaborators(),
+        mockPreferencesRepository = mockPreferencesRepository,
+        accessCheck = accessCheck,
+        mockFolderRepository = mockFolderRepository,
+        mockPopupRepository = mockPopupRepository,
+        mockFavoritesRepository = mockFavoritesFixture.mockFavoritesRepository
     )
 }

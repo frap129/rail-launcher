@@ -618,6 +618,7 @@ class MainApplication :
             PopupSettingsViewModel(
                 folderRepository = get(),
                 popupRepository = get(),
+                preferencesRepository = get(),
                 notificationSource = get(),
                 favoritesRepository = get(),
                 collaborators = get { parametersOf(session) }

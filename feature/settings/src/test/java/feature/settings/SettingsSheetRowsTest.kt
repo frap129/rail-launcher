@@ -7,7 +7,6 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
@@ -15,7 +14,6 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
 import core.data.folders.Folder
 import core.data.icons.model.IconPack
 import core.data.prefs.AppListOrder
@@ -199,7 +197,7 @@ class SettingsSheetRowsTest {
             rotateHome = false,
             smallestScreenWidthDp = 600
         )
-        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(inputTitle))
+        composeRule.showSettingsLabel(inputTitle)
 
         composeRule.onNode(hasText(inputTitle) and hasText(inputSummary))
             .assertIsDisplayed()
@@ -272,7 +270,7 @@ class SettingsSheetRowsTest {
      */
     private fun assertResetRunsOnlyAfterConfirming(title: String, actualResets: () -> Int) {
         val confirmButton: SemanticsMatcher = hasText(title) and hasAnyAncestor(isDialog())
-        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(title))
+        composeRule.showSettingsLabel(title)
 
         composeRule.onNodeWithText(title).performClick()
         composeRule.onNodeWithText(getString(CoreUiR.string.cancel)).performClick()
@@ -294,8 +292,7 @@ class SettingsSheetRowsTest {
         var actualEnabled: Boolean? = null
         setContent { enabled -> actualEnabled = enabled }
 
-        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(title))
-        composeRule.onNodeWithText(title).assertIsDisplayed()
+        composeRule.showSettingsLabel(title)
         summary?.let { text -> composeRule.onNodeWithText(text).assertIsDisplayed() }
         composeRule.onNodeWithText(title).performClick()
 

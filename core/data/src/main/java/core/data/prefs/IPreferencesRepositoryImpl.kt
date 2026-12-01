@@ -224,6 +224,12 @@ class IPreferencesRepositoryImpl(
         }
     }
 
+    override fun setHomeNotificationsEnabled(enabled: Boolean) {
+        scope.launch(dispatcher) {
+            settingsDao.update { settings -> settings.copy(homeNotificationsEnabled = enabled) }
+        }
+    }
+
     override fun setSearchSuggestions(enabled: Boolean) {
         scope.launch(dispatcher) {
             settingsDao.update { settings -> settings.copy(searchSuggestions = enabled) }

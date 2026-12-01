@@ -75,6 +75,9 @@ interface IPreferencesRepository {
     /** Sets whether swiping down on Home expands the notification shade. */
     fun setExpandNotificationsOnSwipeDown(enabled: Boolean)
 
+    /** Sets whether Home rows show Notification previews. */
+    fun setHomeNotificationsEnabled(enabled: Boolean)
+
     /** Sets whether pressing Home on Home opens Search. */
     fun setOpenSearchOnHomePress(enabled: Boolean)
 

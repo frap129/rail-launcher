@@ -71,11 +71,12 @@ private val folderIconSize: Dp = 32.dp
 
 /** Lists the Home swipes, the Pop-up notification switches and every Folder, with the actions sheet and dialogs that manage it. */
 @Composable
-fun SettingsPopupsScreen(settingsViewModel: SettingsViewModel = koinViewModel()) {
-    // One session per Pop-up host; the settings ViewModel owns the collaborators it was created with.
-    val popupSession: IPopupSession = koinInject()
-    val homeRoleSource: IHomeRoleSource = koinInject()
-    val viewModel: PopupSettingsViewModel = koinViewModel { parametersOf(popupSession) }
+fun SettingsPopupsScreen(
+    settingsViewModel: SettingsViewModel = koinViewModel(),
+    popupSession: IPopupSession = koinInject(),
+    homeRoleSource: IHomeRoleSource = koinInject(),
+    viewModel: PopupSettingsViewModel = koinViewModel { parametersOf(popupSession) }
+) {
     val popupEditor: IPopupEditor = viewModel.collaborators.editor
     val popupPicker: IPopupPicker = viewModel.collaborators.picker
     val popupIconPicker: IIconPicker = viewModel.collaborators.iconPicker
@@ -114,9 +115,11 @@ fun SettingsPopupsScreen(settingsViewModel: SettingsViewModel = koinViewModel())
                 onOpenSearchOnSwipeUpChange = settingsViewModel::setOpenSearchOnSwipeUp,
                 onExpandNotificationsOnSwipeDownChange = settingsViewModel::setExpandNotificationsOnSwipeDown
             ),
+            homeNotificationsEnabled = uiState.homeNotificationsEnabled,
             onFolderClick = viewModel::openActions,
             onCreateClick = viewModel::openNewFolderDialog,
             onNotificationsChange = viewModel::setNotificationsEnabled,
+            onHomeNotificationsChange = viewModel::setHomeNotificationsEnabled,
             onNotificationAccessClick = { context.openRailNotificationListenerSettings() }
         )
         SettingsSnackbarHost(hostState = snackbarHostState)
@@ -185,9 +188,11 @@ private fun LazyListScope.gestureSettingsRows(gestures: GestureSettings) {
 private fun PopupSettingsList(
     uiState: PopupSettingsUiState,
     gestures: GestureSettings,
+    homeNotificationsEnabled: Boolean,
     onFolderClick: (Folder) -> Unit,
     onCreateClick: () -> Unit,
     onNotificationsChange: (Boolean) -> Unit,
+    onHomeNotificationsChange: (Boolean) -> Unit,
     onNotificationAccessClick: () -> Unit
 ) {
     LazyColumn {
@@ -198,6 +203,13 @@ private fun PopupSettingsList(
                 title = stringResource(R.string.show_notifications_in_popups),
                 checked = uiState.notificationsEnabled,
                 onCheckedChange = onNotificationsChange
+            )
+        }
+        item {
+            SettingsSwitchRow(
+                title = stringResource(R.string.home_notifications),
+                checked = homeNotificationsEnabled,
+                onCheckedChange = onHomeNotificationsChange
             )
         }
         item {
