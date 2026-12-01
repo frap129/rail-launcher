@@ -4,6 +4,8 @@ import androidx.lifecycle.SavedStateHandle
 import core.data.apps.model.App
 import core.data.icons.IIconImageImporter
 import core.data.launchables.model.Launchable
+import core.data.notifications.INotificationActionHandler
+import core.data.notifications.INotificationActionHandlerImpl
 import core.data.notifications.INotificationListenerRelayImpl
 import core.data.notifications.INotificationSource
 import core.data.notifications.NotificationRecord
@@ -99,6 +101,7 @@ abstract class PopupSessionTestBase : PopupTestBase() {
         removeAppWidget: IRemoveAppWidget = mockRemoveAppWidget,
         mockWidgetSettingsRepository: IWidgetSettingsRepository = this@PopupSessionTestBase.mockWidgetSettingsRepository,
         notificationSource: INotificationSource = createNotificationSource(),
+        notificationActionHandler: INotificationActionHandler = INotificationActionHandlerImpl(notificationSource = notificationSource),
         mockClockSource: IClockSource = this@PopupSessionTestBase.mockClockSource,
         collaborators: IPopupCollaborators = createCollaborators(session = session, homeEditState = homeEditState)
     ): PopupCardViewModel = PopupCardViewModel(
@@ -106,6 +109,7 @@ abstract class PopupSessionTestBase : PopupTestBase() {
         shortcutSource = mockShortcutSource,
         popupRepository = mockPopupRepository,
         notificationSource = notificationSource,
+        notificationActionHandler = notificationActionHandler,
         clockSource = mockClockSource,
         homeEditState = homeEditState,
         widgetRepository = mockWidgetRepository,
