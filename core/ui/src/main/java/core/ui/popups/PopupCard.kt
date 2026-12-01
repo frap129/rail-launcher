@@ -83,6 +83,7 @@ import core.ui.composables.suspendedIconColorFilter
 import core.ui.composables.tracksTextFieldFocus
 import core.ui.layout.compactIconSize
 import core.ui.layout.minTouchTargetSize
+import core.ui.notifications.notificationAgeLabel
 import core.ui.util.consumeTouches
 import core.ui.util.performLongPressHaptic
 import core.ui.widgets.AppWidgetContent
@@ -706,18 +707,6 @@ private fun NotificationActionsSheet(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun notificationAgeLabel(postTime: Long, nowMillis: Long): String {
-    val age: NotificationAge = notificationAge(postTime = postTime, now = nowMillis)
-    return when (age) {
-        NotificationAge.Now -> stringResource(CoreUiR.string.notification_age_now)
-        is NotificationAge.Minutes -> stringResource(CoreUiR.string.notification_age_minutes, age.value)
-        is NotificationAge.Hours -> stringResource(CoreUiR.string.notification_age_hours, age.value)
-        is NotificationAge.Days -> stringResource(CoreUiR.string.notification_age_days, age.value)
-        is NotificationAge.Weeks -> stringResource(CoreUiR.string.notification_age_weeks, age.value)
     }
 }
 

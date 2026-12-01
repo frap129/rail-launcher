@@ -8,6 +8,7 @@ import android.content.Intent
 import android.os.Bundle
 import core.data.media.RailNotificationListener
 import core.data.popups.IPopupRepository
+import core.data.prefs.IPreferencesRepository
 import core.util.WHILE_SUBSCRIBED_TIMEOUT_MS
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
@@ -33,6 +35,7 @@ class INotificationSourceImpl(
     context: Context,
     scope: CoroutineScope,
     private val popupRepository: IPopupRepository,
+    private val preferencesRepository: IPreferencesRepository,
     private val relay: INotificationListenerRelay,
     private val isAccessGranted: (Context) -> Boolean = ::isNotificationAccessGranted
 ) : INotificationSource {
@@ -42,14 +45,22 @@ class INotificationSourceImpl(
 
     override val hasAccess: StateFlow<Boolean> = access.asStateFlow()
 
+    // The listener collects while either notification setting is on and access is granted.
+    private val collectingEnabled: Flow<Boolean> = combine(
+        popupRepository.notificationsEnabled,
+        preferencesRepository.homeNotificationsEnabled,
+        access
+    ) { popupEnabled, homeEnabled, granted ->
+        granted && (popupEnabled || homeEnabled)
+    }.distinctUntilChanged()
+
     private val notificationStream: SharedFlow<List<NotificationSnapshot>> = callbackFlow {
         val settingsJob: Job = launch {
-            combine(popupRepository.notificationsEnabled, access) { enabled, granted -> enabled && granted }
-                .collect { isActive -> applyCollecting(isActive = isActive) }
+            collectingEnabled.collect { isActive -> applyCollecting(isActive = isActive) }
         }
         val recordsJob: Job = launch {
-            combine(popupRepository.notificationsEnabled, access, relay.records) { enabled, granted, records ->
-                if (!enabled || !granted) {
+            combine(collectingEnabled, relay.records) { isCollecting, records ->
+                if (!isCollecting) {
                     emptyList()
                 } else {
                     NotificationTextMapper.snapshots(records = records, ownPackageName = appContext.packageName)
@@ -71,8 +82,7 @@ class INotificationSourceImpl(
     override val notifications: Flow<List<NotificationSnapshot>> = notificationStream
         .onStart {
             observers.incrementAndGet()
-            val enabled: Boolean = popupRepository.notificationsEnabled.first()
-            applyCollecting(isActive = enabled && access.value)
+            applyCollecting(isActive = collectingEnabled.first())
         }
         .onCompletion {
             if (observers.decrementAndGet() == 0) {

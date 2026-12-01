@@ -10,6 +10,8 @@ import android.service.notification.StatusBarNotification
 import app.cash.turbine.test
 import core.data.media.RailNotificationListener
 import core.data.popups.IPopupRepository
+import core.data.prefs.IPreferencesRepository
+import core.data.prefs.Settings
 import core.data.testing.PopupRepositoryState
 import core.data.testing.TEST_NOTIFICATION_ACTION_ACTION
 import core.data.testing.TEST_NOTIFICATION_KEY
@@ -23,6 +25,7 @@ import core.data.testing.createNotificationProfile
 import core.data.testing.createNotificationRecord
 import core.data.testing.createPlatformNotificationAction
 import core.data.testing.createPopupRepositoryMock
+import core.data.testing.createPreferencesRepositoryMock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
@@ -53,9 +56,13 @@ class INotificationSourceImplTest {
     private val relay: INotificationListenerRelayImpl = INotificationListenerRelayImpl()
 
     @Test
-    fun `yields nothing while the switch is off`() = runTest {
+    fun `yields nothing while both notification settings are off`() = runTest {
         val mockPopupRepository: IPopupRepository = createPopupRepositoryMock()
-        val source: INotificationSourceImpl = createSource(mockPopupRepository = mockPopupRepository, hasAccess = true)
+        val source: INotificationSourceImpl = createSource(
+            mockPopupRepository = mockPopupRepository,
+            homeNotificationsEnabled = false,
+            hasAccess = true
+        )
         relay.post(record = createNotificationRecord(), handle = createNotificationHandle())
 
         source.notifications.test {
@@ -139,14 +146,48 @@ class INotificationSourceImplTest {
     }
 
     @Test
-    fun `drops notifications that arrive while the switch is off`() = runTest {
+    fun `drops notifications that arrive while both notification settings are off`() = runTest {
         val mockPopupRepository: IPopupRepository = createPopupRepositoryMock()
-        val source: INotificationSourceImpl = createSource(mockPopupRepository = mockPopupRepository, hasAccess = true)
+        val source: INotificationSourceImpl = createSource(
+            mockPopupRepository = mockPopupRepository,
+            homeNotificationsEnabled = false,
+            hasAccess = true
+        )
 
         relay.post(record = createNotificationRecord(), handle = createNotificationHandle())
 
         assertTrue(relay.records.value.isEmpty())
         assertTrue(source.notifications.first().isEmpty())
+    }
+
+    @Test
+    fun `yields notifications with only the Home Notifications setting on`() = runTest {
+        val mockPopupRepository: IPopupRepository = createPopupRepositoryMock()
+        val source: INotificationSourceImpl = createSource(mockPopupRepository = mockPopupRepository, hasAccess = true)
+
+        source.notifications.test {
+            runCurrent()
+            relay.post(record = createNotificationRecord(title = "Home"), handle = createNotificationHandle())
+            runCurrent()
+            assertEquals(listOf("Home"), expectMostRecentItem().map { snapshot -> snapshot.title })
+        }
+    }
+
+    @Test
+    fun `yields notifications with only the Pop-up setting on`() = runTest {
+        val mockPopupRepository: IPopupRepository = createPopupRepositoryMock(notificationsEnabled = true)
+        val source: INotificationSourceImpl = createSource(
+            mockPopupRepository = mockPopupRepository,
+            homeNotificationsEnabled = false,
+            hasAccess = true
+        )
+
+        source.notifications.test {
+            runCurrent()
+            relay.post(record = createNotificationRecord(title = "Pop-up"), handle = createNotificationHandle())
+            runCurrent()
+            assertEquals(listOf("Pop-up"), expectMostRecentItem().map { snapshot -> snapshot.title })
+        }
     }
 
     @Test
@@ -174,16 +215,23 @@ class INotificationSourceImplTest {
     }
 
     @Test
-    fun `clears the notifications when the switch turns off`() = runTest {
+    fun `clears the notifications when both notification settings turn off`() = runTest {
         val mockPopupRepositoryState: PopupRepositoryState = PopupRepositoryState(notificationsEnabled = MutableStateFlow(true))
         val mockPopupRepository: IPopupRepository = createPopupRepositoryMock(state = mockPopupRepositoryState)
-        val source: INotificationSourceImpl = createSource(mockPopupRepository = mockPopupRepository, hasAccess = true)
+        val inputSettings: MutableStateFlow<Settings> = MutableStateFlow(Settings(homeNotificationsEnabled = true))
+        val mockPreferencesRepository: IPreferencesRepository = createPreferencesRepositoryMock(settingsFlow = inputSettings)
+        val source: INotificationSourceImpl = createSource(
+            mockPopupRepository = mockPopupRepository,
+            mockPreferencesRepository = mockPreferencesRepository,
+            hasAccess = true
+        )
         relay.post(record = createNotificationRecord(), handle = createNotificationHandle())
 
         source.notifications.test {
             runCurrent()
             assertEquals(1, expectMostRecentItem().size)
             mockPopupRepositoryState.notificationsEnabled.value = false
+            inputSettings.value = Settings(homeNotificationsEnabled = false)
             assertEquals(emptyList<NotificationSnapshot>(), awaitItem())
             assertTrue(relay.records.value.isEmpty())
             cancelAndIgnoreRemainingEvents()
@@ -321,6 +369,10 @@ class INotificationSourceImplTest {
 
     private fun TestScope.createSource(
         mockPopupRepository: IPopupRepository,
+        homeNotificationsEnabled: Boolean = true,
+        mockPreferencesRepository: IPreferencesRepository = createPreferencesRepositoryMock(
+            settings = Settings(homeNotificationsEnabled = homeNotificationsEnabled)
+        ),
         hasAccess: Boolean,
         accessCheck: () -> Boolean = { hasAccess },
         observe: Boolean = true
@@ -329,6 +381,7 @@ class INotificationSourceImplTest {
             context = RuntimeEnvironment.getApplication(),
             scope = backgroundScope,
             popupRepository = mockPopupRepository,
+            preferencesRepository = mockPreferencesRepository,
             relay = relay,
             isAccessGranted = { accessCheck() }
         )

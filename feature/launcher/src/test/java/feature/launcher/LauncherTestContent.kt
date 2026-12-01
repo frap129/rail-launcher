@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import core.data.launchables.model.Launchable
 import core.data.launchables.model.LaunchableGroup
 import core.data.launchables.model.RecentlyInstalledSection
+import core.data.notifications.NotificationPreview
 import core.data.prefs.RailSide
 import core.ui.composables.AppListRowState
 import core.ui.composables.LAUNCHER_ROW_TEST_MODIFIER
@@ -50,9 +51,19 @@ fun ComposeContentTestRule.setHomeFavoriteRows(
     itemActions: LauncherItemActions = createLauncherItemActions(),
     isResizing: Boolean = false,
     isEditingWidgets: Boolean = false,
+    isEditingFavorites: Boolean = false,
+    notificationPreviews: Map<String, NotificationPreview> = emptyMap(),
+    nowMillis: Long = 0L,
+    onFavoriteMoved: (fromIndex: Int, toIndex: Int) -> Unit = { _, _ -> },
     lazyListState: LazyListState = LazyListState()
 ) {
-    val home: LauncherUiState.Home = createHomeState(favorites = favorites, lazyListState = lazyListState)
+    val home: LauncherUiState.Home = createHomeState(
+        favorites = favorites,
+        isEditingFavorites = isEditingFavorites,
+        notificationPreviews = notificationPreviews,
+        nowMillis = nowMillis,
+        lazyListState = lazyListState
+    )
     setContent {
         LauncherHomeTestContent(
             modifier = LAUNCHER_ROW_TEST_MODIFIER,
@@ -60,7 +71,8 @@ fun ComposeContentTestRule.setHomeFavoriteRows(
             itemActions = itemActions,
             isPopupSwipeEnabled = false,
             isResizing = isResizing,
-            isEditingWidgets = isEditingWidgets
+            isEditingWidgets = isEditingWidgets,
+            onFavoriteMoved = onFavoriteMoved
         )
     }
 }
@@ -70,7 +82,10 @@ fun createHomeState(
     favorites: List<Launchable>,
     suggestions: List<Launchable> = emptyList(),
     lazyListState: LazyListState = LazyListState(),
-    isDefaultLauncherPromptShown: Boolean = false
+    isDefaultLauncherPromptShown: Boolean = false,
+    isEditingFavorites: Boolean = false,
+    notificationPreviews: Map<String, NotificationPreview> = emptyMap(),
+    nowMillis: Long = 0L
 ): LauncherUiState.Home = LauncherUiState.Home(
     lazyListState = lazyListState,
     favorites = favorites,
@@ -78,7 +93,10 @@ fun createHomeState(
     suggestions = suggestions,
     isSwipeUpEnabled = false,
     isSwipeDownEnabled = false,
-    isDefaultLauncherPromptShown = isDefaultLauncherPromptShown
+    isEditingFavorites = isEditingFavorites,
+    isDefaultLauncherPromptShown = isDefaultLauncherPromptShown,
+    notificationPreviews = notificationPreviews,
+    nowMillis = nowMillis
 )
 
 /** A loaded, uncapped Widget Area with no widgets, unless a test supplies other state or callbacks. */
@@ -118,6 +136,7 @@ fun LauncherHomeTestContent(
     isEditingWidgets: Boolean = false,
     isRowFocusEnabled: Boolean = true,
     onFavoriteIconSettled: (Launchable) -> Unit = {},
+    onFavoriteMoved: (fromIndex: Int, toIndex: Int) -> Unit = { _, _ -> },
     defaultLauncherPromptActions: DefaultLauncherPromptActions = createDefaultLauncherPromptActions(),
     layout: WidgetAreaLayout = WidgetAreaLayout.Uncapped,
     widgetAreaState: WidgetAreaState = WidgetAreaState(isLoaded = true, layout = layout, listState = LazyListState()),
@@ -140,7 +159,7 @@ fun LauncherHomeTestContent(
         folderSummaries = emptyMap(),
         defaultLauncherPromptActions = defaultLauncherPromptActions,
         onFavoriteIconSettled = onFavoriteIconSettled,
-        onFavoriteMoved = { _, _ -> },
+        onFavoriteMoved = onFavoriteMoved,
         onEmptyAreaLongPress = {},
         onSwipeUp = {},
         isSwipeUpEnabled = false,

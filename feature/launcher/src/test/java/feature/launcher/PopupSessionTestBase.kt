@@ -189,6 +189,7 @@ abstract class PopupSessionTestBase : PopupTestBase() {
             context = RuntimeEnvironment.getApplication(),
             scope = backgroundScope,
             mockPopupRepository = mockPopupRepository,
+            mockPreferencesRepository = mockPreferencesRepository,
             relay = notificationRelay,
             isAccessGranted = accessCheck
         )

@@ -1,4 +1,4 @@
-package core.ui.popups
+package core.ui.notifications
 
 import org.junit.Assert.assertEquals
 import org.junit.Test

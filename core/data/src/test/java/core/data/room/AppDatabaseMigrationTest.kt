@@ -764,6 +764,32 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
+    fun `adds Home Notifications defaulting to on and keeps the other settings`() {
+        withDatabase(
+            name = "migration-34-35-settings-test",
+            version = 34,
+            createTables = { db ->
+                db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE, searchSuggestions = false)
+            }
+        ) { db ->
+            MIGRATION_34_35.migrate(db)
+
+            assertEquals(
+                listOf("id", "icon_pack", Settings.COLUMN_SEARCH_SUGGESTIONS, Settings.COLUMN_HOME_NOTIFICATIONS_ENABLED),
+                db.columnNames(table = Settings.TABLE_NAME)
+            )
+            assertEquals(true, db.booleanColumn(Settings.COLUMN_HOME_NOTIFICATIONS_ENABLED))
+            assertEquals(TEST_ICON_PACK_PACKAGE, db.iconPack())
+            assertEquals(false, db.searchSuggestions())
+        }
+    }
+
+    @Test
+    fun `opens a version 34 database with Room after adding the Home Notifications preference`() {
+        assertOpensAfterMigration(version = 34)
+    }
+
+    @Test
     fun `adds Rail side defaulting to the layout end and keeps the Scrub edges`() {
         withDatabase(
             name = RAIL_SIDE_DATABASE_NAME,

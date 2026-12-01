@@ -20,6 +20,8 @@ import core.data.launches.LaunchCountRecord
 import core.data.notifications.INotificationListenerRelayImpl
 import core.data.notifications.INotificationShade
 import core.data.notifications.INotificationSource
+import core.data.notifications.NotificationPreview
+import core.data.notifications.NotificationSnapshot
 import core.data.popups.IPopupRepository
 import core.data.popups.PopupItem
 import core.data.prefs.IPreferencesRepository
@@ -56,6 +58,7 @@ import core.data.shortcuts.ShortcutLaunchable
 import core.data.testing.FakeHomeRoleSource
 import core.data.testing.FavoritesRepositoryFixture
 import core.data.testing.MainDispatcherRule
+import core.data.testing.MutableClockSource
 import core.data.testing.PERSONAL_USER_ID
 import core.data.testing.PRIVATE_USER_ID
 import core.data.testing.PopupRepositoryState
@@ -92,9 +95,11 @@ import core.data.testing.createLaunchableRepositoryMock
 import core.data.testing.createLaunchableResult
 import core.data.testing.createLaunchableState
 import core.data.testing.createLoadedLaunchableState
+import core.data.testing.createMutableClockSourceMock
 import core.data.testing.createNotificationHandle
 import core.data.testing.createNotificationRecord
 import core.data.testing.createNotificationShadeMock
+import core.data.testing.createNotificationSnapshot
 import core.data.testing.createPausedWorkApp
 import core.data.testing.createPopupRepositoryMock
 import core.data.testing.createPreferencesRepositoryMock
@@ -125,6 +130,7 @@ import core.ui.layout.ListOffsets
 import core.ui.model.data.LauncherSignal
 import core.ui.search.SearchOptions
 import core.ui.testing.createFavorite
+import core.util.MILLIS_PER_MINUTE
 import core.util.WHILE_SUBSCRIBED_TIMEOUT_MS
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -142,6 +148,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
@@ -3484,6 +3491,14 @@ class LauncherViewModelTest {
         runCurrent()
         assertEquals(mapOf(fixture.folder.key to listOf("WhatsApp", "Signal")), fixture.viewModel.folderSummaries.value)
         assertEquals(mapOf(fixture.folder.key to "WhatsApp, Signal"), fixture.viewModel.folderSummaryLines.value)
+
+        val quietFixture: FolderSummaryFixture = createFolderSummaryFixture(
+            members = listOf(createApp(name = "WhatsApp", packageName = SUMMARY_PACKAGE_NAME)),
+            homeNotificationsEnabled = false
+        )
+        backgroundScope.launch { quietFixture.viewModel.folderSummaries.collect { } }
+        runCurrent()
+        assertEquals(emptyMap<String, List<String>>(), quietFixture.viewModel.folderSummaries.value)
     }
 
     @Test
@@ -3528,6 +3543,86 @@ class LauncherViewModelTest {
         runCurrent()
 
         assertEquals(mapOf(fixture.folder.key to listOf("WhatsApp")), fixture.viewModel.folderSummaries.value)
+    }
+
+    @Test
+    fun `shows and updates a Favorite App's notification preview`() = runTest {
+        val inputApp: App = createApp(name = "Messages", packageName = SUMMARY_PACKAGE_NAME)
+        mockFavoritesFixture.state.setFavorites(listOf(inputApp))
+        mockFavoritesFixture.state.setLoaded(true)
+        val inputClock: MutableClockSource = createMutableClockSourceMock()
+        val mockNotificationSource: FakeNotificationSource = FakeNotificationSource()
+        val viewModel: LauncherViewModel = createViewModel(
+            mockClockSource = inputClock.source,
+            mockNotificationSource = mockNotificationSource
+        )
+        val inputOlder: NotificationSnapshot = createNotificationSnapshot(
+            packageName = SUMMARY_PACKAGE_NAME,
+            postTime = 1_000L,
+            body = "Older"
+        )
+        val inputNewest: NotificationSnapshot = createNotificationSnapshot(
+            key = "newest",
+            packageName = SUMMARY_PACKAGE_NAME,
+            postTime = 2_000L,
+            body = "Newest"
+        )
+
+        viewModel.uiState.test {
+            assertTrue(awaitLoadedHome().notificationPreviews.isEmpty())
+
+            mockNotificationSource.setNotifications(listOf(inputOlder))
+            val actualFirst: LauncherUiState.Home = awaitFirstMatching { state ->
+                state is LauncherUiState.Home && state.notificationPreviews.isNotEmpty()
+            } as LauncherUiState.Home
+            assertEquals(NotificationPreview(newest = inputOlder, olderCount = 0), actualFirst.notificationPreviews[inputApp.key])
+            assertEquals(TEST_NOW_EPOCH_MS, actualFirst.nowMillis)
+
+            mockNotificationSource.setNotifications(listOf(inputOlder, inputNewest))
+            val actualUpdated: LauncherUiState.Home = awaitFirstMatching { state ->
+                (state as? LauncherUiState.Home)?.notificationPreviews?.get(inputApp.key)?.olderCount == 1
+            } as LauncherUiState.Home
+            assertEquals(NotificationPreview(newest = inputNewest, olderCount = 1), actualUpdated.notificationPreviews[inputApp.key])
+
+            val inputLater: Long = TEST_NOW_EPOCH_MS + 2 * MILLIS_PER_MINUTE
+            inputClock.moveTo(Instant.ofEpochMilli(inputLater))
+            val actualAged: LauncherUiState.Home = awaitFirstMatching { state ->
+                (state as? LauncherUiState.Home)?.nowMillis == inputLater
+            } as LauncherUiState.Home
+            assertEquals(NotificationPreview(newest = inputNewest, olderCount = 1), actualAged.notificationPreviews[inputApp.key])
+
+            mockNotificationSource.setNotifications(emptyList())
+            val actualLost: LauncherUiState.Home = awaitFirstMatching { state ->
+                state is LauncherUiState.Home && state.notificationPreviews.isEmpty()
+            } as LauncherUiState.Home
+            assertEquals(emptyMap<String, NotificationPreview>(), actualLost.notificationPreviews)
+        }
+    }
+
+    @Test
+    fun `hides the notification previews while Home Notifications is off or access is missing`() = runTest {
+        val inputApp: App = createApp(name = "Messages", packageName = SUMMARY_PACKAGE_NAME)
+        mockFavoritesFixture.state.setFavorites(listOf(inputApp))
+        mockFavoritesFixture.state.setLoaded(true)
+        val inputNotifications: List<NotificationSnapshot> =
+            listOf(createNotificationSnapshot(packageName = SUMMARY_PACKAGE_NAME))
+
+        val viewModelHomeOff: LauncherViewModel = createViewModel(
+            mockPreferencesRepository = createPreferencesRepositoryMock(settings = Settings(homeNotificationsEnabled = false)),
+            mockNotificationSource = FakeNotificationSource(notifications = inputNotifications)
+        )
+        viewModelHomeOff.uiState.test {
+            val actualHome: LauncherUiState.Home = awaitLoadedHome()
+            assertEquals(emptyMap<String, NotificationPreview>(), actualHome.notificationPreviews)
+        }
+
+        val viewModelNoAccess: LauncherViewModel = createViewModel(
+            mockNotificationSource = FakeNotificationSource(hasAccess = false, notifications = inputNotifications)
+        )
+        viewModelNoAccess.uiState.test {
+            val actualHome: LauncherUiState.Home = awaitLoadedHome()
+            assertEquals(emptyMap<String, NotificationPreview>(), actualHome.notificationPreviews)
+        }
     }
 
     @Test
@@ -5737,8 +5832,12 @@ class LauncherViewModelTest {
         mockFolderRepository: IFolderRepository = this@LauncherViewModelTest.mockFolderRepository,
         inputHomeEditState: HomeEditState = HomeEditState(),
         mockPopupRepository: IPopupRepository = this@LauncherViewModelTest.mockPopupRepository,
-        mockProfileSource: IProfileSource = this@LauncherViewModelTest.mockProfileSource,
         mockPreferencesRepository: IPreferencesRepository = this@LauncherViewModelTest.mockPreferencesRepository,
+        mockNotificationSource: INotificationSource = createNotificationSource(
+            mockPopupRepository = mockPopupRepository,
+            mockPreferencesRepository = mockPreferencesRepository
+        ),
+        mockProfileSource: IProfileSource = this@LauncherViewModelTest.mockProfileSource,
         mockHomeRoleSource: IHomeRoleSource = this@LauncherViewModelTest.mockHomeRoleSource,
         inputDefaultLauncherPromptState: DefaultLauncherPromptState = DefaultLauncherPromptState(),
         privateSpaceLock: IPrivateSpaceLock = createPrivateSpaceLock(profileSource = mockProfileSource),
@@ -5773,7 +5872,7 @@ class LauncherViewModelTest {
         favoritesRepo = mockFavoritesRepository,
         folderRepo = mockFolderRepository,
         popupRepo = mockPopupRepository,
-        notificationSource = createNotificationSource(mockPopupRepository = mockPopupRepository),
+        notificationSource = mockNotificationSource,
         notificationShade = mockNotificationShade,
         homeEditState = inputHomeEditState,
         profileSource = mockProfileSource,
@@ -5857,15 +5956,21 @@ class LauncherViewModelTest {
         return actualRailItems
     }
 
-    private fun TestScope.createNotificationSource(mockPopupRepository: IPopupRepository): INotificationSource =
-        createTestNotificationSource(
-            context = RuntimeEnvironment.getApplication(),
-            scope = backgroundScope,
-            mockPopupRepository = mockPopupRepository,
-            relay = notificationRelay
-        )
+    private fun TestScope.createNotificationSource(
+        mockPopupRepository: IPopupRepository,
+        mockPreferencesRepository: IPreferencesRepository
+    ): INotificationSource = createTestNotificationSource(
+        context = RuntimeEnvironment.getApplication(),
+        scope = backgroundScope,
+        mockPopupRepository = mockPopupRepository,
+        mockPreferencesRepository = mockPreferencesRepository,
+        relay = notificationRelay
+    )
 
-    private suspend fun TestScope.createFolderSummaryFixture(members: List<App>): FolderSummaryFixture {
+    private suspend fun TestScope.createFolderSummaryFixture(
+        members: List<App>,
+        homeNotificationsEnabled: Boolean = true
+    ): FolderSummaryFixture {
         val folder: Folder = Folder(folderId = FAVORITE_FOLDER_ID)
         val mockPopupRepositoryState: PopupRepositoryState = PopupRepositoryState(
             notificationsEnabled = MutableStateFlow(true),
@@ -5876,7 +5981,12 @@ class LauncherViewModelTest {
         inputFolders.value = listOf(folder)
         return FolderSummaryFixture(
             folder = folder,
-            viewModel = createViewModel(mockPopupRepository = createPopupRepositoryMock(state = mockPopupRepositoryState))
+            viewModel = createViewModel(
+                mockPopupRepository = createPopupRepositoryMock(state = mockPopupRepositoryState),
+                mockPreferencesRepository = createPreferencesRepositoryMock(
+                    settings = Settings(homeNotificationsEnabled = homeNotificationsEnabled)
+                )
+            )
         )
     }
 
@@ -5999,6 +6109,29 @@ private data class SearchSourceFixture(
     val mockWebSuggestionSource: IWebSuggestionSource,
     val viewModel: LauncherViewModel
 )
+
+/** A [INotificationSource] whose access and notifications the test changes directly. */
+private class FakeNotificationSource(hasAccess: Boolean = true, notifications: List<NotificationSnapshot> = emptyList()) :
+    INotificationSource {
+    override val hasAccess: MutableStateFlow<Boolean> = MutableStateFlow(hasAccess)
+    private val mutableNotifications: MutableStateFlow<List<NotificationSnapshot>> = MutableStateFlow(notifications)
+    override val notifications: Flow<List<NotificationSnapshot>> =
+        combine(mutableNotifications, this.hasAccess) { notifications, access ->
+            if (access) notifications else emptyList()
+        }
+
+    fun setNotifications(notifications: List<NotificationSnapshot>) {
+        mutableNotifications.value = notifications
+    }
+
+    override fun refreshAccess() = Unit
+
+    override suspend fun open(key: String) = Unit
+
+    override suspend fun dismiss(key: String) = Unit
+
+    override suspend fun runAction(key: String, index: Int, replyText: String?): Boolean = false
+}
 
 /** One way into Search, and how many Web suggestion requests its starting query makes. */
 private class SearchEntryCase(val name: String, val suggestionsQueried: Int, val open: (LauncherViewModel) -> Unit)

@@ -66,6 +66,28 @@ class IPreferencesRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
+    fun `exposes the Home Notifications setting while it is on`() = databaseTest {
+        val settingsDao: SettingsDao = database.getSettingsDao()
+        settingsDao.upsert(Settings(homeNotificationsEnabled = true))
+        val repository: IPreferencesRepository = createPreferencesRepository(settingsDao = settingsDao)
+
+        val actualEnabled: Boolean = repository.homeNotificationsEnabled.first()
+
+        assertTrue(actualEnabled)
+    }
+
+    @Test
+    fun `exposes the Home Notifications setting while it is off`() = databaseTest {
+        val settingsDao: SettingsDao = database.getSettingsDao()
+        settingsDao.upsert(Settings(homeNotificationsEnabled = false))
+        val repository: IPreferencesRepository = createPreferencesRepository(settingsDao = settingsDao)
+
+        val actualEnabled: Boolean = repository.homeNotificationsEnabled.first()
+
+        assertFalse(actualEnabled)
+    }
+
+    @Test
     fun `stores a renamed launchable through the DAO`() = databaseTest {
         val repository: IPreferencesRepository = createPreferencesRepository()
         val inputItem: Launchable = createLaunchable()
