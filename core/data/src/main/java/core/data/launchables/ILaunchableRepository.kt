@@ -4,6 +4,7 @@ import core.data.apps.model.App
 import core.data.launchables.model.Launchable
 import core.data.launchables.model.LaunchableGroup
 import core.data.launchables.model.RecentlyInstalledSection
+import core.data.launchables.model.toListedGroups
 import core.data.launchables.model.toPickerGroups
 import core.data.profiles.ProfileToken
 import core.util.WHILE_SUBSCRIBED_TIMEOUT_MS
@@ -72,8 +73,7 @@ data class LaunchableState(
     fun groupsFor(includeHidden: Boolean): List<LaunchableGroup> = if (includeHidden) groups else groupsWithoutHidden
 
     /** The [groupsFor] projection holding only the listed groups, in Rail order. */
-    fun listedGroupsFor(includeHidden: Boolean): List<LaunchableGroup.Listed> =
-        groupsFor(includeHidden = includeHidden).filterIsInstance<LaunchableGroup.Listed>()
+    fun listedGroupsFor(includeHidden: Boolean): List<LaunchableGroup.Listed> = groupsFor(includeHidden = includeHidden).toListedGroups()
 
     /** Whether the user hid [launchable] from the App List. */
     fun isHidden(launchable: Launchable): Boolean = launchable.key in hiddenKeys

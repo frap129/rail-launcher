@@ -461,6 +461,38 @@ class LauncherViewModelTest {
     }
 
     @Test
+    fun `logs a Rail release dropped while the App List cannot be shown`() = runTest {
+        val inputRailIndex: Int = railIndex(inputListedGroups[0])
+        inputLaunchableState.value = createLaunchableState(groups = inputGroups)
+        val viewModel: LauncherViewModel = createViewModel()
+        viewModel.onRailPreview(index = inputRailIndex)
+        inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = LaunchableReadiness.HomeReady)
+        val logRecorder: TimberLogRecorder = TimberLogRecorder()
+
+        logRecorder.record {
+            viewModel.onRailReleased(index = inputRailIndex)
+        }
+
+        logRecorder.assertLogged("Ignoring Rail release at index $inputRailIndex while the App List cannot be shown")
+    }
+
+    @Test
+    fun `logs a Rail release dropped when no group resolves`() = runTest {
+        val inputRailIndex: Int = railIndex(inputListedGroups[0])
+        inputLaunchableState.value = createLaunchableState(groups = inputGroups)
+        val viewModel: LauncherViewModel = createViewModel()
+        viewModel.onRailPreview(index = inputRailIndex)
+        inputLaunchableState.value = createLaunchableState(groups = listOf(LaunchableGroup.Star))
+        val logRecorder: TimberLogRecorder = TimberLogRecorder()
+
+        logRecorder.record {
+            viewModel.onRailReleased(index = inputRailIndex)
+        }
+
+        logRecorder.assertLogged("Ignoring Rail release at index $inputRailIndex because no group resolves")
+    }
+
+    @Test
     fun `carries the resolved Recently installed section beside the listed groups`() {
         runTest {
             val inputRecentApp: App = createApp(name = "Fresh", packageName = "com.example.fresh")

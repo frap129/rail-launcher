@@ -72,6 +72,9 @@ fun LaunchableGroup.Listed.appListKey(): String = when (this) {
     is LaunchableGroup.PrivateSpace -> "private:$label"
 }
 
+/** The Listed groups among these Rail groups, in Rail order. */
+fun List<LaunchableGroup>.toListedGroups(): List<LaunchableGroup.Listed> = filterIsInstance<LaunchableGroup.Listed>()
+
 /** The groups a picker may list: the Listed groups without the Locked Private Space container. */
-fun List<LaunchableGroup>.toPickerGroups(): List<LaunchableGroup.Listed> = filterIsInstance<LaunchableGroup.Listed>()
+fun List<LaunchableGroup>.toPickerGroups(): List<LaunchableGroup.Listed> = toListedGroups()
     .filterNot { group -> group is LaunchableGroup.PrivateSpace && group.isLocked }

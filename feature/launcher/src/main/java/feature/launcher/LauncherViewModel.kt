@@ -18,6 +18,7 @@ import core.data.launchables.model.Launchable
 import core.data.launchables.model.LaunchableGroup
 import core.data.launchables.model.RecentlyInstalledSection
 import core.data.launchables.model.appListKey
+import core.data.launchables.model.toListedGroups
 import core.data.launches.ILaunchCountRepository
 import core.data.notifications.INotificationShade
 import core.data.notifications.INotificationSource
@@ -239,13 +240,16 @@ private fun groupIndexOf(railIndex: Int): Int = railIndex - FIRST_GROUP_RAIL_IND
 /** This Listed group at [railIndex], which the caller has checked against the Rail. */
 private fun LaunchableGroup.Listed.atRailIndex(railIndex: Int): RailIndexedGroup = RailIndexedGroup(group = this, railIndex = railIndex)
 
+/** This Listed group at [groupIndex], which the caller has checked against this list. */
+private fun List<LaunchableGroup.Listed>.groupAt(groupIndex: Int): RailIndexedGroup =
+    this[groupIndex].atRailIndex(railIndex = railIndexOf(groupIndex = groupIndex))
+
 /** The Listed group at [railIndex] in this list, clamped to it, or null when the list is empty. */
 private fun List<LaunchableGroup.Listed>.clampedGroupAt(railIndex: Int): RailIndexedGroup? {
     if (isEmpty()) {
         return null
     }
-    val groupIndex: Int = groupIndexOf(railIndex = railIndex).coerceIn(0, lastIndex)
-    return this[groupIndex].atRailIndex(railIndex = railIndexOf(groupIndex = groupIndex))
+    return groupAt(groupIndex = groupIndexOf(railIndex = railIndex).coerceIn(0, lastIndex))
 }
 
 /** The group under [groupKey] with its Rail index, or null when this list holds none. */
@@ -254,7 +258,7 @@ private fun List<LaunchableGroup.Listed>.groupWithKey(groupKey: String): RailInd
     if (groupIndex < 0) {
         return null
     }
-    return this[groupIndex].atRailIndex(railIndex = railIndexOf(groupIndex = groupIndex))
+    return groupAt(groupIndex = groupIndex)
 }
 
 /** The first Listed group on the Rail, or null when this list holds none. */
@@ -1179,29 +1183,34 @@ class LauncherViewModel(
      */
     private fun handleRailGroup(index: Int, isScrolling: Boolean) {
         val state: LaunchableState = launchableState.value
+        val railGroups: List<LaunchableGroup> by lazy { state.railGroups(includeHidden = isEditingFavorites.value) }
+        val listedGroups: List<LaunchableGroup.Listed> by lazy { railGroups.toListedGroups() }
         if (!isScrolling && navigation.value.isScrolling) {
             if (!state.canShowAppList) {
+                Timber.w("Ignoring Rail release at index %d while the App List cannot be shown", index)
                 return
             }
-            val listedGroups: List<LaunchableGroup.Listed> = state.listedGroupsFor(includeHidden = isEditingFavorites.value)
-            val selected: RailIndexedGroup = resolveSelectedGroup(
+            val selected: RailIndexedGroup? = resolveSelectedGroup(
                 selectedGroupKey = navigation.value.selectedGroupKey,
                 groups = listedGroups,
                 touchedRailIndex = navigation.value.touchedRailIndex
-            ) ?: return
+            )
+            if (selected == null) {
+                Timber.w("Ignoring Rail release at index %d because no group resolves", index)
+                return
+            }
             // The released index stays the Last touched Rail index when the group opened has moved.
             showAppList(group = selected, listedGroups = listedGroups, isScrolling = false, touchedRailIndex = index)
             return
         }
-        val railGroups: List<LaunchableGroup> = state.railGroups(includeHidden = isEditingFavorites.value)
-        when (val railGroup = railGroups.getOrNull(index)) {
+        when (val railGroup: LaunchableGroup? = railGroups.getOrNull(index)) {
             null -> Timber.w("Ignoring Rail index %d outside %d groups", index, railGroups.size)
 
             LaunchableGroup.Star -> showHomeFromRail()
 
             is LaunchableGroup.Listed -> showAppList(
                 group = railGroup.atRailIndex(railIndex = index),
-                listedGroups = state.listedGroupsFor(includeHidden = isEditingFavorites.value),
+                listedGroups = listedGroups,
                 isScrolling = isScrolling
             )
         }
