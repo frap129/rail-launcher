@@ -75,5 +75,44 @@ internal suspend fun AwaitPointerEventScope.trackDrag(
     onEnd(DragEnd.Lost)
 }
 
+/**
+ * Tracks the drag that began with [down], claiming it once [classify] returns [SwipeClaim.Claimed].
+ * A claimed drag consumes every pressed change and reports the cumulative deltas to [onDrag] with
+ * whether it is claimed now; a drag that is not claimed leaves its changes unconsumed, so a
+ * scrolling list underneath keeps moving. [onEnd] receives the outcome and the final claim.
+ */
+internal suspend fun AwaitPointerEventScope.trackClaimingDrag(
+    down: PointerInputChange,
+    classify: (totalDx: Float, totalDy: Float) -> SwipeClaim,
+    isBlocked: () -> Boolean,
+    onDrag: (change: PointerInputChange, totalDx: Float, totalDy: Float, isClaimed: Boolean) -> Unit,
+    onEnd: (end: DragEnd, claim: SwipeClaim) -> Unit
+) {
+    var claim: SwipeClaim = SwipeClaim.Pending
+    trackDrag(
+        down = down,
+        isBlocked = isBlocked,
+        onEvent = { change, totalDx, totalDy ->
+            if (change.pressed) {
+                if (claim == SwipeClaim.Pending) {
+                    claim = classify(totalDx, totalDy)
+                }
+                if (claim == SwipeClaim.Claimed) {
+                    change.consume()
+                }
+            }
+            onDrag(change, totalDx, totalDy, claim == SwipeClaim.Claimed)
+        },
+        onEnd = { end -> onEnd(end, claim) }
+    )
+}
+
 /** Whether [dx] dominates [dy], so the drag is a sideways gesture. */
 internal fun isHorizontalDominant(dx: Float, dy: Float): Boolean = abs(dx) > abs(dy)
+
+/** Whether a cumulative drag has passed touch slop. */
+internal fun isPastSlop(dx: Float, slopPx: Float): Boolean = abs(dx) > slopPx
+
+/** Whether a released swipe travelled far enough, or fast enough, past its threshold. */
+internal fun isPastSwipeThreshold(distancePx: Float, velocityPx: Float, thresholdPx: Float, velocityThresholdPx: Float): Boolean =
+    distancePx >= thresholdPx || (distancePx > 0f && velocityPx >= velocityThresholdPx)

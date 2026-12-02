@@ -61,7 +61,8 @@ fun HomeItem(
         notificationPreviewText(
             preview = preview,
             nowMillis = nowMillis,
-            onOpen = { itemActions.onOpenNotification(preview.newest.key) }
+            onOpen = { itemActions.onOpenNotification(preview.newest.key) },
+            onDismiss = { itemActions.onDismissNotification(preview.newest.key) }
         )
     }
     LauncherItem(

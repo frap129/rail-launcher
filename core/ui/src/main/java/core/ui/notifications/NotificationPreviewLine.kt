@@ -22,12 +22,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import core.ui.R
 import core.ui.composables.LauncherSecondaryText
+import core.ui.gestures.previewDismissSwipe
 
 private val secondaryTrailingGap: Dp = 4.dp
 
 /** The labels a row's Notification preview and its TalkBack actions use. */
 @Immutable
-internal data class NotificationPreviewActionLabels(val open: String)
+internal data class NotificationPreviewActionLabels(val open: String, val dismiss: String)
 
 /**
  * A row's Notification [preview] as its row shows it, with the [labels] its line and TalkBack
@@ -39,16 +40,29 @@ internal data class NotificationPreviewState(
     val isInteractive: Boolean,
     val labels: NotificationPreviewActionLabels
 ) {
-    /** The TalkBack actions the preview offers its row: opening its Notification. An inert preview offers none. */
+    /**
+     * The TalkBack actions the preview offers its row: opening its newest Notification and
+     * dismissing it when it is clearable. An inert preview offers none.
+     */
     val accessibilityActions: List<CustomAccessibilityAction>
         get() = if (isInteractive) interactiveAccessibilityActions() else emptyList()
 
-    private fun interactiveAccessibilityActions(): List<CustomAccessibilityAction> = listOf(
-        CustomAccessibilityAction(label = labels.open) {
-            preview.onOpen()
-            true
+    private fun interactiveAccessibilityActions(): List<CustomAccessibilityAction> = buildList {
+        add(
+            CustomAccessibilityAction(label = labels.open) {
+                preview.onOpen()
+                true
+            }
+        )
+        preview.onDismiss?.let { onDismiss ->
+            add(
+                CustomAccessibilityAction(label = labels.dismiss) {
+                    onDismiss()
+                    true
+                }
+            )
         }
-    )
+    }
 }
 
 /** [preview] as its row shows it while [isInteractive], or null when the row has no preview. */
@@ -61,20 +75,23 @@ internal fun rememberNotificationPreviewState(preview: NotificationPreviewText?,
         preview = preview,
         isInteractive = isInteractive,
         labels = NotificationPreviewActionLabels(
-            open = stringResource(R.string.notification_open)
+            open = stringResource(R.string.notification_open),
+            dismiss = stringResource(R.string.notification_dismiss)
         )
     )
 }
 
 /**
  * A row's Notification preview line: [state]'s text, its age and older count. Tapping the line
- * opens the Notification and long-pressing it opens the row's menu; [onPressStart] lets the row
- * clear that menu's claim on the gesture. An inert preview stays visible.
+ * opens the Notification, swiping it dismisses it, and long-pressing it opens the row's menu.
+ * [isBlocked] reports when that menu owns the gesture, and [onPressStart] lets the row clear it.
+ * An inert preview stays visible.
  */
 @Composable
 internal fun NotificationPreviewLine(
     state: NotificationPreviewState,
     onLongPress: () -> Unit,
+    isBlocked: () -> Boolean,
     onPressStart: () -> Unit
 ) {
     val preview: NotificationPreviewText = state.preview
@@ -90,13 +107,15 @@ internal fun NotificationPreviewLine(
         }
     }
     val lineModifier: Modifier = if (isInteractive) {
-        Modifier.combinedClickable(
-            interactionSource = previewInteractionSource,
-            indication = LocalIndication.current,
-            onClickLabel = state.labels.open,
-            onLongClick = onLongPress,
-            onClick = preview.onOpen
-        )
+        Modifier
+            .combinedClickable(
+                interactionSource = previewInteractionSource,
+                indication = LocalIndication.current,
+                onClickLabel = state.labels.open,
+                onLongClick = onLongPress,
+                onClick = preview.onOpen
+            )
+            .previewDismissSwipe(onDismiss = preview.onDismiss, isBlocked = isBlocked)
     } else {
         Modifier.fillMaxWidth()
     }

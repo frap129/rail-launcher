@@ -1380,6 +1380,13 @@ class LauncherViewModel(
         }
     }
 
+    /** Dismisses the Notification [key] a Home preview shows, through the same handler a Pop-up uses. */
+    fun onDismissNotification(key: String) {
+        viewModelScope.launch {
+            notificationActionHandler.dismiss(key)
+        }
+    }
+
     /**
      * The launcher was re-selected through the HOME category. A HOME intent that returns to Rail
      * from another app keeps the App List or Home where it was left. A HOME intent while Rail is
