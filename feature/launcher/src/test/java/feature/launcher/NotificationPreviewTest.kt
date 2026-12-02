@@ -34,6 +34,7 @@ import androidx.compose.ui.test.swipe
 import core.data.apps.model.App
 import core.data.folders.Folder
 import core.data.launchables.model.Launchable
+import core.data.launchables.model.LaunchableGroup
 import core.data.notifications.NotificationAction
 import core.data.notifications.NotificationIdentity
 import core.data.notifications.NotificationPreview
@@ -51,6 +52,7 @@ import core.ui.composables.MenuSuggestion
 import core.ui.composables.getString
 import core.ui.composables.launchableIconSize
 import core.ui.layout.minTouchTargetSize
+import core.ui.notifications.NotificationPreviews
 import core.ui.notifications.NotificationReply
 import core.ui.testing.createLauncherItemActions
 import core.util.MILLIS_PER_MINUTE
@@ -77,7 +79,7 @@ private const val BOUNDS_TOLERANCE_PX: Float = 1f
 private const val LONG_PRESS_MILLIS: Long = 600L
 private val LONG_BODY: String = "A very long notification body ".repeat(20).trim()
 
-/** What a composed Home row recorded from its item actions. */
+/** What a composed Home or App List row recorded from its item actions. */
 private class RowRecordings {
     val launches: MutableList<Launchable> = mutableListOf()
     val notificationOpens: MutableList<String> = mutableListOf()
@@ -98,7 +100,7 @@ private class RowRecordings {
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [TEST_SDK])
-class HomeNotificationPreviewTest {
+class NotificationPreviewTest {
     @get:Rule
     val composeRule: ComposeContentTestRule = createComposeRule()
 
@@ -554,6 +556,74 @@ class HomeNotificationPreviewTest {
         composeRule.onNodeWithText(previewContent(), useUnmergedTree = true).performClick()
 
         assertTrue(actualRecordings.notificationOpens.isEmpty())
+    }
+
+    @Test
+    fun `shows an App List row's notification preview with its age and older count`() {
+        setAppListRowWithPreview()
+
+        composeRule.onNodeWithText(previewContent()).assertIsDisplayed()
+        composeRule.onNodeWithText(previewDetails()).assertIsDisplayed()
+    }
+
+    @Test
+    fun `opens the newest notification when an App List preview is tapped`() {
+        val actualRecordings: RowRecordings = RowRecordings()
+        setAppListRowWithPreview(itemActions = actualRecordings.toItemActions())
+
+        composeRule.onNodeWithText(previewContent(), useUnmergedTree = true).performClick()
+
+        assertEquals(listOf(inputNewest.key), actualRecordings.notificationOpens)
+        assertTrue(actualRecordings.launches.isEmpty())
+    }
+
+    @Test
+    fun `dismisses the newest notification when an App List preview is swiped`() {
+        val actualRecordings: RowRecordings = RowRecordings()
+        setAppListRowWithPreview(itemActions = actualRecordings.toItemActions())
+
+        swipePreview(dx = -PREVIEW_SWIPE_PX)
+
+        assertEquals(listOf(inputNewest.key), actualRecordings.notificationDismissals)
+        assertTrue(actualRecordings.launches.isEmpty())
+        assertTrue(actualRecordings.notificationOpens.isEmpty())
+    }
+
+    @Test
+    fun `replies to an App List preview's newest notification`() {
+        val actualRecordings: RowRecordings = RowRecordings()
+        setAppListRowWithPreview(itemActions = actualRecordings.toItemActions(), newest = inputReplyableNewest)
+
+        composeRule.onNodeWithContentDescription(getString(CoreUiR.string.notification_reply)).performClick()
+        composeRule.onNode(hasSetTextAction()).performTextInput(TEST_NOTIFICATION_REPLY_TEXT)
+        composeRule.onNodeWithContentDescription(getString(CoreUiR.string.notification_send)).performClick()
+
+        assertEquals(
+            listOf(
+                NotificationReply(
+                    identity = inputReplyableNewest.identity,
+                    actionIndex = 0,
+                    text = TEST_NOTIFICATION_REPLY_TEXT
+                )
+            ),
+            actualRecordings.notificationReplies
+        )
+        assertTrue(actualRecordings.launches.isEmpty())
+    }
+
+    /** Composes [inputFavorite] as an App List row with [newest]'s preview. */
+    private fun setAppListRowWithPreview(
+        itemActions: LauncherItemActions = createLauncherItemActions(),
+        newest: NotificationSnapshot = inputNewest
+    ) {
+        composeRule.setLauncherAppListContent(
+            itemActions = itemActions,
+            appList = listOf(LaunchableGroup.InitialGroup(label = "M", items = listOf(inputFavorite))),
+            notifications = NotificationPreviews(
+                previews = mapOf(inputFavorite.key to NotificationPreview(newest = newest, olderCount = OLDER_COUNT)),
+                nowMillis = TEST_NOW_EPOCH_MS
+            )
+        )
     }
 
     /** Composes a Favorite row with a [RowRecordings] recording every item action. */

@@ -40,6 +40,7 @@ import core.data.prefs.ScrubEdges
 import core.data.prefs.Settings
 import core.data.prefs.homeNotificationsEnabled
 import core.data.prefs.isContactResultsEnabled
+import core.data.prefs.showNotificationsInAppList
 import core.data.profiles.IPrivateSpaceLock
 import core.data.profiles.IPrivateSpaceStatus
 import core.data.profiles.IProfileSource
@@ -72,6 +73,7 @@ import core.ui.layout.HomeEditMode
 import core.ui.layout.HomeEditState
 import core.ui.layout.ListOffsets
 import core.ui.model.data.LauncherSignal
+import core.ui.notifications.NotificationPreviews
 import core.ui.notifications.NotificationReply
 import core.ui.notifications.SentNotifications
 import core.ui.notifications.ShownSentNotifications
@@ -110,17 +112,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
 
-/**
- * Home's Notification state: each Favorite's newest preview keyed by its Launchable key (a Folder's
- * covers its members), the Notification identities whose inline reply Home delivered, and the clock
- * their ages are read at.
- */
-data class HomeNotifications(
-    val previews: Map<String, NotificationPreview> = emptyMap(),
-    val sentNotifications: Set<NotificationIdentity> = emptySet(),
-    val nowMillis: Long = 0L
-)
-
 sealed class LauncherUiState {
     data object Loading : LauncherUiState()
 
@@ -134,7 +125,7 @@ sealed class LauncherUiState {
         val isEditingFavorites: Boolean = false,
         val isDefaultLauncherPromptShown: Boolean = false,
         /** Home's Notification previews, delivered replies and the clock their ages are read at. */
-        val notifications: HomeNotifications = HomeNotifications(),
+        val notifications: NotificationPreviews = NotificationPreviews(),
         /** Home's Folder rows' summary lines, keyed by the Folder key. */
         val folderSummaryLines: Map<String, String> = emptyMap()
     ) : LauncherUiState()
@@ -147,6 +138,8 @@ sealed class LauncherUiState {
             val recentlyInstalled: RecentlyInstalledSection?,
             val lazyListState: LazyListState,
             override val isEditingFavorites: Boolean,
+            /** The rows' Notification previews, delivered replies and the clock their ages are read at. */
+            val notifications: NotificationPreviews = NotificationPreviews(),
             /** The rows' Folder summary lines, keyed by the Folder key. */
             val folderSummaryLines: Map<String, String> = emptyMap()
         ) : AppList()
@@ -231,39 +224,38 @@ private fun resolvePausedPrompt(requested: Launchable?, state: LaunchableState):
 private data class HomeContent(
     val favoritesState: FavoritesState,
     val suggestions: List<Launchable>,
-    val isDefaultLauncherPromptShown: Boolean = false,
-    val notifications: HomeNotifications = HomeNotifications()
+    val isDefaultLauncherPromptShown: Boolean = false
 )
 
-/** Home's content and its Folder summary lines, which the launcher UI state combines. */
-private data class LauncherContentInputs(val home: HomeContent, val folderSummaryLines: Map<String, String>)
+private data class SearchState(val origin: LauncherMode, val query: String = "", val isForwardTyping: Boolean = false)
 
-/** Home's previews, the Notifications they come from and the Sent marks, before Sent is folded in. */
+/** Home's content, the shown surface's Notification state and Home's Folder summary lines, which the launcher UI state combines. */
+private data class LauncherContentInputs(
+    val home: HomeContent,
+    val notifications: NotificationPreviews,
+    val folderSummaryLines: Map<String, String>
+)
+
+/** The shown surface's previews, the Notifications they come from and the Sent marks, before Sent is folded in. */
 private data class PreviewInputs(
     val previews: Map<String, NotificationPreview>,
     val notifications: List<NotificationSnapshot>,
     val marked: Set<NotificationIdentity>
 )
 
-/** Home's Notification previews with the Sent Notifications it still shows. */
+/** The shown surface's Notification previews with the Sent Notifications it still shows. */
 private data class ShownPreviews(
     val sent: ShownSentNotifications = ShownSentNotifications(),
-    val notifications: HomeNotifications = HomeNotifications()
+    val notifications: NotificationPreviews = NotificationPreviews()
 ) {
     fun follow(inputs: PreviewInputs): ShownPreviews {
         val nextSent: ShownSentNotifications = sent.track(marked = inputs.marked, notifications = inputs.notifications)
         return ShownPreviews(
             sent = nextSent,
-            notifications = HomeNotifications(previews = inputs.previews, sentNotifications = nextSent.shown)
+            notifications = NotificationPreviews(previews = inputs.previews, sentNotifications = nextSent.shown)
         )
     }
 }
-
-private data class SearchState(val origin: LauncherMode, val query: String = "", val isForwardTyping: Boolean = false)
-
-/** The identities of the Notifications the previews show, one per row. */
-private fun Map<String, NotificationPreview>.newestNotificationIdentities(): Set<NotificationIdentity> =
-    values.mapTo(mutableSetOf()) { preview -> preview.newest.identity }
 
 /** Whether this Search row may be the Top result: Contact, Web suggestion and Play Store rows never are. */
 private fun SearchResult.canBeTopResult(): Boolean =
@@ -426,7 +418,7 @@ private fun toLauncherUiState(
             isSwipeDownEnabled = settings.expandNotificationsOnSwipeDown,
             isEditingFavorites = isEditingFavorites,
             isDefaultLauncherPromptShown = contentInputs.home.isDefaultLauncherPromptShown,
-            notifications = contentInputs.home.notifications,
+            notifications = contentInputs.notifications,
             folderSummaryLines = contentInputs.folderSummaryLines
         )
     }
@@ -457,6 +449,7 @@ private fun toLauncherUiState(
         recentlyInstalled = state.recentlyInstalled,
         lazyListState = appListState,
         isEditingFavorites = isEditingFavorites,
+        notifications = contentInputs.notifications,
         folderSummaryLines = contentInputs.folderSummaryLines
     )
 }
@@ -546,7 +539,7 @@ class LauncherViewModel(
 
     private val notificationEventChannel: EventChannel<WidgetEvent> = EventChannel()
 
-    /** The failure messages the Home Notifications raise, such as a reply that could not be sent. */
+    /** The failure messages the shown rows' Notifications raise, such as a reply that could not be sent. */
     val notificationEvents: Flow<WidgetEvent> = notificationEventChannel.flow
 
     val listStartOffsetPx: Int = listOffsets.startPx
@@ -747,10 +740,13 @@ class LauncherViewModel(
     // read the same Sent state.
     private val sentNotifications: SentNotifications = SentNotifications()
 
-    // Home previews share the previewable Notifications the Home setting admits; Notification
-    // traits decide which can be previewed.
+    private val homeNotificationsEnabled: Flow<Boolean> = currentSettings.homeNotificationsEnabled
+    private val appListNotificationsEnabled: Flow<Boolean> = currentSettings.showNotificationsInAppList
+
+    // Home and App List previews share the previewable Notifications the Home setting admits;
+    // Notification traits decide which can be previewed.
     private val previewableNotifications: Flow<List<NotificationSnapshot>> = notificationSource.notifications
-        .notificationsWhileEnabled(isEnabled = prefsRepo.homeNotificationsEnabled)
+        .notificationsWhileEnabled(isEnabled = homeNotificationsEnabled)
         .map { notifications -> notifications.filter { snapshot -> snapshot.traits.isPreviewable } }
 
     // Folder summaries follow the Show notifications in Pop-ups preference and count every
@@ -782,22 +778,34 @@ class LauncherViewModel(
         // The rows render before the source's first emission, then summaries follow.
         .onStart { emit(emptyMap()) }
 
-    // Home previews follow the Favorites, their Folders' notifications and those Notifications.
-    // Their Sent Notifications fold within Home's subscription, so no collector outlives it and
-    // nothing is written back to the Sent marks. Ages read the clock only while previews exist, so
-    // Home stays quiet when there is nothing to age.
-    private val homeNotificationState: Flow<HomeNotifications> = combine(
+    // The Launchables whose previews the shown surface displays: Home's Favorites, or the App
+    // List's rows while it is browsed with Show notifications in the App List on.
+    private val shownNotificationLaunchables: Flow<List<Launchable>> = combine(
+        navigation,
         favoritesState,
+        launchableState,
+        isEditingFavorites,
+        appListNotificationsEnabled
+    ) { navigation, favoritesState, state, isEditing, isAppListEnabled ->
+        when {
+            navigation.search != null -> emptyList()
+            navigation.mode == LauncherMode.Home -> favoritesState.favorites
+            !isAppListEnabled || navigation.isScrolling || !state.canShowAppList -> emptyList()
+            else -> state.listedGroupsFor(includeHidden = isEditing).flatMap { group -> group.items }
+        }
+    }
+
+    // The one Notification preview projection both Home and the App List show. Its Sent
+    // Notifications fold within this subscription, so no collector outlives it and nothing is
+    // written back to the Sent marks.
+    private val shownNotifications: Flow<NotificationPreviews> = combine(
+        shownNotificationLaunchables,
         previewableNotifications,
         folderPreviewNotifications,
         sentNotifications.sentIdentities
-    ) { favoritesState, notifications, folders, marked ->
+    ) { launchables, notifications, folders, marked ->
         PreviewInputs(
-            previews = notificationPreviews(
-                launchables = favoritesState.favorites,
-                notifications = notifications,
-                folderNotifications = folders
-            ),
+            previews = notificationPreviews(launchables = launchables, notifications = notifications, folderNotifications = folders),
             notifications = notifications,
             marked = marked
         )
@@ -806,6 +814,10 @@ class LauncherViewModel(
         .drop(1)
         .map { shown -> shown.notifications }
         .distinctUntilChanged()
+
+    // The shown surface's previews and Sent Notifications, and the one clock their ages read,
+    // ticking only while it has something to age.
+    private val notificationState: Flow<NotificationPreviews> = shownNotifications
         .flatMapLatest { notifications ->
             if (notifications.previews.isEmpty()) {
                 flowOf(notifications.copy(nowMillis = clockSource.now().toEpochMilli()))
@@ -813,28 +825,27 @@ class LauncherViewModel(
                 clockSource.readings.map { reading -> notifications.copy(nowMillis = reading.instant.toEpochMilli()) }
             }
         }
-        // Home renders before the source's first emission, then previews follow.
-        .onStart { emit(HomeNotifications(nowMillis = clockSource.now().toEpochMilli())) }
+        // The rows render before the source's first emission, then previews follow.
+        .onStart { emit(NotificationPreviews(nowMillis = clockSource.now().toEpochMilli())) }
         .distinctUntilChanged()
 
     private val homeContent: Flow<HomeContent> = combine(
         homeLaunchableContent,
         isDefaultLauncherPromptEnabled,
         homeRoleSource.isHomeRoleHeld,
-        defaultLauncherPromptState.isDismissed,
-        homeNotificationState
-    ) { content, isDefaultLauncherPromptEnabled, isRoleHeld, isDismissed, homeNotifications ->
+        defaultLauncherPromptState.isDismissed
+    ) { content, isDefaultLauncherPromptEnabled, isRoleHeld, isDismissed ->
         content.copy(
-            isDefaultLauncherPromptShown = isDefaultLauncherPromptEnabled && !isRoleHeld && !isDismissed,
-            notifications = homeNotifications
+            isDefaultLauncherPromptShown = isDefaultLauncherPromptEnabled && !isRoleHeld && !isDismissed
         )
     }
 
     private val launcherContentInputs: Flow<LauncherContentInputs> = combine(
         homeContent,
+        notificationState,
         folderSummaryLines
-    ) { home, summaryLines ->
-        LauncherContentInputs(home = home, folderSummaryLines = summaryLines)
+    ) { home, notifications, summaryLines ->
+        LauncherContentInputs(home = home, notifications = notifications, folderSummaryLines = summaryLines)
     }
 
     // Home and the App List never read the Search projection; only the Search state collects it.
@@ -1427,21 +1438,21 @@ class LauncherViewModel(
         }
     }
 
-    /** Opens the Notification [key] a Home preview shows, through the same handler a Pop-up uses. */
+    /** Opens the Notification [key] a row's preview shows, through the same handler a Pop-up uses. */
     fun onOpenNotification(key: String) {
         viewModelScope.launch {
             notificationActionHandler.open(key)
         }
     }
 
-    /** Dismisses the Notification [key] a Home preview shows, through the same handler a Pop-up uses. */
+    /** Dismisses the Notification [key] a row's preview shows, through the same handler a Pop-up uses. */
     fun onDismissNotification(key: String) {
         viewModelScope.launch {
             notificationActionHandler.dismiss(key)
         }
     }
 
-    /** Sends [reply] through its Notification's action from a Home preview, through the shared handler. */
+    /** Sends [reply] through its Notification's action from a row's preview, through the shared handler. */
     fun onReplyNotification(reply: NotificationReply) {
         viewModelScope.launch {
             notificationActionHandler.runNotificationAction(

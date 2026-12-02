@@ -790,6 +790,21 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
+    fun `adds Show notifications in the App List defaulting to off and keeps the other settings`() {
+        assertAddsBooleanSettingColumn(
+            migration = MIGRATION_35_36,
+            version = 35,
+            column = Settings.COLUMN_SHOW_NOTIFICATIONS_IN_APP_LIST,
+            expected = false
+        )
+    }
+
+    @Test
+    fun `opens a version 35 database with Room after adding the Show notifications in the App List preference`() {
+        assertOpensAfterMigration(version = 35)
+    }
+
+    @Test
     fun `adds Rail side defaulting to the layout end and keeps the Scrub edges`() {
         withDatabase(
             name = RAIL_SIDE_DATABASE_NAME,

@@ -22,6 +22,7 @@ import core.ui.composables.LauncherItemActions
 import core.ui.composables.scrollrail.RailBounds
 import core.ui.composables.setLauncherRowTestContent
 import core.ui.layout.HomeEditMode
+import core.ui.notifications.NotificationPreviews
 import core.ui.popups.PopupAnchor
 import core.ui.search.ContactRowAction
 import core.ui.testing.createAppListRowState
@@ -88,7 +89,8 @@ fun ComposeContentTestRule.setLauncherAppListContent(
     itemActions: LauncherItemActions,
     appList: List<LaunchableGroup.Listed> = createTestAppList(),
     lazyListState: LazyListState = LazyListState(),
-    folderSummaryLines: Map<String, String> = emptyMap()
+    folderSummaryLines: Map<String, String> = emptyMap(),
+    notifications: NotificationPreviews = NotificationPreviews()
 ) {
     setLauncherRowTestContent { modifier ->
         LauncherAppListTestContent(
@@ -98,7 +100,8 @@ fun ComposeContentTestRule.setLauncherAppListContent(
             topOffset = 0.dp,
             rowState = createAppListRowState(),
             itemActions = itemActions,
-            folderSummaryLines = folderSummaryLines
+            folderSummaryLines = folderSummaryLines,
+            notifications = notifications
         )
     }
 }
@@ -160,7 +163,7 @@ fun createHomeState(
     isSwipeDownEnabled = false,
     isEditingFavorites = isEditingFavorites,
     isDefaultLauncherPromptShown = isDefaultLauncherPromptShown,
-    notifications = HomeNotifications(
+    notifications = NotificationPreviews(
         previews = notificationPreviews,
         sentNotifications = sentNotifications,
         nowMillis = nowMillis
@@ -253,7 +256,8 @@ fun LauncherAppListTestContent(
     recentlyInstalled: RecentlyInstalledSection? = null,
     railSide: RailSide = RailSide.END,
     showRail: Boolean = true,
-    folderSummaryLines: Map<String, String> = emptyMap()
+    folderSummaryLines: Map<String, String> = emptyMap(),
+    notifications: NotificationPreviews = NotificationPreviews()
 ) {
     LauncherAppList(
         modifier = modifier,
@@ -266,6 +270,7 @@ fun LauncherAppListTestContent(
         topOffset = topOffset,
         bottomOffset = 0.dp,
         railSide = railSide,
-        showRail = showRail
+        showRail = showRail,
+        notifications = notifications
     )
 }

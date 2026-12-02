@@ -38,7 +38,7 @@ data class NotificationPreviewReply(val identity: NotificationIdentity, val onSe
  * The parts of a row's Notification preview, read at [nowMillis]: the newest Notification's sender
  * or title and text, its age, and how many older Notifications it has. [onOpen] opens that newest
  * Notification, [onDismiss] dismisses it when it is clearable, and [onReply] sends its inline
- * reply when it accepts one.
+ * reply when it accepts one. Home and the App List both show their previews through it.
  */
 @Composable
 fun notificationPreviewUi(

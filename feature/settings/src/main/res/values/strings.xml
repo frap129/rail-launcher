@@ -162,6 +162,8 @@
     <string name="notifications">Notifications</string>
     <string name="show_notifications_in_popups">Show notifications in Pop-ups</string>
     <string name="home_notifications">Home Notifications</string>
+    <string name="show_notifications_in_app_list">Show notifications in the App List</string>
+    <string name="show_notifications_in_app_list_summary">Needs Home Notifications on</string>
     <string name="folders">Folders</string>
     <string name="no_folders_yet">No Folders yet</string>
     <string name="create_folder">Create folder</string>

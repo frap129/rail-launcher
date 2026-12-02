@@ -230,6 +230,12 @@ class IPreferencesRepositoryImpl(
         }
     }
 
+    override fun setShowNotificationsInAppList(enabled: Boolean) {
+        scope.launch(dispatcher) {
+            settingsDao.update { settings -> settings.copy(showNotificationsInAppList = enabled) }
+        }
+    }
+
     override fun setSearchSuggestions(enabled: Boolean) {
         scope.launch(dispatcher) {
             settingsDao.update { settings -> settings.copy(searchSuggestions = enabled) }

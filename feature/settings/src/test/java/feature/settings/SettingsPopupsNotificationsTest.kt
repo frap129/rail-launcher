@@ -1,8 +1,11 @@
 package feature.settings
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -62,6 +65,34 @@ class SettingsPopupsNotificationsTest : PopupTestBase() {
         composeRule.showSettingsLabel(getString(R.string.home_notifications)).performClick()
 
         composeRule.onNodeWithText(getString(CoreUiR.string.allow_notification_access_title)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `given no notification access, when Settings shows, then Show notifications in the App List is disabled`() {
+        setContent(accessGranted = false, inputSettings = Settings(homeNotificationsEnabled = true))
+
+        composeRule.showSettingsLabel(getString(R.string.show_notifications_in_app_list)).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `given Home Notifications off, when Settings shows, then Show notifications in the App List is disabled with its dependency summary`() {
+        setContent(accessGranted = true, inputSettings = Settings(homeNotificationsEnabled = false))
+
+        composeRule.onNode(
+            hasText(getString(R.string.show_notifications_in_app_list)) and
+                hasText(getString(R.string.show_notifications_in_app_list_summary))
+        ).assertIsDisplayed().assertIsNotEnabled()
+    }
+
+    @Test
+    fun `given Home Notifications on, when Settings shows, then Show notifications in the App List is enabled without its dependency summary`() {
+        setContent(accessGranted = true, inputSettings = Settings(homeNotificationsEnabled = true))
+
+        composeRule.showSettingsLabel(getString(R.string.show_notifications_in_app_list)).assertIsEnabled()
+        composeRule.onNode(
+            hasText(getString(R.string.show_notifications_in_app_list)) and
+                hasText(getString(R.string.show_notifications_in_app_list_summary))
+        ).assertDoesNotExist()
     }
 
     private fun setContent(accessGranted: Boolean, inputSettings: Settings = Settings()) {

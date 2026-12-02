@@ -266,6 +266,13 @@ val MIGRATION_34_35: Migration = object : Migration(34, 35) {
     }
 }
 
+/** Adds the Show notifications in the App List preference, defaulting off, and keeps every other setting. */
+val MIGRATION_35_36: Migration = object : Migration(35, 36) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.addBooleanSetting(column = Settings.COLUMN_SHOW_NOTIFICATIONS_IN_APP_LIST, isEnabledByDefault = false)
+    }
+}
+
 /** Every migration Rail applies, so [core.data.room.AppDatabase] can open any database Rail shipped. */
 val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_11_12,
@@ -291,7 +298,8 @@ val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_31_32,
     MIGRATION_32_33,
     MIGRATION_33_34,
-    MIGRATION_34_35
+    MIGRATION_34_35,
+    MIGRATION_35_36
 )
 
 /** Adds the Boolean settings [column], defaulting to [isEnabledByDefault], keeping every other setting. */
