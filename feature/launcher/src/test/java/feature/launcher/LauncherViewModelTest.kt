@@ -26,6 +26,7 @@ import core.data.launchables.model.LaunchableGroup
 import core.data.launchables.model.RecentlyInstalledSection
 import core.data.launches.ILaunchCountRepository
 import core.data.launches.LaunchCountRecord
+import core.data.notifications.INotificationActionHandler
 import core.data.notifications.INotificationListenerRelayImpl
 import core.data.notifications.INotificationShade
 import core.data.notifications.INotificationSource
@@ -338,6 +339,7 @@ class LauncherViewModelTest {
     private val inputFolders: MutableStateFlow<List<Folder>> = MutableStateFlow(emptyList())
     private val mockFolderRepository: IFolderRepository = createFolderRepositoryMock(inputFolders)
     private val mockPopupRepository: IPopupRepository = createPopupRepositoryMock()
+    private val mockNotificationActionHandler: INotificationActionHandler = mockk(relaxed = true)
     private val notificationRelay: INotificationListenerRelayImpl = INotificationListenerRelayImpl()
     private val createdViewModels: MutableList<LauncherViewModel> = mutableListOf()
 
@@ -3737,6 +3739,25 @@ class LauncherViewModelTest {
     }
 
     @Test
+    fun `opens a Home preview's notification through the shared action handler`() = runTest {
+        val inputApp: App = createApp(name = "Messages", packageName = SUMMARY_PACKAGE_NAME)
+        val inputNotification: NotificationSnapshot = createNotificationSnapshot(packageName = SUMMARY_PACKAGE_NAME)
+        mockFavoritesFixture.state.setFavorites(listOf(inputApp))
+        mockFavoritesFixture.state.setLoaded(true)
+        val viewModel: LauncherViewModel = createViewModel(
+            mockNotificationSource = FakeNotificationSource(notifications = listOf(inputNotification))
+        )
+
+        viewModel.uiState.test {
+            awaitNotificationPreview(key = inputApp.key, expected = NotificationPreview(newest = inputNotification, olderCount = 0))
+        }
+
+        viewModel.onOpenNotification(key = inputNotification.key)
+        advanceUntilIdle()
+        coVerify(exactly = 1) { mockNotificationActionHandler.open(key = inputNotification.key) }
+    }
+
+    @Test
     fun `leaves silent, ongoing and media-style notifications out of previews`() = runTest {
         val inputApp: App = createApp(name = "Messages", packageName = SUMMARY_PACKAGE_NAME)
         mockFavoritesFixture.state.setFavorites(listOf(inputApp))
@@ -6012,6 +6033,7 @@ class LauncherViewModelTest {
             mockPopupRepository = mockPopupRepository,
             mockPreferencesRepository = mockPreferencesRepository
         ),
+        mockNotificationActionHandler: INotificationActionHandler = this@LauncherViewModelTest.mockNotificationActionHandler,
         mockProfileSource: IProfileSource = this@LauncherViewModelTest.mockProfileSource,
         mockHomeRoleSource: IHomeRoleSource = this@LauncherViewModelTest.mockHomeRoleSource,
         inputDefaultLauncherPromptState: DefaultLauncherPromptState = DefaultLauncherPromptState(),
@@ -6048,6 +6070,7 @@ class LauncherViewModelTest {
         folderRepo = mockFolderRepository,
         popupRepo = mockPopupRepository,
         notificationSource = mockNotificationSource,
+        notificationActionHandler = mockNotificationActionHandler,
         notificationShade = mockNotificationShade,
         homeEditState = inputHomeEditState,
         profileSource = mockProfileSource,

@@ -109,6 +109,7 @@ fun ComposeContentTestRule.setHomeFavoriteRows(
     isResizing: Boolean = false,
     isEditingWidgets: Boolean = false,
     isEditingFavorites: Boolean = false,
+    isPopupSwipeEnabled: Boolean = false,
     folderSummaryLines: Map<String, String> = emptyMap(),
     notificationPreviews: Map<String, NotificationPreview> = emptyMap(),
     nowMillis: Long = 0L,
@@ -128,7 +129,7 @@ fun ComposeContentTestRule.setHomeFavoriteRows(
             modifier = LAUNCHER_ROW_TEST_MODIFIER,
             home = home,
             itemActions = itemActions,
-            isPopupSwipeEnabled = false,
+            isPopupSwipeEnabled = isPopupSwipeEnabled,
             isResizing = isResizing,
             isEditingWidgets = isEditingWidgets,
             onFavoriteMoved = onFavoriteMoved

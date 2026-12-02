@@ -58,9 +58,12 @@ fun HomeItem(
     onIconSettled: (() -> Unit)? = null
 ) {
     val previewText: NotificationPreviewText? = notificationPreview?.let { preview ->
-        notificationPreviewText(preview = preview, nowMillis = nowMillis)
+        notificationPreviewText(
+            preview = preview,
+            nowMillis = nowMillis,
+            onOpen = { itemActions.onOpenNotification(preview.newest.key) }
+        )
     }
-    val secondaryText: String? = previewText?.content ?: folderSummaryLine
     LauncherItem(
         item = item,
         isEditingFavorites = isEditingFavorites,
@@ -69,9 +72,8 @@ fun HomeItem(
         isPopupSwipeEnabled = isPopupSwipeEnabled,
         popupRow = PopupRow.Home,
         itemActions = itemActions,
-        secondaryText = secondaryText,
-        secondaryTrailingText = previewText?.details,
-        secondaryAnnouncement = previewText?.announcement,
+        secondaryText = folderSummaryLine,
+        notificationPreview = previewText,
         showFolderSummaryChevron = item is Folder && previewText == null && folderSummaryLine != null,
         accessibilityAnnouncement = accessibilityAnnouncement,
         menuSuggestion = menuSuggestion,

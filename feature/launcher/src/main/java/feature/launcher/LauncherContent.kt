@@ -146,6 +146,7 @@ internal fun LauncherContent(
                 onToggleFavorite = viewModel::toggleFavorite,
                 onItemOpenPopup = onItemOpenPopup,
                 onItemAnchorChanged = onItemAnchorChanged,
+                onOpenNotification = viewModel::onOpenNotification,
                 privateSpaceActions = PrivateSpaceActions(
                     onUnlock = viewModel::requestPrivateSpaceUnlock,
                     onLock = viewModel::lockPrivateSpace,
