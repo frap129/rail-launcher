@@ -151,6 +151,17 @@ class INotificationSourceImplTest {
     }
 
     @Test
+    fun `opening an unknown notification sends nothing`() = runTest {
+        val mockPopupRepository: IPopupRepository = createPopupRepositoryMock(notificationsEnabled = true)
+        val context = RuntimeEnvironment.getApplication()
+        val source: INotificationSourceImpl = createSource(mockPopupRepository = mockPopupRepository, hasAccess = true)
+
+        source.open(key = TEST_NOTIFICATION_KEY)
+
+        assertTrue(shadowOf(context).broadcastIntents.isEmpty())
+    }
+
+    @Test
     fun `drops notifications that arrive while both notification settings are off`() = runTest {
         val mockPopupRepository: IPopupRepository = createPopupRepositoryMock()
         val source: INotificationSourceImpl = createSource(

@@ -21,6 +21,7 @@ import core.data.launchables.model.appListKey
 import core.data.launchables.model.toListedGroups
 import core.data.launches.ILaunchCountRepository
 import core.data.notifications.FolderNotifications
+import core.data.notifications.INotificationActionHandler
 import core.data.notifications.INotificationShade
 import core.data.notifications.INotificationSource
 import core.data.notifications.NotificationPreview
@@ -484,6 +485,7 @@ class LauncherViewModel(
     private val folderRepo: IFolderRepository,
     private val popupRepo: IPopupRepository,
     private val notificationSource: INotificationSource,
+    private val notificationActionHandler: INotificationActionHandler,
     private val notificationShade: INotificationShade,
     private val homeEditState: HomeEditState,
     private val profileSource: IProfileSource,
@@ -1368,6 +1370,13 @@ class LauncherViewModel(
     fun onHomeSwipeDown() {
         if (currentSettings.value.expandNotificationsOnSwipeDown && homeEditState.mode.value == HomeEditMode.None) {
             notificationShade.expand()
+        }
+    }
+
+    /** Opens the Notification [key] a Home preview shows, through the same handler a Pop-up uses. */
+    fun onOpenNotification(key: String) {
+        viewModelScope.launch {
+            notificationActionHandler.open(key)
         }
     }
 

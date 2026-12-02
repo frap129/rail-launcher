@@ -558,6 +558,7 @@ class MainApplication :
                 folderRepo = get(),
                 popupRepo = get(),
                 notificationSource = get(),
+                notificationActionHandler = get(),
                 notificationShade = get(),
                 homeEditState = get(),
                 profileSource = get(),

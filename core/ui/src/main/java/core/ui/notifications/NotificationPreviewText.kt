@@ -9,19 +9,20 @@ import core.ui.R
 import core.ui.notifications.notificationAgeLabel
 
 /**
- * A Home row's notification preview split for display: [content] may ellipsize, while [details]
- * holds the age and older count and must stay visible. [announcement] is the full preview a
- * screen reader speaks with the row.
+ * A row's rendered notification preview: [content] may ellipsize, while [details] holds the age
+ * and older count and must stay visible. [announcement] is the full preview a screen reader speaks
+ * with the row, and [onOpen] opens the Notification it shows.
  */
 @Immutable
-data class NotificationPreviewText(val content: String, val details: String, val announcement: String)
+data class NotificationPreviewText(val content: String, val details: String, val announcement: String, val onOpen: () -> Unit)
 
 /**
  * The parts of a Home row's notification preview, read at [nowMillis]: the newest Notification's
- * sender or title and text, its age, and how many older Notifications it has.
+ * sender or title and text, its age, and how many older Notifications it has. [onOpen] opens that
+ * newest Notification.
  */
 @Composable
-fun notificationPreviewText(preview: NotificationPreview, nowMillis: Long): NotificationPreviewText {
+fun notificationPreviewText(preview: NotificationPreview, nowMillis: Long, onOpen: () -> Unit): NotificationPreviewText {
     val newest: NotificationSnapshot = preview.newest
     val content: String = when {
         newest.title.isBlank() -> newest.body
@@ -37,6 +38,7 @@ fun notificationPreviewText(preview: NotificationPreview, nowMillis: Long): Noti
     return NotificationPreviewText(
         content = content,
         details = details,
-        announcement = stringResource(R.string.launcher_item_description, content, details)
+        announcement = stringResource(R.string.launcher_item_description, content, details),
+        onOpen = onOpen
     )
 }

@@ -15,7 +15,7 @@ sealed interface UndoAction {
     data class IncludeMediaApp(val packageName: String, val appLabel: String = packageName) : UndoAction
 }
 
-/** An event the Widget Area or a Pop-up asks the Activity to run. */
+/** An event the Widget Area, a Pop-up or a row's Notification preview asks the Activity to run. */
 sealed interface WidgetEvent {
     data class ShowUndo(val action: UndoAction) : WidgetEvent
 

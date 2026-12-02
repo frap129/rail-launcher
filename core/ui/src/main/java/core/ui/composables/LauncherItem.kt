@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -39,7 +38,6 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -56,6 +54,10 @@ import core.data.prefs.RailSide
 import core.ui.R
 import core.ui.layout.UNAVAILABLE_ALPHA
 import core.ui.layout.minTouchTargetSize
+import core.ui.notifications.NotificationPreviewLine
+import core.ui.notifications.NotificationPreviewState
+import core.ui.notifications.NotificationPreviewText
+import core.ui.notifications.rememberNotificationPreviewState
 import core.ui.popups.PopupAnchor
 import core.ui.popups.PopupRow
 import core.ui.popups.popupSwipe
@@ -66,7 +68,6 @@ private val favoriteStarSize: Dp = 28.dp
 private val favoriteStarOutlineSize: Dp = 36.dp
 private val launchableIconCenterOffset: Dp = 32.dp
 private val folderSummaryChevronSize: Dp = 16.dp
-private val secondaryTrailingGap: Dp = 4.dp
 
 /** The test tag on a Folder row's summary chevron. */
 const val FOLDER_SUMMARY_CHEVRON_TEST_TAG: String = "folderSummaryChevron"
@@ -78,6 +79,8 @@ data class LauncherItemActions(
     val onToggleFavorite: (Launchable) -> Unit,
     val onItemOpenPopup: (Launchable, PopupAnchor) -> Unit,
     val onItemAnchorChanged: (Launchable, PopupAnchor) -> Unit,
+    /** Opens the Notification [key] a row's preview shows. */
+    val onOpenNotification: (String) -> Unit,
     val privateSpaceActions: PrivateSpaceActions,
     val railBounds: () -> Rect?,
     val railSide: RailSide
@@ -133,8 +136,8 @@ fun LauncherItem(
     popupRow: PopupRow,
     itemActions: LauncherItemActions,
     secondaryText: String? = null,
-    secondaryTrailingText: String? = null,
-    secondaryAnnouncement: String? = null,
+    /** A Notification preview under the row's name; tapping it opens the Notification it shows. */
+    notificationPreview: NotificationPreviewText? = null,
     /** Whether the row shows its Folder summary, whose trailing chevron a Notification preview never draws. */
     showFolderSummaryChevron: Boolean = false,
     accessibilityAnnouncement: String? = null,
@@ -164,13 +167,33 @@ fun LauncherItem(
     val canSwipePopup: Boolean = isPopupSwipeEnabled && canOpenPopup
     val isUnavailable: Boolean = item.isPaused || item.isDisabled
     val canFocusRow: Boolean = isRowFocusEnabled && canLongPressRow
+    val previewState: NotificationPreviewState? = rememberNotificationPreviewState(
+        preview = notificationPreview,
+        isInteractive = canLongPressRow
+    )
     val rowDetails: String? = launcherItemDescription(
         label = item.accessibilityName,
-        detail = secondaryAnnouncement ?: secondaryText,
+        detail = notificationPreview?.announcement ?: secondaryText,
         announcement = accessibilityAnnouncement
     ).takeIf { !isEditingFavorites }
     // A Row focus row without details still announces its own name, so TalkBack hears it.
     val rowDescription: String? = rowDetails ?: item.accessibilityName.takeIf { canFocusRow }
+    val accessibilityActions: List<CustomAccessibilityAction> = buildList {
+        if (canOpenPopup) {
+            add(
+                CustomAccessibilityAction(label = openPopupLabel) {
+                    val anchor: PopupAnchor? = anchorHolder.anchor
+                    if (anchor == null) {
+                        false
+                    } else {
+                        currentItemActions.onItemOpenPopup(currentItem, anchor)
+                        true
+                    }
+                }
+            )
+        }
+        previewState?.let { state -> addAll(state.accessibilityActions) }
+    }
     CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.titleMedium) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -221,22 +244,10 @@ fun LauncherItem(
                     mergeDescendants = rowDetails != null
                 )
                 .then(
-                    if (canOpenPopup) {
-                        Modifier.semantics {
-                            customActions = listOf(
-                                CustomAccessibilityAction(label = openPopupLabel) {
-                                    val anchor: PopupAnchor? = anchorHolder.anchor
-                                    if (anchor == null) {
-                                        false
-                                    } else {
-                                        currentItemActions.onItemOpenPopup(currentItem, anchor)
-                                        true
-                                    }
-                                }
-                            )
-                        }
-                    } else {
+                    if (accessibilityActions.isEmpty()) {
                         Modifier
+                    } else {
+                        Modifier.semantics { customActions = accessibilityActions }
                     }
                 )
         ) {
@@ -255,30 +266,17 @@ fun LauncherItem(
                 OutlinedText(
                     text = item.name
                 )
-                if (secondaryText != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(secondaryTrailingGap),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            modifier = Modifier.weight(1f),
-                            text = secondaryText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (secondaryTrailingText != null) {
-                            Text(
-                                text = secondaryTrailingText,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
+                if (previewState != null) {
+                    NotificationPreviewLine(
+                        state = previewState,
+                        onLongPress = openLongPressMenu,
+                        onPressStart = { longPressGate.isFired = false }
+                    )
+                } else if (secondaryText != null) {
+                    LauncherSecondaryText(
+                        text = secondaryText,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
             if (showFolderSummaryChevron) {
