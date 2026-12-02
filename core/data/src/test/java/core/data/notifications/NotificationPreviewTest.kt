@@ -8,7 +8,10 @@ import core.data.testing.TEST_SDK
 import core.data.testing.WORK_USER_ID
 import core.data.testing.createApp
 import core.data.testing.createNotificationSnapshot
+import core.data.testing.createPausedWorkApp
+import core.data.testing.createPrivateApp
 import core.data.testing.createUserHandle
+import core.data.testing.withQuiet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -151,6 +154,137 @@ class NotificationPreviewTest {
         )
 
         assertEquals(NotificationPreview(newest = inputNewestSnapshot, olderCount = 1), actualPreviews[inputFolder.key])
+    }
+
+    @Test
+    fun `ignores a Paused Launchable and previews it again when it resumes`() {
+        val inputPausedApp: App = createPausedWorkApp()
+        val inputResumedApp: App = inputPausedApp.withQuiet(isQuiet = false)
+        val inputSnapshot: NotificationSnapshot = createNotificationSnapshot(
+            packageName = inputPausedApp.packageName,
+            profile = inputPausedApp.profile
+        )
+
+        val actualPaused: Map<String, NotificationPreview> = notificationPreviews(
+            launchables = listOf(inputPausedApp),
+            notifications = listOf(inputSnapshot),
+            folderNotifications = emptyMap()
+        )
+        val actualResumed: Map<String, NotificationPreview> = notificationPreviews(
+            launchables = listOf(inputResumedApp),
+            notifications = listOf(inputSnapshot),
+            folderNotifications = emptyMap()
+        )
+
+        assertEquals(emptyMap<String, NotificationPreview>(), actualPaused)
+        assertEquals(NotificationPreview(newest = inputSnapshot, olderCount = 0), actualResumed[inputResumedApp.key])
+    }
+
+    @Test
+    fun `ignores a private App while its Private Space is Locked`() {
+        // A Locked Private Space is in quiet mode, so a private App that reaches the projection is Paused.
+        val inputLockedPrivateApp: App = createPrivateApp().withQuiet(isQuiet = true)
+        val inputSnapshot: NotificationSnapshot = createNotificationSnapshot(
+            packageName = inputLockedPrivateApp.packageName,
+            profile = inputLockedPrivateApp.profile
+        )
+
+        val actualPreviews: Map<String, NotificationPreview> = notificationPreviews(
+            launchables = listOf(inputLockedPrivateApp),
+            notifications = listOf(inputSnapshot),
+            folderNotifications = emptyMap()
+        )
+
+        assertEquals(emptyMap<String, NotificationPreview>(), actualPreviews)
+    }
+
+    @Test
+    fun `ignores a Paused Folder member and previews it again when it resumes`() {
+        val inputPausedMember: App = createPausedWorkApp()
+        val inputResumedMember: App = inputPausedMember.withQuiet(isQuiet = false)
+        val inputPausedSnapshot: NotificationSnapshot = createNotificationSnapshot(
+            key = "paused",
+            packageName = inputPausedMember.packageName,
+            profile = inputPausedMember.profile,
+            postTime = 2_000L
+        )
+        val inputActiveSnapshot: NotificationSnapshot = createNotificationSnapshot(
+            key = "active",
+            packageName = inputFolderOtherMember.packageName,
+            postTime = 1_000L
+        )
+        val inputSnapshots: List<NotificationSnapshot> = listOf(inputPausedSnapshot, inputActiveSnapshot)
+        val inputPausedMembers: Map<String, List<PopupItem>> = mapOf(
+            inputFolder.key to listOf(
+                PopupItem.Launchable(launchable = inputPausedMember),
+                PopupItem.Launchable(launchable = inputFolderOtherMember)
+            )
+        )
+        val inputResumedMembers: Map<String, List<PopupItem>> = mapOf(
+            inputFolder.key to listOf(
+                PopupItem.Launchable(launchable = inputResumedMember),
+                PopupItem.Launchable(launchable = inputFolderOtherMember)
+            )
+        )
+
+        val actualPausedFolders: Map<String, FolderNotifications> = foldersWithNotifications(
+            folderMembers = inputPausedMembers,
+            notifications = inputSnapshots
+        )
+        val actualPausedPreviews: Map<String, NotificationPreview> = notificationPreviews(
+            launchables = listOf(inputFolder),
+            notifications = inputSnapshots,
+            folderNotifications = actualPausedFolders
+        )
+        val actualResumedFolders: Map<String, FolderNotifications> = foldersWithNotifications(
+            folderMembers = inputResumedMembers,
+            notifications = inputSnapshots
+        )
+        val actualResumedPreviews: Map<String, NotificationPreview> = notificationPreviews(
+            launchables = listOf(inputFolder),
+            notifications = inputSnapshots,
+            folderNotifications = actualResumedFolders
+        )
+
+        assertEquals(
+            mapOf(
+                inputFolder.key to FolderNotifications(
+                    memberNames = listOf(inputFolderOtherMember.name),
+                    notifications = listOf(inputActiveSnapshot)
+                )
+            ),
+            actualPausedFolders
+        )
+        assertEquals(NotificationPreview(newest = inputActiveSnapshot, olderCount = 0), actualPausedPreviews[inputFolder.key])
+        assertEquals(
+            FolderNotifications(
+                memberNames = listOf(inputResumedMember.name, inputFolderOtherMember.name),
+                notifications = listOf(inputPausedSnapshot, inputActiveSnapshot)
+            ),
+            actualResumedFolders[inputFolder.key]
+        )
+        assertEquals(NotificationPreview(newest = inputPausedSnapshot, olderCount = 1), actualResumedPreviews[inputFolder.key])
+    }
+
+    @Test
+    fun `has no Folder preview when its only member is Paused`() {
+        val inputPausedMember: App = createPausedWorkApp()
+        val inputSnapshot: NotificationSnapshot = createNotificationSnapshot(
+            packageName = inputPausedMember.packageName,
+            profile = inputPausedMember.profile
+        )
+        val actualFolders: Map<String, FolderNotifications> = foldersWithNotifications(
+            folderMembers = mapOf(inputFolder.key to listOf(PopupItem.Launchable(launchable = inputPausedMember))),
+            notifications = listOf(inputSnapshot)
+        )
+        val actualPreviews: Map<String, NotificationPreview> = notificationPreviews(
+            launchables = listOf(inputFolder),
+            notifications = listOf(inputSnapshot),
+            folderNotifications = actualFolders
+        )
+
+        assertEquals(emptyMap<String, FolderNotifications>(), actualFolders)
+        assertNull(actualPreviews[inputFolder.key])
     }
 
     @Test

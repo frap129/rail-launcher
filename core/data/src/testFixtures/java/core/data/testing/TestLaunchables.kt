@@ -46,6 +46,9 @@ fun createPausedWorkApp(): App = createApp(
     badgedLabel = "Work Gmail"
 )
 
+/** A copy of this App whose Profile is in quiet mode when [isQuiet], or out of it. */
+fun App.withQuiet(isQuiet: Boolean): App = copy(profileInfo = profileInfo.copy(isQuiet = isQuiet))
+
 /** An installed App with a predictable activity and key for tests, optionally renamed to [customName]. */
 fun createApp(
     name: String = TEST_APP_NAME,

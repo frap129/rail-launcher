@@ -135,6 +135,7 @@ import core.data.testing.createWebSuggestionRow
 import core.data.testing.createWebSuggestionSourceMock
 import core.data.testing.setFavorites
 import core.data.testing.setLoaded
+import core.data.testing.withQuiet
 import core.data.time.ClockReading
 import core.data.time.IClockSource
 import core.ui.GroupMark
@@ -3021,7 +3022,7 @@ class LauncherViewModelTest {
             viewModel.requestLaunch(inputPausedApp)
             assertEquals(inputPausedApp, awaitItem())
             inputState.value =
-                createLoadedLaunchableState(listOf(inputPausedApp.copy(profileInfo = inputPausedApp.profileInfo.copy(isQuiet = false))))
+                createLoadedLaunchableState(listOf(inputPausedApp.withQuiet(isQuiet = false)))
             assertNull(awaitItem())
         }
     }
@@ -3038,7 +3039,7 @@ class LauncherViewModelTest {
             assertNull(awaitItem())
             viewModel.requestLaunch(inputPausedApp)
             assertEquals(inputPausedApp, awaitItem())
-            val inputAvailableApp: App = inputPausedApp.copy(profileInfo = inputPausedApp.profileInfo.copy(isQuiet = false))
+            val inputAvailableApp: App = inputPausedApp.withQuiet(isQuiet = false)
             inputState.value = createLoadedLaunchableState(listOf(inputAvailableApp))
             assertNull(awaitItem())
             inputState.value = createLoadedLaunchableState(listOf(inputPausedApp))
@@ -3055,7 +3056,7 @@ class LauncherViewModelTest {
             mockLaunchableRepository = createLaunchableRepositoryMock(inputState)
         )
         assertFalse(viewModel.requestLaunch(inputPausedApp))
-        val inputAvailableApp: App = inputPausedApp.copy(profileInfo = inputPausedApp.profileInfo.copy(isQuiet = false))
+        val inputAvailableApp: App = inputPausedApp.withQuiet(isQuiet = false)
         inputState.value = createLoadedLaunchableState(listOf(inputAvailableApp))
         advanceUntilIdle()
         inputState.value = createLoadedLaunchableState(listOf(inputPausedApp))
@@ -3069,7 +3070,7 @@ class LauncherViewModelTest {
     @Test
     fun `does not reopen the paused prompt when a stale paused tap arrives after the App became available`() = runTest {
         val inputPausedApp: App = createPausedWorkApp()
-        val inputAvailableApp: App = inputPausedApp.copy(profileInfo = inputPausedApp.profileInfo.copy(isQuiet = false))
+        val inputAvailableApp: App = inputPausedApp.withQuiet(isQuiet = false)
         val inputState: MutableStateFlow<LaunchableState> = MutableStateFlow(createLoadedLaunchableState(listOf(inputPausedApp)))
         val viewModel: LauncherViewModel = createViewModel(
             mockLaunchableRepository = createLaunchableRepositoryMock(inputState)
@@ -3561,6 +3562,28 @@ class LauncherViewModelTest {
     }
 
     @Test
+    fun `leaves a Paused Folder member out of the Folder summary`() = runTest {
+        val inputPausedMember: App = createPausedWorkApp()
+        val inputActiveMember: App = createApp(name = "Signal", packageName = "com.example.signal")
+        val fixture: FolderMembersFixture = createFolderMembersFixture(
+            members = listOf(inputPausedMember, inputActiveMember),
+            notificationSource = FakeNotificationSource(
+                notifications = listOf(
+                    createNotificationSnapshot(packageName = inputPausedMember.packageName, profile = inputPausedMember.profile),
+                    createNotificationSnapshot(key = "active", packageName = inputActiveMember.packageName)
+                )
+            )
+        )
+
+        fixture.viewModel.uiState.test {
+            runCurrent()
+
+            assertEquals(mapOf(fixture.folder.key to inputActiveMember.name), expectFolderSummaryLines())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `drops the Folder summary when its last notification is gone`() = runTest {
         val fixture: FolderMembersFixture = createFolderMembersFixture(
             members = listOf(createApp(name = "WhatsApp", packageName = SUMMARY_PACKAGE_NAME))
@@ -3745,6 +3768,96 @@ class LauncherViewModelTest {
 
             mockNotificationSource.setNotifications(emptyList())
             awaitNoNotificationPreviews()
+        }
+    }
+
+    @Test
+    fun `hides a Paused Favorite's preview and shows it again when the Profile resumes`() = runTest {
+        val inputPausedApp: App = createPausedWorkApp()
+        val inputResumedApp: App = inputPausedApp.withQuiet(isQuiet = false)
+        val inputNotification: NotificationSnapshot = createNotificationSnapshot(
+            packageName = inputPausedApp.packageName,
+            profile = inputPausedApp.profile
+        )
+        mockFavoritesFixture.state.setFavorites(listOf(inputResumedApp))
+        mockFavoritesFixture.state.setLoaded(true)
+        val viewModel: LauncherViewModel = createViewModel(
+            mockNotificationSource = FakeNotificationSource(notifications = listOf(inputNotification))
+        )
+
+        viewModel.uiState.test {
+            awaitNotificationPreview(
+                key = inputResumedApp.key,
+                expected = NotificationPreview(newest = inputNotification, olderCount = 0)
+            )
+
+            mockFavoritesFixture.state.setFavorites(listOf(inputPausedApp))
+            awaitNoNotificationPreviews()
+
+            mockFavoritesFixture.state.setFavorites(listOf(inputResumedApp))
+            awaitNotificationPreview(
+                key = inputResumedApp.key,
+                expected = NotificationPreview(newest = inputNotification, olderCount = 0)
+            )
+        }
+    }
+
+    @Test
+    fun `hides a Locked Private Space's App and Folder previews until it resumes`() = runTest {
+        val inputLockedPrivateApp: App = createPrivateApp().withQuiet(isQuiet = true)
+        val inputUnlockedPrivateApp: App = inputLockedPrivateApp.withQuiet(isQuiet = false)
+        val inputActiveApp: App = createApp(name = "Messages", packageName = SUMMARY_PACKAGE_NAME)
+        val inputPrivateNotification: NotificationSnapshot = createNotificationSnapshot(
+            key = "private",
+            packageName = inputLockedPrivateApp.packageName,
+            profile = inputLockedPrivateApp.profile,
+            postTime = 2_000L
+        )
+        val inputActiveNotification: NotificationSnapshot = createNotificationSnapshot(
+            key = "active",
+            packageName = inputActiveApp.packageName,
+            postTime = 1_000L
+        )
+        // A Locked Private Space keeps its Apps in place while Pausing them, so the rows stay
+        // present and their Notifications must stay hidden until the Profile resumes.
+        val fixture: FolderMembersFixture = createFavoriteFolderMembersFixture(
+            members = listOf(inputLockedPrivateApp, inputActiveApp),
+            otherFavorites = listOf(inputLockedPrivateApp, inputActiveApp),
+            notificationSource = FakeNotificationSource(notifications = listOf(inputPrivateNotification, inputActiveNotification))
+        )
+
+        fixture.viewModel.uiState.test {
+            val actualLocked: LauncherUiState.Home = awaitFirstMatching { state ->
+                val actualPreviews: Map<String, NotificationPreview>? = (state as? LauncherUiState.Home)?.notifications?.previews
+                actualPreviews?.get(inputActiveApp.key) != null && actualPreviews[fixture.folder.key] != null
+            } as LauncherUiState.Home
+            assertEquals(setOf(inputActiveApp.key, fixture.folder.key), actualLocked.notifications.previews.keys)
+            assertNull(actualLocked.notifications.previews[inputLockedPrivateApp.key])
+            assertEquals(
+                NotificationPreview(newest = inputActiveNotification, olderCount = 0),
+                actualLocked.notifications.previews[fixture.folder.key]
+            )
+
+            // Resuming the Profile restores the App's preview and lets the Folder preview it too.
+            fixture.itemsByOwner.value = mapOf(
+                fixture.folder.key to listOf(
+                    PopupItem.Launchable(launchable = inputUnlockedPrivateApp),
+                    PopupItem.Launchable(launchable = inputActiveApp)
+                )
+            )
+            runCurrent()
+            mockFavoritesFixture.state.setFavorites(listOf(inputUnlockedPrivateApp, inputActiveApp, fixture.folder))
+            val actualUnlocked: LauncherUiState.Home = awaitFirstMatching { state ->
+                (state as? LauncherUiState.Home)?.notifications?.previews?.get(inputUnlockedPrivateApp.key) != null
+            } as LauncherUiState.Home
+            assertEquals(
+                NotificationPreview(newest = inputPrivateNotification, olderCount = 0),
+                actualUnlocked.notifications.previews[inputUnlockedPrivateApp.key]
+            )
+            assertEquals(
+                NotificationPreview(newest = inputPrivateNotification, olderCount = 1),
+                actualUnlocked.notifications.previews[fixture.folder.key]
+            )
         }
     }
 
@@ -4066,6 +4179,41 @@ class LauncherViewModelTest {
                 state is LauncherUiState.AppList.Browsing && state.notifications.previews[fixture.app.key]?.newest == inputOlder
             } as LauncherUiState.AppList.Browsing
             assertEquals(NotificationPreview(newest = inputOlder, olderCount = 0), actualUpdated.notifications.previews[fixture.app.key])
+        }
+    }
+
+    @Test
+    fun `hides a Paused App's App List preview and shows it again when the Profile resumes`() = runTest {
+        val inputPausedApp: App = createPausedWorkApp()
+        val inputResumedApp: App = inputPausedApp.withQuiet(isQuiet = false)
+        val inputNotification: NotificationSnapshot = createNotificationSnapshot(
+            packageName = inputPausedApp.packageName,
+            profile = inputPausedApp.profile
+        )
+        val fixture: AppListNotificationFixture = createAppListNotificationFixture(
+            inputApp = inputPausedApp,
+            inputNotifications = listOf(inputNotification)
+        )
+
+        fixture.viewModel.uiState.test {
+            expectHome()
+            fixture.viewModel.toggleAppList()
+            awaitFirstMatching { state ->
+                state is LauncherUiState.AppList.Browsing &&
+                    state.groups.any { group -> group.items.any { item -> item.key == inputPausedApp.key } }
+            }
+            advanceUntilIdle()
+            val actualPaused: LauncherUiState.AppList.Browsing = checkState(fixture.viewModel.uiState.value)
+            assertEquals(emptyMap<String, NotificationPreview>(), actualPaused.notifications.previews)
+
+            inputLaunchableState.value = createLoadedLaunchableState(launchables = listOf(inputResumedApp))
+            val actualResumed: LauncherUiState.AppList.Browsing = awaitFirstMatching { state ->
+                state is LauncherUiState.AppList.Browsing && state.notifications.previews[inputResumedApp.key] != null
+            } as LauncherUiState.AppList.Browsing
+            assertEquals(
+                NotificationPreview(newest = inputNotification, olderCount = 0),
+                actualResumed.notifications.previews[inputResumedApp.key]
+            )
         }
     }
 
@@ -6485,6 +6633,7 @@ class LauncherViewModelTest {
 
     /** An App List showing an App's Notifications, with the settings and source a test chooses. */
     private fun TestScope.createAppListNotificationFixture(
+        inputApp: App = createApp(name = "Messages", packageName = SUMMARY_PACKAGE_NAME),
         inputSettings: Settings = Settings(showNotificationsInAppList = true),
         inputSettingsFlow: Flow<Settings> = MutableStateFlow(inputSettings),
         inputNotifications: List<NotificationSnapshot> = listOf(createNotificationSnapshot(packageName = SUMMARY_PACKAGE_NAME)),
@@ -6492,7 +6641,6 @@ class LauncherViewModelTest {
         mockNotificationActionHandler: INotificationActionHandler = this@LauncherViewModelTest.mockNotificationActionHandler,
         mockClockSource: IClockSource = this@LauncherViewModelTest.mockClockSource
     ): AppListNotificationFixture {
-        val inputApp: App = createApp(name = "Messages", packageName = SUMMARY_PACKAGE_NAME)
         inputLaunchableState.value = createLoadedLaunchableState(launchables = listOf(inputApp))
         return AppListNotificationFixture(
             app = inputApp,
