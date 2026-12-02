@@ -44,6 +44,7 @@ import core.ui.composables.SettingsDestructiveRow
 import core.ui.composables.SettingsEmptyState
 import core.ui.composables.SettingsSectionTitle
 import core.ui.composables.SettingsSnackbarHost
+import core.ui.composables.SettingsSwitchDependency
 import core.ui.composables.SettingsSwitchRow
 import core.ui.composables.SheetDragHandle
 import core.ui.composables.SheetTitle
@@ -116,10 +117,12 @@ fun SettingsPopupsScreen(
                 onExpandNotificationsOnSwipeDownChange = settingsViewModel::setExpandNotificationsOnSwipeDown
             ),
             homeNotificationsEnabled = uiState.homeNotificationsEnabled,
+            showNotificationsInAppList = uiState.showNotificationsInAppList,
             onFolderClick = viewModel::openActions,
             onCreateClick = viewModel::openNewFolderDialog,
             onNotificationsChange = viewModel::setNotificationsEnabled,
             onHomeNotificationsChange = viewModel::setHomeNotificationsEnabled,
+            onShowNotificationsInAppListChange = viewModel::setShowNotificationsInAppList,
             onNotificationAccessClick = { context.openRailNotificationListenerSettings() }
         )
         SettingsSnackbarHost(hostState = snackbarHostState)
@@ -189,10 +192,12 @@ private fun PopupSettingsList(
     uiState: PopupSettingsUiState,
     gestures: GestureSettings,
     homeNotificationsEnabled: Boolean,
+    showNotificationsInAppList: Boolean,
     onFolderClick: (Folder) -> Unit,
     onCreateClick: () -> Unit,
     onNotificationsChange: (Boolean) -> Unit,
     onHomeNotificationsChange: (Boolean) -> Unit,
+    onShowNotificationsInAppListChange: (Boolean) -> Unit,
     onNotificationAccessClick: () -> Unit
 ) {
     LazyColumn {
@@ -210,6 +215,17 @@ private fun PopupSettingsList(
                 title = stringResource(R.string.home_notifications),
                 checked = homeNotificationsEnabled,
                 onCheckedChange = onHomeNotificationsChange
+            )
+        }
+        item {
+            SettingsSwitchRow(
+                title = stringResource(R.string.show_notifications_in_app_list),
+                checked = showNotificationsInAppList,
+                dependency = SettingsSwitchDependency(
+                    isMet = homeNotificationsEnabled,
+                    supportingText = stringResource(R.string.show_notifications_in_app_list_summary)
+                ),
+                onCheckedChange = onShowNotificationsInAppListChange
             )
         }
         item {

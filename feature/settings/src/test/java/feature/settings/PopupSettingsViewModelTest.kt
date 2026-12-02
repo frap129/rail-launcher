@@ -278,12 +278,65 @@ class PopupSettingsViewModelTest : PopupTestBase() {
     }
 
     @Test
+    fun `turning Show notifications in the App List on without access persists it without asking to allow it`() = runTest {
+        val viewModel: PopupSettingsViewModel = createViewModel(accessCheck = { false })
+
+        viewModel.events.test {
+            viewModel.setShowNotificationsInAppList(enabled = true)
+            expectNoEvents()
+        }
+        coVerify(exactly = 1) { mockPreferencesRepository.setShowNotificationsInAppList(true) }
+    }
+
+    @Test
+    fun `turning Show notifications in the App List on with access does not ask to allow it`() = runTest {
+        val viewModel: PopupSettingsViewModel = createViewModel(accessCheck = { true })
+
+        viewModel.events.test {
+            viewModel.setShowNotificationsInAppList(enabled = true)
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `shows the stored Show notifications in the App List switch`() = runTest {
+        val viewModel: PopupSettingsViewModel = createViewModel(
+            mockPreferencesRepository = createPreferencesRepositoryMock(
+                settings = Settings(showNotificationsInAppList = true)
+            )
+        )
+
+        viewModel.uiState.test {
+            assertTrue(expectMostRecentItem().showNotificationsInAppList)
+        }
+    }
+
+    @Test
+    fun `persists the Show notifications in the App List switch`() = runTest {
+        val viewModel: PopupSettingsViewModel = createViewModel()
+
+        viewModel.setShowNotificationsInAppList(enabled = true)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { mockPreferencesRepository.setShowNotificationsInAppList(true) }
+    }
+
+    @Test
     fun `starts Home Notifications off before the setting loads`() = runTest {
         val viewModel: PopupSettingsViewModel = createViewModel(
             mockPreferencesRepository = createPreferencesRepositoryMock(settingsFlow = emptyFlow())
         )
 
         assertFalse(viewModel.uiState.value.homeNotificationsEnabled)
+    }
+
+    @Test
+    fun `starts Show notifications in the App List off before the setting loads`() = runTest {
+        val viewModel: PopupSettingsViewModel = createViewModel(
+            mockPreferencesRepository = createPreferencesRepositoryMock(settingsFlow = emptyFlow())
+        )
+
+        assertFalse(viewModel.uiState.value.showNotificationsInAppList)
     }
 
     private suspend fun TurbineTestContext<WidgetSettingsEvent>.assertAsksForAccess(trigger: () -> Unit) {

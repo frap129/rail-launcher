@@ -290,7 +290,8 @@ internal fun LauncherContent(
                         topOffset = viewModel.listStartOffsetPx.toDp(context).dp,
                         bottomOffset = viewModel.listEndOffsetPx.toDp(context).dp,
                         railSide = railSide,
-                        showRail = showRail
+                        showRail = showRail,
+                        notifications = state.notifications
                     )
                 }
 

@@ -50,6 +50,7 @@ import compose.icons.fontawesomeicons.solid.Star
 import core.data.apps.model.App
 import core.data.folders.Folder
 import core.data.launchables.model.Launchable
+import core.data.notifications.identity
 import core.data.prefs.RailSide
 import core.ui.R
 import core.ui.layout.UNAVAILABLE_ALPHA
@@ -58,7 +59,9 @@ import core.ui.notifications.NotificationPreviewLine
 import core.ui.notifications.NotificationPreviewReplyButton
 import core.ui.notifications.NotificationPreviewState
 import core.ui.notifications.NotificationPreviewUi
+import core.ui.notifications.NotificationPreviews
 import core.ui.notifications.NotificationReply
+import core.ui.notifications.notificationPreviewUi
 import core.ui.notifications.rememberNotificationPreviewState
 import core.ui.popups.PopupAnchor
 import core.ui.popups.PopupRow
@@ -142,10 +145,8 @@ fun LauncherItem(
     popupRow: PopupRow,
     itemActions: LauncherItemActions,
     secondaryText: String? = null,
-    /** A Notification preview under the row's name; tapping it opens the Notification it shows. */
-    notificationPreview: NotificationPreviewUi? = null,
-    /** Whether the row shows its Folder summary, whose trailing chevron a Notification preview never draws. */
-    showFolderSummaryChevron: Boolean = false,
+    /** The Notification previews its rows show; the row takes the one keyed by its Launchable key. */
+    notifications: NotificationPreviews = NotificationPreviews(),
     accessibilityAnnouncement: String? = null,
     menuSuggestion: MenuSuggestion = MenuSuggestion.None,
     onIconSettled: (() -> Unit)? = null,
@@ -173,6 +174,18 @@ fun LauncherItem(
     val canSwipePopup: Boolean = isPopupSwipeEnabled && canOpenPopup
     val isUnavailable: Boolean = item.isPaused || item.isDisabled
     val canFocusRow: Boolean = isRowFocusEnabled && canLongPressRow
+    val notificationPreview: NotificationPreviewUi? = notifications.previews[item.key]?.let { preview ->
+        notificationPreviewUi(
+            preview = preview,
+            nowMillis = notifications.nowMillis,
+            isReplySent = preview.newest.identity in notifications.sentNotifications,
+            onOpen = { itemActions.onOpenNotification(preview.newest.key) },
+            onDismiss = { itemActions.onDismissNotification(preview.newest.key) },
+            onReply = itemActions.onReplyNotification
+        )
+    }
+    // A Notification preview replaces the Folder summary, so only a shown summary draws its chevron.
+    val isFolderSummaryShown: Boolean = item is Folder && secondaryText != null && notificationPreview == null
     val previewState: NotificationPreviewState? = rememberNotificationPreviewState(
         preview = notificationPreview,
         isInteractive = canLongPressRow
@@ -289,7 +302,7 @@ fun LauncherItem(
             previewState?.let { state ->
                 NotificationPreviewReplyButton(state = state, modifier = Modifier.align(Alignment.Bottom))
             }
-            if (showFolderSummaryChevron) {
+            if (isFolderSummaryShown) {
                 Icon(
                     modifier = Modifier
                         .size(folderSummaryChevronSize)

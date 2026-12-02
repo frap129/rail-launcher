@@ -2,6 +2,10 @@ package core.ui.composables
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -27,6 +31,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 private const val APP_KEY: String = "Maps"
+private const val DEPENDENCY_SUMMARY: String = "Needs another setting"
 private const val SETTINGS_ROW_TITLE: String = "Name"
 private const val SWITCH_ROW_TITLE: String = "On Home"
 
@@ -98,6 +103,50 @@ class SettingsRowsTest {
                 )
             }
         )
+    }
+
+    @Test
+    fun `disables a switch and shows the summary of its unmet dependency`() {
+        setDependencySwitchContent(
+            dependency = SettingsSwitchDependency(isMet = false, supportingText = DEPENDENCY_SUMMARY)
+        )
+
+        composeRule.onNode(hasText(SWITCH_ROW_TITLE) and hasText(DEPENDENCY_SUMMARY))
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+    }
+
+    @Test
+    fun `disables a switch without a summary when its dependency is met`() {
+        setDependencySwitchContent(
+            dependency = SettingsSwitchDependency(isMet = true, supportingText = DEPENDENCY_SUMMARY),
+            enabled = false
+        )
+
+        composeRule.onNodeWithText(SWITCH_ROW_TITLE).assertIsNotEnabled()
+        composeRule.onNodeWithText(DEPENDENCY_SUMMARY).assertDoesNotExist()
+    }
+
+    @Test
+    fun `enables a switch without a summary when its dependency is met`() {
+        setDependencySwitchContent(
+            dependency = SettingsSwitchDependency(isMet = true, supportingText = DEPENDENCY_SUMMARY)
+        )
+
+        composeRule.onNodeWithText(SWITCH_ROW_TITLE).assertIsEnabled()
+        composeRule.onNodeWithText(DEPENDENCY_SUMMARY).assertDoesNotExist()
+    }
+
+    private fun setDependencySwitchContent(dependency: SettingsSwitchDependency, enabled: Boolean = true) {
+        composeRule.setContent {
+            SettingsSwitchRow(
+                title = SWITCH_ROW_TITLE,
+                checked = false,
+                onCheckedChange = {},
+                enabled = enabled,
+                dependency = dependency
+            )
+        }
     }
 
     @Composable

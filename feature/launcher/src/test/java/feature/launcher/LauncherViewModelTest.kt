@@ -145,6 +145,7 @@ import core.ui.layout.HomeEditMode
 import core.ui.layout.HomeEditState
 import core.ui.layout.ListOffsets
 import core.ui.model.data.LauncherSignal
+import core.ui.notifications.NotificationPreviews
 import core.ui.notifications.NotificationReply
 import core.ui.search.SearchOptions
 import core.ui.testing.createFavorite
@@ -3853,7 +3854,7 @@ class LauncherViewModelTest {
             val inputNewerPost: NotificationSnapshot = fixture.notification.copy(postTime = fixture.notification.postTime + 1)
             fixture.mockNotificationSource.setNotifications(listOf(inputNewerPost))
             val actualReplaced: LauncherUiState.Home = awaitFirstMatching { state ->
-                val actualNotifications: HomeNotifications? = (state as? LauncherUiState.Home)?.notifications
+                val actualNotifications: NotificationPreviews? = (state as? LauncherUiState.Home)?.notifications
                 actualNotifications?.previews?.get(fixture.app.key)?.newest == inputNewerPost &&
                     actualNotifications.sentNotifications.isEmpty()
             } as LauncherUiState.Home
@@ -3931,8 +3932,7 @@ class LauncherViewModelTest {
             }
             cancelAndIgnoreRemainingEvents()
         }
-        advanceTimeBy(2 * WHILE_SUBSCRIBED_TIMEOUT_MS + 1)
-        runCurrent()
+        advanceUntilIdle()
         assertEquals(0, fixture.mockNotificationSource.subscriptionCount)
     }
 
@@ -4037,6 +4037,116 @@ class LauncherViewModelTest {
         viewModelNoAccess.uiState.test {
             val actualHome: LauncherUiState.Home = awaitLoadedHome()
             assertEquals(emptyMap<String, NotificationPreview>(), actualHome.notifications.previews)
+        }
+    }
+
+    @Test
+    fun `previews an App's notifications on its App List row`() = runTest {
+        val inputOlder: NotificationSnapshot = createNotificationSnapshot(packageName = SUMMARY_PACKAGE_NAME, postTime = 1_000L)
+        val inputNewest: NotificationSnapshot = createNotificationSnapshot(
+            key = "newest",
+            packageName = SUMMARY_PACKAGE_NAME,
+            postTime = 2_000L
+        )
+        val fixture: AppListNotificationFixture = createAppListNotificationFixture(
+            inputNotifications = listOf(inputOlder, inputNewest)
+        )
+
+        fixture.viewModel.uiState.test {
+            expectHome()
+            fixture.viewModel.toggleAppList()
+            val actualAppList: LauncherUiState.AppList.Browsing = awaitFirstMatching { state ->
+                state is LauncherUiState.AppList.Browsing && state.notifications.previews[fixture.app.key]?.newest == inputNewest
+            } as LauncherUiState.AppList.Browsing
+            assertEquals(NotificationPreview(newest = inputNewest, olderCount = 1), actualAppList.notifications.previews[fixture.app.key])
+            assertEquals(TEST_NOW_EPOCH_MS, actualAppList.notifications.nowMillis)
+
+            fixture.mockNotificationSource.setNotifications(listOf(inputOlder))
+            val actualUpdated: LauncherUiState.AppList.Browsing = awaitFirstMatching { state ->
+                state is LauncherUiState.AppList.Browsing && state.notifications.previews[fixture.app.key]?.newest == inputOlder
+            } as LauncherUiState.AppList.Browsing
+            assertEquals(NotificationPreview(newest = inputOlder, olderCount = 0), actualUpdated.notifications.previews[fixture.app.key])
+        }
+    }
+
+    @Test
+    fun `drops App List previews when Show notifications in the App List turns off`() = runTest {
+        val inputSettings: MutableStateFlow<Settings> = MutableStateFlow(Settings(showNotificationsInAppList = true))
+        val fixture: AppListNotificationFixture = createAppListNotificationFixture(inputSettingsFlow = inputSettings)
+
+        fixture.viewModel.uiState.test {
+            expectHome()
+            fixture.viewModel.toggleAppList()
+            awaitFirstMatching { state ->
+                state is LauncherUiState.AppList.Browsing && state.notifications.previews[fixture.app.key] != null
+            }
+
+            inputSettings.value = Settings(showNotificationsInAppList = false)
+            val actualOff: LauncherUiState.AppList.Browsing = awaitFirstMatching { state ->
+                state is LauncherUiState.AppList.Browsing && state.notifications.previews.isEmpty()
+            } as LauncherUiState.AppList.Browsing
+            assertEquals(emptyMap<String, NotificationPreview>(), actualOff.notifications.previews)
+        }
+    }
+
+    @Test
+    fun `collects one preview clock for the App List only while it is shown`() = runTest {
+        val inputClock: PreviewClock = PreviewClock(createClockReading(instant = Instant.ofEpochMilli(TEST_NOW_EPOCH_MS)))
+        val fixture: AppListNotificationFixture = createAppListNotificationFixture(mockClockSource = inputClock)
+
+        fixture.viewModel.uiState.test {
+            expectHome()
+            runCurrent()
+            assertEquals(0, inputClock.subscriptionCount)
+
+            fixture.viewModel.toggleAppList()
+            awaitFirstMatching { state ->
+                state is LauncherUiState.AppList.Browsing && state.notifications.previews[fixture.app.key] != null
+            }
+            assertEquals(1, inputClock.subscriptionCount)
+        }
+    }
+
+    @Test
+    fun `hides App List previews while Home Notifications is off`() = runTest {
+        val fixture: AppListNotificationFixture = createAppListNotificationFixture(
+            inputSettings = Settings(homeNotificationsEnabled = false, showNotificationsInAppList = true)
+        )
+
+        fixture.viewModel.uiState.test {
+            expectHome()
+            fixture.viewModel.toggleAppList()
+            val actualAppList: LauncherUiState.AppList.Browsing = expectAppList()
+            assertEquals(emptyMap<String, NotificationPreview>(), actualAppList.notifications.previews)
+        }
+    }
+
+    @Test
+    fun `marks an App List preview's reply as Sent`() = runTest {
+        val inputNotification: NotificationSnapshot = createNotificationSnapshot(packageName = SUMMARY_PACKAGE_NAME)
+        val mockReplyHandler: INotificationActionHandler = mockk(relaxed = true)
+        coEvery { mockReplyHandler.runAction(any(), any(), any()) } returns NotificationActionResult.ReplySent
+        val fixture: AppListNotificationFixture = createAppListNotificationFixture(
+            inputNotifications = listOf(inputNotification),
+            mockNotificationActionHandler = mockReplyHandler
+        )
+
+        fixture.viewModel.uiState.test {
+            expectHome()
+            fixture.viewModel.toggleAppList()
+            awaitFirstMatching { state ->
+                state is LauncherUiState.AppList.Browsing && state.notifications.previews[fixture.app.key] != null
+            }
+
+            fixture.viewModel.onReplyNotification(
+                NotificationReply(identity = inputNotification.identity, actionIndex = 0, text = TEST_NOTIFICATION_REPLY_TEXT)
+            )
+            advanceUntilIdle()
+
+            val actualAppList: LauncherUiState.AppList.Browsing = awaitFirstMatching { state ->
+                state is LauncherUiState.AppList.Browsing && inputNotification.identity in state.notifications.sentNotifications
+            } as LauncherUiState.AppList.Browsing
+            assertEquals(setOf(inputNotification.identity), actualAppList.notifications.sentNotifications)
         }
     }
 
@@ -6373,6 +6483,29 @@ class LauncherViewModelTest {
         return actualRailItems
     }
 
+    /** An App List showing an App's Notifications, with the settings and source a test chooses. */
+    private fun TestScope.createAppListNotificationFixture(
+        inputSettings: Settings = Settings(showNotificationsInAppList = true),
+        inputSettingsFlow: Flow<Settings> = MutableStateFlow(inputSettings),
+        inputNotifications: List<NotificationSnapshot> = listOf(createNotificationSnapshot(packageName = SUMMARY_PACKAGE_NAME)),
+        mockNotificationSource: FakeNotificationSource = FakeNotificationSource(notifications = inputNotifications),
+        mockNotificationActionHandler: INotificationActionHandler = this@LauncherViewModelTest.mockNotificationActionHandler,
+        mockClockSource: IClockSource = this@LauncherViewModelTest.mockClockSource
+    ): AppListNotificationFixture {
+        val inputApp: App = createApp(name = "Messages", packageName = SUMMARY_PACKAGE_NAME)
+        inputLaunchableState.value = createLoadedLaunchableState(launchables = listOf(inputApp))
+        return AppListNotificationFixture(
+            app = inputApp,
+            mockNotificationSource = mockNotificationSource,
+            viewModel = createViewModel(
+                mockNotificationSource = mockNotificationSource,
+                mockNotificationActionHandler = mockNotificationActionHandler,
+                mockPreferencesRepository = createPreferencesRepositoryMock(settingsFlow = inputSettingsFlow),
+                mockClockSource = mockClockSource
+            )
+        )
+    }
+
     private fun TestScope.createReplyFixture(result: NotificationActionResult): ReplyFixture {
         val inputApp: App = createApp(name = "Messages", packageName = SUMMARY_PACKAGE_NAME)
         val inputNotification: NotificationSnapshot = createNotificationSnapshot(packageName = SUMMARY_PACKAGE_NAME)
@@ -6440,9 +6573,17 @@ class LauncherViewModelTest {
         )
     }
 
-    /** A Folder with [members] that Home shows as a Favorite. */
-    private suspend fun TestScope.createFavoriteFolderMembersFixture(members: List<App>): FolderMembersFixture =
-        createFolderMembersFixture(members = members, isFavorite = true)
+    /** A Folder with [members] that Home shows as a Favorite, plus [otherFavorites]. */
+    private suspend fun TestScope.createFavoriteFolderMembersFixture(
+        members: List<App>,
+        otherFavorites: List<Launchable> = emptyList(),
+        notificationSource: INotificationSource? = null
+    ): FolderMembersFixture = createFolderMembersFixture(
+        members = members,
+        isFavorite = true,
+        otherFavorites = otherFavorites,
+        notificationSource = notificationSource
+    )
 
     private inline fun <reified T : LauncherUiState> checkState(actualState: LauncherUiState): T {
         assertTrue("Expected ${T::class.simpleName} but was $actualState", actualState is T)
@@ -6590,6 +6731,9 @@ private class ReplyFixture(
     val mockHandler: INotificationActionHandler,
     val viewModel: LauncherViewModel
 )
+
+/** An App List row with one Notification, its source and the ViewModel that previews it. */
+private class AppListNotificationFixture(val app: App, val mockNotificationSource: FakeNotificationSource, val viewModel: LauncherViewModel)
 
 /** A [Flow] that counts its collectors while they are subscribed. */
 private class CountedFlow<T>(private val upstream: Flow<T>) {

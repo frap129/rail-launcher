@@ -36,6 +36,7 @@ data class PopupSettingsUiState(
     val isNewFolderDialogOpen: Boolean = false,
     val notificationsEnabled: Boolean = false,
     val homeNotificationsEnabled: Boolean = false,
+    val showNotificationsInAppList: Boolean = false,
     val notificationAccess: Boolean = false
 )
 
@@ -43,6 +44,7 @@ private data class PopupSettingsRows(
     val folders: List<PopupSettingsFolder>,
     val notificationsEnabled: Boolean,
     val homeNotificationsEnabled: Boolean,
+    val showNotificationsInAppList: Boolean,
     val notificationAccess: Boolean
 )
 
@@ -96,6 +98,7 @@ class PopupSettingsViewModel(
             folders = folderRows,
             notificationsEnabled = notificationsEnabled,
             homeNotificationsEnabled = settings.homeNotificationsEnabled && notificationAccess,
+            showNotificationsInAppList = settings.showNotificationsInAppList,
             notificationAccess = notificationAccess
         )
     }.stateIn(
@@ -105,6 +108,7 @@ class PopupSettingsViewModel(
             folders = emptyList(),
             notificationsEnabled = false,
             homeNotificationsEnabled = false,
+            showNotificationsInAppList = false,
             notificationAccess = false
         )
     )
@@ -121,6 +125,7 @@ class PopupSettingsViewModel(
             isNewFolderDialogOpen = isNaming,
             notificationsEnabled = settingsRows.notificationsEnabled,
             homeNotificationsEnabled = settingsRows.homeNotificationsEnabled,
+            showNotificationsInAppList = settingsRows.showNotificationsInAppList,
             notificationAccess = settingsRows.notificationAccess
         )
     }.stateIn(
@@ -142,6 +147,13 @@ class PopupSettingsViewModel(
         enabled = enabled,
         persist = preferencesRepository::setHomeNotificationsEnabled
     )
+
+    /** Persists whether App List rows show Notification previews. */
+    fun setShowNotificationsInAppList(enabled: Boolean) {
+        viewModelScope.launchLogged(message = "Failed to change whether the App List shows Notification previews") {
+            preferencesRepository.setShowNotificationsInAppList(enabled)
+        }
+    }
 
     /** Stores a Notifications switch, then asks for access when it turns on without it. */
     private fun persistNotificationSetting(message: String, enabled: Boolean, persist: suspend (Boolean) -> Unit) {

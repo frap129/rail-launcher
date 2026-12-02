@@ -78,6 +78,9 @@ interface IPreferencesRepository {
     /** Sets whether Home rows show Notification previews. */
     fun setHomeNotificationsEnabled(enabled: Boolean)
 
+    /** Sets whether App List rows show Notification previews, while Home Notifications is on. */
+    fun setShowNotificationsInAppList(enabled: Boolean)
+
     /** Sets whether pressing Home on Home opens Search. */
     fun setOpenSearchOnHomePress(enabled: Boolean)
 

@@ -6,9 +6,9 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import core.data.folders.Folder
 import core.data.launchables.model.Launchable
 import core.data.launchables.model.LaunchableGroup
+import core.ui.notifications.NotificationPreviews
 import core.ui.popups.PopupRow
 import kotlinx.coroutines.flow.Flow
 
@@ -44,7 +44,8 @@ fun LauncherItemGroup(
     group: LaunchableGroup.Listed,
     rowState: AppListRowState,
     itemActions: LauncherItemActions,
-    folderSummaryLines: Map<String, String> = emptyMap()
+    folderSummaryLines: Map<String, String> = emptyMap(),
+    notifications: NotificationPreviews = NotificationPreviews()
 ) {
     Column(modifier = modifier) {
         LaunchableGroupHeader(group = group)
@@ -60,7 +61,8 @@ fun LauncherItemGroup(
                 popupRow = PopupRow.Group,
                 rowState = rowState,
                 itemActions = itemActions,
-                folderSummaryLines = folderSummaryLines
+                folderSummaryLines = folderSummaryLines,
+                notifications = notifications
             )
         }
         if (group is LaunchableGroup.PrivateSpace && !group.isLocked) {
@@ -76,7 +78,8 @@ fun LauncherAppListRow(
     popupRow: PopupRow,
     rowState: AppListRowState,
     itemActions: LauncherItemActions,
-    folderSummaryLines: Map<String, String>
+    folderSummaryLines: Map<String, String>,
+    notifications: NotificationPreviews
 ) {
     val folderSummaryLine: String? = folderSummaryLines[item.key]
     LauncherItem(
@@ -88,6 +91,6 @@ fun LauncherAppListRow(
         popupRow = popupRow,
         itemActions = itemActions,
         secondaryText = folderSummaryLine,
-        showFolderSummaryChevron = item is Folder && folderSummaryLine != null
+        notifications = notifications
     )
 }

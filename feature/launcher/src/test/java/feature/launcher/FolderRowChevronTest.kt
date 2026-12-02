@@ -14,6 +14,7 @@ import core.data.testing.createNotificationSnapshot
 import core.ui.R as CoreUiR
 import core.ui.composables.FOLDER_SUMMARY_CHEVRON_TEST_TAG
 import core.ui.composables.getString
+import core.ui.notifications.NotificationPreviews
 import core.ui.testing.createLauncherItemActions
 import org.junit.Rule
 import org.junit.Test
@@ -76,5 +77,27 @@ class FolderRowChevronTest {
 
         composeRule.onNodeWithText(FOLDER_SUMMARY).assertIsDisplayed()
         composeRule.onNodeWithTag(FOLDER_SUMMARY_CHEVRON_TEST_TAG, useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `shows an App List Folder's notification preview instead of its summary`() {
+        composeRule.setLauncherAppListContent(
+            itemActions = createLauncherItemActions(),
+            appList = listOf(LaunchableGroup.InitialGroup(label = "F", items = listOf(inputFolder))),
+            folderSummaryLines = mapOf(inputFolder.key to FOLDER_SUMMARY),
+            notifications = NotificationPreviews(
+                previews = mapOf(inputFolder.key to inputPreview),
+                nowMillis = TEST_NOW_EPOCH_MS
+            )
+        )
+
+        val previewContent: String = getString(
+            CoreUiR.string.notification_preview_content,
+            inputPreview.newest.title,
+            inputPreview.newest.body
+        )
+        composeRule.onNodeWithText(previewContent).assertIsDisplayed()
+        composeRule.onNodeWithText(FOLDER_SUMMARY).assertDoesNotExist()
+        composeRule.onNodeWithTag(FOLDER_SUMMARY_CHEVRON_TEST_TAG, useUnmergedTree = true).assertDoesNotExist()
     }
 }

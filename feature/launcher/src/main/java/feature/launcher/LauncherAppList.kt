@@ -33,6 +33,7 @@ import core.ui.composables.LauncherItemActions
 import core.ui.composables.LauncherItemGroup
 import core.ui.layout.appListStartInset
 import core.ui.layout.homeEdgePadding
+import core.ui.notifications.NotificationPreviews
 import core.ui.popups.PopupRow
 
 /** The LazyColumn key of the Recently installed section, which is not one of the App List's groups. */
@@ -53,7 +54,8 @@ fun LauncherAppList(
     topOffset: Dp,
     bottomOffset: Dp,
     railSide: RailSide,
-    showRail: Boolean
+    showRail: Boolean,
+    notifications: NotificationPreviews = NotificationPreviews()
 ) {
     val defaultBuffer: Dp = 100.dp
     var animated: Boolean by remember { mutableStateOf(false) }
@@ -81,7 +83,8 @@ fun LauncherAppList(
                 group = itemGroup,
                 rowState = rowState,
                 itemActions = itemActions,
-                folderSummaryLines = folderSummaryLines
+                folderSummaryLines = folderSummaryLines,
+                notifications = notifications
             )
         }
         if (recentlyInstalled != null) {
@@ -90,7 +93,8 @@ fun LauncherAppList(
                     section = recentlyInstalled,
                     rowState = rowState,
                     itemActions = itemActions,
-                    folderSummaryLines = folderSummaryLines
+                    folderSummaryLines = folderSummaryLines,
+                    notifications = notifications
                 )
             }
         }
@@ -109,7 +113,8 @@ private fun LauncherRecentlyInstalledGroup(
     section: RecentlyInstalledSection,
     rowState: AppListRowState,
     itemActions: LauncherItemActions,
-    folderSummaryLines: Map<String, String>
+    folderSummaryLines: Map<String, String>,
+    notifications: NotificationPreviews
 ) {
     Column {
         LaunchableSectionHeader(title = stringResource(R.string.recently_installed))
@@ -119,7 +124,8 @@ private fun LauncherRecentlyInstalledGroup(
                 popupRow = PopupRow.RecentlyInstalled,
                 rowState = rowState,
                 itemActions = itemActions,
-                folderSummaryLines = folderSummaryLines
+                folderSummaryLines = folderSummaryLines,
+                notifications = notifications
             )
         }
     }

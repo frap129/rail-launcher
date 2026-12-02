@@ -205,7 +205,7 @@ The Launchable whose row a Pop-up is attached to; the Pop-up shows that Launchab
 _Avoid_: Parent, source app, host
 
 **Notification**:
-An active system notification belonging to an App, shown in that App's Pop-up and, under an Added item's row or a Folder member's row, inside a Pop-up, and as a Notification preview on its Home row or, for a Folder member, on the Folder's Home row. In an App's Pop-up the Owner's notifications start expanded to their full text, actions and inline reply; a Folder member's or Added item's notifications start collapsed. Either can be toggled when expandable.
+An active system notification belonging to an App, shown in that App's Pop-up and, under an Added item's row or a Folder member's row, inside a Pop-up, and as a Notification preview on its Home or App List row or, for a Folder member, on the Folder's Home or App List row. In an App's Pop-up the Owner's notifications start expanded to their full text, actions and inline reply; a Folder member's or Added item's notifications start collapsed. Either can be toggled when expandable.
 _Avoid_: Alert, message (when meaning a notification)
 
 **Notification action**:
@@ -228,20 +228,24 @@ _Avoid_: Sent reply, replied notification, sent set
 The Rail preference, on by default, that shows Notification previews on Home rows; it takes effect only with notification access.
 _Avoid_: Home notification rows
 
+**Show notifications in the App List**:
+The Rail preference, off by default, that also shows Notification previews on App List rows; it takes effect only while Home Notifications is on and notification access is granted.
+_Avoid_: App List notification rows
+
 **Show notifications in Pop-ups**:
 The Rail preference, off by default, that shows Notifications in Pop-ups; Folder summaries follow it and count every Notification, and it takes effect only with notification access.
 _Avoid_: Pop-up notifications (as a preference name)
 
 **Notification preview**:
-The second line of a Home row showing its newest Previewable Notification: the sender or title, the text, the age and how many older Previewable Notifications it has. An App's row shows its own, only while the App is its package's representative; a Folder's row shows the newest across its Folder members and counts the rest. Shown only while Home Notifications is on and notification access is granted. Swiping it sideways, in either direction, dismisses its Notification when that Notification is clearable. When that Notification accepts a reply, the preview offers an inline reply field and shows Sent once the reply is delivered.
+The second line of a Home or App List row showing its newest Previewable Notification: the sender or title, the text, the age and how many older Previewable Notifications it has. An App's row shows its own, only while the App is its package's representative; a Folder's row shows the newest across its Folder members and counts the rest. A Home row shows it only while Home Notifications is on, an App List row only while Show notifications in the App List is also on, and either only with notification access. Swiping it sideways, in either direction, dismisses its Notification when that Notification is clearable. When that Notification accepts a reply, the preview offers an inline reply field and shows Sent once the reply is delivered.
 _Avoid_: Notification row, alert line
 
 **Notification traits**:
-What decides whether Home previews a Notification: whether it is ongoing (including a foreground service), silent (its ranked importance is low or minimum, so it makes no sound) or media-style.
+What decides whether a launcher surface previews a Notification: whether it is ongoing (including a foreground service), silent (its ranked importance is low or minimum, so it makes no sound) or media-style.
 _Avoid_: Flags, metadata
 
 **Previewable Notification**:
-A Notification Home previews and counts: one whose Notification traits are not ongoing, silent or media-style. Pop-ups apply no such exclusion.
+A Notification Home and the App List preview and count: one whose Notification traits are not ongoing, silent or media-style. Pop-ups apply no such exclusion.
 _Avoid_: Unread, important
 
 **Folder summary**:

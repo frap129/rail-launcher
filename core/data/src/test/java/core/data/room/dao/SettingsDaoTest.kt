@@ -46,6 +46,15 @@ class SettingsDaoTest : InMemoryDatabaseTest() {
     }
 
     @Test
+    fun `stores and emits the Show notifications in the App List preference`() = databaseTest {
+        val expectedSettings: Settings = Settings(iconPack = TEST_ICON_PACK_PACKAGE, showNotificationsInAppList = true)
+        val settingsDao: SettingsDao = database.getSettingsDao()
+        settingsDao.upsert(expectedSettings)
+        val actualSettings: Settings = settingsDao.observe().first()
+        assertEquals(expectedSettings, actualSettings)
+    }
+
+    @Test
     fun `defaults onboarding completed to off`() = databaseTest {
         val settingsDao: SettingsDao = database.getSettingsDao()
         val actualSettings: Settings = settingsDao.observe().first()
