@@ -237,7 +237,7 @@ The Rail preference, off by default, that shows Notifications in Pop-ups; Folder
 _Avoid_: Pop-up notifications (as a preference name)
 
 **Notification preview**:
-The second line of a Home or App List row showing its newest Previewable Notification: the sender or title, the text, the age and how many older Previewable Notifications it has. An App's row shows its own, only while the App is its package's representative; a Folder's row shows the newest across its Folder members and counts the rest. A Home row shows it only while Home Notifications is on, an App List row only while Show notifications in the App List is also on, and either only with notification access. Swiping it sideways, in either direction, dismisses its Notification when that Notification is clearable. When that Notification accepts a reply, the preview offers an inline reply field and shows Sent once the reply is delivered.
+The second line of a Home or App List row showing its newest Previewable Notification: the sender or title, the text, the age and how many older Previewable Notifications it has. An App's row shows its own, only while the App is its package's representative; a Folder's row shows the newest across its Folder members and counts the rest, leaving its Paused members out, and a Paused Launchable has none. A Home row shows it only while Home Notifications is on, an App List row only while Show notifications in the App List is also on, and either only with notification access. Swiping it sideways, in either direction, dismisses its Notification when that Notification is clearable. When that Notification accepts a reply, the preview offers an inline reply field and shows Sent once the reply is delivered.
 _Avoid_: Notification row, alert line
 
 **Notification traits**:
@@ -249,7 +249,7 @@ A Notification Home and the App List preview and count: one whose Notification t
 _Avoid_: Unread, important
 
 **Folder summary**:
-The second line of a Folder row on Home or in the App List naming the Folder members whose Apps have notifications, with a trailing chevron. It follows the Show notifications in Pop-ups preference and counts every Notification, not only Previewable Notifications, and a Notification preview replaces it while one shows.
+The second line of a Folder row on Home or in the App List naming the Folder members whose Apps have notifications, leaving Paused members out, with a trailing chevron. It follows the Show notifications in Pop-ups preference and counts every Notification, not only Previewable Notifications, and a Notification preview replaces it while one shows.
 _Avoid_: Badge, count, preview
 
 **Favorite**:
