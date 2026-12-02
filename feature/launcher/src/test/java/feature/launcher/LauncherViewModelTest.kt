@@ -30,9 +30,12 @@ import core.data.notifications.INotificationActionHandler
 import core.data.notifications.INotificationListenerRelayImpl
 import core.data.notifications.INotificationShade
 import core.data.notifications.INotificationSource
+import core.data.notifications.NotificationActionResult
+import core.data.notifications.NotificationIdentity
 import core.data.notifications.NotificationPreview
 import core.data.notifications.NotificationSnapshot
 import core.data.notifications.NotificationTraits
+import core.data.notifications.identity
 import core.data.popups.IPopupRepository
 import core.data.popups.PopupItem
 import core.data.prefs.IPreferencesRepository
@@ -83,6 +86,7 @@ import core.data.testing.TEST_CALCULATOR_QUERY
 import core.data.testing.TEST_GOOGLE_PLAY_STORE_SETTINGS
 import core.data.testing.TEST_GOOGLE_SETTINGS
 import core.data.testing.TEST_NOTIFICATION_KEY
+import core.data.testing.TEST_NOTIFICATION_REPLY_TEXT
 import core.data.testing.TEST_NOW_EPOCH_MS
 import core.data.testing.TEST_PLAY_STORE_SETTINGS
 import core.data.testing.TEST_SDK
@@ -134,14 +138,17 @@ import core.data.testing.setLoaded
 import core.data.time.ClockReading
 import core.data.time.IClockSource
 import core.ui.GroupMark
+import core.ui.R as CoreUiR
 import core.ui.composables.FOLDER_SUMMARY_CHEVRON_TEST_TAG
 import core.ui.composables.MenuSuggestion
 import core.ui.layout.HomeEditMode
 import core.ui.layout.HomeEditState
 import core.ui.layout.ListOffsets
 import core.ui.model.data.LauncherSignal
+import core.ui.notifications.NotificationReply
 import core.ui.search.SearchOptions
 import core.ui.testing.createFavorite
+import core.ui.widgets.WidgetEvent
 import core.util.MILLIS_PER_MINUTE
 import core.util.WHILE_SUBSCRIBED_TIMEOUT_MS
 import io.mockk.coEvery
@@ -166,6 +173,8 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
@@ -3632,7 +3641,7 @@ class LauncherViewModelTest {
         )
 
         fixture.viewModel.uiState.test {
-            assertTrue(awaitLoadedHome().notificationPreviews.isEmpty())
+            assertTrue(awaitLoadedHome().notifications.previews.isEmpty())
 
             notificationRelay.post(
                 record = createNotificationRecord(packageName = SUMMARY_PACKAGE_NAME, text = inputOlder.body),
@@ -3716,12 +3725,12 @@ class LauncherViewModelTest {
         )
 
         viewModel.uiState.test {
-            assertTrue(awaitLoadedHome().notificationPreviews.isEmpty())
+            assertTrue(awaitLoadedHome().notifications.previews.isEmpty())
 
             mockNotificationSource.setNotifications(listOf(inputOlder))
             val actualFirst: LauncherUiState.Home =
                 awaitNotificationPreview(key = inputApp.key, expected = NotificationPreview(newest = inputOlder, olderCount = 0))
-            assertEquals(TEST_NOW_EPOCH_MS, actualFirst.nowMillis)
+            assertEquals(TEST_NOW_EPOCH_MS, actualFirst.notifications.nowMillis)
 
             mockNotificationSource.setNotifications(listOf(inputOlder, inputNewest))
             awaitNotificationPreview(key = inputApp.key, expected = NotificationPreview(newest = inputNewest, olderCount = 1))
@@ -3729,9 +3738,9 @@ class LauncherViewModelTest {
             val inputLater: Long = TEST_NOW_EPOCH_MS + 2 * MILLIS_PER_MINUTE
             inputClock.moveTo(Instant.ofEpochMilli(inputLater))
             val actualAged: LauncherUiState.Home = awaitFirstMatching { state ->
-                (state as? LauncherUiState.Home)?.nowMillis == inputLater
+                (state as? LauncherUiState.Home)?.notifications?.nowMillis == inputLater
             } as LauncherUiState.Home
-            assertEquals(NotificationPreview(newest = inputNewest, olderCount = 1), actualAged.notificationPreviews[inputApp.key])
+            assertEquals(NotificationPreview(newest = inputNewest, olderCount = 1), actualAged.notifications.previews[inputApp.key])
 
             mockNotificationSource.setNotifications(emptyList())
             awaitNoNotificationPreviews()
@@ -3774,6 +3783,157 @@ class LauncherViewModelTest {
         viewModel.onDismissNotification(key = inputNotification.key)
         advanceUntilIdle()
         coVerify(exactly = 1) { mockNotificationActionHandler.dismiss(key = inputNotification.key) }
+    }
+
+    @Test
+    fun `a delivered Home reply marks the notification as sent for Home`() = runTest {
+        val fixture: ReplyFixture = createReplyFixture(result = NotificationActionResult.ReplySent)
+
+        fixture.viewModel.uiState.test {
+            awaitNotificationPreview(
+                key = fixture.app.key,
+                expected = NotificationPreview(newest = fixture.notification, olderCount = 0)
+            )
+
+            fixture.viewModel.onReplyNotification(
+                NotificationReply(identity = fixture.notification.identity, actionIndex = 0, text = TEST_NOTIFICATION_REPLY_TEXT)
+            )
+            advanceUntilIdle()
+
+            val actualHome: LauncherUiState.Home = awaitFirstMatching { state ->
+                (state as? LauncherUiState.Home)?.notifications?.sentNotifications?.contains(fixture.notification.identity) == true
+            } as LauncherUiState.Home
+            assertEquals(setOf(fixture.notification.identity), actualHome.notifications.sentNotifications)
+        }
+        coVerify(exactly = 1) {
+            fixture.mockHandler.runAction(fixture.notification.key, 0, TEST_NOTIFICATION_REPLY_TEXT)
+        }
+    }
+
+    @Test
+    fun `a failed Home reply shows the couldn't-send message and marks nothing as sent`() = runTest {
+        val fixture: ReplyFixture = createReplyFixture(result = NotificationActionResult.ReplyFailed)
+
+        fixture.viewModel.uiState.test {
+            awaitNotificationPreview(
+                key = fixture.app.key,
+                expected = NotificationPreview(newest = fixture.notification, olderCount = 0)
+            )
+        }
+        fixture.viewModel.notificationEvents.test {
+            fixture.viewModel.onReplyNotification(
+                NotificationReply(identity = fixture.notification.identity, actionIndex = 0, text = TEST_NOTIFICATION_REPLY_TEXT)
+            )
+            advanceUntilIdle()
+
+            assertEquals(WidgetEvent.ShowMessage(message = CoreUiR.string.couldnt_send), awaitItem())
+        }
+        val actualHome: LauncherUiState.Home = fixture.viewModel.uiState.value as LauncherUiState.Home
+        assertEquals(emptySet<NotificationIdentity>(), actualHome.notifications.sentNotifications)
+    }
+
+    @Test
+    fun `does not show Sent again after a newer post under the same key replaces it`() = runTest {
+        val fixture: ReplyFixture = createReplyFixture(result = NotificationActionResult.ReplySent)
+
+        fixture.viewModel.uiState.test {
+            awaitNotificationPreview(
+                key = fixture.app.key,
+                expected = NotificationPreview(newest = fixture.notification, olderCount = 0)
+            )
+
+            fixture.viewModel.onReplyNotification(
+                NotificationReply(identity = fixture.notification.identity, actionIndex = 0, text = TEST_NOTIFICATION_REPLY_TEXT)
+            )
+            advanceUntilIdle()
+            awaitFirstMatching { state ->
+                (state as? LauncherUiState.Home)?.notifications?.sentNotifications?.contains(fixture.notification.identity) == true
+            }
+
+            val inputNewerPost: NotificationSnapshot = fixture.notification.copy(postTime = fixture.notification.postTime + 1)
+            fixture.mockNotificationSource.setNotifications(listOf(inputNewerPost))
+            val actualReplaced: LauncherUiState.Home = awaitFirstMatching { state ->
+                val actualNotifications: HomeNotifications? = (state as? LauncherUiState.Home)?.notifications
+                actualNotifications?.previews?.get(fixture.app.key)?.newest == inputNewerPost &&
+                    actualNotifications.sentNotifications.isEmpty()
+            } as LauncherUiState.Home
+            assertEquals(inputNewerPost.key, actualReplaced.notifications.previews.getValue(fixture.app.key).newest.key)
+            assertEquals(emptySet<NotificationIdentity>(), actualReplaced.notifications.sentNotifications)
+
+            fixture.mockNotificationSource.setNotifications(listOf(fixture.notification))
+            val actualRestored: LauncherUiState.Home = awaitNotificationPreview(
+                key = fixture.app.key,
+                expected = NotificationPreview(newest = fixture.notification, olderCount = 0)
+            )
+            assertEquals(emptySet<NotificationIdentity>(), actualRestored.notifications.sentNotifications)
+        }
+    }
+
+    @Test
+    fun `drops Sent marks when Home Notifications turns off and does not show them again when it turns back on`() = runTest {
+        val inputApp: App = createApp(name = "Messages", packageName = SUMMARY_PACKAGE_NAME)
+        val inputNotification: NotificationSnapshot = createNotificationSnapshot(packageName = SUMMARY_PACKAGE_NAME)
+        val inputSettings: MutableStateFlow<Settings> = MutableStateFlow(Settings())
+        mockFavoritesFixture.state.setFavorites(listOf(inputApp))
+        mockFavoritesFixture.state.setLoaded(true)
+        val mockReplyHandler: INotificationActionHandler = mockk(relaxed = true)
+        coEvery { mockReplyHandler.runAction(any(), any(), any()) } returns NotificationActionResult.ReplySent
+        val viewModel: LauncherViewModel = createViewModel(
+            mockPreferencesRepository = createPreferencesRepositoryMock(settingsFlow = inputSettings),
+            mockNotificationSource = FakeNotificationSource(notifications = listOf(inputNotification)),
+            mockNotificationActionHandler = mockReplyHandler
+        )
+
+        viewModel.uiState.test {
+            awaitNotificationPreview(
+                key = inputApp.key,
+                expected = NotificationPreview(newest = inputNotification, olderCount = 0)
+            )
+            viewModel.onReplyNotification(
+                NotificationReply(identity = inputNotification.identity, actionIndex = 0, text = TEST_NOTIFICATION_REPLY_TEXT)
+            )
+            advanceUntilIdle()
+            awaitFirstMatching { state ->
+                (state as? LauncherUiState.Home)?.notifications?.sentNotifications?.contains(inputNotification.identity) == true
+            }
+
+            inputSettings.value = Settings(homeNotificationsEnabled = false)
+            val actualOff: LauncherUiState.Home = awaitFirstMatching { state ->
+                state is LauncherUiState.Home && state.notifications.previews.isEmpty()
+            } as LauncherUiState.Home
+            assertEquals(emptySet<NotificationIdentity>(), actualOff.notifications.sentNotifications)
+
+            inputSettings.value = Settings()
+            val actualOn: LauncherUiState.Home = awaitNotificationPreview(
+                key = inputApp.key,
+                expected = NotificationPreview(newest = inputNotification, olderCount = 0)
+            )
+            assertEquals(emptySet<NotificationIdentity>(), actualOn.notifications.sentNotifications)
+        }
+    }
+
+    @Test
+    fun `stops observing notifications once Home stops being observed after a reply`() = runTest {
+        val fixture: ReplyFixture = createReplyFixture(result = NotificationActionResult.ReplySent)
+
+        fixture.viewModel.uiState.test {
+            awaitNotificationPreview(
+                key = fixture.app.key,
+                expected = NotificationPreview(newest = fixture.notification, olderCount = 0)
+            )
+            assertTrue(fixture.mockNotificationSource.subscriptionCount > 0)
+            fixture.viewModel.onReplyNotification(
+                NotificationReply(identity = fixture.notification.identity, actionIndex = 0, text = TEST_NOTIFICATION_REPLY_TEXT)
+            )
+            advanceUntilIdle()
+            awaitFirstMatching { state ->
+                (state as? LauncherUiState.Home)?.notifications?.sentNotifications?.contains(fixture.notification.identity) == true
+            }
+            cancelAndIgnoreRemainingEvents()
+        }
+        advanceTimeBy(2 * WHILE_SUBSCRIBED_TIMEOUT_MS + 1)
+        runCurrent()
+        assertEquals(0, fixture.mockNotificationSource.subscriptionCount)
     }
 
     @Test
@@ -3848,9 +4008,9 @@ class LauncherViewModelTest {
 
         viewModel.uiState.test {
             val actualHome: LauncherUiState.Home = awaitFirstMatching { state ->
-                (state as? LauncherUiState.Home)?.notificationPreviews?.get(inputApp.key) != null
+                (state as? LauncherUiState.Home)?.notifications?.previews?.get(inputApp.key) != null
             } as LauncherUiState.Home
-            assertEquals(NotificationPreview(newest = inputPreviewable, olderCount = 0), actualHome.notificationPreviews[inputApp.key])
+            assertEquals(NotificationPreview(newest = inputPreviewable, olderCount = 0), actualHome.notifications.previews[inputApp.key])
         }
     }
 
@@ -3868,7 +4028,7 @@ class LauncherViewModelTest {
         )
         viewModelHomeOff.uiState.test {
             val actualHome: LauncherUiState.Home = awaitLoadedHome()
-            assertEquals(emptyMap<String, NotificationPreview>(), actualHome.notificationPreviews)
+            assertEquals(emptyMap<String, NotificationPreview>(), actualHome.notifications.previews)
         }
 
         val viewModelNoAccess: LauncherViewModel = createViewModel(
@@ -3876,7 +4036,7 @@ class LauncherViewModelTest {
         )
         viewModelNoAccess.uiState.test {
             val actualHome: LauncherUiState.Home = awaitLoadedHome()
-            assertEquals(emptyMap<String, NotificationPreview>(), actualHome.notificationPreviews)
+            assertEquals(emptyMap<String, NotificationPreview>(), actualHome.notifications.previews)
         }
     }
 
@@ -6213,6 +6373,26 @@ class LauncherViewModelTest {
         return actualRailItems
     }
 
+    private fun TestScope.createReplyFixture(result: NotificationActionResult): ReplyFixture {
+        val inputApp: App = createApp(name = "Messages", packageName = SUMMARY_PACKAGE_NAME)
+        val inputNotification: NotificationSnapshot = createNotificationSnapshot(packageName = SUMMARY_PACKAGE_NAME)
+        mockFavoritesFixture.state.setFavorites(listOf(inputApp))
+        mockFavoritesFixture.state.setLoaded(true)
+        val mockNotificationSource: FakeNotificationSource = FakeNotificationSource(notifications = listOf(inputNotification))
+        val mockReplyHandler: INotificationActionHandler = mockk(relaxed = true)
+        coEvery { mockReplyHandler.runAction(any(), any(), any()) } returns result
+        return ReplyFixture(
+            app = inputApp,
+            notification = inputNotification,
+            mockNotificationSource = mockNotificationSource,
+            mockHandler = mockReplyHandler,
+            viewModel = createViewModel(
+                mockNotificationSource = mockNotificationSource,
+                mockNotificationActionHandler = mockReplyHandler
+            )
+        )
+    }
+
     private fun TestScope.createNotificationSource(
         mockPopupRepository: IPopupRepository,
         mockPreferencesRepository: IPreferencesRepository
@@ -6285,12 +6465,12 @@ class LauncherViewModelTest {
         key: String,
         expected: NotificationPreview
     ): LauncherUiState.Home = awaitFirstMatching { state ->
-        (state as? LauncherUiState.Home)?.notificationPreviews?.get(key) == expected
+        (state as? LauncherUiState.Home)?.notifications?.previews?.get(key) == expected
     } as LauncherUiState.Home
 
     private suspend fun TurbineTestContext<LauncherUiState>.awaitNoNotificationPreviews(): LauncherUiState.Home =
         awaitFirstMatching { state ->
-            state is LauncherUiState.Home && state.notificationPreviews.isEmpty()
+            state is LauncherUiState.Home && state.notifications.previews.isEmpty()
         } as LauncherUiState.Home
 
     private fun TurbineTestContext<LauncherUiState>.expectAppList(): LauncherUiState.AppList.Browsing = expectState()
@@ -6402,15 +6582,51 @@ private data class SearchSourceFixture(
     val viewModel: LauncherViewModel
 )
 
+/** A Favorites row with one Notification, its source and the ViewModel that previews it. */
+private class ReplyFixture(
+    val app: App,
+    val notification: NotificationSnapshot,
+    val mockNotificationSource: FakeNotificationSource,
+    val mockHandler: INotificationActionHandler,
+    val viewModel: LauncherViewModel
+)
+
+/** A [Flow] that counts its collectors while they are subscribed. */
+private class CountedFlow<T>(private val upstream: Flow<T>) {
+    var subscriptionCount: Int = 0
+        private set
+
+    val flow: Flow<T> = upstream
+        .onStart { subscriptionCount++ }
+        .onCompletion { subscriptionCount-- }
+}
+
+/** An [IClockSource] counting the collectors of its readings, so tests can prove one ticker exists. */
+private class PreviewClock(private val reading: ClockReading) : IClockSource {
+    private val countedReadings: CountedFlow<ClockReading> = CountedFlow(upstream = MutableStateFlow(reading))
+
+    val subscriptionCount: Int get() = countedReadings.subscriptionCount
+
+    override val readings: Flow<ClockReading> = countedReadings.flow
+
+    override fun now(): Instant = reading.instant
+}
+
 /** A [INotificationSource] whose access and notifications the test changes directly. */
 private class FakeNotificationSource(hasAccess: Boolean = true, notifications: List<NotificationSnapshot> = emptyList()) :
     INotificationSource {
     override val hasAccess: MutableStateFlow<Boolean> = MutableStateFlow(hasAccess)
     private val mutableNotifications: MutableStateFlow<List<NotificationSnapshot>> = MutableStateFlow(notifications)
-    override val notifications: Flow<List<NotificationSnapshot>> =
-        combine(mutableNotifications, this.hasAccess) { notifications, access ->
+    private val countedNotifications: CountedFlow<List<NotificationSnapshot>> = CountedFlow(
+        upstream = combine(mutableNotifications, this.hasAccess) { notifications, access ->
             if (access) notifications else emptyList()
         }
+    )
+
+    /** The collectors currently observing [notifications]. */
+    val subscriptionCount: Int get() = countedNotifications.subscriptionCount
+
+    override val notifications: Flow<List<NotificationSnapshot>> = countedNotifications.flow
 
     fun setNotifications(notifications: List<NotificationSnapshot>) {
         mutableNotifications.value = notifications

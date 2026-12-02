@@ -213,8 +213,16 @@ A button a Notification offers, including the inline reply field shown when it a
 _Avoid_: Notification button, quick action
 
 **Notification action handler**:
-The one `core:data` handler every surface runs a Notification's open, dismiss and action requests through. It keeps no state: a surface owns the Notifications whose inline reply it delivered, which its rows show as Sent, and each call hands that surface its own reply result, so only the surface that sent a reply shows its couldn't-send message.
+The one `core:data` handler every surface runs a Notification's open, dismiss and action requests through. It keeps no state: a surface owns its Sent Notifications, and each call hands that surface its own reply result, so only the surface that sent a reply shows its couldn't-send message.
 _Avoid_: Notification controller, reply manager
+
+**Notification identity**:
+A Notification post's key paired with its post time, so a newer post under the same key is a different identity. Rail keys a surface's Sent confirmation and an open Home reply field to it, so a conversation's next message offers a fresh reply.
+_Avoid_: Notification id, notification key (when meaning the post)
+
+**Sent Notification**:
+A Notification whose inline reply a launcher surface delivered, which that surface's rows show as Sent, keyed by Notification identity. Each surface owns its own Sent Notifications and drops one once the shown Notifications no longer contain it, so a Notification replaced under the same key is not shown as Sent again.
+_Avoid_: Sent reply, replied notification, sent set
 
 **Home Notifications**:
 The Rail preference, on by default, that shows Notification previews on Home rows; it takes effect only with notification access.
@@ -225,7 +233,7 @@ The Rail preference, off by default, that shows Notifications in Pop-ups; Folder
 _Avoid_: Pop-up notifications (as a preference name)
 
 **Notification preview**:
-The second line of a Home row showing its newest Previewable Notification: the sender or title, the text, the age and how many older Previewable Notifications it has. An App's row shows its own, only while the App is its package's representative; a Folder's row shows the newest across its Folder members and counts the rest. Shown only while Home Notifications is on and notification access is granted. Swiping it sideways, in either direction, dismisses its Notification when that Notification is clearable.
+The second line of a Home row showing its newest Previewable Notification: the sender or title, the text, the age and how many older Previewable Notifications it has. An App's row shows its own, only while the App is its package's representative; a Folder's row shows the newest across its Folder members and counts the rest. Shown only while Home Notifications is on and notification access is granted. Swiping it sideways, in either direction, dismisses its Notification when that Notification is clearable. When that Notification accepts a reply, the preview offers an inline reply field and shows Sent once the reply is delivered.
 _Avoid_: Notification row, alert line
 
 **Notification traits**:

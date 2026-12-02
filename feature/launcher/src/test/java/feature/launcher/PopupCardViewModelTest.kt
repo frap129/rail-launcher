@@ -15,6 +15,7 @@ import core.data.launchables.model.Launchable
 import core.data.launchables.model.LaunchableGroup
 import core.data.notifications.INotificationSource
 import core.data.notifications.NotificationHandle
+import core.data.notifications.NotificationIdentity
 import core.data.notifications.NotificationRecord
 import core.data.notifications.NotificationSnapshot
 import core.data.popups.PopupEmptyReason
@@ -306,9 +307,10 @@ class PopupCardViewModelTest : PopupSessionTestBase() {
 
     @Test
     fun `the owner's expandable notifications start expanded`() = runTest {
-        val viewModel: PopupCardViewModel = openNotificationCard(notification = createNotificationRecord(bigText = "Long text"))
+        val inputNotification: NotificationRecord = createNotificationRecord(bigText = "Long text")
+        val viewModel: PopupCardViewModel = openNotificationCard(notification = inputNotification)
 
-        assertEquals(setOf(TEST_NOTIFICATION_KEY), viewModel.expandedNotificationKeys.value)
+        assertEquals(setOf(inputNotification.identity), viewModel.expandedNotificationIdentities.value)
     }
 
     @Test
@@ -317,32 +319,34 @@ class PopupCardViewModelTest : PopupSessionTestBase() {
             notification = createNotificationRecord(text = "", bigText = "")
         )
 
-        assertEquals(emptySet<String>(), viewModel.expandedNotificationKeys.value)
+        assertEquals(emptySet<NotificationIdentity>(), viewModel.expandedNotificationIdentities.value)
     }
 
     @Test
-    fun `collapsing the owner's notification hides it from the expanded keys`() = runTest {
-        val viewModel: PopupCardViewModel = openNotificationCard(notification = createNotificationRecord(bigText = "Long text"))
+    fun `collapsing the owner's notification hides it from the expanded identities`() = runTest {
+        val inputNotification: NotificationRecord = createNotificationRecord(bigText = "Long text")
+        val viewModel: PopupCardViewModel = openNotificationCard(notification = inputNotification)
 
         viewModel.toggleNotificationExpanded(key = TEST_NOTIFICATION_KEY)
         runCurrent()
 
-        assertEquals(emptySet<String>(), viewModel.expandedNotificationKeys.value)
+        assertEquals(emptySet<NotificationIdentity>(), viewModel.expandedNotificationIdentities.value)
     }
 
     @Test
     fun `a Folder member's notification starts collapsed and expands on request`() = runTest {
+        val inputNotification: NotificationRecord = createNotificationRecord(bigText = "Long text")
         val viewModel: PopupCardViewModel = openNotificationCard(
             owner = inputFolder,
             items = listOf(inputApp),
-            notification = createNotificationRecord(bigText = "Long text")
+            notification = inputNotification
         )
-        assertEquals(emptySet<String>(), viewModel.expandedNotificationKeys.value)
+        assertEquals(emptySet<NotificationIdentity>(), viewModel.expandedNotificationIdentities.value)
 
         viewModel.toggleNotificationExpanded(key = TEST_NOTIFICATION_KEY)
         runCurrent()
 
-        assertEquals(setOf(TEST_NOTIFICATION_KEY), viewModel.expandedNotificationKeys.value)
+        assertEquals(setOf(inputNotification.identity), viewModel.expandedNotificationIdentities.value)
     }
 
     @Test
@@ -356,17 +360,19 @@ class PopupCardViewModelTest : PopupSessionTestBase() {
         viewModel.toggleNotificationExpanded(key = TEST_NOTIFICATION_KEY)
         runCurrent()
 
-        assertEquals(emptySet<String>(), viewModel.expandedNotificationKeys.value)
+        assertEquals(emptySet<NotificationIdentity>(), viewModel.expandedNotificationIdentities.value)
     }
 
     @Test
     fun `running a notification action forwards it`() = runTest {
         val context = RuntimeEnvironment.getApplication()
+        val inputNotification: NotificationRecord = createNotificationRecord()
         val viewModel: PopupCardViewModel = openNotificationCard(
+            notification = inputNotification,
             handle = createNotificationHandle(actions = listOf(createPlatformNotificationAction(context = context)))
         )
 
-        viewModel.runNotificationAction(key = TEST_NOTIFICATION_KEY, index = 0)
+        viewModel.runNotificationAction(identity = inputNotification.identity, index = 0)
         advanceUntilIdle()
 
         assertTrue(shadowOf(context).broadcastIntents.any { intent -> intent.action == TEST_NOTIFICATION_ACTION_ACTION })
@@ -375,20 +381,22 @@ class PopupCardViewModelTest : PopupSessionTestBase() {
     @Test
     fun `a delivered reply marks the notification as sent for the open card`() = runTest {
         val context = RuntimeEnvironment.getApplication()
+        val inputNotification: NotificationRecord = createNotificationRecord()
         val viewModel: PopupCardViewModel = openNotificationCard(
+            notification = inputNotification,
             handle = createNotificationHandle(
                 actions = listOf(createPlatformNotificationAction(context = context, withRemoteInput = true))
             )
         )
 
         viewModel.runNotificationAction(
-            key = TEST_NOTIFICATION_KEY,
+            identity = inputNotification.identity,
             index = 0,
             replyText = TEST_NOTIFICATION_REPLY_TEXT
         )
         advanceUntilIdle()
 
-        assertEquals(setOf(TEST_NOTIFICATION_KEY), viewModel.sentNotificationKeys.value)
+        assertEquals(setOf(inputNotification.identity), viewModel.sentNotificationIdentities.value)
         val sentIntent: Intent = shadowOf(context).broadcastIntents.first { intent -> intent.action == TEST_NOTIFICATION_ACTION_ACTION }
         assertEquals(
             TEST_NOTIFICATION_REPLY_TEXT,
@@ -399,7 +407,7 @@ class PopupCardViewModelTest : PopupSessionTestBase() {
         viewModel.open(owner = inputApp, anchor = TEST_INPUT_ANCHOR)
         runCurrent()
 
-        assertEquals(emptySet<String>(), viewModel.sentNotificationKeys.value)
+        assertEquals(emptySet<NotificationIdentity>(), viewModel.sentNotificationIdentities.value)
     }
 
     @Test
@@ -407,17 +415,23 @@ class PopupCardViewModelTest : PopupSessionTestBase() {
         val context = RuntimeEnvironment.getApplication()
         val inputAction: Notification.Action = createPlatformNotificationAction(context = context, withRemoteInput = true)
         inputAction.actionIntent.cancel()
+        val inputNotification: NotificationRecord = createNotificationRecord()
         val viewModel: PopupCardViewModel = openNotificationCard(
+            notification = inputNotification,
             handle = createNotificationHandle(actions = listOf(inputAction))
         )
 
-        viewModel.events.test {
-            viewModel.runNotificationAction(key = TEST_NOTIFICATION_KEY, index = 0, replyText = TEST_NOTIFICATION_REPLY_TEXT)
+        viewModel.notificationEvents.test {
+            viewModel.runNotificationAction(
+                identity = inputNotification.identity,
+                index = 0,
+                replyText = TEST_NOTIFICATION_REPLY_TEXT
+            )
             advanceUntilIdle()
             assertEquals(WidgetEvent.ShowMessage(message = CoreUiR.string.couldnt_send), awaitItem())
             cancelAndIgnoreRemainingEvents()
         }
-        assertEquals(emptySet<String>(), viewModel.sentNotificationKeys.value)
+        assertEquals(emptySet<NotificationIdentity>(), viewModel.sentNotificationIdentities.value)
     }
 
     @Test
@@ -1640,6 +1654,9 @@ class PopupCardViewModelTest : PopupSessionTestBase() {
         return viewModel.menuState.value as PopupMenuState.Open
     }
 
+    /** The post identity of [this] input notification. */
+    private val NotificationRecord.identity: NotificationIdentity get() = NotificationIdentity(key = key, postTime = postTime)
+
     /** Opens [owner]'s Pop-up with notifications switched on and posts zero, one or two notifications. */
     private suspend fun TestScope.openNotificationCard(
         viewModel: PopupCardViewModel = createCard(),
@@ -1656,7 +1673,7 @@ class PopupCardViewModelTest : PopupSessionTestBase() {
         openPopup(
             card = viewModel,
             owner = owner,
-            flows = listOf(viewModel.popupState, viewModel.expandedNotificationKeys)
+            flows = listOf(viewModel.popupState, viewModel.expandedNotificationIdentities)
         )
         if (notification != null) {
             notificationRelay.post(record = notification, handle = handle)

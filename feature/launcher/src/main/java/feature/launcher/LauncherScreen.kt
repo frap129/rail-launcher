@@ -319,7 +319,8 @@ fun LauncherScreen(
         )
         merge(
             widgetViewModel.events.map { event -> event to widgetCallbacks },
-            popupCardViewModel.events.map { event -> event to popupCallbacks }
+            merge(popupCardViewModel.events, popupCardViewModel.notificationEvents).map { event -> event to popupCallbacks },
+            viewModel.notificationEvents.map { event -> event to widgetCallbacks }
         ).collect { (event, callbacks) ->
             handleWidgetEvent(
                 event = event,

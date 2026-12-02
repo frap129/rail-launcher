@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import core.data.launchables.model.Launchable
 import core.data.launchables.model.LaunchableGroup
 import core.data.launchables.model.RecentlyInstalledSection
+import core.data.notifications.NotificationIdentity
 import core.data.notifications.NotificationPreview
 import core.data.prefs.RailSide
 import core.data.search.SearchResult
@@ -112,6 +113,7 @@ fun ComposeContentTestRule.setHomeFavoriteRows(
     isPopupSwipeEnabled: Boolean = false,
     folderSummaryLines: Map<String, String> = emptyMap(),
     notificationPreviews: Map<String, NotificationPreview> = emptyMap(),
+    sentNotifications: Set<NotificationIdentity> = emptySet(),
     nowMillis: Long = 0L,
     onFavoriteMoved: (fromIndex: Int, toIndex: Int) -> Unit = { _, _ -> },
     lazyListState: LazyListState = LazyListState()
@@ -121,6 +123,7 @@ fun ComposeContentTestRule.setHomeFavoriteRows(
         isEditingFavorites = isEditingFavorites,
         folderSummaryLines = folderSummaryLines,
         notificationPreviews = notificationPreviews,
+        sentNotifications = sentNotifications,
         nowMillis = nowMillis,
         lazyListState = lazyListState
     )
@@ -145,6 +148,7 @@ fun createHomeState(
     isDefaultLauncherPromptShown: Boolean = false,
     isEditingFavorites: Boolean = false,
     notificationPreviews: Map<String, NotificationPreview> = emptyMap(),
+    sentNotifications: Set<NotificationIdentity> = emptySet(),
     nowMillis: Long = 0L,
     folderSummaryLines: Map<String, String> = emptyMap()
 ): LauncherUiState.Home = LauncherUiState.Home(
@@ -156,8 +160,11 @@ fun createHomeState(
     isSwipeDownEnabled = false,
     isEditingFavorites = isEditingFavorites,
     isDefaultLauncherPromptShown = isDefaultLauncherPromptShown,
-    notificationPreviews = notificationPreviews,
-    nowMillis = nowMillis,
+    notifications = HomeNotifications(
+        previews = notificationPreviews,
+        sentNotifications = sentNotifications,
+        nowMillis = nowMillis
+    ),
     folderSummaryLines = folderSummaryLines
 )
 

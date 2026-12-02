@@ -55,8 +55,10 @@ import core.ui.R
 import core.ui.layout.UNAVAILABLE_ALPHA
 import core.ui.layout.minTouchTargetSize
 import core.ui.notifications.NotificationPreviewLine
+import core.ui.notifications.NotificationPreviewReplyButton
 import core.ui.notifications.NotificationPreviewState
-import core.ui.notifications.NotificationPreviewText
+import core.ui.notifications.NotificationPreviewUi
+import core.ui.notifications.NotificationReply
 import core.ui.notifications.rememberNotificationPreviewState
 import core.ui.popups.PopupAnchor
 import core.ui.popups.PopupRow
@@ -83,6 +85,8 @@ data class LauncherItemActions(
     val onOpenNotification: (String) -> Unit,
     /** Dismisses the Notification [key] a row's preview shows. */
     val onDismissNotification: (String) -> Unit,
+    /** Sends [reply] through the Notification's action from a row's preview. */
+    val onReplyNotification: (NotificationReply) -> Unit,
     val privateSpaceActions: PrivateSpaceActions,
     val railBounds: () -> Rect?,
     val railSide: RailSide
@@ -139,7 +143,7 @@ fun LauncherItem(
     itemActions: LauncherItemActions,
     secondaryText: String? = null,
     /** A Notification preview under the row's name; tapping it opens the Notification it shows. */
-    notificationPreview: NotificationPreviewText? = null,
+    notificationPreview: NotificationPreviewUi? = null,
     /** Whether the row shows its Folder summary, whose trailing chevron a Notification preview never draws. */
     showFolderSummaryChevron: Boolean = false,
     accessibilityAnnouncement: String? = null,
@@ -281,6 +285,9 @@ fun LauncherItem(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
+            }
+            previewState?.let { state ->
+                NotificationPreviewReplyButton(state = state, modifier = Modifier.align(Alignment.Bottom))
             }
             if (showFolderSummaryChevron) {
                 Icon(
