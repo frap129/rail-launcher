@@ -128,6 +128,7 @@ import core.ui.composables.SettingsEmptyState
 import core.ui.composables.SettingsNavigationRow
 import core.ui.composables.SettingsSectionTitle
 import core.ui.composables.SettingsSnackbarHost
+import core.ui.composables.SettingsSwitchDependency
 import core.ui.composables.SettingsSwitchRow
 import core.ui.composables.SingleChoiceDialog
 import core.ui.composables.SingleChoiceOption
@@ -856,23 +857,21 @@ private fun HeaderVisibilityRows(uiState: WidgetSettingsUiState, viewModel: Widg
         SettingsSwitchRow(
             title = stringResource(R.string.clock),
             checked = uiState.clockVisible,
-            enabled = uiState.headerShown && uiState.canHideClock,
-            supportingText = if (uiState.headerShown && !uiState.canHideClock) {
-                stringResource(CoreUiR.string.header_last_part_supporting_text)
-            } else {
-                null
-            },
+            enabled = uiState.headerShown,
+            dependency = SettingsSwitchDependency(
+                isMet = !uiState.headerShown || uiState.canHideClock,
+                supportingText = stringResource(CoreUiR.string.header_last_part_supporting_text)
+            ),
             onCheckedChange = viewModel::setClockVisible
         )
         SettingsSwitchRow(
             title = stringResource(R.string.date),
             checked = uiState.dateVisible,
-            enabled = uiState.headerShown && uiState.canHideDate,
-            supportingText = if (uiState.headerShown && !uiState.canHideDate) {
-                stringResource(CoreUiR.string.header_last_part_supporting_text)
-            } else {
-                null
-            },
+            enabled = uiState.headerShown,
+            dependency = SettingsSwitchDependency(
+                isMet = !uiState.headerShown || uiState.canHideDate,
+                supportingText = stringResource(CoreUiR.string.header_last_part_supporting_text)
+            ),
             onCheckedChange = viewModel::setDateVisible
         )
     }
@@ -901,12 +900,11 @@ private fun HeaderFormatRows(
         SettingsSwitchRow(
             title = stringResource(R.string.show_am_pm),
             checked = uiState.showAmPm,
-            enabled = uiState.headerShown && uiState.canShowAmPm,
-            supportingText = if (!uiState.canShowAmPm) {
-                stringResource(R.string.only_in_12_hour)
-            } else {
-                null
-            },
+            enabled = uiState.headerShown,
+            dependency = SettingsSwitchDependency(
+                isMet = uiState.canShowAmPm,
+                supportingText = stringResource(R.string.only_in_12_hour)
+            ),
             onCheckedChange = viewModel::setShowAmPm
         )
         SettingsActionRow(
@@ -1574,8 +1572,10 @@ fun SettingsAppearanceScreen(
             SettingsSwitchRow(
                 title = stringResource(R.string.rotate_home),
                 checked = isRotateHomeEnabled,
-                enabled = !isRotateHomeForced,
-                supportingText = if (isRotateHomeForced) stringResource(R.string.rotate_home_forced_summary) else null,
+                dependency = SettingsSwitchDependency(
+                    isMet = !isRotateHomeForced,
+                    supportingText = stringResource(R.string.rotate_home_forced_summary)
+                ),
                 onCheckedChange = actions.onRotateHomeChange
             )
         }
