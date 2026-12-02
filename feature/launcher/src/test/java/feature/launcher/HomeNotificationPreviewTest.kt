@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -50,7 +51,28 @@ private const val PREVIEW_TITLE: String = "Title"
 private const val PREVIEW_BODY: String = "Hello"
 private const val PREVIEW_AGE_MINUTES: Long = 5L
 private const val OLDER_COUNT: Int = 2
+private const val PREVIEW_SWIPE_PX: Float = 100f
+private const val PREVIEW_DRAG_PX: Float = 30f
+private const val BOUNDS_TOLERANCE_PX: Float = 1f
+private const val LONG_PRESS_MILLIS: Long = 600L
 private val LONG_BODY: String = "A very long notification body ".repeat(20).trim()
+
+/** What a composed Home row recorded from its item actions. */
+private class RowRecordings {
+    val launches: MutableList<Launchable> = mutableListOf()
+    val notificationOpens: MutableList<String> = mutableListOf()
+    val notificationDismissals: MutableList<String> = mutableListOf()
+    val popupOpens: MutableList<Launchable> = mutableListOf()
+    val longPresses: MutableList<Pair<Launchable, MenuSuggestion>> = mutableListOf()
+
+    fun toItemActions(): LauncherItemActions = createLauncherItemActions().copy(
+        onItemTap = { launchable, _ -> launches += launchable },
+        onItemLongPress = { launchable, suggestion -> longPresses += launchable to suggestion },
+        onItemOpenPopup = { launchable, _ -> popupOpens += launchable },
+        onOpenNotification = { key -> notificationOpens += key },
+        onDismissNotification = { key -> notificationDismissals += key }
+    )
+}
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [TEST_SDK])
@@ -101,79 +123,60 @@ class HomeNotificationPreviewTest {
 
     @Test
     fun `opens the newest notification when the preview is tapped`() {
-        val actualNotificationOpens: MutableList<String> = mutableListOf()
-        val actualLaunches: MutableList<Launchable> = mutableListOf()
-        setFavoriteWithPreview(itemActions = recordingItemActions(actualLaunches, actualNotificationOpens))
+        val actualRecordings: RowRecordings = createRowRecordings()
 
         composeRule.onNodeWithText(previewContent(), useUnmergedTree = true).performClick()
 
-        assertEquals(listOf(inputNewest.key), actualNotificationOpens)
-        assertTrue(actualLaunches.isEmpty())
+        assertEquals(listOf(inputNewest.key), actualRecordings.notificationOpens)
+        assertTrue(actualRecordings.launches.isEmpty())
     }
 
     @Test
     fun `launches the App when the row name is tapped`() {
-        val actualNotificationOpens: MutableList<String> = mutableListOf()
-        val actualLaunches: MutableList<Launchable> = mutableListOf()
-        setFavoriteWithPreview(itemActions = recordingItemActions(actualLaunches, actualNotificationOpens))
+        val actualRecordings: RowRecordings = createRowRecordings()
 
         composeRule.onAllNodesWithText(FAVORITE_NAME, useUnmergedTree = true).onFirst().performClick()
 
-        assertEquals(listOf(inputFavorite), actualLaunches)
-        assertTrue(actualNotificationOpens.isEmpty())
+        assertEquals(listOf(inputFavorite), actualRecordings.launches)
+        assertTrue(actualRecordings.notificationOpens.isEmpty())
     }
 
     @Test
     fun `opens a Folder preview's newest member notification when tapped`() {
-        val actualNotificationOpens: MutableList<String> = mutableListOf()
-        val actualLaunches: MutableList<Launchable> = mutableListOf()
-        setFavoriteWithPreview(
-            favorite = inputFolder,
-            itemActions = recordingItemActions(actualLaunches, actualNotificationOpens)
-        )
+        val actualRecordings: RowRecordings = createRowRecordings(favorite = inputFolder)
 
         composeRule.onNodeWithText(previewContent(), useUnmergedTree = true).performClick()
 
-        assertEquals(listOf(inputNewest.key), actualNotificationOpens)
-        assertTrue(actualLaunches.isEmpty())
+        assertEquals(listOf(inputNewest.key), actualRecordings.notificationOpens)
+        assertTrue(actualRecordings.launches.isEmpty())
     }
 
     @Test
     fun `opens the Folder when its name is tapped`() {
-        val actualNotificationOpens: MutableList<String> = mutableListOf()
-        val actualLaunches: MutableList<Launchable> = mutableListOf()
-        setFavoriteWithPreview(
-            favorite = inputFolder,
-            itemActions = recordingItemActions(actualLaunches, actualNotificationOpens)
-        )
+        val actualRecordings: RowRecordings = createRowRecordings(favorite = inputFolder)
 
         composeRule.onAllNodesWithText(FOLDER_NAME, useUnmergedTree = true).onFirst().performClick()
 
-        assertEquals(listOf(inputFolder), actualLaunches)
-        assertTrue(actualNotificationOpens.isEmpty())
+        assertEquals(listOf(inputFolder), actualRecordings.launches)
+        assertTrue(actualRecordings.notificationOpens.isEmpty())
     }
 
     @Test
     fun `launches the App when the blank area right of the preview is tapped`() {
-        val actualNotificationOpens: MutableList<String> = mutableListOf()
-        val actualLaunches: MutableList<Launchable> = mutableListOf()
-        setFavoriteWithPreview(itemActions = recordingItemActions(actualLaunches, actualNotificationOpens))
+        val actualRecordings: RowRecordings = createRowRecordings()
 
         val actualDetailsBounds = composeRule.onNodeWithText(previewDetails(), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         composeRule.onRoot().performTouchInput {
             click(Offset(x = actualDetailsBounds.right + 24f, y = actualDetailsBounds.center.y))
         }
 
-        assertEquals(listOf(inputFavorite), actualLaunches)
-        assertTrue(actualNotificationOpens.isEmpty())
+        assertEquals(listOf(inputFavorite), actualRecordings.launches)
+        assertTrue(actualRecordings.notificationOpens.isEmpty())
     }
 
     @Test
     fun `offers opening the preview's notification as a TalkBack action`() {
-        val actualNotificationOpens: MutableList<String> = mutableListOf()
-        setFavoriteWithPreview(
-            itemActions = createLauncherItemActions().copy(onOpenNotification = { key -> actualNotificationOpens += key })
-        )
+        val actualRecordings: RowRecordings = createRowRecordings()
 
         val actualActions: List<CustomAccessibilityAction> =
             composeRule.onNodeWithText(FAVORITE_NAME).fetchSemanticsNode().config[SemanticsActions.CustomActions]
@@ -181,71 +184,180 @@ class HomeNotificationPreviewTest {
             actualActions.first { action -> action.label == getString(CoreUiR.string.notification_open) }
         actualOpenAction.action()
 
-        assertEquals(listOf(inputNewest.key), actualNotificationOpens)
+        assertEquals(listOf(inputNewest.key), actualRecordings.notificationOpens)
     }
 
     @Test
     fun `long-presses the row from its preview`() {
-        val actualLongPresses: MutableList<Pair<Launchable, MenuSuggestion>> = mutableListOf()
-        setFavoriteWithPreview(
-            itemActions = createLauncherItemActions().copy(
-                onItemLongPress = { launchable, suggestion -> actualLongPresses += launchable to suggestion }
-            )
-        )
+        val actualRecordings: RowRecordings = createRowRecordings()
 
         composeRule.onNodeWithText(previewContent(), useUnmergedTree = true).performTouchInput { longClick() }
         composeRule.waitForIdle()
 
-        assertEquals(listOf(inputFavorite to MenuSuggestion.None), actualLongPresses)
+        assertEquals(listOf(inputFavorite to MenuSuggestion.None), actualRecordings.longPresses)
     }
 
     @Test
-    fun `opens the Pop-up when the preview is swiped`() {
-        val actualPopupOpens: MutableList<Launchable> = mutableListOf()
-        val actualNotificationOpens: MutableList<String> = mutableListOf()
-        setFavoriteWithPreview(
-            newest = inputNewest.copy(body = LONG_BODY),
-            itemActions = createLauncherItemActions().copy(
-                onItemOpenPopup = { launchable, _ -> actualPopupOpens += launchable },
-                onOpenNotification = { key -> actualNotificationOpens += key }
-            ),
-            isPopupSwipeEnabled = true
-        )
+    fun `dismisses a Folder preview's newest member notification when swiped`() {
+        val actualRecordings: RowRecordings = createRowRecordings(favorite = inputFolder, isPopupSwipeEnabled = true)
 
-        val actualPreviewBounds = composeRule
-            .onNodeWithText(previewContent(body = LONG_BODY), useUnmergedTree = true)
-            .fetchSemanticsNode()
-            .boundsInRoot
+        swipePreview(dx = -PREVIEW_SWIPE_PX)
+
+        assertEquals(listOf(inputNewest.key), actualRecordings.notificationDismissals)
+        assertTrue(actualRecordings.launches.isEmpty())
+    }
+
+    @Test
+    fun `follows the finger with the preview before dismissing`() {
+        createRowRecordings(isPopupSwipeEnabled = true)
+
+        val actualStartBounds: Rect = previewBounds()
         composeRule.onRoot().performTouchInput {
-            swipe(start = actualPreviewBounds.center, end = actualPreviewBounds.center + Offset(x = 100f, y = 0f))
+            down(actualStartBounds.center)
+            moveBy(delta = Offset(x = -PREVIEW_DRAG_PX, y = 0f))
         }
         composeRule.waitForIdle()
 
-        assertEquals(listOf(inputFavorite), actualPopupOpens)
-        assertTrue(actualNotificationOpens.isEmpty())
+        assertEquals(actualStartBounds.left - PREVIEW_DRAG_PX, previewBounds().left, BOUNDS_TOLERANCE_PX)
+    }
+
+    @Test
+    fun `dismisses the newest notification when the preview is swiped left`() {
+        val actualRecordings: RowRecordings = createRowRecordings(isPopupSwipeEnabled = true)
+
+        swipePreview(dx = -PREVIEW_SWIPE_PX)
+
+        assertEquals(listOf(inputNewest.key), actualRecordings.notificationDismissals)
+        assertTrue(actualRecordings.notificationOpens.isEmpty())
+        assertTrue(actualRecordings.popupOpens.isEmpty())
+    }
+
+    @Test
+    fun `dismisses the newest notification when the preview is swiped right`() {
+        val actualRecordings: RowRecordings = createRowRecordings(isPopupSwipeEnabled = true)
+
+        swipePreview(dx = PREVIEW_SWIPE_PX)
+
+        assertEquals(listOf(inputNewest.key), actualRecordings.notificationDismissals)
+        assertTrue(actualRecordings.popupOpens.isEmpty())
+    }
+
+    @Test
+    fun `does not dismiss the preview on a vertical swipe`() {
+        val actualRecordings: RowRecordings = createRowRecordings(isPopupSwipeEnabled = true)
+
+        swipeFrom(center = previewBounds().center, dx = 0f, dy = -PREVIEW_SWIPE_PX)
+
+        assertTrue(actualRecordings.notificationDismissals.isEmpty())
+        assertTrue(actualRecordings.popupOpens.isEmpty())
+    }
+
+    @Test
+    fun `does not dismiss while the row's long-press menu owns the gesture`() {
+        val actualRecordings: RowRecordings = createRowRecordings(isPopupSwipeEnabled = true)
+
+        composeRule.onRoot().performTouchInput {
+            down(previewBounds().center)
+            advanceEventTime(LONG_PRESS_MILLIS)
+            moveBy(delta = Offset(x = -PREVIEW_SWIPE_PX, y = 0f))
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(inputFavorite to MenuSuggestion.None), actualRecordings.longPresses)
+        assertTrue(actualRecordings.notificationDismissals.isEmpty())
+    }
+
+    @Test
+    fun `does not dismiss a non-clearable notification from its preview or offer the action`() {
+        val actualRecordings: RowRecordings = createRowRecordings(
+            newest = inputNewest.copy(isClearable = false),
+            isPopupSwipeEnabled = true
+        )
+
+        swipePreview(dx = -PREVIEW_SWIPE_PX)
+
+        val actualActions: List<CustomAccessibilityAction> =
+            composeRule.onNodeWithText(FAVORITE_NAME).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertTrue(actualRecordings.notificationDismissals.isEmpty())
+        assertTrue(actualActions.none { action -> action.label == getString(CoreUiR.string.notification_dismiss) })
+    }
+
+    @Test
+    fun `offers dismissing the preview's notification as a TalkBack action`() {
+        val actualRecordings: RowRecordings = createRowRecordings()
+
+        val actualActions: List<CustomAccessibilityAction> =
+            composeRule.onNodeWithText(FAVORITE_NAME).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        val actualDismissAction: CustomAccessibilityAction =
+            actualActions.first { action -> action.label == getString(CoreUiR.string.notification_dismiss) }
+        actualDismissAction.action()
+
+        assertEquals(listOf(inputNewest.key), actualRecordings.notificationDismissals)
+    }
+
+    @Test
+    fun `opens the Pop-up when the row outside the preview is swiped`() {
+        val actualRecordings: RowRecordings = createRowRecordings(isPopupSwipeEnabled = true)
+
+        swipeRow(dx = PREVIEW_SWIPE_PX)
+
+        assertEquals(listOf(inputFavorite), actualRecordings.popupOpens)
+        assertTrue(actualRecordings.notificationDismissals.isEmpty())
     }
 
     @Test
     fun `keeps the preview shown but inert while editing Favorites`() {
-        val actualNotificationOpens: MutableList<String> = mutableListOf()
-        setFavoriteWithPreview(
-            itemActions = createLauncherItemActions().copy(onOpenNotification = { key -> actualNotificationOpens += key }),
-            isEditingFavorites = true
-        )
+        val actualRecordings: RowRecordings = createRowRecordings(isEditingFavorites = true)
 
         composeRule.onNodeWithText(previewContent(), useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText(previewContent(), useUnmergedTree = true).performClick()
 
-        assertTrue(actualNotificationOpens.isEmpty())
+        assertTrue(actualRecordings.notificationOpens.isEmpty())
     }
 
-    private fun recordingItemActions(
-        actualLaunches: MutableList<Launchable>,
-        actualNotificationOpens: MutableList<String>
-    ): LauncherItemActions = createLauncherItemActions().copy(
-        onItemTap = { launchable, _ -> actualLaunches += launchable },
-        onOpenNotification = { key -> actualNotificationOpens += key }
-    )
+    /** Composes a Favorite row with a [RowRecordings] recording every item action. */
+    private fun createRowRecordings(
+        favorite: Launchable = inputFavorite,
+        newest: NotificationSnapshot = inputNewest,
+        isPopupSwipeEnabled: Boolean = false,
+        isEditingFavorites: Boolean = false
+    ): RowRecordings {
+        val actualRecordings: RowRecordings = RowRecordings()
+        setFavoriteWithPreview(
+            favorite = favorite,
+            newest = newest,
+            itemActions = actualRecordings.toItemActions(),
+            isPopupSwipeEnabled = isPopupSwipeEnabled,
+            isEditingFavorites = isEditingFavorites
+        )
+        return actualRecordings
+    }
+
+    private fun swipePreview(dx: Float) {
+        swipeFrom(center = previewBounds().center, dx = dx)
+    }
+
+    private fun previewBounds(): Rect = composeRule
+        .onNodeWithText(previewContent(), useUnmergedTree = true)
+        .fetchSemanticsNode()
+        .boundsInRoot
+
+    private fun swipeRow(dx: Float) {
+        val actualNameBounds: Rect = composeRule
+            .onAllNodesWithText(FAVORITE_NAME, useUnmergedTree = true)
+            .onFirst()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        swipeFrom(center = actualNameBounds.center, dx = dx)
+    }
+
+    private fun swipeFrom(center: Offset, dx: Float, dy: Float = 0f) {
+        composeRule.onRoot().performTouchInput {
+            swipe(start = center, end = center + Offset(x = dx, y = dy))
+        }
+        composeRule.waitForIdle()
+    }
 
     private fun setFavoriteWithPreview(
         favorite: Launchable = inputFavorite,

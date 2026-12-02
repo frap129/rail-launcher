@@ -81,6 +81,8 @@ data class LauncherItemActions(
     val onItemAnchorChanged: (Launchable, PopupAnchor) -> Unit,
     /** Opens the Notification [key] a row's preview shows. */
     val onOpenNotification: (String) -> Unit,
+    /** Dismisses the Notification [key] a row's preview shows. */
+    val onDismissNotification: (String) -> Unit,
     val privateSpaceActions: PrivateSpaceActions,
     val railBounds: () -> Rect?,
     val railSide: RailSide
@@ -270,6 +272,7 @@ fun LauncherItem(
                     NotificationPreviewLine(
                         state = previewState,
                         onLongPress = openLongPressMenu,
+                        isBlocked = { longPressGate.isFired },
                         onPressStart = { longPressGate.isFired = false }
                     )
                 } else if (secondaryText != null) {

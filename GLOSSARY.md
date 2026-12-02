@@ -225,7 +225,7 @@ The Rail preference, off by default, that shows Notifications in Pop-ups; Folder
 _Avoid_: Pop-up notifications (as a preference name)
 
 **Notification preview**:
-The second line of a Home row showing its newest Previewable Notification: the sender or title, the text, the age and how many older Previewable Notifications it has. An App's row shows its own, only while the App is its package's representative; a Folder's row shows the newest across its Folder members and counts the rest. Shown only while Home Notifications is on and notification access is granted.
+The second line of a Home row showing its newest Previewable Notification: the sender or title, the text, the age and how many older Previewable Notifications it has. An App's row shows its own, only while the App is its package's representative; a Folder's row shows the newest across its Folder members and counts the rest. Shown only while Home Notifications is on and notification access is granted. Swiping it sideways, in either direction, dismisses its Notification when that Notification is clearable.
 _Avoid_: Notification row, alert line
 
 **Notification traits**:

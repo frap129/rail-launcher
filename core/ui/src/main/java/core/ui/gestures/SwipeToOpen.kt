@@ -8,22 +8,25 @@ import kotlin.math.min
 
 private const val VELOCITY_THRESHOLD_DP_PER_SECOND: Float = 1000f
 
-/** How the current touch relates to the Pop-up swipe gesture. */
+/** How the current touch relates to a row's horizontal swipe gesture. */
 enum class SwipeClaim {
     /** The drag has not passed touch slop yet. */
     Pending,
 
-    /** The drag is a Pop-up swipe and owns the gesture. */
+    /** The drag is a swipe and owns the gesture. */
     Claimed,
 
-    /** The drag is not a Pop-up swipe, so the row keeps its normal gestures. */
+    /** The drag is not a swipe, so the row keeps its normal gestures. */
     Rejected
 }
 
 /** The pure thresholds, offsets and gestures behind the Pop-up row swipe and the Home swipes. */
-object SwipeToOpen {
+internal object SwipeToOpen {
     const val OPEN_THRESHOLD_DP: Float = 48f
     const val MAX_OFFSET_DP: Float = 72f
+
+    /** How long a swipe's content takes to return to rest once the gesture ends. */
+    const val RELEASE_ANIMATION_MILLIS: Int = 150
 
     /** The offset the row content shows while [dxPx] toward the Rail has been dragged. */
     fun offsetFor(dxPx: Float, density: Float): Float {
@@ -42,7 +45,7 @@ object SwipeToOpen {
      */
     fun onDrag(dx: Float, dy: Float, isRtl: Boolean, railSide: RailSide, slopPx: Float): SwipeClaim {
         val towardRailDistance: Float = towardRailDx(dx = dx, isRtl = isRtl, railSide = railSide)
-        if (abs(dx) <= slopPx) {
+        if (!isPastSlop(dx = dx, slopPx = slopPx)) {
             return SwipeClaim.Pending
         }
         if (towardRailDistance <= 0f) {
@@ -51,20 +54,17 @@ object SwipeToOpen {
         return if (towardRailDistance > abs(dy)) SwipeClaim.Claimed else SwipeClaim.Rejected
     }
 
+    /** Whether a rejected Pop-up swipe still consumes its release because the drag ended sideways. */
+    fun shouldConsumeRejectedRelease(end: HorizontalSwipeEnd): Boolean =
+        end.claim == SwipeClaim.Rejected && isHorizontalDominant(dx = end.totalDx, dy = end.totalDy)
+
     /** Whether releasing a claimed drag opens the Pop-up. */
-    fun onRelease(
-        dx: Float,
-        velocityX: Float,
-        isRtl: Boolean,
-        railSide: RailSide,
-        thresholdPx: Float,
-        velocityThresholdPx: Float
-    ): Boolean {
-        val towardRailDistance: Float = towardRailDx(dx = dx, isRtl = isRtl, railSide = railSide)
-        val towardRailVelocity: Float = towardRailDx(dx = velocityX, isRtl = isRtl, railSide = railSide)
-        return towardRailDistance >= thresholdPx ||
-            (towardRailDistance > 0f && towardRailVelocity >= velocityThresholdPx)
-    }
+    fun onRelease(end: HorizontalSwipeEnd, isRtl: Boolean, railSide: RailSide): Boolean = isPastSwipeThreshold(
+        distancePx = towardRailDx(dx = end.totalDx, isRtl = isRtl, railSide = railSide),
+        velocityPx = towardRailDx(dx = end.velocityX, isRtl = isRtl, railSide = railSide),
+        thresholdPx = end.thresholdPx,
+        velocityThresholdPx = end.velocityThresholdPx
+    )
 
     /** Whether a row gesture has entered the Rail's [railBounds], staying reached once it has. */
     fun hasReachedRail(wasReached: Boolean, fingerInRoot: Offset, railBounds: Rect?): Boolean =

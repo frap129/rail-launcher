@@ -3758,6 +3758,65 @@ class LauncherViewModelTest {
     }
 
     @Test
+    fun `dismisses a Home preview's notification through the shared action handler`() = runTest {
+        val inputApp: App = createApp(name = "Messages", packageName = SUMMARY_PACKAGE_NAME)
+        val inputNotification: NotificationSnapshot = createNotificationSnapshot(packageName = SUMMARY_PACKAGE_NAME)
+        mockFavoritesFixture.state.setFavorites(listOf(inputApp))
+        mockFavoritesFixture.state.setLoaded(true)
+        val viewModel: LauncherViewModel = createViewModel(
+            mockNotificationSource = FakeNotificationSource(notifications = listOf(inputNotification))
+        )
+
+        viewModel.uiState.test {
+            awaitNotificationPreview(key = inputApp.key, expected = NotificationPreview(newest = inputNotification, olderCount = 0))
+        }
+
+        viewModel.onDismissNotification(key = inputNotification.key)
+        advanceUntilIdle()
+        coVerify(exactly = 1) { mockNotificationActionHandler.dismiss(key = inputNotification.key) }
+    }
+
+    @Test
+    fun `shows the next preview after a dismiss and the plain row after the last`() = runTest {
+        val inputApp: App = createApp(name = "Messages", packageName = SUMMARY_PACKAGE_NAME)
+        val inputOlder: NotificationSnapshot = createNotificationSnapshot(packageName = SUMMARY_PACKAGE_NAME, postTime = 1_000L)
+        val inputNewest: NotificationSnapshot = createNotificationSnapshot(
+            key = "newest",
+            packageName = SUMMARY_PACKAGE_NAME,
+            postTime = 2_000L
+        )
+        val mockNotificationSource: FakeNotificationSource = FakeNotificationSource(notifications = listOf(inputOlder, inputNewest))
+        val mockDismissHandler: INotificationActionHandler = mockk(relaxed = true)
+        coEvery { mockDismissHandler.dismiss(any()) } coAnswers {
+            val inputKey: String = firstArg()
+            mockNotificationSource.setNotifications(
+                mockNotificationSource.currentNotifications().filterNot { notification -> notification.key == inputKey }
+            )
+        }
+        mockFavoritesFixture.state.setFavorites(listOf(inputApp))
+        mockFavoritesFixture.state.setLoaded(true)
+        val viewModel: LauncherViewModel = createViewModel(
+            mockNotificationSource = mockNotificationSource,
+            mockNotificationActionHandler = mockDismissHandler
+        )
+
+        viewModel.uiState.test {
+            awaitNotificationPreview(key = inputApp.key, expected = NotificationPreview(newest = inputNewest, olderCount = 1))
+
+            viewModel.onDismissNotification(key = inputNewest.key)
+            advanceUntilIdle()
+            awaitNotificationPreview(key = inputApp.key, expected = NotificationPreview(newest = inputOlder, olderCount = 0))
+
+            viewModel.onDismissNotification(key = inputOlder.key)
+            advanceUntilIdle()
+            awaitNoNotificationPreviews()
+        }
+
+        coVerify(exactly = 1) { mockDismissHandler.dismiss(key = inputNewest.key) }
+        coVerify(exactly = 1) { mockDismissHandler.dismiss(key = inputOlder.key) }
+    }
+
+    @Test
     fun `leaves silent, ongoing and media-style notifications out of previews`() = runTest {
         val inputApp: App = createApp(name = "Messages", packageName = SUMMARY_PACKAGE_NAME)
         mockFavoritesFixture.state.setFavorites(listOf(inputApp))
@@ -6356,6 +6415,8 @@ private class FakeNotificationSource(hasAccess: Boolean = true, notifications: L
     fun setNotifications(notifications: List<NotificationSnapshot>) {
         mutableNotifications.value = notifications
     }
+
+    fun currentNotifications(): List<NotificationSnapshot> = mutableNotifications.value
 
     override fun refreshAccess() = Unit
 

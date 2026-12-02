@@ -108,6 +108,7 @@ fun createNotificationSnapshot(
     body: String = "Body",
     expandedBody: String = body,
     actions: List<NotificationAction> = emptyList(),
+    isClearable: Boolean = true,
     traits: NotificationTraits = NotificationTraits()
 ): NotificationSnapshot = NotificationSnapshot(
     key = key,
@@ -118,6 +119,6 @@ fun createNotificationSnapshot(
     body = body,
     expandedBody = expandedBody,
     actions = actions,
-    isClearable = true,
+    isClearable = isClearable,
     traits = traits
 )

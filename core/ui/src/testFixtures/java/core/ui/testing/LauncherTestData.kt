@@ -39,6 +39,7 @@ fun createLauncherItemActions(railSide: RailSide = RailSide.DEFAULT): LauncherIt
     onItemOpenPopup = { _, _ -> },
     onItemAnchorChanged = { _, _ -> },
     onOpenNotification = { _ -> },
+    onDismissNotification = { _ -> },
     privateSpaceActions = PrivateSpaceActions(onUnlock = {}, onLock = {}, onSettings = null),
     railBounds = { null },
     railSide = railSide
