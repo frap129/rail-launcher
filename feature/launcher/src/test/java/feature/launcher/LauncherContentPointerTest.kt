@@ -119,7 +119,7 @@ class LauncherContentPointerTest {
         assertTrue(actualFirstVisibleItemIndex > 0 || actualFirstVisibleItemOffset > 0)
 
         composeRule.runOnIdle {
-            actualHome = actualHome.copy(notificationPreviews = notificationPreviews(inputFavorites))
+            actualHome = actualHome.copy(notifications = actualHome.notifications.copy(previews = notificationPreviews(inputFavorites)))
         }
         composeRule.waitForIdle()
 

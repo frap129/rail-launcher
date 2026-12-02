@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import core.data.launchables.model.Launchable
+import core.data.notifications.NotificationIdentity
+import core.data.notifications.identity
 import core.data.popups.appOwner
 import core.data.prefs.RailSide
 import core.ui.popups.PopupAnchor
@@ -67,16 +69,16 @@ fun PopupHost(
     val isRtl: Boolean = LocalLayoutDirection.current == LayoutDirection.Rtl
     val popupState: PopupUiState by viewModel.popupState.collectAsState()
     val resizeState: ResizeState? by viewModel.resizeState.collectAsState()
-    val expandedNotificationKeys: Set<String> by viewModel.expandedNotificationKeys.collectAsState()
-    val sentNotificationKeys: Set<String> by viewModel.sentNotificationKeys.collectAsState()
+    val expandedNotificationIdentities: Set<NotificationIdentity> by viewModel.expandedNotificationIdentities.collectAsState()
+    val sentNotificationIdentities: Set<NotificationIdentity> by viewModel.sentNotificationIdentities.collectAsState()
     val notificationActions: PopupNotificationActions = remember(viewModel) {
         PopupNotificationActions(
             onOpen = { snapshot -> viewModel.onOpenNotification(key = snapshot.key) },
             onDismiss = { snapshot -> viewModel.onDismissNotification(key = snapshot.key) },
             onToggleExpanded = { snapshot -> viewModel.toggleNotificationExpanded(key = snapshot.key) },
-            onAction = { snapshot, index -> viewModel.runNotificationAction(key = snapshot.key, index = index) },
+            onAction = { snapshot, index -> viewModel.runNotificationAction(identity = snapshot.identity, index = index) },
             onReply = { snapshot, index, reply ->
-                viewModel.runNotificationAction(key = snapshot.key, index = index, replyText = reply)
+                viewModel.runNotificationAction(identity = snapshot.identity, index = index, replyText = reply)
             }
         )
     }
@@ -157,8 +159,8 @@ fun PopupHost(
                 widget = displayState.widget,
                 nowMillis = displayState.nowMillis,
                 resize = resizeState,
-                expandedNotificationKeys = expandedNotificationKeys,
-                sentNotificationKeys = sentNotificationKeys,
+                expandedNotificationIdentities = expandedNotificationIdentities,
+                sentNotificationIdentities = sentNotificationIdentities,
                 notificationActions = notificationActions,
                 onHeaderClick = headerClick,
                 onShortcutClick = { shortcut -> onLaunch(shortcut) },

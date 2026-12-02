@@ -148,6 +148,7 @@ internal fun LauncherContent(
                 onItemAnchorChanged = onItemAnchorChanged,
                 onOpenNotification = viewModel::onOpenNotification,
                 onDismissNotification = viewModel::onDismissNotification,
+                onReplyNotification = viewModel::onReplyNotification,
                 privateSpaceActions = PrivateSpaceActions(
                     onUnlock = viewModel::requestPrivateSpaceUnlock,
                     onLock = viewModel::lockPrivateSpace,

@@ -25,7 +25,6 @@ import androidx.compose.material3.Icon as MaterialIcon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -40,7 +39,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,11 +65,12 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.solid.ArrowUp
 import compose.icons.fontawesomeicons.solid.ChevronDown
 import core.data.icons.model.Icon
 import core.data.notifications.NotificationAction
+import core.data.notifications.NotificationIdentity
 import core.data.notifications.NotificationSnapshot
+import core.data.notifications.identity
 import core.data.popups.PopupContent
 import core.data.popups.PopupEmptyReason
 import core.data.popups.PopupHeader
@@ -81,9 +80,10 @@ import core.ui.R as CoreUiR
 import core.ui.composables.SheetDragHandle
 import core.ui.composables.iconColorFilter
 import core.ui.composables.suspendedIconColorFilter
-import core.ui.composables.tracksTextFieldFocus
 import core.ui.layout.compactIconSize
 import core.ui.layout.minTouchTargetSize
+import core.ui.notifications.NotificationReplyField
+import core.ui.notifications.NotificationSentLabel
 import core.ui.util.consumeTouches
 import core.ui.util.performLongPressHaptic
 import core.ui.widgets.AppWidgetContent
@@ -110,7 +110,6 @@ private const val NOTIFICATION_BODY_LINES: Int = 1
 private const val NOTIFICATION_EXPANDED_BODY_LINES: Int = 8
 private const val NOTIFICATION_EXPANDED_CHEVRON_DEGREES: Float = 180f
 private const val MAX_VISIBLE_NOTIFICATION_ACTIONS: Int = 3
-private const val NOTIFICATION_REPLY_MAX_LINES: Int = 3
 private val shortcutRowHeight = 48.dp
 private val shortcutHorizontalPadding = 16.dp
 private val shortcutIconGap = 16.dp
@@ -150,8 +149,8 @@ fun PopupCard(
     widget: PopupWidgetState?,
     nowMillis: Long,
     resize: ResizeState?,
-    expandedNotificationKeys: Set<String>,
-    sentNotificationKeys: Set<String>,
+    expandedNotificationIdentities: Set<NotificationIdentity>,
+    sentNotificationIdentities: Set<NotificationIdentity>,
     notificationActions: PopupNotificationActions,
     onHeaderClick: (() -> Unit)?,
     onShortcutClick: (ShortcutLaunchable) -> Unit,
@@ -260,8 +259,8 @@ fun PopupCard(
                             isIndented = false
                         ),
                         nowMillis = nowMillis,
-                        expandedNotificationKeys = expandedNotificationKeys,
-                        sentNotificationKeys = sentNotificationKeys,
+                        expandedNotificationIdentities = expandedNotificationIdentities,
+                        sentNotificationIdentities = sentNotificationIdentities,
                         actions = notificationActions
                     )
                     if (content.ownerNotifications.isNotEmpty() && (content.shortcuts.isNotEmpty() || content.items.isNotEmpty())) {
@@ -288,8 +287,8 @@ fun PopupCard(
                                 isIndented = true
                             ),
                             nowMillis = nowMillis,
-                            expandedNotificationKeys = expandedNotificationKeys,
-                            sentNotificationKeys = sentNotificationKeys,
+                            expandedNotificationIdentities = expandedNotificationIdentities,
+                            sentNotificationIdentities = sentNotificationIdentities,
                             actions = notificationActions
                         )
                     }
@@ -432,8 +431,8 @@ private fun PopupDivider() {
 private fun NotificationRows(
     ui: NotificationRowsUi,
     nowMillis: Long,
-    expandedNotificationKeys: Set<String>,
-    sentNotificationKeys: Set<String>,
+    expandedNotificationIdentities: Set<NotificationIdentity>,
+    sentNotificationIdentities: Set<NotificationIdentity>,
     actions: PopupNotificationActions
 ) {
     ui.notifications.forEach { snapshot ->
@@ -445,8 +444,8 @@ private fun NotificationRows(
                     icon = ui.icon,
                     isSuspended = ui.isSuspended,
                     nowMillis = nowMillis,
-                    isExpanded = snapshot.key in expandedNotificationKeys,
-                    isReplySent = snapshot.key in sentNotificationKeys,
+                    isExpanded = snapshot.identity in expandedNotificationIdentities,
+                    isReplySent = snapshot.identity in sentNotificationIdentities,
                     isIndented = ui.isIndented,
                     actions = actions
                 )
@@ -625,12 +624,7 @@ private fun NotificationExpandedContent(row: NotificationRowUi, actionLayout: No
         }
         if (actionLayout.replyIndex >= 0) {
             if (row.isReplySent) {
-                Text(
-                    modifier = Modifier.padding(vertical = notificationVerticalPadding),
-                    text = stringResource(CoreUiR.string.notification_sent),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                NotificationSentLabel(modifier = Modifier.padding(vertical = notificationVerticalPadding))
             } else {
                 NotificationReplyField(onSend = { reply -> row.actions.onReply(snapshot, actionLayout.replyIndex, reply) })
             }
@@ -646,35 +640,6 @@ private fun NotificationExpandedContent(row: NotificationRowUi, actionLayout: No
             },
             onDismiss = { showActionSheet = false }
         )
-    }
-}
-
-@Composable
-private fun NotificationReplyField(onSend: (String) -> Unit) {
-    var replyText: String by rememberSaveable { mutableStateOf("") }
-    val sendLabel: String = stringResource(CoreUiR.string.notification_send)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
-            modifier = Modifier.weight(1f).tracksTextFieldFocus(),
-            value = replyText,
-            onValueChange = { value -> replyText = value },
-            placeholder = { Text(text = stringResource(CoreUiR.string.notification_reply_hint)) },
-            maxLines = NOTIFICATION_REPLY_MAX_LINES
-        )
-        IconButton(
-            onClick = {
-                if (replyText.isNotBlank()) {
-                    onSend(replyText)
-                    replyText = ""
-                }
-            },
-            enabled = replyText.isNotBlank()
-        ) {
-            MaterialIcon(
-                imageVector = FontAwesomeIcons.Solid.ArrowUp,
-                contentDescription = sendLabel
-            )
-        }
     }
 }
 

@@ -9,8 +9,9 @@ import core.data.launchables.ILaunchableRepository
 import core.data.launchables.model.Launchable
 import core.data.notifications.INotificationActionHandler
 import core.data.notifications.INotificationSource
-import core.data.notifications.NotificationActionResult
+import core.data.notifications.NotificationIdentity
 import core.data.notifications.NotificationSnapshot
+import core.data.notifications.identity
 import core.data.notifications.notificationsWhileEnabled
 import core.data.popups.EMPTY_SHORTCUTS
 import core.data.popups.HiddenShortcutIds
@@ -52,7 +53,8 @@ import core.data.widgets.stackResizeBounds
 import core.ui.R as CoreUiR
 import core.ui.layout.HomeEditMode
 import core.ui.layout.HomeEditState
-import core.ui.notifications.toWidgetEvent
+import core.ui.notifications.SentNotifications
+import core.ui.notifications.runNotificationAction
 import core.ui.popups.IPopupCard
 import core.ui.popups.IPopupCollaborators
 import core.ui.popups.IPopupSession
@@ -83,7 +85,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -168,6 +169,11 @@ class PopupCardViewModel(
 
     /** Events the Pop-up asks the Activity to run. */
     val events: Flow<WidgetEvent> = widgetEvents.flow
+
+    private val notificationEventChannel: EventChannel<WidgetEvent> = EventChannel()
+
+    /** The failure messages the Pop-up's Notifications raise, such as a reply that could not be sent. */
+    val notificationEvents: Flow<WidgetEvent> = notificationEventChannel.flow
 
     /** The App Widget picker and result callbacks the open Pop-up drives. */
     val widgetFlow: PopupWidgetFlow = PopupWidgetFlow()
@@ -272,7 +278,7 @@ class PopupCardViewModel(
 
     private val notificationExpansion: MutableStateFlow<Map<String, Boolean>> = MutableStateFlow(emptyMap())
 
-    private val sentNotifications: MutableStateFlow<Set<String>> = MutableStateFlow(emptySet())
+    private val sentNotifications: SentNotifications = SentNotifications()
 
     internal val popupState: StateFlow<PopupUiState> = combine(
         openRequest,
@@ -317,20 +323,21 @@ class PopupCardViewModel(
         initialValue = PopupUiState.Closed
     )
 
-    /** The notification keys shown expanded: the owner's rows start open, member rows start collapsed. */
-    internal val expandedNotificationKeys: StateFlow<Set<String>> = combine(popupState, notificationExpansion) { state, expansion ->
-        val open: PopupUiState.Open = state as? PopupUiState.Open ?: return@combine emptySet()
-        open.content.notificationRows()
-            .filter { expansionItem -> expansionItem.snapshot.isExpandable && expansionItem.isExpanded(expansion) }
-            .mapTo(mutableSetOf()) { expansionItem -> expansionItem.snapshot.key }
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(WHILE_SUBSCRIBED_TIMEOUT_MS),
-        initialValue = emptySet()
-    )
+    /** The Notification identities shown expanded: the owner's rows start open, member rows start collapsed. */
+    internal val expandedNotificationIdentities: StateFlow<Set<NotificationIdentity>> =
+        combine(popupState, notificationExpansion) { state, expansion ->
+            val open: PopupUiState.Open = state as? PopupUiState.Open ?: return@combine emptySet()
+            open.content.notificationRows()
+                .filter { expansionItem -> expansionItem.snapshot.isExpandable && expansionItem.isExpanded(expansion) }
+                .mapTo(mutableSetOf()) { expansionItem -> expansionItem.snapshot.identity }
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(WHILE_SUBSCRIBED_TIMEOUT_MS),
+            initialValue = emptySet()
+        )
 
-    /** The notification keys whose inline reply was delivered, shown as Sent. */
-    internal val sentNotificationKeys: StateFlow<Set<String>> = sentNotifications.asStateFlow()
+    /** The Notification posts whose inline reply was delivered, shown as Sent. */
+    internal val sentNotificationIdentities: StateFlow<Set<NotificationIdentity>> = sentNotifications.sentIdentities
 
     internal val menuState: StateFlow<PopupMenuState> = combine(
         popupState,
@@ -451,7 +458,7 @@ class PopupCardViewModel(
         menuTarget.value = null
         session.onCardOpened()
         notificationExpansion.value = emptyMap()
-        sentNotifications.value = emptySet()
+        sentNotifications.clearSent()
         cardShortcuts.value = EMPTY_SHORTCUTS
         openRequest.value = OpenRequest(target = target, anchor = anchor)
         return true
@@ -475,7 +482,7 @@ class PopupCardViewModel(
         finishResize()
         menuTarget.value = null
         notificationExpansion.value = emptyMap()
-        sentNotifications.value = emptySet()
+        sentNotifications.clearSent()
         openRequest.value = null
         if (addFlowController.state.value == AddWidgetFlowState.Idle) {
             clearReopenKeys()
@@ -530,19 +537,20 @@ class PopupCardViewModel(
         notificationExpansion.update { current -> current + (key to !isExpanded) }
     }
 
-    /** Runs [key]'s action [index], filling [replyText] into its RemoteInput when the action takes one. */
-    internal fun runNotificationAction(key: String, index: Int, replyText: String? = null) {
+    /** Runs [identity]'s action [index], filling [replyText] into its RemoteInput when the action takes one. */
+    internal fun runNotificationAction(identity: NotificationIdentity, index: Int, replyText: String? = null) {
         if (openShortcutTarget() == null) {
             Timber.w("Ignoring a notification action without an open Pop-up")
             return
         }
         viewModelScope.launch {
-            val result: NotificationActionResult =
-                notificationActionHandler.runAction(key = key, index = index, replyText = replyText)
-            if (result == NotificationActionResult.ReplySent) {
-                sentNotifications.update { keys -> keys + key }
-            }
-            result.toWidgetEvent()?.let { event -> widgetEvents.send(event) }
+            notificationActionHandler.runNotificationAction(
+                identity = identity,
+                index = index,
+                replyText = replyText,
+                onSent = sentNotifications::markSent,
+                onEvent = { event -> notificationEventChannel.send(event) }
+            )
         }
     }
 

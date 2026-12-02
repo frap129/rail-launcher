@@ -82,8 +82,8 @@ class HomeRoleEmptyStateTest : PopupTestBase() {
                 widget = null,
                 nowMillis = 0L,
                 resize = null,
-                expandedNotificationKeys = emptySet(),
-                sentNotificationKeys = emptySet(),
+                expandedNotificationIdentities = emptySet(),
+                sentNotificationIdentities = emptySet(),
                 notificationActions = PopupNotificationActions(
                     onOpen = {},
                     onDismiss = {},

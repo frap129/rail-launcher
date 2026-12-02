@@ -1,14 +1,16 @@
 package core.ui.composables
 
-import core.ui.notifications.notificationPreviewText
-import core.ui.notifications.NotificationPreviewText
+import core.ui.notifications.notificationPreviewUi
+import core.ui.notifications.NotificationPreviewUi
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
 import core.data.folders.Folder
 import core.data.launchables.model.Launchable
+import core.data.notifications.NotificationIdentity
 import core.data.notifications.NotificationPreview
+import core.data.notifications.identity
 import core.data.prefs.RailSide
 import core.ui.R
 import core.ui.layout.favoritesContentPadding
@@ -54,15 +56,18 @@ fun HomeItem(
     folderSummaryLine: String? = null,
     notificationPreview: NotificationPreview? = null,
     nowMillis: Long = 0L,
+    sentNotifications: Set<NotificationIdentity> = emptySet(),
     accessibilityAnnouncement: String? = null,
     onIconSettled: (() -> Unit)? = null
 ) {
-    val previewText: NotificationPreviewText? = notificationPreview?.let { preview ->
-        notificationPreviewText(
+    val previewUi: NotificationPreviewUi? = notificationPreview?.let { preview ->
+        notificationPreviewUi(
             preview = preview,
             nowMillis = nowMillis,
+            isReplySent = preview.newest.identity in sentNotifications,
             onOpen = { itemActions.onOpenNotification(preview.newest.key) },
-            onDismiss = { itemActions.onDismissNotification(preview.newest.key) }
+            onDismiss = { itemActions.onDismissNotification(preview.newest.key) },
+            onReply = { reply -> itemActions.onReplyNotification(reply) }
         )
     }
     LauncherItem(
@@ -74,8 +79,8 @@ fun HomeItem(
         popupRow = PopupRow.Home,
         itemActions = itemActions,
         secondaryText = folderSummaryLine,
-        notificationPreview = previewText,
-        showFolderSummaryChevron = item is Folder && previewText == null && folderSummaryLine != null,
+        notificationPreview = previewUi,
+        showFolderSummaryChevron = item is Folder && previewUi == null && folderSummaryLine != null,
         accessibilityAnnouncement = accessibilityAnnouncement,
         menuSuggestion = menuSuggestion,
         onIconSettled = onIconSettled,
