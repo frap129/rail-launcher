@@ -1093,6 +1093,49 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
+    fun `adds the Icon size defaulting to the default size and keeps the Appearance settings`() {
+        withDatabase(
+            name = "migration-42-43-test",
+            version = 42,
+            createTables = { db -> db.createVersion42AppearanceSettingsRow() }
+        ) { db ->
+            MIGRATION_42_43.migrate(db)
+
+            assertEquals(
+                listOf(
+                    "id",
+                    AppearanceSettings.COLUMN_THEME_MODE,
+                    AppearanceSettings.COLUMN_TEXT_COLOR,
+                    AppearanceSettings.COLUMN_TEXT_SIZE,
+                    AppearanceSettings.COLUMN_ACCENT_COLOR,
+                    AppearanceSettings.COLUMN_FONT_ID,
+                    "two_font_mode",
+                    "decorative_font_id",
+                    AppearanceSettings.COLUMN_ICON_SIZE
+                ),
+                db.columnNames(table = AppearanceSettings.TABLE_NAME)
+            )
+            assertEquals(
+                TableColumn(AppearanceSettings.COLUMN_ICON_SIZE, "TEXT", true, false),
+                db.tableColumn(table = AppearanceSettings.TABLE_NAME, name = AppearanceSettings.COLUMN_ICON_SIZE)
+            )
+            assertEquals("DEFAULT", db.iconSize())
+            assertEquals(ThemeMode.LIGHT.name, db.themeMode())
+            assertEquals(TextColor.WHITE.name, db.textColor())
+            assertEquals(115, db.textSize())
+            assertEquals("SPACE_GROTESK", db.fontId())
+            assertEquals(true, db.twoFontMode())
+            assertEquals("FRAUNCES", db.decorativeFontId())
+            assertEquals(TEST_ACCENT_COLOR.argb, db.accentColor())
+        }
+    }
+
+    @Test
+    fun `opens a version 42 database with Room after adding the Icon size`() {
+        assertOpensAfterMigration(version = 42)
+    }
+
+    @Test
     fun `opens a main database with Room after migrating it to the current version`() {
         assertOpensAfterMigration(version = SEARCH_ENTRIES_DATABASE_VERSION)
     }
@@ -1336,12 +1379,32 @@ private fun appearanceSettingsColumnsBeforeFont(): List<AppearanceSettingsColumn
     )
 )
 
-/** Creates the Appearance settings table as version 41 stores it, with a Font row the Two-font migration keeps. */
-private fun SupportSQLiteDatabase.createVersion41AppearanceSettingsRow() {
-    val columns: List<AppearanceSettingsColumn> = appearanceSettingsColumnsBeforeFont() + AppearanceSettingsColumn(
+/** The Appearance settings columns versions 41 and 42 share, filled with the migration-test values. */
+private fun appearanceSettingsColumnsBeforeTwoFont(): List<AppearanceSettingsColumn> =
+    appearanceSettingsColumnsBeforeFont() + AppearanceSettingsColumn(
         name = AppearanceSettings.COLUMN_FONT_ID,
         definition = "TEXT NOT NULL DEFAULT 'SYSTEM'",
         value = "'SPACE_GROTESK'"
+    )
+
+/** Creates the Appearance settings table as version 41 stores it, with a Font row the Two-font migration keeps. */
+private fun SupportSQLiteDatabase.createVersion41AppearanceSettingsRow() {
+    createAppearanceSettingsRow(*appearanceSettingsColumnsBeforeTwoFont().toTypedArray())
+}
+
+/** Creates the Appearance settings table as version 42 stores it, with the settings the Icon size migration keeps. */
+private fun SupportSQLiteDatabase.createVersion42AppearanceSettingsRow() {
+    val columns: List<AppearanceSettingsColumn> = appearanceSettingsColumnsBeforeTwoFont() + listOf(
+        AppearanceSettingsColumn(
+            name = AppearanceSettings.COLUMN_TWO_FONT_MODE,
+            definition = "INTEGER NOT NULL DEFAULT 0",
+            value = "1"
+        ),
+        AppearanceSettingsColumn(
+            name = AppearanceSettings.COLUMN_DECORATIVE_FONT_ID,
+            definition = "TEXT",
+            value = "'FRAUNCES'"
+        )
     )
     createAppearanceSettingsRow(*columns.toTypedArray())
 }
@@ -1428,6 +1491,8 @@ private fun SupportSQLiteDatabase.textColor(): String =
     appearanceColumnValue(column = AppearanceSettings.COLUMN_TEXT_COLOR) { getString(0) }
 
 private fun SupportSQLiteDatabase.textSize(): Int = appearanceColumnValue(column = AppearanceSettings.COLUMN_TEXT_SIZE) { getInt(0) }
+
+private fun SupportSQLiteDatabase.iconSize(): String = appearanceColumnValue(column = AppearanceSettings.COLUMN_ICON_SIZE) { getString(0) }
 
 private fun SupportSQLiteDatabase.fontId(): String = appearanceColumnValue(column = AppearanceSettings.COLUMN_FONT_ID) { getString(0) }
 

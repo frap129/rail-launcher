@@ -23,8 +23,8 @@ import core.ui.composables.SearchContactsSwitchRow
 import core.ui.composables.SearchWebSuggestionsSwitchRow
 import core.ui.composables.SettingsActionRow
 import core.ui.composables.SettingsSwitchRow
-import core.ui.composables.SingleChoiceDialog
 import core.ui.composables.SingleChoiceOption
+import core.ui.composables.SingleChoiceSettingsRow
 import core.ui.model.data.SEARCH_ENTRY_URI
 import core.util.SEARCH_TEMPLATE_PLACEHOLDER
 import core.util.isValidSearchTemplate
@@ -34,7 +34,6 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun SearchSettingsScreen(viewModel: SettingsViewModel = koinViewModel()) {
     val uiState: SettingsUiState by viewModel.uiState.collectAsState()
-    var isChoosingEngine: Boolean by remember { mutableStateOf(false) }
     var isEditingCustomEngine: Boolean by remember { mutableStateOf(false) }
     LazyColumn {
         item {
@@ -118,10 +117,13 @@ fun SearchSettingsScreen(viewModel: SettingsViewModel = koinViewModel()) {
             )
         }
         item {
-            SettingsActionRow(
+            SingleChoiceSettingsRow(
                 title = stringResource(R.string.search_engine),
                 value = stringResource(uiState.searchEngine.labelResource()),
-                onClick = { isChoosingEngine = true }
+                selected = uiState.searchEngine,
+                options = SearchEngine.selectable
+                    .map { engine -> SingleChoiceOption(value = engine, label = stringResource(engine.labelResource())) },
+                onSelect = viewModel::setSearchEngine
             )
         }
         item {
@@ -139,19 +141,6 @@ fun SearchSettingsScreen(viewModel: SettingsViewModel = koinViewModel()) {
                 }
             )
         }
-    }
-    if (isChoosingEngine) {
-        SingleChoiceDialog(
-            title = stringResource(R.string.search_engine),
-            options = SearchEngine.selectable
-                .map { engine -> SingleChoiceOption(value = engine, label = stringResource(engine.labelResource())) },
-            selected = uiState.searchEngine,
-            onSelect = { engine ->
-                viewModel.setSearchEngine(engine)
-                isChoosingEngine = false
-            },
-            onDismiss = { isChoosingEngine = false }
-        )
     }
     if (isEditingCustomEngine) {
         SearchEngineTemplateDialog(

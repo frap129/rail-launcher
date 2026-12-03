@@ -4,6 +4,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import core.data.appearance.AppearanceSettings
 import core.data.appearance.FontId
+import core.data.appearance.IconSize
 import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
@@ -352,6 +353,20 @@ val MIGRATION_41_42: Migration = object : Migration(41, 42) {
     }
 }
 
+/**
+ * Adds the Icon size to the Appearance settings, defaulting to the default Icon size and keeping
+ * the other Appearance settings.
+ */
+val MIGRATION_42_43: Migration = object : Migration(42, 43) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.addColumn(
+            table = AppearanceSettings.TABLE_NAME,
+            column = AppearanceSettings.COLUMN_ICON_SIZE,
+            definition = "TEXT NOT NULL DEFAULT '${IconSize.DEFAULT_NAME}'"
+        )
+    }
+}
+
 /** Every migration Rail applies, so [core.data.room.AppDatabase] can open any database Rail shipped. */
 val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_11_12,
@@ -384,7 +399,8 @@ val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_38_39,
     MIGRATION_39_40,
     MIGRATION_40_41,
-    MIGRATION_41_42
+    MIGRATION_41_42,
+    MIGRATION_42_43
 )
 
 /** Adds [column] to [table] with [definition], keeping every other column. */

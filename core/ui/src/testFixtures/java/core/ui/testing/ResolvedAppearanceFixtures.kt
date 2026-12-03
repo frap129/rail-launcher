@@ -5,7 +5,9 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import core.data.appearance.TextColor
+import core.ui.theme.LaunchableIconMetrics
 import core.ui.theme.ResolvedAppearance
+import core.ui.theme.defaultLaunchableIconMetrics
 
 /** Creates the resolved appearance a test composes under, overriding only the values it exercises. */
 fun createResolvedAppearance(
@@ -13,11 +15,13 @@ fun createResolvedAppearance(
     typography: Typography = Typography(),
     decorativeTypography: Typography = typography,
     textColor: TextColor = TextColor.AUTOMATIC,
-    launcherTextColor: Color = Color.White
+    launcherTextColor: Color = Color.White,
+    iconMetrics: LaunchableIconMetrics = defaultLaunchableIconMetrics
 ): ResolvedAppearance = ResolvedAppearance(
     colorScheme = colorScheme,
     typography = typography,
     decorativeTypography = decorativeTypography,
     textColor = textColor,
-    launcherTextColor = launcherTextColor
+    launcherTextColor = launcherTextColor,
+    iconMetrics = iconMetrics
 )

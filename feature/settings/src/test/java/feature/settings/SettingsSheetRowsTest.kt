@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import core.data.appearance.AccentColor
 import core.data.appearance.FontId
+import core.data.appearance.IconSize
 import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
@@ -144,11 +145,11 @@ class SettingsSheetRowsTest {
 
     @Test
     fun `shows the Font choices and reports the chosen Font`() {
-        assertFontChoice(
+        assertSingleChoiceRow(
             title = getString(R.string.font),
             selectedLabel = getString(CoreUiR.string.system_default),
             optionLabel = getString(CoreUiR.string.font_space_grotesk),
-            expectedFontId = FontId.SPACE_GROTESK,
+            expectedValue = FontId.SPACE_GROTESK,
             setContent = { onFontSelected ->
                 setAppearanceContent(
                     font = ChosenFont(fontId = FontId.SYSTEM, isUnavailable = false),
@@ -175,11 +176,11 @@ class SettingsSheetRowsTest {
 
     @Test
     fun `shows an imported Font in the Font choices and reports it`() {
-        assertFontChoice(
+        assertSingleChoiceRow(
             title = getString(R.string.font),
             selectedLabel = getString(CoreUiR.string.system_default),
             optionLabel = TEST_IMPORTED_FONT_NAME,
-            expectedFontId = TEST_IMPORTED_FONT_ID,
+            expectedValue = TEST_IMPORTED_FONT_ID,
             setContent = { onFontSelected ->
                 setAppearanceContent(
                     font = ChosenFont(fontId = FontId.SYSTEM, isUnavailable = false),
@@ -246,11 +247,11 @@ class SettingsSheetRowsTest {
 
     @Test
     fun `shows the Decorative font choices and reports the chosen Font`() {
-        assertFontChoice(
+        assertSingleChoiceRow(
             title = getString(R.string.decorative_font),
             selectedLabel = getString(CoreUiR.string.system_default),
             optionLabel = getString(CoreUiR.string.font_fraunces),
-            expectedFontId = FontId.FRAUNCES,
+            expectedValue = FontId.FRAUNCES,
             setContent = { onDecorativeFontSelected ->
                 setAppearanceContent(
                     font = ChosenFont(fontId = FontId.SPACE_GROTESK, isUnavailable = false),
@@ -380,6 +381,37 @@ class SettingsSheetRowsTest {
         setAppearanceContent(textSize = null)
 
         composeRule.onNodeWithText(getString(R.string.text_size)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `shows the Icon size choices and reports the chosen size`() {
+        assertSingleChoiceRow(
+            title = getString(R.string.icon_size),
+            selectedLabel = getString(R.string.size_small),
+            optionLabel = getString(R.string.size_large),
+            expectedValue = IconSize.LARGE,
+            setContent = { onIconSizeSelected ->
+                setAppearanceContent(
+                    iconSize = IconSize.SMALL,
+                    onIconSizeSelected = onIconSizeSelected
+                )
+            }
+        )
+    }
+
+    @Test
+    fun `shows the chosen Icon size`() {
+        setAppearanceContent(iconSize = IconSize.EXTRA_LARGE)
+
+        composeRule.showSettingsLabel(getString(R.string.icon_size))
+        composeRule.onNodeWithText(getString(R.string.size_extra_large)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `hides the Icon size until the stored settings load`() {
+        setAppearanceContent(iconSize = null)
+
+        composeRule.onNodeWithText(getString(R.string.icon_size)).assertDoesNotExist()
     }
 
     @Test
@@ -725,25 +757,25 @@ class SettingsSheetRowsTest {
     }
 
     /**
-     * Asserts the Font row [title] marks [selectedLabel] as chosen, offers [optionLabel] and
-     * reports [expectedFontId] when it is picked.
+     * Asserts the single-choice row [title] marks [selectedLabel] as chosen, offers [optionLabel]
+     * and reports [expectedValue] when it is picked.
      */
-    private fun assertFontChoice(
+    private fun <T> assertSingleChoiceRow(
         title: String,
         selectedLabel: String,
         optionLabel: String,
-        expectedFontId: FontId,
-        setContent: (onFontSelected: (FontId) -> Unit) -> Unit
+        expectedValue: T,
+        setContent: (onSelected: (T) -> Unit) -> Unit
     ) {
-        var actualFontId: FontId? = null
-        setContent { fontId -> actualFontId = fontId }
+        var actualValue: T? = null
+        setContent { value -> actualValue = value }
 
         composeRule.showSettingsLabel(title)
         composeRule.onNode(hasText(title) and hasClickAction()).performClick()
         composeRule.onNode(hasText(selectedLabel) and hasAnyAncestor(isDialog())).assertIsSelected()
         composeRule.onNode(hasText(optionLabel) and hasAnyAncestor(isDialog())).performClick()
 
-        composeRule.runOnIdle { assertEquals(expectedFontId, actualFontId) }
+        composeRule.runOnIdle { assertEquals(expectedValue, actualValue) }
     }
 
     /** Asserts the Font row [title] shows the system font and the load-failure message after [setContent]. */
@@ -759,6 +791,7 @@ class SettingsSheetRowsTest {
         themeMode: ThemeMode? = ThemeMode.DARK,
         textColor: TextColor? = TextColor.DEFAULT,
         textSize: TextSize? = TextSize.DEFAULT,
+        iconSize: IconSize? = IconSize.DEFAULT,
         font: ChosenFont? = ChosenFont(fontId = FontId.SYSTEM, isUnavailable = false),
         twoFontMode: Boolean? = false,
         decorativeFont: ChosenFont? = ChosenFont(fontId = FontId.SYSTEM, isUnavailable = false),
@@ -777,6 +810,7 @@ class SettingsSheetRowsTest {
         onThemeModeSelected: (ThemeMode) -> Unit = {},
         onTextColorSelected: (TextColor) -> Unit = {},
         onTextSizeChange: (TextSize) -> Unit = {},
+        onIconSizeSelected: (IconSize) -> Unit = {},
         onFontSelected: (FontId) -> Unit = {},
         onTwoFontModeChange: (Boolean) -> Unit = {},
         onDecorativeFontSelected: (FontId) -> Unit = {},
@@ -800,6 +834,7 @@ class SettingsSheetRowsTest {
                 themeMode = themeMode,
                 textColor = textColor,
                 textSize = textSize,
+                iconSize = iconSize,
                 font = font,
                 twoFontMode = twoFontMode,
                 decorativeFont = decorativeFont,
@@ -822,6 +857,7 @@ class SettingsSheetRowsTest {
                     onThemeModeSelected = onThemeModeSelected,
                     onTextColorSelected = onTextColorSelected,
                     onTextSizeChange = onTextSizeChange,
+                    onIconSizeSelected = onIconSizeSelected,
                     onFontSelected = onFontSelected,
                     onTwoFontModeChange = onTwoFontModeChange,
                     onDecorativeFontSelected = onDecorativeFontSelected,

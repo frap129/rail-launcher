@@ -1,7 +1,5 @@
 package core.ui.composables
 
-import androidx.compose.material3.Typography
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
@@ -12,6 +10,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import core.data.appearance.TextColor
 import core.data.testing.TEST_SDK
+import core.ui.testing.createResolvedAppearance
 import core.ui.theme.LocalResolvedAppearance
 import core.ui.theme.ProvideLauncherTextColor
 import core.ui.theme.ResolvedAppearance
@@ -65,10 +64,7 @@ class LauncherTextColorTest {
         }
     }
 
-    private fun testAppearance(): ResolvedAppearance = ResolvedAppearance(
-        colorScheme = lightColorScheme(),
-        typography = Typography(),
-        decorativeTypography = Typography(),
+    private fun testAppearance(): ResolvedAppearance = createResolvedAppearance(
         textColor = TextColor.WHITE,
         launcherTextColor = LAUNCHER_TEXT_TEST_COLOR
     )

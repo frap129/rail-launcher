@@ -66,12 +66,13 @@ import core.ui.notifications.rememberNotificationPreviewState
 import core.ui.popups.PopupAnchor
 import core.ui.popups.PopupRow
 import core.ui.popups.popupSwipe
+import core.ui.theme.LaunchableIconMetrics
+import core.ui.theme.launchableIconMetrics
 import core.ui.util.performLongPressHaptic
 import kotlin.math.roundToInt
 
 private val favoriteStarSize: Dp = 28.dp
 private val favoriteStarOutlineSize: Dp = 36.dp
-private val launchableIconCenterOffset: Dp = 32.dp
 private val folderSummaryChevronSize: Dp = 16.dp
 
 /** The test tag on a Folder row's summary chevron. */
@@ -154,6 +155,7 @@ fun LauncherItem(
 ) {
     val hapticFeedback: HapticFeedback = LocalHapticFeedback.current
     val density: Float = LocalDensity.current.density
+    val iconMetrics: LaunchableIconMetrics = launchableIconMetrics()
     val layoutDirection: LayoutDirection = LocalLayoutDirection.current
     val openPopupLabel: String = stringResource(R.string.open_popup)
     val currentItem: Launchable by rememberUpdatedState(item)
@@ -243,7 +245,7 @@ fun LauncherItem(
                 )
                 .onGloballyPositioned { coordinates ->
                     val bounds: Rect = coordinates.boundsInRoot()
-                    val iconCenterPx: Float = launchableIconCenterOffset.value * density
+                    val iconCenterPx: Float = iconMetrics.centerOffset.value * density
                     val iconCenterX: Float = if (layoutDirection == LayoutDirection.Rtl) {
                         bounds.right - iconCenterPx
                     } else {

@@ -6,6 +6,7 @@ import core.data.appearance.AccentColor
 import core.data.appearance.AppearanceSettings
 import core.data.appearance.FontId
 import core.data.appearance.IAppearanceSettingsRepository
+import core.data.appearance.IconSize
 import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
@@ -242,6 +243,31 @@ class SettingsViewModelTest {
         assertPersistsAppearanceSetting(
             persist = { setTextSize(TextSize(115)) },
             verifyCall = { setTextSize(TextSize(115)) }
+        )
+    }
+
+    @Test
+    fun `selects no Icon size before the stored one loads`() = runTest {
+        assertLeavesAppearanceSettingUnset(
+            inputSettings = AppearanceSettings(iconSize = IconSize.EXTRA_LARGE),
+            read = { iconSize }
+        )
+    }
+
+    @Test
+    fun `exposes the stored Icon size`() = runTest {
+        assertAppearanceExposesSetting(
+            expected = IconSize.EXTRA_LARGE,
+            inputSettings = AppearanceSettings(iconSize = IconSize.EXTRA_LARGE),
+            read = { iconSize }
+        )
+    }
+
+    @Test
+    fun `persists the chosen Icon size`() = runTest {
+        assertPersistsAppearanceSetting(
+            persist = { setIconSize(IconSize.SMALL) },
+            verifyCall = { setIconSize(IconSize.SMALL) }
         )
     }
 

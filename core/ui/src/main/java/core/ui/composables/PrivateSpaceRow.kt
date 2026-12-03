@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -26,17 +27,17 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.Lock
 import compose.icons.fontawesomeicons.solid.LockOpen
 import core.data.R as CoreDataR
 import core.ui.R
+import core.ui.theme.LaunchableIconMetrics
+import core.ui.theme.launchableIconMetrics
 
-/** The glyph size inside the Private Space container's circular indicator. */
-private val privateSpaceGlyphSize: Dp = 32.dp
+/** The test tag on the Private Space container's glyph, used to measure its size. */
+const val PRIVATE_SPACE_GLYPH_TEST_TAG: String = "privateSpaceGlyph"
 
 /** The actions the Private Space group offers. */
 @Immutable
@@ -96,15 +97,18 @@ internal fun PrivateSpaceActionRows(actions: PrivateSpaceActions, modifier: Modi
 private fun PrivateSpaceRowContent(imageVector: ImageVector, label: String) {
     val circleColor: Color = colorResource(CoreDataR.color.rail_icon_circle)
     val glyphColor: Color = colorResource(CoreDataR.color.rail_icon_glyph)
+    val iconMetrics: LaunchableIconMetrics = launchableIconMetrics()
     Box(
         modifier = Modifier
-            .size(launchableIconSize)
-            .padding(launchableIconPadding)
+            .size(iconMetrics.slot)
+            .padding(iconMetrics.padding)
             .background(color = circleColor, shape = CircleShape),
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            modifier = Modifier.size(privateSpaceGlyphSize),
+            modifier = Modifier
+                .size(iconMetrics.badgeGlyph)
+                .testTag(PRIVATE_SPACE_GLYPH_TEST_TAG),
             imageVector = imageVector,
             contentDescription = null,
             tint = glyphColor

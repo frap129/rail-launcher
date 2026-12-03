@@ -54,6 +54,15 @@ class IAppearanceSettingsRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
+    fun `defaults the Icon size to the default size`() = databaseTest {
+        val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
+
+        val actualSettings: AppearanceSettings = repository.appearanceSettings.first()
+
+        assertEquals("DEFAULT", actualSettings.iconSize.name)
+    }
+
+    @Test
     fun `defaults the Font to the system font`() = databaseTest {
         val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
 
@@ -131,6 +140,16 @@ class IAppearanceSettingsRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
+    fun `stores the chosen Icon size`() = databaseTest {
+        val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
+
+        repository.setIconSize(IconSize.EXTRA_LARGE)
+
+        val actualSettings: AppearanceSettings = awaitAppearanceSettings { settings -> settings.iconSize == IconSize.EXTRA_LARGE }
+        assertEquals(IconSize.EXTRA_LARGE, actualSettings.iconSize)
+    }
+
+    @Test
     fun `stores the chosen Font`() = databaseTest {
         val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
 
@@ -205,6 +224,7 @@ class IAppearanceSettingsRepositoryImplTest : InMemoryDatabaseTest() {
                 themeMode = ThemeMode.LIGHT,
                 textColor = TextColor.BLACK,
                 textSize = TextSize(115),
+                iconSize = IconSize.EXTRA_LARGE,
                 fontId = FontId.SPACE_GROTESK,
                 twoFontMode = true,
                 decorativeFontId = FontId.SPACE_GROTESK

@@ -9,13 +9,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import core.data.launchables.model.Launchable
 import core.ui.composables.LaunchableIconArtwork
 import core.ui.composables.SettingsEmptyState
+import core.ui.theme.defaultLaunchableIconMetrics
 import org.koin.androidx.compose.koinViewModel
+
+/** The test tag on a Hidden app's drawn icon, used to measure its size. */
+const val HIDDEN_APP_ICON_TEST_TAG: String = "hiddenAppIcon"
 
 /** The Hidden apps screen: every Hidden app by resolved name and icon, each with an Unhide action. */
 @Composable
@@ -47,7 +52,12 @@ private fun HiddenAppRow(launchable: Launchable, onUnhide: () -> Unit) {
     ListItem(
         headlineContent = { Text(launchable.name) },
         leadingContent = {
-            LaunchableIconArtwork(launchable = launchable, contentDescription = null)
+            LaunchableIconArtwork(
+                launchable = launchable,
+                modifier = Modifier.testTag(HIDDEN_APP_ICON_TEST_TAG),
+                contentDescription = null,
+                metrics = defaultLaunchableIconMetrics
+            )
         },
         trailingContent = {
             TextButton(

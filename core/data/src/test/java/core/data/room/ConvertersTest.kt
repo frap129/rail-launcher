@@ -2,6 +2,7 @@ package core.data.room
 
 import core.data.appearance.AccentColor
 import core.data.appearance.AccentColorPalette
+import core.data.appearance.IconSize
 import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
@@ -161,6 +162,18 @@ class ConvertersTest {
         assertEquals(inputTextSize, converters.fromIntToTextSize(converters.fromTextSizeToInt(inputTextSize)))
         assertEquals(TextSize(85), converters.fromIntToTextSize(50))
         assertEquals(TextSize(130), converters.fromIntToTextSize(200))
+    }
+
+    @Test
+    fun `round trips Icon sizes by name`() {
+        IconSize.entries.forEach { iconSize ->
+            assertEquals(iconSize, converters.fromStringToIconSize(converters.fromIconSizeToString(iconSize)))
+        }
+    }
+
+    @Test
+    fun `falls back to the default Icon size for an unknown value`() {
+        assertEquals(IconSize.DEFAULT, converters.fromStringToIconSize("UNKNOWN"))
     }
 
     @Test

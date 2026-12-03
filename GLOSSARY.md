@@ -280,6 +280,10 @@ _Avoid_: Font colour, text tint
 The Appearance setting that scales Rail's text from 85% to 130% of the system font size. It defaults to 100%, composes with the system font size, and applies live.
 _Avoid_: Font size, font scale, text scale
 
+**Icon size**:
+The Appearance setting that chooses how large a Launchable's icon draws: small, default, large or extra large. It scales the icons, row heights and label spacing on Home, in the App List and Search, and in launcher action rows, the Private Space row and its glyph, and sheet titles. Settings lists and the rename preview keep the default Icon size; it defaults to the default size, applies live, and Reset appearance restores it.
+_Avoid_: App icon size, icon scale, icon dimensions
+
 **Font**:
 The Appearance setting that chooses the typeface Rail draws its text in: the system font, a Bundled font, or an Imported font. It defaults to the system font and applies live.
 _Avoid_: Typeface, font family (when meaning the setting)
@@ -325,7 +329,7 @@ The wallpaper-derived colour scheme Rail uses while the Accent colour is Materia
 _Avoid_: Dynamic colour, Monet
 
 **Reset appearance**:
-The Appearance settings action that restores the Theme mode, Accent colour, Text colour, Text size, Font, Two-font mode and Decorative font to their defaults, while keeping the Icon pack, Custom icons, names, Imported fonts and every other setting on the Appearance screen.
+The Appearance settings action that restores the Theme mode, Accent colour, Text colour, Text size, Font, Two-font mode, Decorative font and Icon size to their defaults, while keeping the Icon pack, Custom icons, names, Imported fonts and every other setting on the Appearance screen.
 _Avoid_: Reset theme, restore look
 
 **Rotate Home**:

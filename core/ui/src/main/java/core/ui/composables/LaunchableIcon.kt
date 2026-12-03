@@ -19,8 +19,6 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import coil3.PlatformContext
 import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
@@ -30,20 +28,13 @@ import coil3.size.Size
 import core.data.icons.IHomeIconCache
 import core.data.icons.identity
 import core.data.launchables.model.Launchable
+import core.ui.theme.LaunchableIconMetrics
+import core.ui.theme.launchableIconMetrics
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 private const val NO_REVALIDATION_GENERATION: Long = 0L
-
-/** The size of a Launchable's icon in the App List and the rows that match it. */
-val launchableIconSize: Dp = 64.dp
-
-/** The padding inside a Launchable's icon slot in the App List. */
-val launchableIconPadding: Dp = 10.dp
-
-/** The size of a Launchable's drawn icon inside its slot. */
-val launchableIconArtworkSize: Dp = launchableIconSize - launchableIconPadding * 2
 
 /** The Home icon cache whose revalidations make drawn icons reload; null where icons do not come from it. */
 val LocalHomeIconCache: ProvidableCompositionLocal<IHomeIconCache?> = staticCompositionLocalOf { null }
@@ -60,29 +51,36 @@ val Launchable.iconColorFilter: ColorFilter? get() = suspendedIconColorFilter(is
 internal fun AsyncImagePainter.State.hasSettled(): Boolean =
     this is AsyncImagePainter.State.Success || this is AsyncImagePainter.State.Error
 
-/** A Launchable's icon at the launcher's standard list size; [onIconSettled] runs each time the icon load settles, whether it drew or failed. */
+/** A Launchable's icon at [metrics]; [onIconSettled] runs each time the icon load settles, whether it drew or failed. */
 @Composable
 fun LaunchableIcon(
     launchable: Launchable,
     modifier: Modifier = Modifier,
     contentDescription: String? = launchable.accessibilityName,
-    onIconSettled: (() -> Unit)? = null
+    onIconSettled: (() -> Unit)? = null,
+    metrics: LaunchableIconMetrics = launchableIconMetrics()
 ) {
-    Box(modifier = modifier.size(launchableIconSize), contentAlignment = Alignment.Center) {
-        LaunchableIconArtwork(launchable = launchable, contentDescription = contentDescription, onIconSettled = onIconSettled)
+    Box(modifier = modifier.size(metrics.slot), contentAlignment = Alignment.Center) {
+        LaunchableIconArtwork(
+            launchable = launchable,
+            contentDescription = contentDescription,
+            onIconSettled = onIconSettled,
+            metrics = metrics
+        )
     }
 }
 
-/** A Launchable's drawn icon, sized to the artwork inside the standard icon slot. */
+/** A Launchable's drawn icon, sized to the artwork inside [metrics]. */
 @Composable
 fun LaunchableIconArtwork(
     launchable: Launchable,
     modifier: Modifier = Modifier,
     contentDescription: String? = launchable.accessibilityName,
-    onIconSettled: (() -> Unit)? = null
+    onIconSettled: (() -> Unit)? = null,
+    metrics: LaunchableIconMetrics = launchableIconMetrics()
 ) {
     val generation: Long = rememberIconGeneration(identity = launchable.icon.identity)
-    val sizePx: Int = with(LocalDensity.current) { launchableIconArtworkSize.roundToPx() }
+    val sizePx: Int = with(LocalDensity.current) { metrics.artwork.roundToPx() }
     val platformContext: PlatformContext = LocalPlatformContext.current
     val request: ImageRequest = remember(platformContext, launchable.icon, sizePx) {
         ImageRequest.Builder(platformContext)
@@ -107,7 +105,7 @@ fun LaunchableIconArtwork(
     Image(
         painter = painter,
         contentDescription = contentDescription,
-        modifier = modifier.size(launchableIconArtworkSize),
+        modifier = modifier.size(metrics.artwork),
         colorFilter = launchable.iconColorFilter
     )
 }

@@ -17,6 +17,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import core.data.launchables.model.Launchable
 import core.ui.R
+import core.ui.theme.LaunchableIconMetrics
+import core.ui.theme.launchableIconMetrics
 
 /** The test tag on a sheet title's drawn icon, used to measure where the title starts. */
 const val SHEET_TITLE_ICON_TEST_TAG: String = "sheetTitleIcon"
@@ -45,6 +47,7 @@ fun SheetTitle(
         Modifier.clickable(role = Role.Button, onClick = onIconClick)
     }
     val iconDescription: String = if (onIconClick == null) launchable.accessibilityName else stringResource(R.string.change_icon)
+    val iconMetrics: LaunchableIconMetrics = launchableIconMetrics()
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Start,
@@ -52,7 +55,7 @@ fun SheetTitle(
             .fillMaxWidth()
             .padding(horizontal = sheetRowContentInset, vertical = sheetVerticalPadding)
     ) {
-        Box(modifier = Modifier.size(launchableIconSize).then(iconClickModifier), contentAlignment = Alignment.CenterStart) {
+        Box(modifier = Modifier.size(iconMetrics.slot).then(iconClickModifier), contentAlignment = Alignment.CenterStart) {
             LaunchableIconArtwork(
                 launchable = launchable,
                 modifier = Modifier.testTag(SHEET_TITLE_ICON_TEST_TAG),

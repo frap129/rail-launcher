@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasRequestFocusAction
@@ -19,6 +20,7 @@ import compose.icons.fontawesomeicons.solid.Lock
 import core.data.launchables.model.Launchable
 import core.data.launchables.model.LaunchableGroup
 import core.data.prefs.RailSide
+import core.ui.R
 import core.ui.popups.PopupRow
 import core.ui.testing.createAppListRowState
 import core.ui.testing.createLauncherItemActions
@@ -139,7 +141,7 @@ fun LauncherItemTestContent(
 fun LauncherActionRowTestContent(onClick: () -> Unit = {}) {
     LauncherActionRow(
         imageVector = FontAwesomeIcons.Solid.Lock,
-        label = "Lock Private Space",
+        label = stringResource(R.string.lock_private_space),
         onClick = onClick,
         modifier = Modifier.testTag(LAUNCHER_ACTION_ROW_TEST_TAG)
     )

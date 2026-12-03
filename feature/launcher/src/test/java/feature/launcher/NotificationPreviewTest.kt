@@ -31,6 +31,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
 import core.data.apps.model.App
 import core.data.folders.Folder
 import core.data.launchables.model.Launchable
@@ -50,7 +51,6 @@ import core.ui.composables.LAUNCHER_ROW_TEST_MODIFIER
 import core.ui.composables.LauncherItemActions
 import core.ui.composables.MenuSuggestion
 import core.ui.composables.getString
-import core.ui.composables.launchableIconSize
 import core.ui.layout.minTouchTargetSize
 import core.ui.notifications.NotificationPreviews
 import core.ui.notifications.NotificationReply
@@ -368,7 +368,7 @@ class NotificationPreviewTest {
             .fetchSemanticsNode()
             .boundsInRoot
             .height
-        val expectedMaxAffordanceHeight: Float = with(composeRule.density) { launchableIconSize.toPx() }
+        val expectedMaxAffordanceHeight: Float = with(composeRule.density) { 64.dp.toPx() }
 
         assertEquals(actualPlainHeight, actualReplyHeight, BOUNDS_TOLERANCE_PX)
         assertTrue(actualAffordanceHeight <= expectedMaxAffordanceHeight)

@@ -30,6 +30,8 @@ import core.data.testing.TEST_ICON_CENTER_PX
 import core.data.testing.TEST_ICON_SIZE_PX
 import core.data.testing.TEST_SDK
 import core.data.testing.createApp
+import core.ui.testing.createResolvedAppearance
+import core.ui.theme.LocalResolvedAppearance
 import io.mockk.every
 import io.mockk.mockk
 import java.util.concurrent.ConcurrentHashMap
@@ -116,7 +118,10 @@ class LaunchableIconRevalidationTest {
         inputColors[inputApp.icon.identity] = Color.RED
         inputColors[inputOtherApp.icon.identity] = Color.GREEN
         composeRule.setContent {
-            CompositionLocalProvider(LocalHomeIconCache provides mockHomeIconCache) {
+            CompositionLocalProvider(
+                LocalHomeIconCache provides mockHomeIconCache,
+                LocalResolvedAppearance provides createResolvedAppearance()
+            ) {
                 Column {
                     LaunchableIcon(launchable = inputApp)
                     LaunchableIcon(launchable = inputOtherApp)

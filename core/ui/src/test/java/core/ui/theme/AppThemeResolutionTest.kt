@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.sp
 import core.data.appearance.AccentColor
 import core.data.appearance.AccentColorPalette
 import core.data.appearance.AppearanceSettings
+import core.data.appearance.IconSize
 import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
@@ -177,6 +178,44 @@ class AppThemeResolutionTest {
     }
 
     @Test
+    fun `maps the Icon size to the launcher row dimensions`() {
+        val actualSmall: LaunchableIconMetrics = resolve(
+            themeMode = ThemeMode.DARK,
+            isSystemDark = false,
+            iconSize = IconSize.SMALL
+        ).iconMetrics
+        val actualDefault: LaunchableIconMetrics =
+            resolve(themeMode = ThemeMode.DARK, isSystemDark = false, iconSize = IconSize.DEFAULT).iconMetrics
+        val actualLarge: LaunchableIconMetrics = resolve(
+            themeMode = ThemeMode.DARK,
+            isSystemDark = false,
+            iconSize = IconSize.LARGE
+        ).iconMetrics
+        val actualExtraLarge: LaunchableIconMetrics =
+            resolve(themeMode = ThemeMode.DARK, isSystemDark = false, iconSize = IconSize.EXTRA_LARGE).iconMetrics
+
+        assertEquals(48f, actualSmall.slot.value, 0.001f)
+        assertEquals(7.5f, actualSmall.padding.value, 0.001f)
+        assertEquals(33f, actualSmall.artwork.value, 0.001f)
+        assertEquals(24f, actualSmall.centerOffset.value, 0.001f)
+
+        assertEquals(64f, actualDefault.slot.value, 0.001f)
+        assertEquals(10f, actualDefault.padding.value, 0.001f)
+        assertEquals(44f, actualDefault.artwork.value, 0.001f)
+        assertEquals(32f, actualDefault.centerOffset.value, 0.001f)
+
+        assertEquals(80f, actualLarge.slot.value, 0.001f)
+        assertEquals(12.5f, actualLarge.padding.value, 0.001f)
+        assertEquals(55f, actualLarge.artwork.value, 0.001f)
+        assertEquals(40f, actualLarge.centerOffset.value, 0.001f)
+
+        assertEquals(96f, actualExtraLarge.slot.value, 0.001f)
+        assertEquals(15f, actualExtraLarge.padding.value, 0.001f)
+        assertEquals(66f, actualExtraLarge.artwork.value, 0.001f)
+        assertEquals(48f, actualExtraLarge.centerOffset.value, 0.001f)
+    }
+
+    @Test
     fun `picks black launcher text for a light wallpaper scheme when hints are unknown`() {
         val actualAppearance: ResolvedAppearance = resolve(themeMode = ThemeMode.SYSTEM, isSystemDark = false)
 
@@ -244,12 +283,14 @@ class AppThemeResolutionTest {
         accentColor: AccentColor = AccentColor.MaterialYou,
         textColor: TextColor = TextColor.AUTOMATIC,
         textSize: TextSize = TextSize.DEFAULT,
+        iconSize: IconSize = IconSize.DEFAULT,
         wallpaperColorHints: Int? = null
     ): ResolvedAppearance = resolveAppearance(
         appearanceSettings = AppearanceSettings(
             themeMode = themeMode,
             textColor = textColor,
-            textSize = textSize
+            textSize = textSize,
+            iconSize = iconSize
         ).withAccentColor(accentColor),
         isSystemDark = isSystemDark,
         wallpaperColorHints = wallpaperColorHints,

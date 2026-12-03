@@ -60,12 +60,14 @@ class HomeSuggestionRowTest {
 
     private fun setRow(itemActions: LauncherItemActions) {
         composeRule.setContent {
-            HomeSuggestionRowsTestContent(
-                suggestions = listOf(inputSuggestion),
-                itemActions = itemActions,
-                isPopupSwipeEnabled = true,
-                modifier = Modifier.size(width = ROW_WIDTH, height = ROW_HEIGHT)
-            )
+            RowTestContent {
+                HomeSuggestionRowsTestContent(
+                    suggestions = listOf(inputSuggestion),
+                    itemActions = itemActions,
+                    isPopupSwipeEnabled = true,
+                    modifier = Modifier.size(width = ROW_WIDTH, height = ROW_HEIGHT)
+                )
+            }
         }
     }
 }

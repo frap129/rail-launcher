@@ -385,7 +385,9 @@ class LauncherMenuTest {
         )
         every { mockCollaborators.iconPicker } returns mockIconPicker
         composeRule.setContent {
-            LauncherMenu(viewModel = mockViewModel, collaborators = mockCollaborators, onStorePageFailed = onStorePageFailed)
+            RowTestContent {
+                LauncherMenu(viewModel = mockViewModel, collaborators = mockCollaborators, onStorePageFailed = onStorePageFailed)
+            }
         }
     }
 }
