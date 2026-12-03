@@ -10,6 +10,7 @@ import org.gradle.api.Project
 import org.gradle.api.artifacts.VersionCatalog
 import org.gradle.api.artifacts.VersionCatalogsExtension
 import org.gradle.api.logging.LogLevel
+import org.gradle.api.provider.Property
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.dependencies
 import org.gradle.kotlin.dsl.getByType
@@ -30,6 +31,9 @@ private const val ROBOLECTRIC_JVM_ARG = "--add-opens=java.base/jdk.internal.acce
 // Robolectric keeps a sandbox per test class, so the full launcher suite outgrows the 512 MB default.
 private const val UNIT_TEST_MAX_HEAP = "1g"
 
+private const val UNIT_TEST_FORKING_EXTENSION = "unitTestForking"
+private const val NO_FORKING: Long = 0
+
 private val sharedTestLibraryAliases = listOf(
     "test.junit",
     "test.kotlinx.coroutines.test",
@@ -43,7 +47,16 @@ private val unitTestLibraryAliases = sharedTestLibraryAliases + listOf(
     "test.turbine",
 )
 
+/** The test JVM forking settings a module sets; a module that sets none keeps one JVM per suite. */
+abstract class UnitTestForkingExtension {
+    /** The test classes each test JVM runs before forking, or [NO_FORKING] to never fork. */
+    abstract val classesPerFork: Property<Long>
+}
+
 internal fun configureAndroid(target: Project, commonExtension: CommonExtension) {
+    val unitTestForking: UnitTestForkingExtension =
+        target.extensions.create(UNIT_TEST_FORKING_EXTENSION, UnitTestForkingExtension::class.java)
+    unitTestForking.classesPerFork.convention(NO_FORKING)
     commonExtension.apply {
         compileSdk = COMPILE_SDK
 
@@ -64,6 +77,8 @@ internal fun configureAndroid(target: Project, commonExtension: CommonExtension)
         testOptions.unitTests.all { test ->
             test.maxHeapSize = UNIT_TEST_MAX_HEAP
             test.jvmArgs(ROBOLECTRIC_JVM_ARG)
+            // Test tasks are configured after the module sets its forking, so the value is final.
+            test.forkEvery = unitTestForking.classesPerFork.get()
         }
 
         target.extensions.configure<KotlinAndroidProjectExtension> {
