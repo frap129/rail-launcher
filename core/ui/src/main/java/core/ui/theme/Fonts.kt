@@ -5,7 +5,10 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import core.data.appearance.FontId
+import core.data.fonts.ImportedFont
+import core.data.fonts.isFontFile
 import core.ui.R
+import java.io.File
 import timber.log.Timber
 
 /** A font Rail ships with: the Font id it is chosen by, its name, its copyright holder and the family it draws text in. */
@@ -70,11 +73,30 @@ val bundledFonts: List<BundledFont> = listOf(
 /** The Bundled font [fontId] names, or null when it is not a Bundled font id. */
 fun bundledFont(fontId: FontId): BundledFont? = bundledFonts.find { font -> font.fontId == fontId }
 
-/** The font family for [fontId], or the system font when [fontId] names no Bundled font. */
-fun resolveFontFamily(fontId: FontId): FontFamily = when {
+/** Whether [fontId] names an Imported font: neither the system font nor a Bundled font. */
+fun isImportedFont(fontId: FontId): Boolean = fontId != FontId.SYSTEM && bundledFont(fontId) == null
+
+/** Whether Rail can draw [fontId]: the system font and every Bundled font can, and an Imported font while [importedFonts] lists it. */
+fun canDrawFont(fontId: FontId, importedFonts: List<ImportedFont>): Boolean =
+    !isImportedFont(fontId = fontId) || importedFonts.any { font -> font.fontId == fontId }
+
+/**
+ * The font family for [fontId]: the system font, a Bundled font, or the Imported font stored at
+ * [importedFontFile]. An Imported font whose file is missing or unreadable falls back to the system font.
+ */
+fun resolveFontFamily(fontId: FontId, importedFontFile: File? = null): FontFamily = when {
     fontId == FontId.SYSTEM -> FontFamily.Default
-    else -> bundledFont(fontId)?.fontFamily ?: run {
-        Timber.w("No Bundled font has the Font id %s", fontId.value)
-        FontFamily.Default
+    else -> bundledFont(fontId)?.fontFamily ?: importedFontFamily(fontId = fontId, importedFontFile = importedFontFile)
+}
+
+private fun importedFontFamily(fontId: FontId, importedFontFile: File?): FontFamily {
+    if (importedFontFile == null || !importedFontFile.isFile || !isFontFile(file = importedFontFile)) {
+        Timber.w("No readable file stores the Imported font %s", fontId.value)
+        return FontFamily.Default
     }
+    return runCatching { FontFamily(Font(file = importedFontFile)) }
+        .getOrElse { exception ->
+            Timber.e(exception, "Could not load the Imported font %s", fontId.value)
+            FontFamily.Default
+        }
 }

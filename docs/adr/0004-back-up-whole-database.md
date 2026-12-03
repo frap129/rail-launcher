@@ -73,3 +73,8 @@ from Android cloud backup and device transfer. That database holds the
 Last-known App list, derived and rebuildable data rather than Rail state, so
 this record's decision still covers all Rail state in `AppDatabase` and its
 backup scope does not grow.
+
+ADR 0007 (2026-12-03) excludes the private `fonts` directory that holds
+Imported fonts, because large font files could exhaust Auto Backup's per-app
+quota and drop the whole backup. This record's default file include still
+covers Rail's other private files, such as Gallery Custom icons.

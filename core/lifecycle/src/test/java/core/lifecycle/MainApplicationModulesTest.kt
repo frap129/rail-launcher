@@ -2,6 +2,8 @@ package core.lifecycle
 
 import core.data.cleanup.IStaleKeyCleanup
 import core.data.cleanup.IStoredKeyClassifier
+import core.data.fonts.IImportedFontImporter
+import core.data.fonts.IImportedFontStore
 import core.data.icons.IIconImageImporter
 import core.data.icons.IIconImageStore
 import core.data.icons.IIconPackSource
@@ -52,6 +54,8 @@ class MainApplicationModulesTest {
         assertNotNull(koin.get<IIconPackSource>())
         assertNotNull(koin.get<IIconImageStore>())
         assertNotNull(koin.get<IIconImageImporter>())
+        assertNotNull(koin.get<IImportedFontStore>())
+        assertNotNull(koin.get<IImportedFontImporter>())
         assertNotNull(koin.get<IPrivateSpaceStatus>())
         assertNotNull(koin.get<ILaunchableRepository>())
         assertNotNull(koin.get<IShortcutListener>())

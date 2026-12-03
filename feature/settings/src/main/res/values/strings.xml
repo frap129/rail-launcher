@@ -29,7 +29,7 @@
     <string name="reset_appearance">Reset appearance</string>
     <string name="reset_appearance_title">Reset appearance?</string>
     <string name="reset_appearance_body">Theme mode, Accent colour, Text colour, Text size and font settings return to their
-        defaults. Your Icon pack, custom icons, names and other settings are kept.</string>
+        defaults. Your Icon pack, custom icons, names, imported fonts and other settings are kept.</string>
     <string name="rotate_home">Rotate Home</string>
     <string name="rotate_home_forced_summary">Android always rotates large screens</string>
     <string name="app_list_order">App List order</string>
@@ -189,6 +189,13 @@
     <string name="bundled_fonts">Bundled fonts</string>
     <string name="bundled_font_licence">%1$s\nLicensed under the %2$s.</string>
     <string name="font">Font</string>
+    <string name="import_font_file">Import font file</string>
+    <string name="import_font_file_summary">Add your own .ttf or .otf file to the Font choices</string>
+    <string name="import_font_failed">This file is not a font Rail can read</string>
+    <string name="import_font_too_large">This font file is too large</string>
+    <string name="imported_fonts">Imported fonts</string>
+    <string name="imported_font">Imported font</string>
+    <string name="font_unavailable">The chosen font could not be loaded. Rail is using the system font.</string>
     <string name="sil_open_font_licence" translatable="false">SIL Open Font License 1.1</string>
     <string name="unhide">Unhide</string>
     <string name="unhide_app">Unhide %1$s</string>

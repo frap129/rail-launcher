@@ -11,6 +11,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -22,6 +23,9 @@ import core.data.appearance.AppearanceSettings
 import core.data.appearance.IAppearanceSettingsRepository
 import core.data.appearance.TextColor
 import core.data.appearance.ThemeMode
+import core.data.fonts.IImportedFontStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
 private const val ACCENT_CONTAINER_ALPHA: Float = 0.16f
@@ -154,9 +158,19 @@ private fun Color.legibleAccentOn(backgrounds: List<Color>): Color {
 @Composable
 fun AppTheme(wallpaperColorHints: Int? = null, content: @Composable () -> Unit) {
     val appearanceSettingsRepository: IAppearanceSettingsRepository = koinInject()
+    val importedFontStore: IImportedFontStore = koinInject()
     val appearanceSettings: AppearanceSettings? by appearanceSettingsRepository.appearanceSettings
         .collectAsState(initial = null)
     val storedSettings: AppearanceSettings = appearanceSettings ?: return
+    val typography: Typography? by produceState<Typography?>(initialValue = null, storedSettings.fontId) {
+        value = withContext(Dispatchers.IO) {
+            getTypography(
+                fontId = storedSettings.fontId,
+                importedFontFile = importedFontStore.fontFile(fontId = storedSettings.fontId)
+            )
+        }
+    }
+    val resolvedTypography: Typography = typography ?: return
     val context = LocalContext.current
     val wallpaperLightColorScheme: ColorScheme = remember(context, wallpaperColorHints) {
         dynamicLightColorScheme(context).copy(background = Color.Transparent)
@@ -164,7 +178,6 @@ fun AppTheme(wallpaperColorHints: Int? = null, content: @Composable () -> Unit) 
     val wallpaperDarkColorScheme: ColorScheme = remember(context, wallpaperColorHints) {
         dynamicDarkColorScheme(context).copy(background = Color.Transparent)
     }
-    val typography: Typography = getTypography(fontId = storedSettings.fontId)
     val isSystemDark: Boolean = isSystemInDarkTheme()
     val resolvedAppearance: ResolvedAppearance = remember(
         storedSettings,
@@ -172,7 +185,7 @@ fun AppTheme(wallpaperColorHints: Int? = null, content: @Composable () -> Unit) 
         wallpaperColorHints,
         wallpaperLightColorScheme,
         wallpaperDarkColorScheme,
-        typography
+        resolvedTypography
     ) {
         resolveAppearance(
             appearanceSettings = storedSettings,
@@ -180,7 +193,7 @@ fun AppTheme(wallpaperColorHints: Int? = null, content: @Composable () -> Unit) 
             wallpaperColorHints = wallpaperColorHints,
             wallpaperLightColorScheme = wallpaperLightColorScheme,
             wallpaperDarkColorScheme = wallpaperDarkColorScheme,
-            typography = typography
+            typography = resolvedTypography
         )
     }
     MaterialTheme(

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -33,10 +34,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import compose.icons.FontAwesomeIcons
+import compose.icons.fontawesomeicons.Solid
+import compose.icons.fontawesomeicons.solid.TrashAlt
 import core.ui.R as CoreUiR
 
 private val navigationIconSize: Dp = 64.dp
 private val settingsSectionTitleBottomPadding: Dp = 8.dp
+private val settingsErrorVerticalPadding: Dp = 4.dp
 private val singleChoiceRowVerticalPadding: Dp = 12.dp
 
 /** The padding around Settings content that is not a row, such as an empty state or a search field. */
@@ -214,4 +219,26 @@ fun <T> SingleChoiceDialog(title: String, options: List<SingleChoiceOption<T>>, 
             }
         }
     )
+}
+
+/** The error line under a Settings row, such as an import failure or a value Rail cannot use. */
+@Composable
+fun SettingsErrorText(text: String) {
+    Text(
+        text = text,
+        modifier = Modifier.padding(horizontal = settingsContentPadding, vertical = settingsErrorVerticalPadding),
+        color = MaterialTheme.colorScheme.error,
+        style = MaterialTheme.typography.bodySmall
+    )
+}
+
+/** The trailing remove button shared by Settings rows that delete a stored thing. */
+@Composable
+fun RowRemoveButton(contentDescription: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(
+            imageVector = FontAwesomeIcons.Solid.TrashAlt,
+            contentDescription = contentDescription
+        )
+    }
 }

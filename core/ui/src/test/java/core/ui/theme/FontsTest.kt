@@ -5,10 +5,13 @@ import androidx.compose.ui.text.font.FontListFontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.ResourceFont
 import core.data.appearance.FontId
+import core.data.testing.TEST_IMPORTED_FONT
+import core.data.testing.TEST_IMPORTED_FONT_ID
 import core.ui.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private val expectedSpaceGroteskFontResources: Map<FontWeight, Int> = mapOf(
@@ -55,10 +58,43 @@ class FontsTest {
     }
 
     @Test
+    fun `falls back to the system font when the Imported font file is missing`() {
+        assertSame(FontFamily.Default, resolveFontFamily(TEST_IMPORTED_FONT_ID, importedFontFile = null))
+    }
+
+    @Test
+    fun `draws the system font and every Bundled font`() {
+        assertTrue(canDrawFont(fontId = FontId.SYSTEM, importedFonts = emptyList()))
+        assertTrue(canDrawFont(fontId = FontId.SPACE_GROTESK, importedFonts = emptyList()))
+        assertTrue(canDrawFont(fontId = FontId.FRAUNCES, importedFonts = emptyList()))
+        assertTrue(canDrawFont(fontId = FontId.ATKINSON_HYPERLEGIBLE, importedFonts = emptyList()))
+    }
+
+    @Test
+    fun `treats only a Font id outside the system and Bundled fonts as an Imported font`() {
+        assertFalse(isImportedFont(fontId = FontId.SYSTEM))
+        assertFalse(isImportedFont(fontId = FontId.FRAUNCES))
+        assertTrue(isImportedFont(fontId = TEST_IMPORTED_FONT_ID))
+    }
+
+    @Test
+    fun `draws an Imported font only while it is stored`() {
+        assertTrue(canDrawFont(fontId = TEST_IMPORTED_FONT_ID, importedFonts = listOf(TEST_IMPORTED_FONT)))
+        assertFalse(canDrawFont(fontId = TEST_IMPORTED_FONT_ID, importedFonts = emptyList()))
+    }
+
+    @Test
     fun `draws the typography in the chosen Font`() {
         val actualFontFamily: FontFamily = requireNotNull(getTypography(fontId = FontId.SPACE_GROTESK).bodyLarge.fontFamily)
 
         assertEquals(expectedSpaceGroteskFontResources, actualFontFamily.fontResourcesByWeight())
+    }
+
+    @Test
+    fun `falls back to the system font typography when the Imported font file is missing`() {
+        val actualFontFamily: FontFamily? = getTypography(fontId = TEST_IMPORTED_FONT_ID, importedFontFile = null).bodyLarge.fontFamily
+
+        assertSame(FontFamily.Default, actualFontFamily)
     }
 }
 

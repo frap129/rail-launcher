@@ -1,5 +1,6 @@
 package feature.settings
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import core.data.appearance.AccentColor
@@ -9,6 +10,10 @@ import core.data.appearance.IAppearanceSettingsRepository
 import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
+import core.data.fonts.FontImportResult
+import core.data.fonts.IImportedFontImporter
+import core.data.fonts.IImportedFontStore
+import core.data.fonts.ImportedFont
 import core.data.icons.IIconRepository
 import core.data.icons.model.IconPack
 import core.data.launchables.ILaunchableRepository
@@ -28,9 +33,11 @@ import core.ui.model.data.SEARCH_SETTINGS_KEY
 import core.ui.model.data.SETTINGS_MAIN_KEY
 import core.ui.search.SearchContactsUiEvent
 import core.ui.search.SearchContactsUiEvents
+import core.ui.theme.canDrawFont
 import core.util.WHILE_SUBSCRIBED_TIMEOUT_MS
 import core.util.launchLogged
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -49,13 +56,21 @@ enum class SettingsScreen(val key: String) {
     Licences("licences")
 }
 
+/** The Font the Appearance screen shows as chosen: the system font when the stored one cannot be drawn. */
+data class ChosenFont(val fontId: FontId, val isUnavailable: Boolean)
+
+/** Why the last Imported font import failed, or null when it did not. */
+enum class FontImportFailure { NOT_A_FONT, TOO_LARGE }
+
 data class SettingsUiState(
     val iconPacks: Set<IconPack>,
     val selectedIconPack: IconPack,
     val themeMode: ThemeMode?,
     val textColor: TextColor?,
     val textSize: TextSize?,
-    val fontId: FontId?,
+    val font: ChosenFont?,
+    val importedFonts: List<ImportedFont>?,
+    val fontImportFailure: FontImportFailure?,
     val accentColor: AccentColor,
     val hidePrivateSpaceWhenLocked: Boolean,
     val isPrivateSpaceAvailable: Boolean,
@@ -85,48 +100,72 @@ data class SettingsUiState(
     val searchEngineTemplate: String?
 )
 
+/** The icon packs the Appearance screen offers and the selected one. */
+private data class IconPacksInputs(val iconPacks: Set<IconPack>, val selectedIconPack: IconPack)
+
+/** The stored Appearance settings, the Imported fonts the Font choices offer and the last import failure. */
+private data class SettingsAppearanceInputs(
+    val appearanceSettings: AppearanceSettings?,
+    val importedFonts: List<ImportedFont>?,
+    val fontImportFailure: FontImportFailure?
+)
+
 /** These Settings as the screen state, with the icon packs, Private Space status and Contacts permission the screen also shows. */
 private fun Settings.toSettingsUiState(
-    iconPacks: Set<IconPack>,
-    selectedIconPack: IconPack,
-    appearanceSettings: AppearanceSettings?,
+    iconPacks: IconPacksInputs,
+    appearanceInputs: SettingsAppearanceInputs,
     isPrivateSpaceAvailable: Boolean,
     hasContactPermission: Boolean
-): SettingsUiState = SettingsUiState(
-    iconPacks = iconPacks,
-    selectedIconPack = selectedIconPack,
-    themeMode = appearanceSettings?.themeMode,
-    textColor = appearanceSettings?.textColor,
-    textSize = appearanceSettings?.textSize,
-    fontId = appearanceSettings?.fontId,
-    accentColor = appearanceSettings?.accentColor ?: AccentColor.MaterialYou,
-    hidePrivateSpaceWhenLocked = hidePrivateSpaceWhenLocked,
-    isPrivateSpaceAvailable = isPrivateSpaceAvailable,
-    scrubEdges = scrubEdges,
-    railSide = railSide,
-    appListOrder = appListOrder,
-    rankFoldersByUse = rankFoldersByUse,
-    showRecentlyInstalled = showRecentlyInstalled,
-    railHaptics = railHaptics,
-    showRail = showRail,
-    suggestOftenUsedApps = suggestOftenUsedApps,
-    rotateHome = rotateHome,
-    defaultLauncherPromptEnabled = defaultLauncherPromptEnabled,
-    expandNotificationsOnSwipeDown = expandNotificationsOnSwipeDown,
-    openSearchOnSwipeUp = openSearchOnSwipeUp,
-    openSearchOnHomePress = openSearchOnHomePress,
-    searchSuggestions = searchSuggestions,
-    searchShowHiddenApps = searchShowHiddenApps,
-    searchAutoLaunch = searchAutoLaunch,
-    searchBottomAnchoredResults = searchBottomAnchoredResults,
-    searchCalculatorRow = searchCalculatorRow,
-    searchWebRow = searchWebRow,
-    searchPlayStoreRow = searchPlayStoreRow,
-    searchWebSuggestions = searchWebSuggestions,
-    searchContacts = isContactResultsEnabled(hasContactsPermission = hasContactPermission),
-    searchEngine = searchEngine,
-    searchEngineTemplate = searchEngineTemplate
-)
+): SettingsUiState {
+    val appearanceSettings: AppearanceSettings? = appearanceInputs.appearanceSettings
+    val importedFonts: List<ImportedFont>? = appearanceInputs.importedFonts
+    val chosenFont: ChosenFont? = appearanceSettings?.let { settings ->
+        importedFonts?.let { fonts -> settings.fontId.toChosenFont(importedFonts = fonts) }
+    }
+    return SettingsUiState(
+        iconPacks = iconPacks.iconPacks,
+        selectedIconPack = iconPacks.selectedIconPack,
+        themeMode = appearanceSettings?.themeMode,
+        textColor = appearanceSettings?.textColor,
+        textSize = appearanceSettings?.textSize,
+        font = chosenFont,
+        importedFonts = importedFonts,
+        fontImportFailure = appearanceInputs.fontImportFailure,
+        accentColor = appearanceSettings?.accentColor ?: AccentColor.MaterialYou,
+        hidePrivateSpaceWhenLocked = hidePrivateSpaceWhenLocked,
+        isPrivateSpaceAvailable = isPrivateSpaceAvailable,
+        scrubEdges = scrubEdges,
+        railSide = railSide,
+        appListOrder = appListOrder,
+        rankFoldersByUse = rankFoldersByUse,
+        showRecentlyInstalled = showRecentlyInstalled,
+        railHaptics = railHaptics,
+        showRail = showRail,
+        suggestOftenUsedApps = suggestOftenUsedApps,
+        rotateHome = rotateHome,
+        defaultLauncherPromptEnabled = defaultLauncherPromptEnabled,
+        expandNotificationsOnSwipeDown = expandNotificationsOnSwipeDown,
+        openSearchOnSwipeUp = openSearchOnSwipeUp,
+        openSearchOnHomePress = openSearchOnHomePress,
+        searchSuggestions = searchSuggestions,
+        searchShowHiddenApps = searchShowHiddenApps,
+        searchAutoLaunch = searchAutoLaunch,
+        searchBottomAnchoredResults = searchBottomAnchoredResults,
+        searchCalculatorRow = searchCalculatorRow,
+        searchWebRow = searchWebRow,
+        searchPlayStoreRow = searchPlayStoreRow,
+        searchWebSuggestions = searchWebSuggestions,
+        searchContacts = isContactResultsEnabled(hasContactsPermission = hasContactPermission),
+        searchEngine = searchEngine,
+        searchEngineTemplate = searchEngineTemplate
+    )
+}
+
+/** This Font shown as the Appearance screen's chosen Font, or the system font when Rail cannot draw it. */
+private fun FontId.toChosenFont(importedFonts: List<ImportedFont>): ChosenFont {
+    val isUnavailable: Boolean = !canDrawFont(fontId = this, importedFonts = importedFonts)
+    return ChosenFont(fontId = if (isUnavailable) FontId.SYSTEM else this, isUnavailable = isUnavailable)
+}
 
 class SettingsViewModel(
     private val prefsRepo: IPreferencesRepository,
@@ -135,12 +174,22 @@ class SettingsViewModel(
     private val searchSettings: ISearchSettings,
     private val launchableRepo: ILaunchableRepository,
     private val stoppedSuggestionRepo: IStoppedSuggestionRepository,
-    private val appearanceSettingsRepository: IAppearanceSettingsRepository
+    private val appearanceSettingsRepository: IAppearanceSettingsRepository,
+    private val importedFontStore: IImportedFontStore,
+    private val importedFontImporter: IImportedFontImporter
 ) : ViewModel() {
     private val searchContactsUiEvents: SearchContactsUiEvents = SearchContactsUiEvents()
 
     /** The permission prompts and denials the Contact results row must show. */
     val events: Flow<SearchContactsUiEvent> = searchContactsUiEvents.events
+
+    private val fontImportFailure: MutableStateFlow<FontImportFailure?> = MutableStateFlow(null)
+
+    init {
+        viewModelScope.launchLogged(message = "Failed to load the Imported fonts") {
+            importedFontStore.refresh()
+        }
+    }
 
     /** The Hidden apps the Hidden apps screen lists, by resolved name, or null until the Launchable State loads. */
     val hiddenApps: StateFlow<List<Launchable>?> = launchableRepo.launchableState
@@ -164,21 +213,32 @@ class SettingsViewModel(
         iconPacks.find { it is IconPack.CustomIconPack && it.packageName == settings.iconPack } ?: IconPack.SystemIconPack
     }
 
+    private val iconPacksInputs: Flow<IconPacksInputs> = combine(iconRepo.iconPacks, selectedIconPack) { iconPacks, selected ->
+        IconPacksInputs(iconPacks = iconPacks, selectedIconPack = selected)
+    }
+
+    private val appearanceInputs: Flow<SettingsAppearanceInputs> = combine(
+        appearanceSettingsRepository.appearanceSettings,
+        importedFontStore.importedFonts,
+        fontImportFailure
+    ) { appearanceSettings, importedFonts, importFailure ->
+        SettingsAppearanceInputs(
+            appearanceSettings = appearanceSettings,
+            importedFonts = importedFonts,
+            fontImportFailure = importFailure
+        )
+    }
+
     val uiState: StateFlow<SettingsUiState> = combine(
-        iconRepo.iconPacks,
-        selectedIconPack,
+        iconPacksInputs,
         prefsRepo.settings,
         privateSpaceStatus.status,
-        combine(
-            searchSettings.hasContactsPermission,
-            appearanceSettingsRepository.appearanceSettings
-        ) { hasContactPermission, appearanceSettings -> hasContactPermission to appearanceSettings }
-    ) { iconPacks, selectedIconPack, settings, status, contactPermissionAndAppearance ->
-        val (hasContactPermission, appearanceSettings) = contactPermissionAndAppearance
+        searchSettings.hasContactsPermission,
+        appearanceInputs
+    ) { iconPacks, settings, status, hasContactPermission, appearance ->
         settings.toSettingsUiState(
             iconPacks = iconPacks,
-            selectedIconPack = selectedIconPack,
-            appearanceSettings = appearanceSettings,
+            appearanceInputs = appearance,
             isPrivateSpaceAvailable = status.profile != null,
             hasContactPermission = hasContactPermission
         )
@@ -186,9 +246,12 @@ class SettingsViewModel(
         viewModelScope,
         SharingStarted.WhileSubscribed(WHILE_SUBSCRIBED_TIMEOUT_MS),
         defaultSettings.toSettingsUiState(
-            iconPacks = setOf(IconPack.SystemIconPack),
-            selectedIconPack = IconPack.SystemIconPack,
-            appearanceSettings = null,
+            iconPacks = IconPacksInputs(iconPacks = setOf(IconPack.SystemIconPack), selectedIconPack = IconPack.SystemIconPack),
+            appearanceInputs = SettingsAppearanceInputs(
+                appearanceSettings = null,
+                importedFonts = null,
+                fontImportFailure = null
+            ),
             isPrivateSpaceAvailable = privateSpaceStatus.currentStatus().profile != null,
             hasContactPermission = searchSettings.hasContactsPermission.value
         )
@@ -220,7 +283,30 @@ class SettingsViewModel(
     /** Persists the Font Rail draws its text in, or the system font. */
     fun setFont(fontId: FontId) {
         viewModelScope.launchLogged(message = "Failed to store the Font") {
-            appearanceSettingsRepository.setFont(fontId)
+            appearanceSettingsRepository.setFont(fontId = fontId)
+        }
+    }
+
+    /** Imports the picked .ttf or .otf file as an Imported font, recording why it failed when Rail cannot use it. */
+    fun importFont(uri: Uri) {
+        fontImportFailure.value = null
+        viewModelScope.launchLogged(message = "Failed to import a font") {
+            fontImportFailure.value = when (importedFontImporter.importFont(uri = uri)) {
+                is FontImportResult.Success -> null
+                FontImportResult.NotAFont -> FontImportFailure.NOT_A_FONT
+                FontImportResult.TooLarge -> FontImportFailure.TOO_LARGE
+            }
+        }
+    }
+
+    /** Removes an Imported font, returning the Font to the system font when it was the chosen one. */
+    fun removeImportedFont(importedFont: ImportedFont) {
+        viewModelScope.launchLogged(message = "Failed to remove an Imported font") {
+            val isChosenFont: Boolean = uiState.value.font?.fontId == importedFont.fontId
+            importedFontStore.deleteFont(fontId = importedFont.fontId)
+            if (isChosenFont) {
+                appearanceSettingsRepository.setFont(fontId = FontId.SYSTEM)
+            }
         }
     }
 
