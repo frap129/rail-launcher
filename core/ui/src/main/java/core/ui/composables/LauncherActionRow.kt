@@ -15,6 +15,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import core.ui.layout.compactIconSize
+import core.ui.theme.LaunchableIconMetrics
+import core.ui.theme.launchableIconMetrics
 
 /** A full-width launcher action row with a leading icon, a label and optional trailing content. */
 @Composable
@@ -28,17 +30,18 @@ fun LauncherActionRow(
     trailingContent: (@Composable () -> Unit)? = null
 ) {
     val rowDescription: String? = launcherItemDescription(label = label, announcement = accessibilityAnnouncement)
+    val iconMetrics: LaunchableIconMetrics = launchableIconMetrics()
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = launchableIconSize)
+            .heightIn(min = iconMetrics.slot)
             .contentDescriptionSemantics(description = rowDescription)
             .rowHoverAndFocusIndicator(isRowFocusEnabled = true)
             .clickable(role = Role.Button, onClickLabel = onClickLabel, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            modifier = Modifier.size(launchableIconSize),
+            modifier = Modifier.size(iconMetrics.slot),
             contentAlignment = Alignment.Center
         ) {
             Icon(

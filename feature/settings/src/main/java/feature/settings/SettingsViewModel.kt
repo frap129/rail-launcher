@@ -7,6 +7,7 @@ import core.data.appearance.AccentColor
 import core.data.appearance.AppearanceSettings
 import core.data.appearance.FontId
 import core.data.appearance.IAppearanceSettingsRepository
+import core.data.appearance.IconSize
 import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
@@ -68,6 +69,7 @@ data class SettingsUiState(
     val themeMode: ThemeMode?,
     val textColor: TextColor?,
     val textSize: TextSize?,
+    val iconSize: IconSize?,
     val font: ChosenFont?,
     val twoFontMode: Boolean?,
     val decorativeFontId: FontId?,
@@ -134,6 +136,7 @@ private fun Settings.toSettingsUiState(
         themeMode = appearanceSettings?.themeMode,
         textColor = appearanceSettings?.textColor,
         textSize = appearanceSettings?.textSize,
+        iconSize = appearanceSettings?.iconSize,
         font = chosenFont,
         twoFontMode = appearanceSettings?.twoFontMode,
         decorativeFontId = appearanceSettings?.decorativeFontId,
@@ -290,6 +293,13 @@ class SettingsViewModel(
     fun setTextSize(textSize: TextSize) {
         viewModelScope.launchLogged(message = "Failed to store the Text size") {
             appearanceSettingsRepository.setTextSize(textSize)
+        }
+    }
+
+    /** Persists the Icon size that scales a Launchable's icon and its row. */
+    fun setIconSize(iconSize: IconSize) {
+        viewModelScope.launchLogged(message = "Failed to store the Icon size") {
+            appearanceSettingsRepository.setIconSize(iconSize)
         }
     }
 

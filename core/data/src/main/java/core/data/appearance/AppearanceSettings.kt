@@ -14,6 +14,8 @@ data class AppearanceSettings(
     val textColor: TextColor = TextColor.DEFAULT,
     @ColumnInfo(name = AppearanceSettings.COLUMN_TEXT_SIZE, defaultValue = TextSize.DEFAULT_PERCENT_NAME)
     val textSize: TextSize = TextSize.DEFAULT,
+    @ColumnInfo(name = AppearanceSettings.COLUMN_ICON_SIZE, defaultValue = IconSize.DEFAULT_NAME)
+    val iconSize: IconSize = IconSize.DEFAULT,
     @ColumnInfo(name = AppearanceSettings.COLUMN_FONT_ID, defaultValue = FontId.DEFAULT_NAME)
     val fontId: FontId = FontId.SYSTEM,
     @ColumnInfo(name = AppearanceSettings.COLUMN_TWO_FONT_MODE, defaultValue = AppearanceSettings.BOOLEAN_FALSE_DEFAULT_NAME)
@@ -40,6 +42,7 @@ data class AppearanceSettings(
         const val COLUMN_THEME_MODE: String = "theme_mode"
         const val COLUMN_TEXT_COLOR: String = "text_color"
         const val COLUMN_TEXT_SIZE: String = "text_size"
+        const val COLUMN_ICON_SIZE: String = "icon_size"
         const val COLUMN_FONT_ID: String = "font_id"
         const val COLUMN_TWO_FONT_MODE: String = "two_font_mode"
         const val COLUMN_DECORATIVE_FONT_ID: String = "decorative_font_id"
@@ -134,5 +137,18 @@ data class TextSize(override val percent: Int) : BoundedPercent(
 
         /** The Text size that leaves the system font size unchanged. */
         val DEFAULT: TextSize = TextSize(DEFAULT_PERCENT)
+    }
+}
+
+/** How large a Launchable's icon draws on Home, in the App List and in Search. */
+enum class IconSize {
+    SMALL,
+    DEFAULT,
+    LARGE,
+    EXTRA_LARGE;
+
+    companion object {
+        /** The name stored in the database and its exported schema for the default Icon size. */
+        const val DEFAULT_NAME: String = "DEFAULT"
     }
 }

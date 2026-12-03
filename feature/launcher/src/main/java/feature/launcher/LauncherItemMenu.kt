@@ -54,6 +54,7 @@ import core.ui.popups.IIconPicker
 import core.ui.popups.IPopupCollaborators
 import core.ui.popups.IPopupEditor
 import core.ui.popups.IPopupFolderActions
+import core.ui.theme.defaultLaunchableIconMetrics
 import core.util.MAX_LAUNCHABLE_NAME_LENGTH
 import core.util.openStorePage
 
@@ -288,7 +289,7 @@ internal fun LauncherItemEditName(item: Launchable, viewModel: LauncherViewModel
                 modifier = Modifier
                     .padding(20.dp, 10.dp)
             ) {
-                LaunchableIcon(launchable = item)
+                LaunchableIcon(launchable = item, metrics = defaultLaunchableIconMetrics)
                 Text(stringResource(R.string.rename_item, item.name))
             }
         }

@@ -119,6 +119,7 @@ import compose.icons.fontawesomeicons.solid.Th
 import core.data.appearance.AccentColor
 import core.data.appearance.AccentColorPalette
 import core.data.appearance.FontId
+import core.data.appearance.IconSize
 import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
@@ -366,6 +367,7 @@ fun SettingsScreen(
                     themeMode = uiState.themeMode,
                     textColor = uiState.textColor,
                     textSize = uiState.textSize,
+                    iconSize = uiState.iconSize,
                     font = uiState.font,
                     twoFontMode = uiState.twoFontMode,
                     decorativeFont = uiState.decorativeFont,
@@ -388,6 +390,7 @@ fun SettingsScreen(
                         onThemeModeSelected = viewModel::setThemeMode,
                         onTextColorSelected = viewModel::setTextColor,
                         onTextSizeChange = viewModel::setTextSize,
+                        onIconSizeSelected = viewModel::setIconSize,
                         onFontSelected = viewModel::setFont,
                         onTwoFontModeChange = viewModel::setTwoFontMode,
                         onDecorativeFontSelected = viewModel::setDecorativeFont,
@@ -1521,6 +1524,20 @@ private fun ThemeModeRow(themeMode: ThemeMode, onThemeModeSelected: (ThemeMode) 
     )
 }
 
+/** The Icon size row, showing the chosen size and offering every size in a dialog. */
+@Composable
+private fun IconSizeRow(iconSize: IconSize, onIconSizeSelected: (IconSize) -> Unit) {
+    SingleChoiceSettingsRow(
+        title = stringResource(R.string.icon_size),
+        value = stringResource(iconSize.labelResource()),
+        selected = iconSize,
+        options = IconSize.entries.map { size ->
+            SingleChoiceOption(value = size, label = stringResource(size.labelResource()))
+        },
+        onSelect = onIconSizeSelected
+    )
+}
+
 /** The Text size slider, labelled with its current percentage for TalkBack. */
 @Composable
 private fun TextSizeRow(textSize: TextSize, onTextSizeChange: (TextSize) -> Unit) {
@@ -1559,6 +1576,14 @@ private fun TextColor.labelResource(): Int = when (this) {
     TextColor.AUTOMATIC -> R.string.text_colour_automatic
     TextColor.WHITE -> R.string.text_colour_white
     TextColor.BLACK -> R.string.text_colour_black
+}
+
+@StringRes
+private fun IconSize.labelResource(): Int = when (this) {
+    IconSize.SMALL -> R.string.size_small
+    IconSize.DEFAULT -> R.string.size_default
+    IconSize.LARGE -> R.string.size_large
+    IconSize.EXTRA_LARGE -> R.string.size_extra_large
 }
 
 @StringRes
@@ -1658,6 +1683,7 @@ class SettingsAppearanceActions(
     val onThemeModeSelected: (ThemeMode) -> Unit,
     val onTextColorSelected: (TextColor) -> Unit,
     val onTextSizeChange: (TextSize) -> Unit,
+    val onIconSizeSelected: (IconSize) -> Unit,
     val onFontSelected: (FontId) -> Unit,
     val onTwoFontModeChange: (Boolean) -> Unit,
     val onDecorativeFontSelected: (FontId) -> Unit,
@@ -1685,6 +1711,7 @@ fun SettingsAppearanceScreen(
     themeMode: ThemeMode?,
     textColor: TextColor?,
     textSize: TextSize?,
+    iconSize: IconSize?,
     font: ChosenFont?,
     twoFontMode: Boolean?,
     decorativeFont: ChosenFont?,
@@ -1743,6 +1770,14 @@ fun SettingsAppearanceScreen(
                     TextSizeRow(
                         textSize = textSize,
                         onTextSizeChange = actions.onTextSizeChange
+                    )
+                }
+            }
+            if (iconSize != null) {
+                item {
+                    IconSizeRow(
+                        iconSize = iconSize,
+                        onIconSizeSelected = actions.onIconSizeSelected
                     )
                 }
             }

@@ -1,11 +1,14 @@
 package feature.settings
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -17,6 +20,9 @@ import core.data.testing.TEST_SDK
 import core.data.testing.createApp
 import core.ui.composables.getString
 import core.ui.model.data.SETTINGS_ROUTE
+import core.ui.testing.createResolvedAppearance
+import core.ui.theme.LaunchableIconMetrics
+import core.ui.theme.LocalResolvedAppearance
 import core.util.IRailProcess
 import io.mockk.mockk
 import org.junit.Assert.assertEquals
@@ -25,6 +31,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+
+private const val BOUNDS_TOLERANCE_PX: Float = 0.5f
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [TEST_SDK])
@@ -52,6 +60,27 @@ class HiddenAppsScreenTest {
             .performClick()
 
         composeRule.runOnIdle { assertEquals(inputHiddenApp, actualUnhidden) }
+    }
+
+    @Test
+    fun `keeps the Hidden apps icons at the default Icon size`() {
+        val inputHiddenApp: App = createApp(name = APP_NAME)
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalResolvedAppearance provides
+                    createResolvedAppearance(iconMetrics = LaunchableIconMetrics(slot = 48.dp, padding = 7.5.dp))
+            ) {
+                HiddenAppsContent(hiddenApps = listOf(inputHiddenApp), onUnhide = {})
+            }
+        }
+
+        val actualWidth: Float = composeRule
+            .onNodeWithTag(HIDDEN_APP_ICON_TEST_TAG, useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .boundsInRoot
+            .width
+
+        assertEquals(with(composeRule.density) { 44.dp.toPx() }, actualWidth, BOUNDS_TOLERANCE_PX)
     }
 
     @Test

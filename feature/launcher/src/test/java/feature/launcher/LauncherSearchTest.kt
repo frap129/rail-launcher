@@ -76,6 +76,8 @@ import core.ui.search.inputSearchOptions
 import core.ui.search.inputSearchOptionsActions
 import core.ui.search.searchFieldColors
 import core.ui.testing.createLauncherItemActions
+import core.ui.testing.createResolvedAppearance
+import core.ui.theme.LocalResolvedAppearance
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import org.junit.Assert.assertEquals
@@ -780,7 +782,10 @@ class LauncherSearchTest {
     ) {
         composeRule.setContent {
             val inputResults: List<SearchResult> = resultsState.value
-            CompositionLocalProvider(LocalLauncherInputState provides launcherInputState) {
+            CompositionLocalProvider(
+                LocalLauncherInputState provides launcherInputState,
+                LocalResolvedAppearance provides createResolvedAppearance()
+            ) {
                 LauncherSearch(
                     search = LauncherUiState.Search(
                         query = query.value,

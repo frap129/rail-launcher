@@ -244,6 +244,19 @@ class IconKeyerTest {
     }
 
     @Test
+    fun `an icon requested at a different size produces a new cache key`() {
+        val inputIcon: Icon = Icon.ActivityIcon(componentName, TEST_APP_UPDATE_TIME)
+        val inputSmallOptions: Options =
+            Options(context = RuntimeEnvironment.getApplication(), size = Size(TEST_ICON_SIZE_PX, TEST_ICON_SIZE_PX))
+        val inputLargeOptions: Options = Options(
+            context = RuntimeEnvironment.getApplication(),
+            size = Size(TEST_ICON_SIZE_PX * 2, TEST_ICON_SIZE_PX * 2)
+        )
+
+        assertNotEquals(keyer.key(inputIcon, inputSmallOptions), keyer.key(inputIcon, inputLargeOptions))
+    }
+
+    @Test
     fun `icons of different types produce different cache keys`() {
         assertDifferentKeys(Icon.RailIcon(SHARED_IDENTITY), Icon.ApplicationIcon(SHARED_IDENTITY.toString()))
     }

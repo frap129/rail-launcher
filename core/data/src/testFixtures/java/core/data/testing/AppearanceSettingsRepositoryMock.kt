@@ -4,6 +4,7 @@ import core.data.appearance.AccentColor
 import core.data.appearance.AppearanceSettings
 import core.data.appearance.FontId
 import core.data.appearance.IAppearanceSettingsRepository
+import core.data.appearance.IconSize
 import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
@@ -31,6 +32,10 @@ fun createAppearanceSettingsRepositoryMock(
     coEvery { mockAppearanceSettingsRepository.setTextSize(any()) } coAnswers {
         val textSize: TextSize = firstArg()
         settingsFlow.value = settingsFlow.value.copy(textSize = textSize)
+    }
+    coEvery { mockAppearanceSettingsRepository.setIconSize(any()) } coAnswers {
+        val iconSize: IconSize = firstArg()
+        settingsFlow.value = settingsFlow.value.copy(iconSize = iconSize)
     }
     coEvery { mockAppearanceSettingsRepository.setFont(any()) } coAnswers {
         val fontId: FontId = firstArg()

@@ -40,15 +40,16 @@ private const val CONTRAST_BLEND_STEP: Float = 0.1f
 
 /**
  * What AppTheme provides for one [AppearanceSettings]: the colour scheme, typography, the
- * Header and group marks' typography, the Text colour setting and the launcher text colour it
- * resolves to.
+ * Header and group marks' typography, the Text colour setting, the launcher text colour it
+ * resolves to and the launcher row icon metrics.
  */
 data class ResolvedAppearance(
     val colorScheme: ColorScheme,
     val typography: Typography,
     val decorativeTypography: Typography,
     val textColor: TextColor,
-    val launcherTextColor: Color
+    val launcherTextColor: Color,
+    val iconMetrics: LaunchableIconMetrics
 )
 
 /** The resolved appearance AppTheme provides to its content. */
@@ -65,7 +66,8 @@ val LocalResolvedAppearance: ProvidableCompositionLocal<ResolvedAppearance> = st
  * You keeps the wallpaper scheme untouched. A stored Text colour keeps white or black, while
  * Automatic follows the live wallpaper hints, or the wallpaper scheme's contrast when they are
  * unknown. The Text size scales [typography] and [decorativeTypography] over the system font
- * size; the caller chooses [decorativeTypography] from the resolved Font ids.
+ * size; the caller chooses [decorativeTypography] from the resolved Font ids. The Icon size sets
+ * the launcher row icon metrics.
  */
 fun resolveAppearance(
     appearanceSettings: AppearanceSettings,
@@ -102,7 +104,8 @@ fun resolveAppearance(
         typography = scaledTypography,
         decorativeTypography = decorativeTypography.withTextSize(textSize = appearanceSettings.textSize),
         textColor = appearanceSettings.textColor,
-        launcherTextColor = launcherTextColor
+        launcherTextColor = launcherTextColor,
+        iconMetrics = resolveLaunchableIconMetrics(iconSize = appearanceSettings.iconSize)
     )
 }
 
