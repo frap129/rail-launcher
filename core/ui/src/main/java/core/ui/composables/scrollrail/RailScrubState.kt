@@ -5,7 +5,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -36,6 +35,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import core.data.prefs.RailSide
 import core.ui.GroupMark
+import core.ui.theme.decorativeTypography
 import core.ui.util.performRailTickHaptic
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
@@ -51,12 +51,13 @@ private val bendSpring: SpringSpec<Offset> = spring(stiffness = Spring.Stiffness
 private val bendStrengthSpring: SpringSpec<Float> = spring(stiffness = Spring.StiffnessMediumLow)
 private val bubbleSpring: SpringSpec<Offset> = spring()
 
-internal class RailMetrics(markTextStyle: TextStyle, val bubbleTextStyle: TextStyle, density: Density, maxMarkHeight: Dp = Dp.Infinity) {
-    val markHeight: Dp = with(density) { markTextStyle.fontSize.toDp() * MARK_HEIGHT_TO_FONT_SIZE }
+internal class RailMetrics(rawMarkTextStyle: TextStyle, rawBubbleTextStyle: TextStyle, density: Density, maxMarkHeight: Dp = Dp.Infinity) {
+    val markHeight: Dp = with(density) { rawMarkTextStyle.fontSize.toDp() * MARK_HEIGHT_TO_FONT_SIZE }
         .coerceAtMost(maxMarkHeight)
-    val markTextStyle: TextStyle = markTextStyle.atFontSize(
+    val markTextStyle: TextStyle = rawMarkTextStyle.withTightLineHeight(
         fontSize = with(density) { (markHeight / MARK_HEIGHT_TO_FONT_SIZE).toSp() }
     )
+    val bubbleTextStyle: TextStyle = rawBubbleTextStyle.withTightLineHeight()
     val highlightSize: Dp = with(density) { bubbleTextStyle.fontSize.toDp() * HIGHLIGHT_SIZE_TO_FONT_SIZE }
     val markHeightPx: Float = with(density) { markHeight.toPx() }
     val minPeakPx: Float = MIN_PEAK_DP * density.density
@@ -64,8 +65,8 @@ internal class RailMetrics(markTextStyle: TextStyle, val bubbleTextStyle: TextSt
     val railWidthPx: Float = with(density) { railWidth.toPx() }
 }
 
-/** This text style at [fontSize], with its line height following it. */
-private fun TextStyle.atFontSize(fontSize: TextUnit): TextStyle = copy(fontSize = fontSize, lineHeight = fontSize)
+/** This text style at [fontSize], or at its own size, with its line height following its font size. */
+private fun TextStyle.withTightLineHeight(fontSize: TextUnit = this.fontSize): TextStyle = copy(fontSize = fontSize, lineHeight = fontSize)
 
 private class RailPointerAnimation {
     private val bendAnimation: Animatable<Offset, *> = Animatable(Offset.Zero, Offset.VectorConverter)
@@ -200,12 +201,12 @@ fun rememberRailScrubState(
     val hapticFeedback: HapticFeedback = LocalHapticFeedback.current
     val scope: CoroutineScope = rememberCoroutineScope()
     val density: Density = LocalDensity.current
-    val typography: Typography = MaterialTheme.typography
+    val typography: Typography = decorativeTypography()
     val maxMarkHeight: Dp = if (items.isEmpty()) Dp.Infinity else maxRailHeight / items.size
     val metrics: RailMetrics = remember(density, typography, maxMarkHeight) {
         RailMetrics(
-            markTextStyle = typography.titleMedium.copy(lineHeight = typography.titleMedium.fontSize),
-            bubbleTextStyle = typography.headlineMedium.copy(lineHeight = typography.headlineMedium.fontSize),
+            rawMarkTextStyle = typography.titleMedium,
+            rawBubbleTextStyle = typography.headlineMedium,
             density = density,
             maxMarkHeight = maxMarkHeight
         )

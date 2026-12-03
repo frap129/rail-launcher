@@ -144,20 +144,18 @@ class SettingsSheetRowsTest {
 
     @Test
     fun `shows the Font choices and reports the chosen Font`() {
-        val expectedFontId: FontId = FontId.SPACE_GROTESK
-        var actualFontId: FontId? = null
-        setAppearanceContent(
-            font = ChosenFont(fontId = FontId.SYSTEM, isUnavailable = false),
-            onFontSelected = { fontId -> actualFontId = fontId }
+        assertFontChoice(
+            title = getString(R.string.font),
+            selectedLabel = getString(CoreUiR.string.system_default),
+            optionLabel = getString(CoreUiR.string.font_space_grotesk),
+            expectedFontId = FontId.SPACE_GROTESK,
+            setContent = { onFontSelected ->
+                setAppearanceContent(
+                    font = ChosenFont(fontId = FontId.SYSTEM, isUnavailable = false),
+                    onFontSelected = onFontSelected
+                )
+            }
         )
-
-        composeRule.showSettingsLabel(getString(R.string.font))
-        composeRule.onNode(hasText(getString(R.string.font)) and hasClickAction()).performClick()
-        composeRule.onNode(hasText(getString(CoreUiR.string.system_default)) and hasAnyAncestor(isDialog()))
-            .assertIsSelected()
-        composeRule.onNode(hasText(getString(CoreUiR.string.font_space_grotesk)) and hasAnyAncestor(isDialog())).performClick()
-
-        composeRule.runOnIdle { assertEquals(expectedFontId, actualFontId) }
     }
 
     @Test
@@ -177,17 +175,19 @@ class SettingsSheetRowsTest {
 
     @Test
     fun `shows an imported Font in the Font choices and reports it`() {
-        var actualFontId: FontId? = null
-        setAppearanceContent(
-            font = ChosenFont(fontId = FontId.SYSTEM, isUnavailable = false),
-            importedFonts = listOf(TEST_IMPORTED_FONT),
-            onFontSelected = { fontId -> actualFontId = fontId }
+        assertFontChoice(
+            title = getString(R.string.font),
+            selectedLabel = getString(CoreUiR.string.system_default),
+            optionLabel = TEST_IMPORTED_FONT_NAME,
+            expectedFontId = TEST_IMPORTED_FONT_ID,
+            setContent = { onFontSelected ->
+                setAppearanceContent(
+                    font = ChosenFont(fontId = FontId.SYSTEM, isUnavailable = false),
+                    importedFonts = listOf(TEST_IMPORTED_FONT),
+                    onFontSelected = onFontSelected
+                )
+            }
         )
-
-        composeRule.showSettingsLabel(getString(R.string.font)).performClick()
-        composeRule.onNode(hasText(TEST_IMPORTED_FONT_NAME) and hasAnyAncestor(isDialog())).performClick()
-
-        composeRule.runOnIdle { assertEquals(TEST_IMPORTED_FONT_ID, actualFontId) }
     }
 
     @Test
@@ -203,14 +203,12 @@ class SettingsSheetRowsTest {
 
     @Test
     fun `shows the system font and a message when the chosen Font cannot be drawn`() {
-        setAppearanceContent(
-            font = ChosenFont(fontId = FontId.SYSTEM, isUnavailable = true),
-            importedFonts = emptyList()
-        )
-
-        composeRule.showSettingsLabel(getString(R.string.font))
-        composeRule.onNodeWithText(getString(CoreUiR.string.system_default)).assertIsDisplayed()
-        composeRule.showSettingsLabel(getString(R.string.font_unavailable))
+        assertUnavailableFontRow(title = getString(R.string.font)) {
+            setAppearanceContent(
+                font = ChosenFont(fontId = FontId.SYSTEM, isUnavailable = true),
+                importedFonts = emptyList()
+            )
+        }
     }
 
     @Test
@@ -218,6 +216,69 @@ class SettingsSheetRowsTest {
         setAppearanceContent(font = null)
 
         composeRule.onNodeWithText(getString(R.string.import_font_file)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `shows Two-font mode with its summary and reports turning it on`() {
+        assertSwitchRow(
+            title = getString(R.string.two_font_mode),
+            summary = getString(R.string.two_font_mode_summary),
+            checked = false,
+            setContent = { onCheckedChange ->
+                setAppearanceContent(twoFontMode = false, onTwoFontModeChange = onCheckedChange)
+            }
+        )
+    }
+
+    @Test
+    fun `hides Two-font mode until the stored appearance loads`() {
+        setAppearanceContent(twoFontMode = null)
+
+        composeRule.onNodeWithText(getString(R.string.two_font_mode)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `hides the Decorative font row while Two-font mode is off`() {
+        setAppearanceContent(twoFontMode = false)
+
+        composeRule.onNodeWithText(getString(R.string.decorative_font)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `shows the Decorative font choices and reports the chosen Font`() {
+        assertFontChoice(
+            title = getString(R.string.decorative_font),
+            selectedLabel = getString(CoreUiR.string.system_default),
+            optionLabel = getString(CoreUiR.string.font_fraunces),
+            expectedFontId = FontId.FRAUNCES,
+            setContent = { onDecorativeFontSelected ->
+                setAppearanceContent(
+                    font = ChosenFont(fontId = FontId.SPACE_GROTESK, isUnavailable = false),
+                    twoFontMode = true,
+                    decorativeFont = ChosenFont(fontId = FontId.SYSTEM, isUnavailable = false),
+                    onDecorativeFontSelected = onDecorativeFontSelected
+                )
+            }
+        )
+    }
+
+    @Test
+    fun `shows the system font and a message when the Decorative font cannot be drawn`() {
+        assertUnavailableFontRow(title = getString(R.string.decorative_font)) {
+            setAppearanceContent(
+                font = ChosenFont(fontId = FontId.SPACE_GROTESK, isUnavailable = false),
+                twoFontMode = true,
+                decorativeFont = ChosenFont(fontId = FontId.SYSTEM, isUnavailable = true),
+                importedFonts = emptyList()
+            )
+        }
+    }
+
+    @Test
+    fun `hides the Decorative font row until the stored Decorative font loads`() {
+        setAppearanceContent(twoFontMode = true, decorativeFont = null)
+
+        composeRule.onNodeWithText(getString(R.string.decorative_font)).assertDoesNotExist()
     }
 
     @Test
@@ -663,11 +724,44 @@ class SettingsSheetRowsTest {
         composeRule.runOnIdle { assertEquals(!checked, actualEnabled) }
     }
 
+    /**
+     * Asserts the Font row [title] marks [selectedLabel] as chosen, offers [optionLabel] and
+     * reports [expectedFontId] when it is picked.
+     */
+    private fun assertFontChoice(
+        title: String,
+        selectedLabel: String,
+        optionLabel: String,
+        expectedFontId: FontId,
+        setContent: (onFontSelected: (FontId) -> Unit) -> Unit
+    ) {
+        var actualFontId: FontId? = null
+        setContent { fontId -> actualFontId = fontId }
+
+        composeRule.showSettingsLabel(title)
+        composeRule.onNode(hasText(title) and hasClickAction()).performClick()
+        composeRule.onNode(hasText(selectedLabel) and hasAnyAncestor(isDialog())).assertIsSelected()
+        composeRule.onNode(hasText(optionLabel) and hasAnyAncestor(isDialog())).performClick()
+
+        composeRule.runOnIdle { assertEquals(expectedFontId, actualFontId) }
+    }
+
+    /** Asserts the Font row [title] shows the system font and the load-failure message after [setContent]. */
+    private fun assertUnavailableFontRow(title: String, setContent: () -> Unit) {
+        setContent()
+
+        composeRule.showSettingsLabel(title)
+        composeRule.onNodeWithText(getString(CoreUiR.string.system_default)).assertIsDisplayed()
+        composeRule.showSettingsLabel(getString(R.string.font_unavailable))
+    }
+
     private fun setAppearanceContent(
         themeMode: ThemeMode? = ThemeMode.DARK,
         textColor: TextColor? = TextColor.DEFAULT,
         textSize: TextSize? = TextSize.DEFAULT,
         font: ChosenFont? = ChosenFont(fontId = FontId.SYSTEM, isUnavailable = false),
+        twoFontMode: Boolean? = false,
+        decorativeFont: ChosenFont? = ChosenFont(fontId = FontId.SYSTEM, isUnavailable = false),
         importedFonts: List<ImportedFont>? = emptyList(),
         fontImportFailure: FontImportFailure? = null,
         accentColor: AccentColor = AccentColor.MaterialYou,
@@ -684,6 +778,8 @@ class SettingsSheetRowsTest {
         onTextColorSelected: (TextColor) -> Unit = {},
         onTextSizeChange: (TextSize) -> Unit = {},
         onFontSelected: (FontId) -> Unit = {},
+        onTwoFontModeChange: (Boolean) -> Unit = {},
+        onDecorativeFontSelected: (FontId) -> Unit = {},
         onRemoveImportedFont: (ImportedFont) -> Unit = {},
         onAccentColorSelected: (AccentColor) -> Unit = {},
         onAppListOrderSelected: (AppListOrder) -> Unit = {},
@@ -705,6 +801,8 @@ class SettingsSheetRowsTest {
                 textColor = textColor,
                 textSize = textSize,
                 font = font,
+                twoFontMode = twoFontMode,
+                decorativeFont = decorativeFont,
                 importedFonts = importedFonts,
                 fontImportFailure = fontImportFailure,
                 accentColor = accentColor,
@@ -725,6 +823,8 @@ class SettingsSheetRowsTest {
                     onTextColorSelected = onTextColorSelected,
                     onTextSizeChange = onTextSizeChange,
                     onFontSelected = onFontSelected,
+                    onTwoFontModeChange = onTwoFontModeChange,
+                    onDecorativeFontSelected = onDecorativeFontSelected,
                     onImportFont = {},
                     onRemoveImportedFont = onRemoveImportedFont,
                     onAccentColorSelected = onAccentColorSelected,

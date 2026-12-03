@@ -36,6 +36,14 @@ class IAppearanceSettingsRepositoryImpl(private val appearanceSettingsDao: Appea
         appearanceSettingsDao.update { settings -> settings.copy(fontId = fontId) }
     }
 
+    override suspend fun setTwoFontMode(enabled: Boolean) {
+        appearanceSettingsDao.update { settings -> settings.copy(twoFontMode = enabled) }
+    }
+
+    override suspend fun setDecorativeFont(fontId: FontId?) {
+        appearanceSettingsDao.update { settings -> settings.copy(decorativeFontId = fontId) }
+    }
+
     override suspend fun setAccentColor(accentColor: AccentColor) {
         appearanceSettingsDao.update { settings -> settings.withAccentColor(accentColor) }
     }

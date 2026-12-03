@@ -367,6 +367,8 @@ fun SettingsScreen(
                     textColor = uiState.textColor,
                     textSize = uiState.textSize,
                     font = uiState.font,
+                    twoFontMode = uiState.twoFontMode,
+                    decorativeFont = uiState.decorativeFont,
                     importedFonts = uiState.importedFonts,
                     fontImportFailure = uiState.fontImportFailure,
                     accentColor = uiState.accentColor,
@@ -387,6 +389,8 @@ fun SettingsScreen(
                         onTextColorSelected = viewModel::setTextColor,
                         onTextSizeChange = viewModel::setTextSize,
                         onFontSelected = viewModel::setFont,
+                        onTwoFontModeChange = viewModel::setTwoFontMode,
+                        onDecorativeFontSelected = viewModel::setDecorativeFont,
                         onImportFont = viewModel::importFont,
                         onRemoveImportedFont = viewModel::removeImportedFont,
                         onAccentColorSelected = viewModel::setAccentColor,
@@ -1655,6 +1659,8 @@ class SettingsAppearanceActions(
     val onTextColorSelected: (TextColor) -> Unit,
     val onTextSizeChange: (TextSize) -> Unit,
     val onFontSelected: (FontId) -> Unit,
+    val onTwoFontModeChange: (Boolean) -> Unit,
+    val onDecorativeFontSelected: (FontId) -> Unit,
     val onImportFont: (Uri) -> Unit,
     val onRemoveImportedFont: (ImportedFont) -> Unit,
     val onAccentColorSelected: (AccentColor) -> Unit,
@@ -1680,6 +1686,8 @@ fun SettingsAppearanceScreen(
     textColor: TextColor?,
     textSize: TextSize?,
     font: ChosenFont?,
+    twoFontMode: Boolean?,
+    decorativeFont: ChosenFont?,
     importedFonts: List<ImportedFont>?,
     fontImportFailure: FontImportFailure?,
     accentColor: AccentColor,
@@ -1741,6 +1749,7 @@ fun SettingsAppearanceScreen(
             if (font != null && importedFonts != null) {
                 item {
                     FontRow(
+                        title = stringResource(R.string.font),
                         fontId = font.fontId,
                         isUnavailable = font.isUnavailable,
                         importedFonts = importedFonts,
@@ -1760,6 +1769,27 @@ fun SettingsAppearanceScreen(
                             onRemoveFont = actions.onRemoveImportedFont
                         )
                     }
+                }
+            }
+            if (twoFontMode != null) {
+                item {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.two_font_mode),
+                        checked = twoFontMode,
+                        supportingText = stringResource(R.string.two_font_mode_summary),
+                        onCheckedChange = actions.onTwoFontModeChange
+                    )
+                }
+            }
+            if (twoFontMode == true && decorativeFont != null && importedFonts != null) {
+                item {
+                    FontRow(
+                        title = stringResource(R.string.decorative_font),
+                        fontId = decorativeFont.fontId,
+                        isUnavailable = decorativeFont.isUnavailable,
+                        importedFonts = importedFonts,
+                        onFontSelected = actions.onDecorativeFontSelected
+                    )
                 }
             }
         }

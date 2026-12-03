@@ -247,29 +247,19 @@ class SettingsViewModelTest {
 
     @Test
     fun `shows no Font until the Imported fonts load`() = runTest {
-        val viewModel: SettingsViewModel = createSettingsViewModel(
-            mockAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock(
-                settings = AppearanceSettings(fontId = FontId.SPACE_GROTESK)
-            ),
-            mockImportedFontStore = createImportedFontStoreMock(storedFonts = MutableStateFlow(null))
+        assertFontWaitsForImportedFonts(
+            settings = AppearanceSettings(fontId = FontId.SPACE_GROTESK),
+            readFont = { font }
         )
-
-        viewModel.uiState.test {
-            assertNull(expectMostRecentItem().font)
-        }
     }
 
     @Test
     fun `exposes the stored Font`() = runTest {
-        val viewModel: SettingsViewModel = createSettingsViewModel(
-            mockAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock(
-                settings = AppearanceSettings(fontId = FontId.SPACE_GROTESK)
-            )
+        assertExposesChosenFont(
+            settings = AppearanceSettings(fontId = FontId.SPACE_GROTESK),
+            expectedFontId = FontId.SPACE_GROTESK,
+            readFont = { font }
         )
-
-        viewModel.uiState.test {
-            assertEquals(ChosenFont(fontId = FontId.SPACE_GROTESK, isUnavailable = false), expectMostRecentItem().font)
-        }
     }
 
     @Test
@@ -277,6 +267,74 @@ class SettingsViewModelTest {
         assertPersistsAppearanceSetting(
             persist = { setFont(FontId.SPACE_GROTESK) },
             verifyCall = { setFont(FontId.SPACE_GROTESK) }
+        )
+    }
+
+    @Test
+    fun `defaults Two-font mode to off`() = runTest {
+        val viewModel: SettingsViewModel = createSettingsViewModel()
+
+        viewModel.uiState.test {
+            assertEquals(false, expectMostRecentItem().twoFontMode)
+        }
+    }
+
+    @Test
+    fun `exposes the stored Two-font mode`() = runTest {
+        assertAppearanceExposesSetting(
+            expected = true,
+            inputSettings = AppearanceSettings(twoFontMode = true),
+            read = { twoFontMode }
+        )
+    }
+
+    @Test
+    fun `persists Two-font mode`() = runTest {
+        assertPersistsAppearanceSetting(
+            persist = { setTwoFontMode(true) },
+            verifyCall = { setTwoFontMode(true) }
+        )
+    }
+
+    @Test
+    fun `shows no Decorative font until the Imported fonts load`() = runTest {
+        assertFontWaitsForImportedFonts(
+            settings = AppearanceSettings(twoFontMode = true, decorativeFontId = FontId.SPACE_GROTESK),
+            readFont = { decorativeFont }
+        )
+    }
+
+    @Test
+    fun `exposes the stored Decorative font`() = runTest {
+        assertExposesChosenFont(
+            settings = AppearanceSettings(twoFontMode = true, decorativeFontId = FontId.FRAUNCES),
+            expectedFontId = FontId.FRAUNCES,
+            readFont = { decorativeFont }
+        )
+    }
+
+    @Test
+    fun `persists the chosen Decorative font`() = runTest {
+        assertPersistsAppearanceSetting(
+            persist = { setDecorativeFont(FontId.FRAUNCES) },
+            verifyCall = { setDecorativeFont(FontId.FRAUNCES) }
+        )
+    }
+
+    @Test
+    fun `shows the main Font as the Decorative font while it is unset`() = runTest {
+        assertExposesChosenFont(
+            settings = AppearanceSettings(fontId = FontId.FRAUNCES, twoFontMode = true, decorativeFontId = null),
+            expectedFontId = FontId.FRAUNCES,
+            readFont = { decorativeFont }
+        )
+    }
+
+    @Test
+    fun `shows the system font when the chosen Decorative Imported font is not stored`() = runTest {
+        assertUnavailableImportedFontFallsBackToSystem(
+            settings = AppearanceSettings(twoFontMode = true, decorativeFontId = TEST_IMPORTED_FONT_ID),
+            readFont = { decorativeFont }
         )
     }
 
@@ -364,16 +422,10 @@ class SettingsViewModelTest {
 
     @Test
     fun `shows the system font when the chosen Imported font is not stored`() = runTest {
-        val viewModel: SettingsViewModel = createSettingsViewModel(
-            mockAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock(
-                settings = AppearanceSettings(fontId = TEST_IMPORTED_FONT_ID)
-            ),
-            mockImportedFontStore = createImportedFontStoreMock(storedFonts = MutableStateFlow(emptyList()))
+        assertUnavailableImportedFontFallsBackToSystem(
+            settings = AppearanceSettings(fontId = TEST_IMPORTED_FONT_ID),
+            readFont = { font }
         )
-
-        viewModel.uiState.test {
-            assertEquals(ChosenFont(fontId = FontId.SYSTEM, isUnavailable = true), expectMostRecentItem().font)
-        }
     }
 
     @Test
@@ -404,43 +456,67 @@ class SettingsViewModelTest {
 
     @Test
     fun `returns the Font to the system font when the chosen Imported font is removed`() = runTest {
-        val mockAppearanceSettingsRepository: IAppearanceSettingsRepository =
-            createAppearanceSettingsRepositoryMock(settings = AppearanceSettings(fontId = TEST_IMPORTED_FONT_ID))
-        val viewModel: SettingsViewModel = createSettingsViewModel(
-            mockAppearanceSettingsRepository = mockAppearanceSettingsRepository,
-            mockImportedFontStore = createImportedFontStoreMock(storedFonts = MutableStateFlow(listOf(TEST_IMPORTED_FONT)))
+        assertRemovingChosenImportedFontResetsSlot(
+            settings = AppearanceSettings(fontId = TEST_IMPORTED_FONT_ID),
+            readFont = { font },
+            expectedFontIdAfterReset = FontId.SYSTEM,
+            verifyReset = { repository ->
+                coVerify(exactly = 1) { repository.setFont(fontId = FontId.SYSTEM) }
+                coVerify(exactly = 0) { repository.setDecorativeFont(any()) }
+                coVerify(exactly = 0) { repository.setDecorativeFont(null) }
+            }
         )
-
-        viewModel.uiState.test {
-            assertEquals(ChosenFont(fontId = TEST_IMPORTED_FONT_ID, isUnavailable = false), expectMostRecentItem().font)
-            viewModel.removeImportedFont(importedFont = TEST_IMPORTED_FONT)
-
-            assertEquals(FontId.SYSTEM, expectMostRecentItem().font?.fontId)
-            coVerify(exactly = 1) { mockAppearanceSettingsRepository.setFont(fontId = FontId.SYSTEM) }
-        }
     }
 
     @Test
     fun `keeps the chosen Font when another Imported font is removed`() = runTest {
-        val mockAppearanceSettingsRepository: IAppearanceSettingsRepository =
-            createAppearanceSettingsRepositoryMock(settings = AppearanceSettings(fontId = FontId.SPACE_GROTESK))
-        val viewModel: SettingsViewModel = createSettingsViewModel(
-            mockAppearanceSettingsRepository = mockAppearanceSettingsRepository,
-            mockImportedFontStore = createImportedFontStoreMock(storedFonts = MutableStateFlow(listOf(TEST_IMPORTED_FONT)))
+        assertRemovingOtherImportedFontKeepsSlot(
+            settings = AppearanceSettings(fontId = FontId.SPACE_GROTESK),
+            expectedFontId = FontId.SPACE_GROTESK,
+            readFont = { font },
+            verifyKept = { repository -> coVerify(exactly = 0) { repository.setFont(any()) } }
         )
+    }
 
-        viewModel.uiState.test {
-            assertEquals(ChosenFont(fontId = FontId.SPACE_GROTESK, isUnavailable = false), expectMostRecentItem().font)
-            viewModel.removeImportedFont(importedFont = TEST_IMPORTED_FONT)
+    @Test
+    fun `clears the Decorative font when its chosen Imported font is removed`() = runTest {
+        assertRemovingChosenImportedFontResetsSlot(
+            settings = AppearanceSettings(
+                fontId = FontId.SPACE_GROTESK,
+                twoFontMode = true,
+                decorativeFontId = TEST_IMPORTED_FONT_ID
+            ),
+            readFont = { decorativeFont },
+            expectedFontIdAfterReset = FontId.SPACE_GROTESK,
+            verifyReset = { repository ->
+                coVerify(exactly = 1) { repository.setDecorativeFont(fontId = null) }
+                coVerify(exactly = 0) { repository.setFont(any()) }
+            }
+        )
+    }
 
-            coVerify(exactly = 0) { mockAppearanceSettingsRepository.setFont(any()) }
-        }
+    @Test
+    fun `keeps the chosen Decorative font when another Imported font is removed`() = runTest {
+        assertRemovingOtherImportedFontKeepsSlot(
+            settings = AppearanceSettings(fontId = FontId.SPACE_GROTESK, twoFontMode = true, decorativeFontId = FontId.FRAUNCES),
+            expectedFontId = FontId.FRAUNCES,
+            readFont = { decorativeFont },
+            verifyKept = { repository ->
+                coVerify(exactly = 0) { repository.setDecorativeFont(any()) }
+                coVerify(exactly = 0) { repository.setDecorativeFont(null) }
+            }
+        )
     }
 
     @Test
     fun `keeps the Imported fonts when resetting the Appearance settings`() = runTest {
-        val mockAppearanceSettingsRepository: IAppearanceSettingsRepository =
-            createAppearanceSettingsRepositoryMock(settings = AppearanceSettings(fontId = TEST_IMPORTED_FONT_ID))
+        val mockAppearanceSettingsRepository: IAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock(
+            settings = AppearanceSettings(
+                fontId = TEST_IMPORTED_FONT_ID,
+                twoFontMode = true,
+                decorativeFontId = TEST_IMPORTED_FONT_ID
+            )
+        )
         val mockImportedFontStore: IImportedFontStore = createImportedFontStoreMock(
             storedFonts = MutableStateFlow(listOf(TEST_IMPORTED_FONT))
         )
@@ -455,6 +531,9 @@ class SettingsViewModelTest {
 
             val actualState: SettingsUiState = expectMostRecentItem()
             assertEquals(ChosenFont(fontId = FontId.SYSTEM, isUnavailable = false), actualState.font)
+            assertEquals(false, actualState.twoFontMode)
+            assertNull(actualState.decorativeFontId)
+            assertEquals(ChosenFont(fontId = FontId.SYSTEM, isUnavailable = false), actualState.decorativeFont)
             assertEquals(listOf(TEST_IMPORTED_FONT), actualState.importedFonts)
             coVerify(exactly = 0) { mockImportedFontStore.deleteFont(any()) }
         }
@@ -1034,6 +1113,91 @@ class SettingsViewModelTest {
         viewModel.resetStoppedSuggestions()
 
         return mockStoppedSuggestionRepository
+    }
+
+    private suspend fun TestScope.assertFontWaitsForImportedFonts(
+        settings: AppearanceSettings,
+        readFont: SettingsUiState.() -> ChosenFont?
+    ) {
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock(settings = settings),
+            mockImportedFontStore = createImportedFontStoreMock(storedFonts = MutableStateFlow(null))
+        )
+
+        viewModel.uiState.test {
+            assertNull(expectMostRecentItem().readFont())
+        }
+    }
+
+    private suspend fun TestScope.assertExposesChosenFont(
+        settings: AppearanceSettings,
+        expectedFontId: FontId,
+        readFont: SettingsUiState.() -> ChosenFont?
+    ) {
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock(settings = settings)
+        )
+
+        viewModel.uiState.test {
+            assertEquals(ChosenFont(fontId = expectedFontId, isUnavailable = false), expectMostRecentItem().readFont())
+        }
+    }
+
+    private suspend fun TestScope.assertUnavailableImportedFontFallsBackToSystem(
+        settings: AppearanceSettings,
+        readFont: SettingsUiState.() -> ChosenFont?
+    ) {
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock(settings = settings),
+            mockImportedFontStore = createImportedFontStoreMock(storedFonts = MutableStateFlow(emptyList()))
+        )
+
+        viewModel.uiState.test {
+            assertEquals(ChosenFont(fontId = FontId.SYSTEM, isUnavailable = true), expectMostRecentItem().readFont())
+        }
+    }
+
+    private suspend fun TestScope.assertRemovingChosenImportedFontResetsSlot(
+        settings: AppearanceSettings,
+        readFont: SettingsUiState.() -> ChosenFont?,
+        expectedFontIdAfterReset: FontId,
+        verifyReset: suspend (IAppearanceSettingsRepository) -> Unit
+    ) {
+        val mockAppearanceSettingsRepository: IAppearanceSettingsRepository =
+            createAppearanceSettingsRepositoryMock(settings = settings)
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockAppearanceSettingsRepository = mockAppearanceSettingsRepository,
+            mockImportedFontStore = createImportedFontStoreMock(storedFonts = MutableStateFlow(listOf(TEST_IMPORTED_FONT)))
+        )
+
+        viewModel.uiState.test {
+            assertEquals(ChosenFont(fontId = TEST_IMPORTED_FONT_ID, isUnavailable = false), expectMostRecentItem().readFont())
+            viewModel.removeImportedFont(importedFont = TEST_IMPORTED_FONT)
+
+            assertEquals(expectedFontIdAfterReset, expectMostRecentItem().readFont()?.fontId)
+            verifyReset(mockAppearanceSettingsRepository)
+        }
+    }
+
+    private suspend fun TestScope.assertRemovingOtherImportedFontKeepsSlot(
+        settings: AppearanceSettings,
+        expectedFontId: FontId,
+        readFont: SettingsUiState.() -> ChosenFont?,
+        verifyKept: suspend (IAppearanceSettingsRepository) -> Unit
+    ) {
+        val mockAppearanceSettingsRepository: IAppearanceSettingsRepository =
+            createAppearanceSettingsRepositoryMock(settings = settings)
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockAppearanceSettingsRepository = mockAppearanceSettingsRepository,
+            mockImportedFontStore = createImportedFontStoreMock(storedFonts = MutableStateFlow(listOf(TEST_IMPORTED_FONT)))
+        )
+
+        viewModel.uiState.test {
+            assertEquals(ChosenFont(fontId = expectedFontId, isUnavailable = false), expectMostRecentItem().readFont())
+            viewModel.removeImportedFont(importedFont = TEST_IMPORTED_FONT)
+
+            verifyKept(mockAppearanceSettingsRepository)
+        }
     }
 
     private suspend fun <T> TestScope.assertExposesSetting(expected: T, inputSettings: Settings, read: SettingsUiState.() -> T) {

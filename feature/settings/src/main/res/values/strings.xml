@@ -189,6 +189,9 @@
     <string name="bundled_fonts">Bundled fonts</string>
     <string name="bundled_font_licence">%1$s\nLicensed under the %2$s.</string>
     <string name="font">Font</string>
+    <string name="two_font_mode">Two-font mode</string>
+    <string name="two_font_mode_summary">Use a Decorative font for the Header and group marks</string>
+    <string name="decorative_font">Decorative font</string>
     <string name="import_font_file">Import font file</string>
     <string name="import_font_file_summary">Add your own .ttf or .otf file to the Font choices</string>
     <string name="import_font_failed">This file is not a font Rail can read</string>

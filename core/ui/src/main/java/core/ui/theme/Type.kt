@@ -1,6 +1,7 @@
 package core.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.TextUnit
@@ -12,6 +13,10 @@ import java.io.File
 /** Rail's typography drawn in the [fontId] Font, or in the Imported font stored at [importedFontFile]. */
 fun getTypography(fontId: FontId, importedFontFile: File? = null): Typography =
     Typography().withFontFamily(fontFamily = resolveFontFamily(fontId = fontId, importedFontFile = importedFontFile))
+
+/** The typography the Header and group marks draw in: the Decorative font while Two-font mode is on, otherwise the main Font. */
+@Composable
+fun decorativeTypography(): Typography = LocalResolvedAppearance.current.decorativeTypography
 
 /** This typography with every text style transformed by [transform]. */
 private fun Typography.mapTextStyles(transform: (TextStyle) -> TextStyle): Typography = copy(

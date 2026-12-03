@@ -17,9 +17,15 @@ import core.ui.composables.SingleChoiceDialog
 import core.ui.composables.SingleChoiceOption
 import core.ui.theme.bundledFonts
 
-/** The Appearance settings row that picks the Font Rail draws its text in, with a message when that Font cannot be drawn. */
+/** The Appearance settings row that picks a Font, with a message when that Font cannot be drawn. */
 @Composable
-internal fun FontRow(fontId: FontId, isUnavailable: Boolean, importedFonts: List<ImportedFont>, onFontSelected: (FontId) -> Unit) {
+internal fun FontRow(
+    title: String,
+    fontId: FontId,
+    isUnavailable: Boolean,
+    importedFonts: List<ImportedFont>,
+    onFontSelected: (FontId) -> Unit
+) {
     var showDialog: Boolean by remember { mutableStateOf(false) }
     val importedFallback: String = stringResource(R.string.imported_font)
     val options: List<SingleChoiceOption<FontId>> = fontOptions(importedFonts = importedFonts, importedFallback = importedFallback)
@@ -27,7 +33,7 @@ internal fun FontRow(fontId: FontId, isUnavailable: Boolean, importedFonts: List
         options.firstOrNull { option -> option.value == fontId }?.label ?: stringResource(CoreUiR.string.system_default)
     Column {
         SettingsActionRow(
-            title = stringResource(R.string.font),
+            title = title,
             value = selectedFontName,
             onClick = { showDialog = true }
         )
@@ -37,7 +43,7 @@ internal fun FontRow(fontId: FontId, isUnavailable: Boolean, importedFonts: List
     }
     if (showDialog) {
         SingleChoiceDialog(
-            title = stringResource(R.string.font),
+            title = title,
             options = options,
             selected = fontId,
             onSelect = { font ->

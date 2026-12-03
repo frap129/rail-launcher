@@ -1014,28 +1014,7 @@ class AppDatabaseMigrationTest {
             name = "migration-40-41-test",
             version = 40,
             createTables = { db ->
-                db.createAppearanceSettingsRow(
-                    AppearanceSettingsColumn(
-                        name = AppearanceSettings.COLUMN_THEME_MODE,
-                        definition = "TEXT NOT NULL DEFAULT '${ThemeMode.DEFAULT_NAME}'",
-                        value = "'${ThemeMode.LIGHT.name}'"
-                    ),
-                    AppearanceSettingsColumn(
-                        name = AppearanceSettings.COLUMN_TEXT_COLOR,
-                        definition = "TEXT NOT NULL DEFAULT '${TextColor.DEFAULT_NAME}'",
-                        value = "'${TextColor.WHITE.name}'"
-                    ),
-                    AppearanceSettingsColumn(
-                        name = AppearanceSettings.COLUMN_TEXT_SIZE,
-                        definition = "INTEGER NOT NULL DEFAULT 100",
-                        value = "115"
-                    ),
-                    AppearanceSettingsColumn(
-                        name = AppearanceSettings.COLUMN_ACCENT_COLOR,
-                        definition = "INTEGER",
-                        value = "${TEST_ACCENT_COLOR.argb}"
-                    )
-                )
+                db.createAppearanceSettingsRow(*appearanceSettingsColumnsBeforeFont().toTypedArray())
             }
         ) { db ->
             MIGRATION_40_41.migrate(db)
@@ -1066,6 +1045,51 @@ class AppDatabaseMigrationTest {
     @Test
     fun `opens a version 40 database with Room after adding the Font`() {
         assertOpensAfterMigration(version = 40)
+    }
+
+    @Test
+    fun `adds Two-font mode and its Decorative font, defaulting to off and unset, keeping the Appearance settings`() {
+        withDatabase(
+            name = "migration-41-42-test",
+            version = 41,
+            createTables = { db -> db.createVersion41AppearanceSettingsRow() }
+        ) { db ->
+            MIGRATION_41_42.migrate(db)
+
+            assertEquals(
+                listOf(
+                    "id",
+                    AppearanceSettings.COLUMN_THEME_MODE,
+                    AppearanceSettings.COLUMN_TEXT_COLOR,
+                    AppearanceSettings.COLUMN_TEXT_SIZE,
+                    AppearanceSettings.COLUMN_ACCENT_COLOR,
+                    AppearanceSettings.COLUMN_FONT_ID,
+                    "two_font_mode",
+                    "decorative_font_id"
+                ),
+                db.columnNames(table = AppearanceSettings.TABLE_NAME)
+            )
+            assertEquals(
+                TableColumn("two_font_mode", "INTEGER", true, false),
+                db.tableColumn(table = AppearanceSettings.TABLE_NAME, name = "two_font_mode")
+            )
+            assertEquals(
+                TableColumn("decorative_font_id", "TEXT", false, false),
+                db.tableColumn(table = AppearanceSettings.TABLE_NAME, name = "decorative_font_id")
+            )
+            assertEquals(false, db.twoFontMode())
+            assertNull(db.decorativeFontId())
+            assertEquals(ThemeMode.LIGHT.name, db.themeMode())
+            assertEquals(TextColor.WHITE.name, db.textColor())
+            assertEquals(115, db.textSize())
+            assertEquals("SPACE_GROTESK", db.fontId())
+            assertEquals(TEST_ACCENT_COLOR.argb, db.accentColor())
+        }
+    }
+
+    @Test
+    fun `opens a version 41 database with Room after adding Two-font mode`() {
+        assertOpensAfterMigration(version = 41)
     }
 
     @Test
@@ -1288,6 +1312,40 @@ private fun SupportSQLiteDatabase.createAppearanceSettingsRow(vararg columns: Ap
     execSQL("INSERT INTO ${AppearanceSettings.TABLE_NAME} (id$columnNames) VALUES (0$values)")
 }
 
+/** The Appearance settings columns versions 40 and 41 share, filled with the migration-test values. */
+private fun appearanceSettingsColumnsBeforeFont(): List<AppearanceSettingsColumn> = listOf(
+    AppearanceSettingsColumn(
+        name = AppearanceSettings.COLUMN_THEME_MODE,
+        definition = "TEXT NOT NULL DEFAULT '${ThemeMode.DEFAULT_NAME}'",
+        value = "'${ThemeMode.LIGHT.name}'"
+    ),
+    AppearanceSettingsColumn(
+        name = AppearanceSettings.COLUMN_TEXT_COLOR,
+        definition = "TEXT NOT NULL DEFAULT '${TextColor.DEFAULT_NAME}'",
+        value = "'${TextColor.WHITE.name}'"
+    ),
+    AppearanceSettingsColumn(
+        name = AppearanceSettings.COLUMN_TEXT_SIZE,
+        definition = "INTEGER NOT NULL DEFAULT 100",
+        value = "115"
+    ),
+    AppearanceSettingsColumn(
+        name = AppearanceSettings.COLUMN_ACCENT_COLOR,
+        definition = "INTEGER",
+        value = "${TEST_ACCENT_COLOR.argb}"
+    )
+)
+
+/** Creates the Appearance settings table as version 41 stores it, with a Font row the Two-font migration keeps. */
+private fun SupportSQLiteDatabase.createVersion41AppearanceSettingsRow() {
+    val columns: List<AppearanceSettingsColumn> = appearanceSettingsColumnsBeforeFont() + AppearanceSettingsColumn(
+        name = AppearanceSettings.COLUMN_FONT_ID,
+        definition = "TEXT NOT NULL DEFAULT 'SYSTEM'",
+        value = "'SPACE_GROTESK'"
+    )
+    createAppearanceSettingsRow(*columns.toTypedArray())
+}
+
 /** A table column a migration test reads, with the shape SQLite reports for it. */
 private data class TableColumn(val name: String, val type: String, val isNotNull: Boolean, val isPrimaryKey: Boolean)
 
@@ -1308,7 +1366,10 @@ private fun SupportSQLiteDatabase.tableColumns(table: String): List<TableColumn>
     }
 }
 
-private fun SupportSQLiteDatabase.columnNames(table: String): List<String> = tableColumns(table).map { column -> column.name }
+private fun SupportSQLiteDatabase.columnNames(table: String): List<String> = tableColumns(table = table).map { column -> column.name }
+
+private fun SupportSQLiteDatabase.tableColumn(table: String, name: String): TableColumn =
+    tableColumns(table = table).single { column -> column.name == name }
 
 private fun SupportSQLiteDatabase.favoriteKeys(): List<String> =
     query("SELECT key FROM ${FavoriteRecord.TABLE_NAME} ORDER BY position").use { cursor ->
@@ -1369,6 +1430,12 @@ private fun SupportSQLiteDatabase.textColor(): String =
 private fun SupportSQLiteDatabase.textSize(): Int = appearanceColumnValue(column = AppearanceSettings.COLUMN_TEXT_SIZE) { getInt(0) }
 
 private fun SupportSQLiteDatabase.fontId(): String = appearanceColumnValue(column = AppearanceSettings.COLUMN_FONT_ID) { getString(0) }
+
+private fun SupportSQLiteDatabase.twoFontMode(): Boolean =
+    appearanceColumnValue(column = AppearanceSettings.COLUMN_TWO_FONT_MODE) { getInt(0) != 0 }
+
+private fun SupportSQLiteDatabase.decorativeFontId(): String? =
+    appearanceColumnValue(column = AppearanceSettings.COLUMN_DECORATIVE_FONT_ID) { getString(0) }
 
 private fun SupportSQLiteDatabase.accentColor(): Int? =
     query("SELECT ${AppearanceSettings.COLUMN_ACCENT_COLOR} FROM ${AppearanceSettings.TABLE_NAME}").use { cursor ->

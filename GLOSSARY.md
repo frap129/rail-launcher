@@ -300,6 +300,18 @@ _Avoid_: Built-in font, packaged font, installed font
 A .ttf or .otf font file the user imports with the Import font file row. Rail copies it into its private fonts directory under a generated Font id, lists it in the Font choices by name, and deletes its file when the user removes it. Removing the chosen Imported font returns the Font to the system font, and an Imported font whose file no longer loads draws in the system font. Imported fonts are excluded from Android backup, so after a restore the stored Font id falls back to the system font with the load-failure message until the user imports the font again.
 _Avoid_: Custom font, user font, downloaded font
 
+**Two-font mode**:
+The Appearance setting that draws the Header and group marks in a Decorative font while every other Rail surface keeps the main Font. It is off by default; while it is on, an unset Decorative font follows the main Font, and Reset appearance turns it off.
+_Avoid_: Dual font, header font
+
+**Chosen font**:
+The Font id one font slot, the main Font or the Decorative font, stores, as the Settings screen shows it. While it names an Imported font Rail can no longer draw, it shows the system font and is marked unavailable.
+_Avoid_: Selected font, current font
+
+**Decorative font**:
+The font Two-font mode draws the Header and group marks in, chosen from the same Font choices as the main Font. It is unset until the user picks one, so it follows the main Font; Reset appearance and removing the Imported font it names return it to unset. An Imported font whose file no longer loads draws in the system font with the Font-unavailable message under its row.
+_Avoid_: Display font, heading font, accent font
+
 **Licences screen**:
 The Rail Settings screen listing every Bundled font with its copyright holder and the full SIL Open Font License 1.1 text it ships under.
 _Avoid_: Licenses screen, credits screen
@@ -313,7 +325,7 @@ The wallpaper-derived colour scheme Rail uses while the Accent colour is Materia
 _Avoid_: Dynamic colour, Monet
 
 **Reset appearance**:
-The Appearance settings action that restores the Theme mode, Accent colour, Text colour, Text size and Font to their defaults, while keeping the Icon pack, Custom icons, names, Imported fonts and every other setting on the Appearance screen.
+The Appearance settings action that restores the Theme mode, Accent colour, Text colour, Text size, Font, Two-font mode and Decorative font to their defaults, while keeping the Icon pack, Custom icons, names, Imported fonts and every other setting on the Appearance screen.
 _Avoid_: Reset theme, restore look
 
 **Rotate Home**:

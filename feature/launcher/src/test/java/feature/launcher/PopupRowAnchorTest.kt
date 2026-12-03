@@ -3,6 +3,7 @@ package feature.launcher
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -20,6 +21,8 @@ import core.ui.popups.PopupAnchor
 import core.ui.popups.PopupRow
 import core.ui.testing.createAppListRowState
 import core.ui.testing.createLauncherItemActions
+import core.ui.testing.createResolvedAppearance
+import core.ui.theme.LocalResolvedAppearance
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -62,19 +65,21 @@ class PopupRowAnchorTest : PopupSessionTestBase() {
             }
         )
         composeRule.setContent {
-            LauncherAppList(
-                modifier = Modifier.fillMaxSize().padding(top = topPadding.value),
-                appList = listOf(LaunchableGroup.InitialGroup(label = "E", items = listOf(inputApp))),
-                recentlyInstalled = RecentlyInstalledSection(apps = listOf(inputApp)),
-                lazyListState = LazyListState(),
-                rowState = rowState,
-                itemActions = inputItemActions,
-                folderSummaryLines = emptyMap(),
-                topOffset = 0.dp,
-                bottomOffset = 0.dp,
-                railSide = inputItemActions.railSide,
-                showRail = true
-            )
+            CompositionLocalProvider(LocalResolvedAppearance provides createResolvedAppearance()) {
+                LauncherAppList(
+                    modifier = Modifier.fillMaxSize().padding(top = topPadding.value),
+                    appList = listOf(LaunchableGroup.InitialGroup(label = "E", items = listOf(inputApp))),
+                    recentlyInstalled = RecentlyInstalledSection(apps = listOf(inputApp)),
+                    lazyListState = LazyListState(),
+                    rowState = rowState,
+                    itemActions = inputItemActions,
+                    folderSummaryLines = emptyMap(),
+                    topOffset = 0.dp,
+                    bottomOffset = 0.dp,
+                    railSide = inputItemActions.railSide,
+                    showRail = true
+                )
+            }
         }
         composeRule.waitForIdle()
         card.popupState.test {

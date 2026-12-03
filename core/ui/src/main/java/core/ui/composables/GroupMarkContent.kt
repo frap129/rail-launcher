@@ -16,7 +16,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
@@ -36,9 +35,7 @@ internal fun GroupMarkContent(
     mark: GroupMark,
     modifier: Modifier = Modifier,
     contentAlignment: Alignment = Alignment.Center,
-    fontSize: TextUnit = TextUnit.Unspecified,
     fontWeight: FontWeight? = null,
-    lineHeight: TextUnit = TextUnit.Unspecified,
     textAlign: TextAlign? = null,
     fillColor: Color = launcherTextColor(),
     isOutlined: Boolean = true,
@@ -52,9 +49,7 @@ internal fun GroupMarkContent(
                 modifier = modifier,
                 contentAlignment = contentAlignment,
                 fillColor = fillColor,
-                fontSize = fontSize,
                 fontWeight = fontWeight,
-                lineHeight = lineHeight,
                 textAlign = textAlign,
                 style = style
             )
@@ -63,9 +58,7 @@ internal fun GroupMarkContent(
                 text = mark.text,
                 modifier = modifier,
                 color = fillColor,
-                fontSize = fontSize,
                 fontWeight = fontWeight,
-                lineHeight = lineHeight,
                 textAlign = textAlign,
                 style = style.copy(textMotion = TextMotion.Animated)
             )

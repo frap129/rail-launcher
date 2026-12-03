@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -18,6 +19,8 @@ import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.unit.DpRect
+import core.ui.testing.createResolvedAppearance
+import core.ui.theme.LocalResolvedAppearance
 import org.junit.Assert.assertEquals
 
 /** A background no row container uses, so a row that stops painting its container fails its test. */
@@ -27,10 +30,12 @@ val rowTestBackgroundColor: Color = Color.Red
 @Composable
 fun RowTestContent(content: @Composable () -> Unit) {
     synchronizeRowAccessibilityFocus {
-        MaterialTheme {
-            Box(modifier = Modifier.fillMaxSize().background(rowTestBackgroundColor)) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    content()
+        CompositionLocalProvider(LocalResolvedAppearance provides createResolvedAppearance()) {
+            MaterialTheme {
+                Box(modifier = Modifier.fillMaxSize().background(rowTestBackgroundColor)) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        content()
+                    }
                 }
             }
         }

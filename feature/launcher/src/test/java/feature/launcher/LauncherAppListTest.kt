@@ -56,20 +56,22 @@ class LauncherAppListTest {
         composeRule.mainClock.autoAdvance = false
 
         composeRule.setContent {
-            Box(modifier = Modifier.fillMaxSize()) {
-                LauncherItemGroup(
-                    modifier = Modifier.fillMaxSize().padding(top = inputTopOffset),
-                    group = inputGroup,
-                    rowState = rowState,
-                    itemActions = itemActions
-                )
-                LauncherAppListTestContent(
-                    appList = listOf(inputGroup),
-                    lazyListState = inputReleasedListState,
-                    topOffset = inputTopOffset,
-                    rowState = rowState,
-                    itemActions = itemActions
-                )
+            ProvideLauncherTestAppearance {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    LauncherItemGroup(
+                        modifier = Modifier.fillMaxSize().padding(top = inputTopOffset),
+                        group = inputGroup,
+                        rowState = rowState,
+                        itemActions = itemActions
+                    )
+                    LauncherAppListTestContent(
+                        appList = listOf(inputGroup),
+                        lazyListState = inputReleasedListState,
+                        topOffset = inputTopOffset,
+                        rowState = rowState,
+                        itemActions = itemActions
+                    )
+                }
             }
         }
         composeRule.mainClock.advanceTimeByFrame()

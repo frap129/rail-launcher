@@ -69,6 +69,9 @@ data class SettingsUiState(
     val textColor: TextColor?,
     val textSize: TextSize?,
     val font: ChosenFont?,
+    val twoFontMode: Boolean?,
+    val decorativeFontId: FontId?,
+    val decorativeFont: ChosenFont?,
     val importedFonts: List<ImportedFont>?,
     val fontImportFailure: FontImportFailure?,
     val accentColor: AccentColor,
@@ -120,7 +123,10 @@ private fun Settings.toSettingsUiState(
     val appearanceSettings: AppearanceSettings? = appearanceInputs.appearanceSettings
     val importedFonts: List<ImportedFont>? = appearanceInputs.importedFonts
     val chosenFont: ChosenFont? = appearanceSettings?.let { settings ->
-        importedFonts?.let { fonts -> settings.fontId.toChosenFont(importedFonts = fonts) }
+        resolveChosenFont(fontId = settings.fontId, importedFonts = importedFonts)
+    }
+    val decorativeFont: ChosenFont? = appearanceSettings?.let { settings ->
+        resolveChosenFont(fontId = settings.decorativeFontId ?: settings.fontId, importedFonts = importedFonts)
     }
     return SettingsUiState(
         iconPacks = iconPacks.iconPacks,
@@ -129,6 +135,9 @@ private fun Settings.toSettingsUiState(
         textColor = appearanceSettings?.textColor,
         textSize = appearanceSettings?.textSize,
         font = chosenFont,
+        twoFontMode = appearanceSettings?.twoFontMode,
+        decorativeFontId = appearanceSettings?.decorativeFontId,
+        decorativeFont = decorativeFont,
         importedFonts = importedFonts,
         fontImportFailure = appearanceInputs.fontImportFailure,
         accentColor = appearanceSettings?.accentColor ?: AccentColor.MaterialYou,
@@ -160,6 +169,10 @@ private fun Settings.toSettingsUiState(
         searchEngineTemplate = searchEngineTemplate
     )
 }
+
+/** The Chosen font for [fontId], or null until the Imported fonts load. */
+private fun resolveChosenFont(fontId: FontId, importedFonts: List<ImportedFont>?): ChosenFont? =
+    importedFonts?.let { fonts -> fontId.toChosenFont(importedFonts = fonts) }
 
 /** This Font shown as the Appearance screen's chosen Font, or the system font when Rail cannot draw it. */
 private fun FontId.toChosenFont(importedFonts: List<ImportedFont>): ChosenFont {
@@ -287,6 +300,20 @@ class SettingsViewModel(
         }
     }
 
+    /** Persists whether the Header and group marks draw in a Decorative font while the rest keeps the main Font. */
+    fun setTwoFontMode(enabled: Boolean) {
+        viewModelScope.launchLogged(message = "Failed to store Two-font mode") {
+            appearanceSettingsRepository.setTwoFontMode(enabled = enabled)
+        }
+    }
+
+    /** Persists the Decorative font Two-font mode draws the Header and group marks in. */
+    fun setDecorativeFont(fontId: FontId) {
+        viewModelScope.launchLogged(message = "Failed to store the decorative Font") {
+            appearanceSettingsRepository.setDecorativeFont(fontId = fontId)
+        }
+    }
+
     /** Imports the picked .ttf or .otf file as an Imported font, recording why it failed when Rail cannot use it. */
     fun importFont(uri: Uri) {
         fontImportFailure.value = null
@@ -299,13 +326,17 @@ class SettingsViewModel(
         }
     }
 
-    /** Removes an Imported font, returning the Font to the system font when it was the chosen one. */
+    /** Removes an Imported font, returning the main Font to the system font and the Decorative font to unset. */
     fun removeImportedFont(importedFont: ImportedFont) {
         viewModelScope.launchLogged(message = "Failed to remove an Imported font") {
             val isChosenFont: Boolean = uiState.value.font?.fontId == importedFont.fontId
+            val isDecorativeFont: Boolean = uiState.value.decorativeFontId == importedFont.fontId
             importedFontStore.deleteFont(fontId = importedFont.fontId)
             if (isChosenFont) {
                 appearanceSettingsRepository.setFont(fontId = FontId.SYSTEM)
+            }
+            if (isDecorativeFont) {
+                appearanceSettingsRepository.setDecorativeFont(fontId = null)
             }
         }
     }

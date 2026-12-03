@@ -1,5 +1,6 @@
 package core.ui.widgets
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -9,6 +10,8 @@ import core.data.prefs.HeaderSettings
 import core.data.testing.TEST_SDK
 import core.data.testing.createClockReading
 import core.data.testing.createDatePatternSourceMock
+import core.ui.testing.createResolvedAppearance
+import core.ui.theme.LocalResolvedAppearance
 import java.time.Instant
 import org.junit.Rule
 import org.junit.Test
@@ -31,7 +34,9 @@ class HeaderContentTest {
         )
 
         composeRule.setContent {
-            HeaderContent(model = inputModel, menuEnabled = false, onTapTarget = {}, onLongPress = {})
+            CompositionLocalProvider(LocalResolvedAppearance provides createResolvedAppearance()) {
+                HeaderContent(model = inputModel, menuEnabled = false, onTapTarget = {}, onLongPress = {})
+            }
         }
 
         composeRule.onNodeWithContentDescription("Tuesday").assertIsDisplayed()

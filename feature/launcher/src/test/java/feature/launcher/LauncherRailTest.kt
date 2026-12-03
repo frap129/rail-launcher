@@ -48,6 +48,8 @@ import core.ui.layout.HomeEditMode
 import core.ui.model.data.KeyboardShortcut
 import core.ui.model.data.LauncherSignal
 import core.ui.popups.popupSwipe
+import core.ui.testing.createResolvedAppearance
+import core.ui.theme.LocalResolvedAppearance
 import core.ui.toGroupMark
 import java.util.Locale
 import org.junit.Assert.assertEquals
@@ -706,7 +708,8 @@ class LauncherRailTest {
             }
             CompositionLocalProvider(
                 LocalLayoutDirection provides layoutDirection,
-                LocalHapticFeedback provides hapticFeedback
+                LocalHapticFeedback provides hapticFeedback,
+                LocalResolvedAppearance provides createResolvedAppearance()
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     rowContent(railBounds)
