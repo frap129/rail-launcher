@@ -333,6 +333,25 @@ val MIGRATION_40_41: Migration = object : Migration(40, 41) {
     }
 }
 
+/**
+ * Adds Two-font mode, defaulting to off, and its Decorative font, left unset so it follows the
+ * main Font, keeping the other Appearance settings.
+ */
+val MIGRATION_41_42: Migration = object : Migration(41, 42) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.addColumn(
+            table = AppearanceSettings.TABLE_NAME,
+            column = AppearanceSettings.COLUMN_TWO_FONT_MODE,
+            definition = "INTEGER NOT NULL DEFAULT ${AppearanceSettings.BOOLEAN_FALSE_DEFAULT_NAME}"
+        )
+        db.addColumn(
+            table = AppearanceSettings.TABLE_NAME,
+            column = AppearanceSettings.COLUMN_DECORATIVE_FONT_ID,
+            definition = "TEXT"
+        )
+    }
+}
+
 /** Every migration Rail applies, so [core.data.room.AppDatabase] can open any database Rail shipped. */
 val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_11_12,
@@ -364,7 +383,8 @@ val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_37_38,
     MIGRATION_38_39,
     MIGRATION_39_40,
-    MIGRATION_40_41
+    MIGRATION_40_41,
+    MIGRATION_41_42
 )
 
 /** Adds [column] to [table] with [definition], keeping every other column. */

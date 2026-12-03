@@ -68,6 +68,7 @@ class LauncherTextColorTest {
     private fun testAppearance(): ResolvedAppearance = ResolvedAppearance(
         colorScheme = lightColorScheme(),
         typography = Typography(),
+        decorativeTypography = Typography(),
         textColor = TextColor.WHITE,
         launcherTextColor = LAUNCHER_TEXT_TEST_COLOR
     )

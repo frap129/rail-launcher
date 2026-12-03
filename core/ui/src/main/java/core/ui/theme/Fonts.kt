@@ -73,6 +73,22 @@ val bundledFonts: List<BundledFont> = listOf(
 /** The Bundled font [fontId] names, or null when it is not a Bundled font id. */
 fun bundledFont(fontId: FontId): BundledFont? = bundledFonts.find { font -> font.fontId == fontId }
 
+/** The Font ids Rail draws in: [main] for everything else and [decorative] for the Header and group marks. */
+data class AppearanceFontIds(val main: FontId, val decorative: FontId)
+
+/**
+ * Resolves the Font id each slot draws in. Two-font mode gives the Header and group marks
+ * [decorativeFontId], or the main [fontId] while that is unset; with Two-font mode off every slot
+ * uses [fontId].
+ */
+fun resolveAppearanceFontIds(fontId: FontId, decorativeFontId: FontId?, twoFontMode: Boolean): AppearanceFontIds = AppearanceFontIds(
+    main = fontId,
+    decorative = when {
+        !twoFontMode -> fontId
+        else -> decorativeFontId ?: fontId
+    }
+)
+
 /** Whether [fontId] names an Imported font: neither the system font nor a Bundled font. */
 fun isImportedFont(fontId: FontId): Boolean = fontId != FontId.SYSTEM && bundledFont(fontId) == null
 

@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -85,34 +87,33 @@ private fun RailBubble(state: RailScrubState, items: List<GroupMark>, placement:
     }
     val metrics: RailMetrics = state.metrics
     val theme: ColorScheme = MaterialTheme.colorScheme
-    GroupMarkContent(
-        mark = items[state.selectedMarkIndex],
-        modifier = Modifier
-            .size(metrics.highlightSize)
-            .offset {
-                val bubble: Offset = state.bubblePosition
-                val xOffset: Float = getXOffset(
-                    index = state.selectedMarkIndex,
-                    metrics = metrics,
-                    pointer = Offset(bubble.x, bubble.y - state.railOffset),
-                    placement = placement
-                )
-                IntOffset(
-                    xOffset.toInt(),
-                    bubble.y.toInt() - (metrics.highlightSizePx * 0.5f).toInt()
-                )
-            }
-            .testTag(SCROLL_RAIL_BUBBLE_TEST_TAG)
-            .background(color = theme.primaryContainer, shape = CircleShape),
-        contentAlignment = Alignment.Center,
-        fontSize = metrics.bubbleTextStyle.fontSize,
-        fontWeight = metrics.bubbleTextStyle.fontWeight,
-        lineHeight = metrics.bubbleTextStyle.lineHeight,
-        textAlign = TextAlign.Center,
-        fillColor = theme.onPrimaryContainer,
-        isOutlined = false,
-        shieldSize = groupMarkLargeShieldSize
-    )
+    CompositionLocalProvider(LocalTextStyle provides metrics.bubbleTextStyle) {
+        GroupMarkContent(
+            mark = items[state.selectedMarkIndex],
+            modifier = Modifier
+                .size(metrics.highlightSize)
+                .offset {
+                    val bubble: Offset = state.bubblePosition
+                    val xOffset: Float = getXOffset(
+                        index = state.selectedMarkIndex,
+                        metrics = metrics,
+                        pointer = Offset(bubble.x, bubble.y - state.railOffset),
+                        placement = placement
+                    )
+                    IntOffset(
+                        xOffset.toInt(),
+                        bubble.y.toInt() - (metrics.highlightSizePx * 0.5f).toInt()
+                    )
+                }
+                .testTag(SCROLL_RAIL_BUBBLE_TEST_TAG)
+                .background(color = theme.primaryContainer, shape = CircleShape),
+            contentAlignment = Alignment.Center,
+            textAlign = TextAlign.Center,
+            fillColor = theme.onPrimaryContainer,
+            isOutlined = false,
+            shieldSize = groupMarkLargeShieldSize
+        )
+    }
 }
 
 @Composable
@@ -126,27 +127,26 @@ private fun RailMarks(state: RailScrubState, items: List<GroupMark>, placement: 
         }
     ) {
         items.forEachIndexed { index, mark ->
-            GroupMarkContent(
-                mark = mark,
-                contentAlignment = Alignment.Center,
-                fontSize = metrics.markTextStyle.fontSize,
-                fontWeight = metrics.markTextStyle.fontWeight,
-                lineHeight = metrics.markTextStyle.lineHeight,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .size(metrics.markHeight)
-                    .offset {
-                        val bend: Offset = state.bendPosition
-                        val strength: Float = state.bendStrength
-                        val xOffset: Float = getXOffset(
-                            index = index,
-                            metrics = metrics,
-                            pointer = Offset(bend.x, bend.y - state.railOffset),
-                            placement = placement
-                        )
-                        IntOffset((xOffset * strength).roundToInt(), 0)
-                    }
-            )
+            CompositionLocalProvider(LocalTextStyle provides metrics.markTextStyle) {
+                GroupMarkContent(
+                    mark = mark,
+                    contentAlignment = Alignment.Center,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .size(metrics.markHeight)
+                        .offset {
+                            val bend: Offset = state.bendPosition
+                            val strength: Float = state.bendStrength
+                            val xOffset: Float = getXOffset(
+                                index = index,
+                                metrics = metrics,
+                                pointer = Offset(bend.x, bend.y - state.railOffset),
+                                placement = placement
+                            )
+                            IntOffset((xOffset * strength).roundToInt(), 0)
+                        }
+                )
+            }
         }
     }
 }

@@ -24,6 +24,12 @@ interface IAppearanceSettingsRepository {
     /** Stores the Font Rail draws its text in, or the system font. */
     suspend fun setFont(fontId: FontId)
 
+    /** Stores whether the Header and group marks draw in a Decorative font while the rest keeps the main Font. */
+    suspend fun setTwoFontMode(enabled: Boolean)
+
+    /** Stores the Decorative font Two-font mode draws the Header and group marks in, or null to follow the main Font. */
+    suspend fun setDecorativeFont(fontId: FontId?)
+
     /** Stores the Accent colour, or Material You to follow the wallpaper. */
     suspend fun setAccentColor(accentColor: AccentColor)
 

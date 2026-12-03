@@ -16,6 +16,10 @@ data class AppearanceSettings(
     val textSize: TextSize = TextSize.DEFAULT,
     @ColumnInfo(name = AppearanceSettings.COLUMN_FONT_ID, defaultValue = FontId.DEFAULT_NAME)
     val fontId: FontId = FontId.SYSTEM,
+    @ColumnInfo(name = AppearanceSettings.COLUMN_TWO_FONT_MODE, defaultValue = AppearanceSettings.BOOLEAN_FALSE_DEFAULT_NAME)
+    val twoFontMode: Boolean = false,
+    @ColumnInfo(name = AppearanceSettings.COLUMN_DECORATIVE_FONT_ID)
+    val decorativeFontId: FontId? = null,
     @ColumnInfo(name = AppearanceSettings.COLUMN_ACCENT_COLOR)
     internal val storedAccentColor: AccentColor? = null
 ) {
@@ -37,7 +41,12 @@ data class AppearanceSettings(
         const val COLUMN_TEXT_COLOR: String = "text_color"
         const val COLUMN_TEXT_SIZE: String = "text_size"
         const val COLUMN_FONT_ID: String = "font_id"
+        const val COLUMN_TWO_FONT_MODE: String = "two_font_mode"
+        const val COLUMN_DECORATIVE_FONT_ID: String = "decorative_font_id"
         const val COLUMN_ACCENT_COLOR: String = "accent_color"
+
+        /** The value stored in the database and its exported schema for a Boolean that defaults to off. */
+        const val BOOLEAN_FALSE_DEFAULT_NAME: String = "0"
     }
 }
 

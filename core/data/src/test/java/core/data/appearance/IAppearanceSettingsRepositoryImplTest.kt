@@ -12,6 +12,7 @@ import core.data.testing.TEST_ICON_PACK_PACKAGE
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class IAppearanceSettingsRepositoryImplTest : InMemoryDatabaseTest() {
@@ -59,6 +60,16 @@ class IAppearanceSettingsRepositoryImplTest : InMemoryDatabaseTest() {
         val actualSettings: AppearanceSettings = repository.appearanceSettings.first()
 
         assertEquals(FontId.SYSTEM, actualSettings.fontId)
+    }
+
+    @Test
+    fun `defaults Two-font mode to off with the Decorative font unset`() = databaseTest {
+        val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
+
+        val actualSettings: AppearanceSettings = repository.appearanceSettings.first()
+
+        assertEquals(false, actualSettings.twoFontMode)
+        assertNull(actualSettings.decorativeFontId)
     }
 
     @Test
@@ -130,6 +141,39 @@ class IAppearanceSettingsRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
+    fun `stores Two-font mode`() = databaseTest {
+        val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
+
+        repository.setTwoFontMode(true)
+
+        val actualSettings: AppearanceSettings = awaitAppearanceSettings { settings -> settings.twoFontMode }
+        assertEquals(true, actualSettings.twoFontMode)
+    }
+
+    @Test
+    fun `stores the chosen Decorative font`() = databaseTest {
+        val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
+
+        repository.setDecorativeFont(FontId.SPACE_GROTESK)
+
+        val actualSettings: AppearanceSettings =
+            awaitAppearanceSettings { settings -> settings.decorativeFontId == FontId.SPACE_GROTESK }
+        assertEquals(FontId.SPACE_GROTESK, actualSettings.decorativeFontId)
+    }
+
+    @Test
+    fun `clears the Decorative font so the Header and group marks follow the Font`() = databaseTest {
+        val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
+        repository.setDecorativeFont(FontId.SPACE_GROTESK)
+
+        repository.setDecorativeFont(null)
+
+        val actualSettings: AppearanceSettings =
+            awaitAppearanceSettings { settings -> settings.decorativeFontId == null }
+        assertNull(actualSettings.decorativeFontId)
+    }
+
+    @Test
     fun `stores the chosen Accent colour`() = databaseTest {
         val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
 
@@ -161,7 +205,9 @@ class IAppearanceSettingsRepositoryImplTest : InMemoryDatabaseTest() {
                 themeMode = ThemeMode.LIGHT,
                 textColor = TextColor.BLACK,
                 textSize = TextSize(115),
-                fontId = FontId.SPACE_GROTESK
+                fontId = FontId.SPACE_GROTESK,
+                twoFontMode = true,
+                decorativeFontId = FontId.SPACE_GROTESK
             ).withAccentColor(TEST_ACCENT_COLOR)
         )
         val inputSettings: Settings = Settings(

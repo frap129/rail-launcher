@@ -36,6 +36,17 @@ fun createAppearanceSettingsRepositoryMock(
         val fontId: FontId = firstArg()
         settingsFlow.value = settingsFlow.value.copy(fontId = fontId)
     }
+    coEvery { mockAppearanceSettingsRepository.setTwoFontMode(any()) } coAnswers {
+        val enabled: Boolean = firstArg()
+        settingsFlow.value = settingsFlow.value.copy(twoFontMode = enabled)
+    }
+    coEvery { mockAppearanceSettingsRepository.setDecorativeFont(any()) } coAnswers {
+        val fontId: FontId = firstArg()
+        settingsFlow.value = settingsFlow.value.copy(decorativeFontId = fontId)
+    }
+    coEvery { mockAppearanceSettingsRepository.setDecorativeFont(null) } coAnswers {
+        settingsFlow.value = settingsFlow.value.copy(decorativeFontId = null)
+    }
     coEvery { mockAppearanceSettingsRepository.setAccentColor(any()) } coAnswers {
         val accentColor: AccentColor = firstArg()
         settingsFlow.value = settingsFlow.value.withAccentColor(accentColor)

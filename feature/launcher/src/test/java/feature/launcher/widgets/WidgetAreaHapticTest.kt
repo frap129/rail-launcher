@@ -27,6 +27,8 @@ import core.data.testing.TEST_SDK
 import core.data.testing.WIDGET_LABEL
 import core.data.testing.createMediaSessionSnapshot
 import core.data.widgets.WidgetAvailability
+import core.ui.testing.createResolvedAppearance
+import core.ui.theme.LocalResolvedAppearance
 import core.ui.widgets.AppWidgetModel
 import core.ui.widgets.CappedWidgetArea
 import core.ui.widgets.HeaderModel
@@ -139,7 +141,10 @@ class WidgetAreaHapticTest {
         )
         val mockViewModel: WidgetAreaViewModel = createWidgetAreaViewModelMock(inputWidgetAreaUi)
         composeRule.setContent {
-            CompositionLocalProvider(LocalHapticFeedback provides mockHapticFeedback) {
+            CompositionLocalProvider(
+                LocalHapticFeedback provides mockHapticFeedback,
+                LocalResolvedAppearance provides createResolvedAppearance()
+            ) {
                 val widgetArea: WidgetAreaUi = rememberWidgetAreaUi(
                     viewModel = mockViewModel,
                     onLaunch = {},

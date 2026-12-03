@@ -1,5 +1,6 @@
 package core.ui.theme
 
+import android.content.Context
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -18,27 +19,34 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.text.font.FontFamily
 import core.data.appearance.AccentColor
 import core.data.appearance.AppearanceSettings
+import core.data.appearance.FontId
 import core.data.appearance.IAppearanceSettingsRepository
 import core.data.appearance.TextColor
 import core.data.appearance.ThemeMode
 import core.data.fonts.IImportedFontStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
+import timber.log.Timber
 
 private const val ACCENT_CONTAINER_ALPHA: Float = 0.16f
 private const val MINIMUM_CONTRAST_RATIO: Float = 4.5f
 private const val CONTRAST_BLEND_STEP: Float = 0.1f
 
 /**
- * What AppTheme provides for one [AppearanceSettings]: the colour scheme, typography, the Text
- * colour setting and the launcher text colour it resolves to.
+ * What AppTheme provides for one [AppearanceSettings]: the colour scheme, typography, the
+ * Header and group marks' typography, the Text colour setting and the launcher text colour it
+ * resolves to.
  */
 data class ResolvedAppearance(
     val colorScheme: ColorScheme,
     val typography: Typography,
+    val decorativeTypography: Typography,
     val textColor: TextColor,
     val launcherTextColor: Color
 )
@@ -56,7 +64,8 @@ val LocalResolvedAppearance: ProvidableCompositionLocal<ResolvedAppearance> = st
  * wallpaper scheme's accent roles and keeps them legible on every surface role, while Material
  * You keeps the wallpaper scheme untouched. A stored Text colour keeps white or black, while
  * Automatic follows the live wallpaper hints, or the wallpaper scheme's contrast when they are
- * unknown. The Text size scales [typography] over the system font size.
+ * unknown. The Text size scales [typography] and [decorativeTypography] over the system font
+ * size; the caller chooses [decorativeTypography] from the resolved Font ids.
  */
 fun resolveAppearance(
     appearanceSettings: AppearanceSettings,
@@ -64,7 +73,8 @@ fun resolveAppearance(
     wallpaperColorHints: Int?,
     wallpaperLightColorScheme: ColorScheme,
     wallpaperDarkColorScheme: ColorScheme,
-    typography: Typography
+    typography: Typography,
+    decorativeTypography: Typography
 ): ResolvedAppearance {
     val wallpaperColorScheme: ColorScheme = when (appearanceSettings.themeMode) {
         ThemeMode.SYSTEM -> if (isSystemDark) wallpaperDarkColorScheme else wallpaperLightColorScheme
@@ -86,9 +96,11 @@ fun resolveAppearance(
 
         TextColor.BLACK -> Color.Black
     }
+    val scaledTypography: Typography = typography.withTextSize(textSize = appearanceSettings.textSize)
     return ResolvedAppearance(
         colorScheme = colorScheme,
-        typography = typography.withTextSize(textSize = appearanceSettings.textSize),
+        typography = scaledTypography,
+        decorativeTypography = decorativeTypography.withTextSize(textSize = appearanceSettings.textSize),
         textColor = appearanceSettings.textColor,
         launcherTextColor = launcherTextColor
     )
@@ -160,18 +172,28 @@ fun AppTheme(wallpaperColorHints: Int? = null, content: @Composable () -> Unit) 
     val appearanceSettingsRepository: IAppearanceSettingsRepository = koinInject()
     val importedFontStore: IImportedFontStore = koinInject()
     val appearanceSettings: AppearanceSettings? by appearanceSettingsRepository.appearanceSettings
-        .collectAsState(initial = null)
+        .collectAsState(initial = appearanceSettingsRepository.latestAppearanceSettings)
     val storedSettings: AppearanceSettings = appearanceSettings ?: return
-    val typography: Typography? by produceState<Typography?>(initialValue = null, storedSettings.fontId) {
+    val appearanceFontIds: AppearanceFontIds = resolveAppearanceFontIds(
+        fontId = storedSettings.fontId,
+        decorativeFontId = storedSettings.decorativeFontId,
+        twoFontMode = storedSettings.twoFontMode
+    )
+    val fontFamilyResolver: FontFamily.Resolver = LocalFontFamilyResolver.current
+    val initialTypography: ResolvedTypography? = remember { resolveTypographyWithoutFiles(fontIds = appearanceFontIds) }
+    val resolvedTypography: ResolvedTypography? by produceState(
+        initialValue = initialTypography,
+        appearanceFontIds,
+        fontFamilyResolver
+    ) {
         value = withContext(Dispatchers.IO) {
-            getTypography(
-                fontId = storedSettings.fontId,
-                importedFontFile = importedFontStore.fontFile(fontId = storedSettings.fontId)
-            )
+            resolveTypography(fontIds = appearanceFontIds) { fontId: FontId ->
+                importedFontStore.loadTypography(fontId = fontId, fontFamilyResolver = fontFamilyResolver)
+            }
         }
     }
-    val resolvedTypography: Typography = typography ?: return
-    val context = LocalContext.current
+    val fonts: ResolvedTypography = resolvedTypography ?: return
+    val context: Context = LocalContext.current
     val wallpaperLightColorScheme: ColorScheme = remember(context, wallpaperColorHints) {
         dynamicLightColorScheme(context).copy(background = Color.Transparent)
     }
@@ -185,7 +207,7 @@ fun AppTheme(wallpaperColorHints: Int? = null, content: @Composable () -> Unit) 
         wallpaperColorHints,
         wallpaperLightColorScheme,
         wallpaperDarkColorScheme,
-        resolvedTypography
+        fonts
     ) {
         resolveAppearance(
             appearanceSettings = storedSettings,
@@ -193,7 +215,8 @@ fun AppTheme(wallpaperColorHints: Int? = null, content: @Composable () -> Unit) 
             wallpaperColorHints = wallpaperColorHints,
             wallpaperLightColorScheme = wallpaperLightColorScheme,
             wallpaperDarkColorScheme = wallpaperDarkColorScheme,
-            typography = resolvedTypography
+            typography = fonts.typography,
+            decorativeTypography = fonts.decorativeTypography
         )
     }
     MaterialTheme(
@@ -201,5 +224,46 @@ fun AppTheme(wallpaperColorHints: Int? = null, content: @Composable () -> Unit) 
         typography = resolvedAppearance.typography
     ) {
         CompositionLocalProvider(LocalResolvedAppearance provides resolvedAppearance, content = content)
+    }
+}
+
+/** The typographies one Font pair resolves to: the main Font and the Decorative font. */
+private data class ResolvedTypography(val typography: Typography, val decorativeTypography: Typography)
+
+/** The typographies [fontIds] resolve to, resolving a Font shared by both slots once. */
+private inline fun resolveTypography(fontIds: AppearanceFontIds, resolve: (FontId) -> Typography): ResolvedTypography {
+    val typography: Typography = resolve(fontIds.main)
+    return ResolvedTypography(
+        typography = typography,
+        decorativeTypography = if (fontIds.decorative == fontIds.main) typography else resolve(fontIds.decorative)
+    )
+}
+
+/**
+ * The typographies [fontIds] resolve to when neither is an Imported font, so the first frame can
+ * draw without reading a file; null when an Imported font must be read first.
+ */
+private fun resolveTypographyWithoutFiles(fontIds: AppearanceFontIds): ResolvedTypography? =
+    if (isImportedFont(fontId = fontIds.main) || isImportedFont(fontId = fontIds.decorative)) {
+        null
+    } else {
+        resolveTypography(fontIds = fontIds) { fontId: FontId -> getTypography(fontId = fontId) }
+    }
+
+/**
+ * The typography [fontId] draws in, from the Imported font file the store keeps for it, with its
+ * typefaces loaded by [fontFamilyResolver] so the first text layout does not read the file.
+ */
+private suspend fun IImportedFontStore.loadTypography(fontId: FontId, fontFamilyResolver: FontFamily.Resolver): Typography {
+    val typography: Typography = getTypography(fontId = fontId, importedFontFile = fontFile(fontId = fontId))
+    val fontFamily: FontFamily = typography.bodyLarge.fontFamily ?: return typography
+    return try {
+        fontFamilyResolver.preload(fontFamily)
+        typography
+    } catch (exception: CancellationException) {
+        throw exception
+    } catch (exception: Exception) {
+        Timber.e(exception, "Could not load the Font %s", fontId.value)
+        getTypography(fontId = FontId.SYSTEM)
     }
 }

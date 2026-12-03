@@ -3,6 +3,7 @@ package feature.launcher
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
@@ -27,7 +28,9 @@ import core.ui.popups.PopupAnchor
 import core.ui.search.ContactRowAction
 import core.ui.testing.createAppListRowState
 import core.ui.testing.createLauncherItemActions
+import core.ui.testing.createResolvedAppearance
 import core.ui.testing.createTestAppList
+import core.ui.theme.LocalResolvedAppearance
 import core.ui.widgets.MediaPlayerUiState
 import core.ui.widgets.WidgetAreaActions
 import core.ui.widgets.WidgetAreaLayout
@@ -37,6 +40,12 @@ import core.ui.widgets.widgetAreaActions
 import feature.launcher.widgets.WidgetAreaViewModel
 import feature.launcher.widgets.createWidgetAreaViewModelMock
 import io.mockk.mockk
+
+/** Composes [content] with the Appearance AppTheme provides, for launcher content tests. */
+@Composable
+internal fun ProvideLauncherTestAppearance(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalResolvedAppearance provides createResolvedAppearance(), content = content)
+}
 
 /** Sets the whole launcher content for [viewModel], wiring the callbacks a test does not exercise. */
 fun ComposeContentTestRule.setLauncherContent(
@@ -58,29 +67,31 @@ fun ComposeContentTestRule.setLauncherContent(
     val mockWidgetAreaViewModel: WidgetAreaViewModel = createWidgetAreaViewModelMock()
     val mockHomeIconsDrawn: IHomeIconsDrawn = mockk(relaxed = true)
     setContent {
-        val railBounds: RailBounds = remember { RailBounds() }
-        LauncherContent(
-            modifier = Modifier.fillMaxSize(),
-            viewModel = viewModel,
-            widgetViewModel = mockWidgetAreaViewModel,
-            railBounds = railBounds,
-            railSide = RailSide.DEFAULT,
-            showRail = false,
-            onItemLaunch = onItemLaunch,
-            onRowTap = onRowTap,
-            onOpenAgenda = onOpenAgenda,
-            onRequestHomeRole = onRequestHomeRole,
-            onItemOpenPopup = onItemOpenPopup,
-            onItemAnchorChanged = onItemAnchorChanged,
-            onCopyCalculatorRow = onCopyCalculatorRow,
-            onOpenSearchRow = onOpenSearchRow,
-            onContactRowAction = onContactRowAction,
-            onOpenSearchSettings = onOpenSearchSettings,
-            homeIconsDrawn = mockHomeIconsDrawn,
-            isResizing = isResizing,
-            isEditingWidgets = isEditingWidgets,
-            homeEditMode = homeEditMode
-        )
+        ProvideLauncherTestAppearance {
+            val railBounds: RailBounds = remember { RailBounds() }
+            LauncherContent(
+                modifier = Modifier.fillMaxSize(),
+                viewModel = viewModel,
+                widgetViewModel = mockWidgetAreaViewModel,
+                railBounds = railBounds,
+                railSide = RailSide.DEFAULT,
+                showRail = false,
+                onItemLaunch = onItemLaunch,
+                onRowTap = onRowTap,
+                onOpenAgenda = onOpenAgenda,
+                onRequestHomeRole = onRequestHomeRole,
+                onItemOpenPopup = onItemOpenPopup,
+                onItemAnchorChanged = onItemAnchorChanged,
+                onCopyCalculatorRow = onCopyCalculatorRow,
+                onOpenSearchRow = onOpenSearchRow,
+                onContactRowAction = onContactRowAction,
+                onOpenSearchSettings = onOpenSearchSettings,
+                homeIconsDrawn = mockHomeIconsDrawn,
+                isResizing = isResizing,
+                isEditingWidgets = isEditingWidgets,
+                homeEditMode = homeEditMode
+            )
+        }
     }
 }
 
@@ -222,26 +233,28 @@ fun LauncherHomeTestContent(
             actions = widgetAreaActions().copy(onScrolledToPlace = onScrolledToPlace)
         )
     }
-    LauncherHome(
-        modifier = modifier,
-        home = home,
-        widgetArea = widgetArea,
-        railSide = RailSide.DEFAULT,
-        itemActions = itemActions,
-        defaultLauncherPromptActions = defaultLauncherPromptActions,
-        onFavoriteIconSettled = onFavoriteIconSettled,
-        onFavoriteMoved = onFavoriteMoved,
-        onEmptyAreaLongPress = {},
-        onSwipeUp = {},
-        isSwipeUpEnabled = false,
-        onSwipeDown = {},
-        isSwipeDownEnabled = false,
-        isResizing = isResizing,
-        isEditingWidgets = isEditingWidgets,
-        isRowFocusEnabled = isRowFocusEnabled,
-        isPopupSwipeEnabled = isPopupSwipeEnabled,
-        onResizeOutsideTap = {}
-    )
+    ProvideLauncherTestAppearance {
+        LauncherHome(
+            modifier = modifier,
+            home = home,
+            widgetArea = widgetArea,
+            railSide = RailSide.DEFAULT,
+            itemActions = itemActions,
+            defaultLauncherPromptActions = defaultLauncherPromptActions,
+            onFavoriteIconSettled = onFavoriteIconSettled,
+            onFavoriteMoved = onFavoriteMoved,
+            onEmptyAreaLongPress = {},
+            onSwipeUp = {},
+            isSwipeUpEnabled = false,
+            onSwipeDown = {},
+            isSwipeDownEnabled = false,
+            isResizing = isResizing,
+            isEditingWidgets = isEditingWidgets,
+            isRowFocusEnabled = isRowFocusEnabled,
+            isPopupSwipeEnabled = isPopupSwipeEnabled,
+            onResizeOutsideTap = {}
+        )
+    }
 }
 
 /** The App List composed for tests, with [rowState] and [itemActions] shared by its rows. */
@@ -259,18 +272,20 @@ fun LauncherAppListTestContent(
     folderSummaryLines: Map<String, String> = emptyMap(),
     notifications: NotificationPreviews = NotificationPreviews()
 ) {
-    LauncherAppList(
-        modifier = modifier,
-        appList = appList,
-        recentlyInstalled = recentlyInstalled,
-        lazyListState = lazyListState,
-        rowState = rowState,
-        itemActions = itemActions,
-        folderSummaryLines = folderSummaryLines,
-        topOffset = topOffset,
-        bottomOffset = 0.dp,
-        railSide = railSide,
-        showRail = showRail,
-        notifications = notifications
-    )
+    ProvideLauncherTestAppearance {
+        LauncherAppList(
+            modifier = modifier,
+            appList = appList,
+            recentlyInstalled = recentlyInstalled,
+            lazyListState = lazyListState,
+            rowState = rowState,
+            itemActions = itemActions,
+            folderSummaryLines = folderSummaryLines,
+            topOffset = topOffset,
+            bottomOffset = 0.dp,
+            railSide = railSide,
+            showRail = showRail,
+            notifications = notifications
+        )
+    }
 }

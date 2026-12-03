@@ -1,6 +1,7 @@
 package core.ui.widgets
 
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,6 +17,8 @@ import androidx.compose.ui.unit.dp
 import core.data.prefs.RailSide
 import core.data.testing.TEST_SDK
 import core.ui.layout.homeEdgePadding
+import core.ui.testing.createResolvedAppearance
+import core.ui.theme.LocalResolvedAppearance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -37,7 +40,9 @@ class CappedWidgetAreaTest {
             places = listOf(headerPlace(id = PLACE_ID, timeText = HEADER_TIME_TEXT))
         )
         composeRule.setContent {
-            CappedWidgetArea(ui = inputUi, maxHeight = MAX_HEIGHT, railSide = RailSide.DEFAULT)
+            CompositionLocalProvider(LocalResolvedAppearance provides createResolvedAppearance()) {
+                CappedWidgetArea(ui = inputUi, maxHeight = MAX_HEIGHT, railSide = RailSide.DEFAULT)
+            }
         }
 
         val header = composeRule.onNodeWithContentDescription(HEADER_TIME_TEXT)
@@ -57,7 +62,9 @@ class CappedWidgetAreaTest {
             widgetAreaUi(listState = listState, places = listOf(headerPlace(id = 1L, timeText = "1:00")))
         )
         composeRule.setContent {
-            CappedWidgetArea(ui = ui, maxHeight = MAX_HEIGHT, railSide = RailSide.DEFAULT)
+            CompositionLocalProvider(LocalResolvedAppearance provides createResolvedAppearance()) {
+                CappedWidgetArea(ui = ui, maxHeight = MAX_HEIGHT, railSide = RailSide.DEFAULT)
+            }
         }
 
         composeRule.runOnIdle {

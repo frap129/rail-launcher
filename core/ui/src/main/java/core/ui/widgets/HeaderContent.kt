@@ -51,6 +51,7 @@ import core.ui.composables.OutlinedText
 import core.ui.composables.SheetRow
 import core.ui.composables.SheetTextTitle
 import core.ui.layout.minTouchTargetSize
+import core.ui.theme.decorativeTypography
 import core.ui.theme.launcherTextColor
 
 private val previewSpacing: Dp = 8.dp
@@ -79,7 +80,7 @@ fun HeaderContent(
     modifier: Modifier = Modifier,
     interactive: Boolean = true
 ) {
-    val eventStyle: TextStyle = MaterialTheme.typography.bodyLarge.scaled(model.size.secondaryMultiplier)
+    val eventStyle: TextStyle = decorativeTypography().bodyLarge.scaled(model.size.secondaryMultiplier)
     if (model.style == ClockStyle.COMPACT) {
         HeaderCompactContent(
             model = model,
@@ -93,10 +94,10 @@ fun HeaderContent(
         return
     }
     val isBold: Boolean = model.style == ClockStyle.BOLD
-    val timeStyle: TextStyle = MaterialTheme.typography.displayLarge
+    val timeStyle: TextStyle = decorativeTypography().displayLarge
         .scaled(model.size.timeMultiplier)
         .copy(fontWeight = if (isBold) FontWeight.Black else FontWeight.Normal)
-    val secondaryStyle: TextStyle = MaterialTheme.typography.titleMedium
+    val secondaryStyle: TextStyle = decorativeTypography().titleMedium
         .scaled(model.size.secondaryMultiplier)
         .copy(fontWeight = if (isBold) FontWeight.SemiBold else FontWeight.Normal)
     val timePresentation: HeaderLinePresentation = HeaderLinePresentation(
@@ -327,8 +328,8 @@ private fun HeaderCompactContent(
     if (timeText == null && model.date == null && model.battery == null && model.events.isEmpty()) {
         return
     }
-    val timeStyle: TextStyle = MaterialTheme.typography.headlineMedium.scaled(model.size.timeMultiplier)
-    val dateStyle: TextStyle = MaterialTheme.typography.titleMedium.scaled(model.size.secondaryMultiplier)
+    val timeStyle: TextStyle = decorativeTypography().headlineMedium.scaled(model.size.timeMultiplier)
+    val dateStyle: TextStyle = decorativeTypography().titleMedium.scaled(model.size.secondaryMultiplier)
     val timePresentation: HeaderLinePresentation = HeaderLinePresentation(
         style = timeStyle,
         alignment = model.alignment,

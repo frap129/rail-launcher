@@ -25,6 +25,9 @@ class AppThemeResolutionTest {
     private val wallpaperLightColorScheme: ColorScheme = lightColorScheme(primary = Color.White)
     private val wallpaperDarkColorScheme: ColorScheme = darkColorScheme(primary = Color.Black)
     private val inputTypography: Typography = Typography(bodyLarge = TextStyle(fontSize = 40.sp, letterSpacing = 0.5.sp))
+    private val inputDecorativeTypography: Typography = Typography(
+        headlineMedium = TextStyle(fontSize = 48.sp, letterSpacing = 0.25.sp)
+    )
 
     @Test
     fun `follows the system dark state while the Theme mode follows the system`() {
@@ -132,6 +135,23 @@ class AppThemeResolutionTest {
     }
 
     @Test
+    fun `applies the decorative typography to the Header and group marks`() {
+        val actualAppearance: ResolvedAppearance = resolve(themeMode = ThemeMode.DARK, isSystemDark = false)
+
+        assertEquals(inputTypography, actualAppearance.typography)
+        assertEquals(inputDecorativeTypography, actualAppearance.decorativeTypography)
+    }
+
+    @Test
+    fun `scales the decorative typography by the Text size`() {
+        val actualAppearance: ResolvedAppearance =
+            resolve(themeMode = ThemeMode.DARK, isSystemDark = false, textSize = TextSize(130))
+
+        assertEquals(62.4f, actualAppearance.decorativeTypography.headlineMedium.fontSize.value, 0.0001f)
+        assertEquals(0.325f, actualAppearance.decorativeTypography.headlineMedium.letterSpacing.value, 0.0001f)
+    }
+
+    @Test
     fun `scales the typography to the Text size bounds`() {
         val actualSmallestAppearance: ResolvedAppearance =
             resolve(themeMode = ThemeMode.DARK, isSystemDark = false, textSize = TextSize(85))
@@ -235,6 +255,7 @@ class AppThemeResolutionTest {
         wallpaperColorHints = wallpaperColorHints,
         wallpaperLightColorScheme = wallpaperLightColorScheme,
         wallpaperDarkColorScheme = wallpaperDarkColorScheme,
-        typography = inputTypography
+        typography = inputTypography,
+        decorativeTypography = inputDecorativeTypography
     )
 }
