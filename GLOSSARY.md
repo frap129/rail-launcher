@@ -272,6 +272,10 @@ _Avoid_: Dark mode, theme (alone)
 The Appearance setting that replaces the wallpaper scheme's accent roles with a colour the user picks from a palette or enters as a six-digit hex value. It is stored as opaque ARGB, defaults to Material You, and applies live.
 _Avoid_: Theme colour, highlight colour, primary colour
 
+**Text colour**:
+The Appearance setting that chooses the launcher text colour: automatic, white or black. Automatic picks the legible option for the current wallpaper, and White or Black override it on Home, the App List and Search. It applies live and defaults to automatic.
+_Avoid_: Font colour, text tint
+
 **Accent colour palette**:
 The named colours the Accent colour dialog offers alongside Material You and the hex field.
 _Avoid_: Swatches, colour grid
@@ -281,7 +285,7 @@ The wallpaper-derived colour scheme Rail uses while the Accent colour is Materia
 _Avoid_: Dynamic colour, Monet
 
 **Reset appearance**:
-The Appearance settings action that restores the Theme mode and Accent colour to their defaults, while keeping the Icon pack, Custom icons, names and every other setting on the Appearance screen.
+The Appearance settings action that restores the Theme mode, Accent colour and Text colour to their defaults, while keeping the Icon pack, Custom icons, names and every other setting on the Appearance screen.
 _Avoid_: Reset theme, restore look
 
 **Rotate Home**:

@@ -24,6 +24,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import core.data.appearance.TextColor
 import core.data.icons.IHomeIconCache
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.Settings
@@ -36,6 +37,7 @@ import core.ui.model.data.LauncherSignal
 import core.ui.model.data.LauncherSignalRequest
 import core.ui.model.data.narrowSearchToHome
 import core.ui.theme.AppTheme
+import core.ui.theme.LocalResolvedAppearance
 import core.ui.theme.isDarkSurface
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
@@ -83,7 +85,8 @@ fun App(
     homeRoute: String,
     onboardingRoute: String,
     launcherSignals: Flow<LauncherSignal>,
-    onDestinationChanged: (route: String?, isWallpaperBacked: Boolean, isSurfaceDark: Boolean) -> Unit
+    wallpaperColorHints: Int?,
+    onDestinationChanged: (route: String?, isWallpaperBacked: Boolean, isSurfaceDark: Boolean, textColor: TextColor) -> Unit
 ) {
     val navController: NavHostController = rememberNavController()
     val currentBackStackEntry: NavBackStackEntry? by navController.currentBackStackEntryAsState()
@@ -92,12 +95,13 @@ fun App(
         ?.let { route -> destinations.find { destination -> destination.route == route } }
         ?.isWallpaperBacked ?: false
     val currentOnDestinationChanged by rememberUpdatedState(onDestinationChanged)
-    AppTheme {
+    AppTheme(wallpaperColorHints = wallpaperColorHints) {
         val isSurfaceDark: Boolean = MaterialTheme.colorScheme.surface.isDarkSurface()
+        val textColor: TextColor = LocalResolvedAppearance.current.textColor
         val currentRoute: String? = currentBackStackEntry?.destination?.route
-        LaunchedEffect(currentBackStackEntry, isSurfaceDark) {
+        LaunchedEffect(currentBackStackEntry, isSurfaceDark, textColor) {
             if (currentBackStackEntry != null) {
-                currentOnDestinationChanged(currentRoute, isWallpaperBacked, isSurfaceDark)
+                currentOnDestinationChanged(currentRoute, isWallpaperBacked, isSurfaceDark, textColor)
             }
         }
         KoinAndroidContext {

@@ -2,6 +2,7 @@ package core.data.room
 
 import core.data.appearance.AccentColor
 import core.data.appearance.AccentColorPalette
+import core.data.appearance.TextColor
 import core.data.appearance.ThemeMode
 import core.data.prefs.AppListOrder
 import core.data.prefs.BatteryVisibility
@@ -138,6 +139,18 @@ class ConvertersTest {
         }
 
         assertEquals(1, mockLogRecorder.countLogged("UNKNOWN"))
+    }
+
+    @Test
+    fun `round trips Text colours by name`() {
+        TextColor.entries.forEach { textColor ->
+            assertEquals(textColor, converters.fromStringToTextColor(converters.fromTextColorToString(textColor)))
+        }
+    }
+
+    @Test
+    fun `falls back to automatic for an unknown Text colour`() {
+        assertEquals(TextColor.AUTOMATIC, converters.fromStringToTextColor("UNKNOWN"))
     }
 
     @Test

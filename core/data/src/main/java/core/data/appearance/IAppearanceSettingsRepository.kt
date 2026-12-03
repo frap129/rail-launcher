@@ -15,6 +15,9 @@ interface IAppearanceSettingsRepository {
     /** Stores the Theme mode that chooses the light or dark colour scheme. */
     suspend fun setThemeMode(themeMode: ThemeMode)
 
+    /** Stores the Text colour, or Automatic to pick the legible option for the wallpaper. */
+    suspend fun setTextColor(textColor: TextColor)
+
     /** Stores the Accent colour, or Material You to follow the wallpaper. */
     suspend fun setAccentColor(accentColor: AccentColor)
 

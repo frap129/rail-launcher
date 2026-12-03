@@ -117,6 +117,7 @@ import compose.icons.fontawesomeicons.solid.Th
 import compose.icons.fontawesomeicons.solid.TrashAlt
 import core.data.appearance.AccentColor
 import core.data.appearance.AccentColorPalette
+import core.data.appearance.TextColor
 import core.data.appearance.ThemeMode
 import core.data.appearance.formatAccentColorHex
 import core.data.appearance.parseAccentColorHex
@@ -351,6 +352,7 @@ fun SettingsScreen(
                     iconPacks = uiState.iconPacks,
                     selectedIconPack = uiState.selectedIconPack,
                     themeMode = uiState.themeMode,
+                    textColor = uiState.textColor,
                     accentColor = uiState.accentColor,
                     railSide = uiState.railSide,
                     scrubEdges = uiState.scrubEdges,
@@ -366,6 +368,7 @@ fun SettingsScreen(
                     actions = SettingsAppearanceActions(
                         onIconPackSelected = { iconPack -> viewModel.setIconPack(iconPack) },
                         onThemeModeSelected = viewModel::setThemeMode,
+                        onTextColorSelected = viewModel::setTextColor,
                         onAccentColorSelected = viewModel::setAccentColor,
                         onResetAppearance = viewModel::resetAppearance,
                         onResetCustomIcons = viewModel::resetCustomIcons,
@@ -1493,6 +1496,13 @@ private fun ThemeMode.labelResource(): Int = when (this) {
 }
 
 @StringRes
+private fun TextColor.labelResource(): Int = when (this) {
+    TextColor.AUTOMATIC -> R.string.text_colour_automatic
+    TextColor.WHITE -> R.string.text_colour_white
+    TextColor.BLACK -> R.string.text_colour_black
+}
+
+@StringRes
 private fun TimeFormat.labelResource(): Int = when (this) {
     TimeFormat.SYSTEM -> R.string.time_format_system
     TimeFormat.H12 -> R.string.time_format_12_hour
@@ -1587,6 +1597,7 @@ private fun displayMaxOffsetDp(context: Context): Int {
 class SettingsAppearanceActions(
     val onIconPackSelected: (IconPack) -> Unit,
     val onThemeModeSelected: (ThemeMode) -> Unit,
+    val onTextColorSelected: (TextColor) -> Unit,
     val onAccentColorSelected: (AccentColor) -> Unit,
     val onResetAppearance: () -> Unit,
     val onResetCustomIcons: () -> Unit,
@@ -1607,6 +1618,7 @@ fun SettingsAppearanceScreen(
     iconPacks: Set<IconPack>,
     selectedIconPack: IconPack,
     themeMode: ThemeMode?,
+    textColor: TextColor?,
     accentColor: AccentColor,
     railSide: RailSide,
     scrubEdges: ScrubEdges,
@@ -1643,6 +1655,17 @@ fun SettingsAppearanceScreen(
                     accentColor = accentColor,
                     onAccentColorSelected = actions.onAccentColorSelected
                 )
+            }
+            if (textColor != null) {
+                item {
+                    SettingsSegmentedRow(
+                        title = stringResource(R.string.text_colour),
+                        options = TextColor.entries,
+                        selected = textColor,
+                        onSelect = actions.onTextColorSelected,
+                        label = { colour -> stringResource(colour.labelResource()) }
+                    )
+                }
             }
         }
         item {

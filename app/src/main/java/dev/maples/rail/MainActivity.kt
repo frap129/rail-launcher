@@ -14,8 +14,12 @@ import android.view.Menu
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
+import core.data.appearance.TextColor
 import core.lifecycle.HomePressState
 import core.lifecycle.LauncherIntentHandler
 import core.lifecycle.LauncherKeyHandler
@@ -88,7 +92,8 @@ class MainActivity : TemplateActivity() {
 
     // Replaced by App's reported tone before a non-wallpaper destination is shown.
     private var isSurfaceDark: Boolean = true
-    private var wallpaperColorHints: Int? = null
+    private var textColor: TextColor = TextColor.DEFAULT
+    private var wallpaperColorHints: Int? by mutableStateOf(null)
     private var hasReceivedWallpaperColors: Boolean = false
 
     private val wallpaperColorsListener = WallpaperManager.OnColorsChangedListener { colors, which ->
@@ -120,6 +125,7 @@ class MainActivity : TemplateActivity() {
                 homeRoute = launcherDestination.route,
                 onboardingRoute = onboardingDestination.route,
                 launcherSignals = launcherSignals.events,
+                wallpaperColorHints = wallpaperColorHints,
                 onDestinationChanged = ::onDestinationChanged
             )
         }
@@ -215,16 +221,18 @@ class MainActivity : TemplateActivity() {
         }
     }
 
-    private fun onDestinationChanged(route: String?, isWallpaperBacked: Boolean, isSurfaceDark: Boolean) {
+    private fun onDestinationChanged(route: String?, isWallpaperBacked: Boolean, isSurfaceDark: Boolean, textColor: TextColor) {
         isLauncherShown = route == launcherDestination.route
         this.isWallpaperBacked = isWallpaperBacked
         this.isSurfaceDark = isSurfaceDark
+        this.textColor = textColor
         updateSystemBarIconAppearance()
     }
 
     private fun shouldUseDarkSystemBarIconsForCurrentDestination(resources: Resources): Boolean = shouldUseDarkSystemBarIcons(
         isWallpaperBacked = isWallpaperBacked,
         isSurfaceDark = isSurfaceDark,
+        textColor = textColor,
         wallpaperColorHints = wallpaperColorHints,
         isNightMode = resources.isNightMode()
     )

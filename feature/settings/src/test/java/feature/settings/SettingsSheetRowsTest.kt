@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import core.data.appearance.AccentColor
+import core.data.appearance.TextColor
 import core.data.appearance.ThemeMode
 import core.data.folders.Folder
 import core.data.icons.model.IconPack
@@ -136,6 +137,32 @@ class SettingsSheetRowsTest {
         setAppearanceContent(themeMode = null)
 
         composeRule.onNodeWithText(getString(R.string.theme_mode)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `shows the Text colour choices and reports the chosen colour`() {
+        val expectedTextColor: TextColor = TextColor.WHITE
+        var actualTextColor: TextColor? = null
+        setAppearanceContent(
+            textColor = TextColor.AUTOMATIC,
+            onTextColorSelected = { textColor -> actualTextColor = textColor }
+        )
+
+        composeRule.showSettingsLabel(getString(R.string.text_colour))
+        composeRule.onNodeWithText(getString(R.string.text_colour_automatic)).assertIsSelected()
+        composeRule.onNodeWithText(getString(R.string.text_colour_white)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.text_colour_black)).assertIsDisplayed()
+
+        composeRule.onNodeWithText(getString(R.string.text_colour_white)).performClick()
+
+        composeRule.runOnIdle { assertEquals(expectedTextColor, actualTextColor) }
+    }
+
+    @Test
+    fun `hides the Text colour until the stored settings load`() {
+        setAppearanceContent(textColor = null)
+
+        composeRule.onNodeWithText(getString(R.string.text_colour)).assertDoesNotExist()
     }
 
     @Test
@@ -482,6 +509,7 @@ class SettingsSheetRowsTest {
 
     private fun setAppearanceContent(
         themeMode: ThemeMode? = ThemeMode.DARK,
+        textColor: TextColor? = TextColor.DEFAULT,
         accentColor: AccentColor = AccentColor.MaterialYou,
         appListOrder: AppListOrder = AppListOrder.RECENTLY_USED,
         rankFoldersByUse: Boolean = true,
@@ -493,6 +521,7 @@ class SettingsSheetRowsTest {
         smallestScreenWidthDp: Int = 411,
         hasStoppedSuggestions: Boolean = false,
         onThemeModeSelected: (ThemeMode) -> Unit = {},
+        onTextColorSelected: (TextColor) -> Unit = {},
         onAccentColorSelected: (AccentColor) -> Unit = {},
         onAppListOrderSelected: (AppListOrder) -> Unit = {},
         onRankFoldersByUseChange: (Boolean) -> Unit = {},
@@ -510,6 +539,7 @@ class SettingsSheetRowsTest {
                 iconPacks = setOf(IconPack.SystemIconPack),
                 selectedIconPack = IconPack.SystemIconPack,
                 themeMode = themeMode,
+                textColor = textColor,
                 accentColor = accentColor,
                 railSide = RailSide.DEFAULT,
                 scrubEdges = ScrubEdges.DEFAULT,
@@ -525,6 +555,7 @@ class SettingsSheetRowsTest {
                 actions = SettingsAppearanceActions(
                     onIconPackSelected = {},
                     onThemeModeSelected = onThemeModeSelected,
+                    onTextColorSelected = onTextColorSelected,
                     onAccentColorSelected = onAccentColorSelected,
                     onResetAppearance = onResetAppearance,
                     onResetCustomIcons = onResetCustomIcons,

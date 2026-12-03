@@ -1,6 +1,7 @@
 package dev.maples.rail
 
 import android.app.WallpaperColors
+import core.data.appearance.TextColor
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,6 +17,7 @@ class SystemBarIconContrastTest {
         val actualUseDarkIcons: Boolean = shouldUseDarkSystemBarIcons(
             isWallpaperBacked = inputIsWallpaperBacked,
             isSurfaceDark = inputIsSurfaceDark,
+            textColor = TextColor.AUTOMATIC,
             wallpaperColorHints = inputColorHints,
             isNightMode = inputIsNightMode
         )
@@ -33,6 +35,7 @@ class SystemBarIconContrastTest {
         val actualUseDarkIcons: Boolean = shouldUseDarkSystemBarIcons(
             isWallpaperBacked = inputIsWallpaperBacked,
             isSurfaceDark = inputIsSurfaceDark,
+            textColor = TextColor.AUTOMATIC,
             wallpaperColorHints = inputColorHints,
             isNightMode = inputIsNightMode
         )
@@ -51,6 +54,7 @@ class SystemBarIconContrastTest {
         val actualUseDarkIcons: Boolean = shouldUseDarkSystemBarIcons(
             isWallpaperBacked = inputIsWallpaperBacked,
             isSurfaceDark = inputIsSurfaceDark,
+            textColor = TextColor.AUTOMATIC,
             wallpaperColorHints = inputColorHints,
             isNightMode = inputIsNightMode
         )
@@ -68,6 +72,7 @@ class SystemBarIconContrastTest {
         val actualUseDarkIcons: Boolean = shouldUseDarkSystemBarIcons(
             isWallpaperBacked = inputIsWallpaperBacked,
             isSurfaceDark = inputIsSurfaceDark,
+            textColor = TextColor.AUTOMATIC,
             wallpaperColorHints = inputColorHints,
             isNightMode = inputIsNightMode
         )
@@ -85,6 +90,7 @@ class SystemBarIconContrastTest {
         val actualUseDarkIcons: Boolean = shouldUseDarkSystemBarIcons(
             isWallpaperBacked = inputIsWallpaperBacked,
             isSurfaceDark = inputIsSurfaceDark,
+            textColor = TextColor.AUTOMATIC,
             wallpaperColorHints = inputColorHints,
             isNightMode = inputIsNightMode
         )
@@ -102,6 +108,7 @@ class SystemBarIconContrastTest {
         val actualUseDarkIcons: Boolean = shouldUseDarkSystemBarIcons(
             isWallpaperBacked = inputIsWallpaperBacked,
             isSurfaceDark = inputIsSurfaceDark,
+            textColor = TextColor.AUTOMATIC,
             wallpaperColorHints = inputColorHints,
             isNightMode = inputIsNightMode
         )
@@ -119,6 +126,7 @@ class SystemBarIconContrastTest {
         val actualUseDarkIcons: Boolean = shouldUseDarkSystemBarIcons(
             isWallpaperBacked = inputIsWallpaperBacked,
             isSurfaceDark = inputIsSurfaceDark,
+            textColor = TextColor.AUTOMATIC,
             wallpaperColorHints = inputColorHints,
             isNightMode = inputIsNightMode
         )
@@ -136,10 +144,106 @@ class SystemBarIconContrastTest {
         val actualUseDarkIcons: Boolean = shouldUseDarkSystemBarIcons(
             isWallpaperBacked = inputIsWallpaperBacked,
             isSurfaceDark = inputIsSurfaceDark,
+            textColor = TextColor.AUTOMATIC,
             wallpaperColorHints = inputColorHints,
             isNightMode = inputIsNightMode
         )
 
         assertTrue(actualUseDarkIcons)
+    }
+
+    @Test
+    fun `keeps dark icons over a light wallpaper when the Text colour is white`() {
+        val inputIsWallpaperBacked: Boolean = true
+        val inputIsSurfaceDark: Boolean = false
+        val inputTextColor: TextColor = TextColor.WHITE
+        val inputColorHints: Int = WallpaperColors.HINT_SUPPORTS_DARK_TEXT
+        val inputIsNightMode: Boolean = false
+
+        val actualUseDarkIcons: Boolean = shouldUseDarkSystemBarIcons(
+            isWallpaperBacked = inputIsWallpaperBacked,
+            isSurfaceDark = inputIsSurfaceDark,
+            textColor = inputTextColor,
+            wallpaperColorHints = inputColorHints,
+            isNightMode = inputIsNightMode
+        )
+
+        assertTrue(actualUseDarkIcons)
+    }
+
+    @Test
+    fun `keeps light icons over a dark wallpaper when the Text colour is black`() {
+        val inputIsWallpaperBacked: Boolean = true
+        val inputIsSurfaceDark: Boolean = false
+        val inputTextColor: TextColor = TextColor.BLACK
+        val inputColorHints: Int = WallpaperColors.HINT_SUPPORTS_DARK_THEME
+        val inputIsNightMode: Boolean = true
+
+        val actualUseDarkIcons: Boolean = shouldUseDarkSystemBarIcons(
+            isWallpaperBacked = inputIsWallpaperBacked,
+            isSurfaceDark = inputIsSurfaceDark,
+            textColor = inputTextColor,
+            wallpaperColorHints = inputColorHints,
+            isNightMode = inputIsNightMode
+        )
+
+        assertFalse(actualUseDarkIcons)
+    }
+
+    @Test
+    fun `uses light icons for white text when the wallpaper has no color hints`() {
+        val inputIsWallpaperBacked: Boolean = true
+        val inputIsSurfaceDark: Boolean = false
+        val inputTextColor: TextColor = TextColor.WHITE
+        val inputColorHints: Int? = null
+        val inputIsNightMode: Boolean = true
+
+        val actualUseDarkIcons: Boolean = shouldUseDarkSystemBarIcons(
+            isWallpaperBacked = inputIsWallpaperBacked,
+            isSurfaceDark = inputIsSurfaceDark,
+            textColor = inputTextColor,
+            wallpaperColorHints = inputColorHints,
+            isNightMode = inputIsNightMode
+        )
+
+        assertFalse(actualUseDarkIcons)
+    }
+
+    @Test
+    fun `uses dark icons for black text when the wallpaper has no color hints`() {
+        val inputIsWallpaperBacked: Boolean = true
+        val inputIsSurfaceDark: Boolean = false
+        val inputTextColor: TextColor = TextColor.BLACK
+        val inputColorHints: Int? = null
+        val inputIsNightMode: Boolean = false
+
+        val actualUseDarkIcons: Boolean = shouldUseDarkSystemBarIcons(
+            isWallpaperBacked = inputIsWallpaperBacked,
+            isSurfaceDark = inputIsSurfaceDark,
+            textColor = inputTextColor,
+            wallpaperColorHints = inputColorHints,
+            isNightMode = inputIsNightMode
+        )
+
+        assertTrue(actualUseDarkIcons)
+    }
+
+    @Test
+    fun `ignores the Text colour over an opaque surface`() {
+        val inputIsWallpaperBacked: Boolean = false
+        val inputIsSurfaceDark: Boolean = true
+        val inputTextColor: TextColor = TextColor.BLACK
+        val inputColorHints: Int? = null
+        val inputIsNightMode: Boolean = false
+
+        val actualUseDarkIcons: Boolean = shouldUseDarkSystemBarIcons(
+            isWallpaperBacked = inputIsWallpaperBacked,
+            isSurfaceDark = inputIsSurfaceDark,
+            textColor = inputTextColor,
+            wallpaperColorHints = inputColorHints,
+            isNightMode = inputIsNightMode
+        )
+
+        assertFalse(actualUseDarkIcons)
     }
 }

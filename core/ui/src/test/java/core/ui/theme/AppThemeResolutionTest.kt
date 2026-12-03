@@ -1,5 +1,6 @@
 package core.ui.theme
 
+import android.app.WallpaperColors
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -10,6 +11,7 @@ import androidx.compose.ui.unit.sp
 import core.data.appearance.AccentColor
 import core.data.appearance.AccentColorPalette
 import core.data.appearance.AppearanceSettings
+import core.data.appearance.TextColor
 import core.data.appearance.ThemeMode
 import core.data.testing.TEST_ACCENT_COLOR
 import org.junit.Assert.assertEquals
@@ -127,13 +129,78 @@ class AppThemeResolutionTest {
         assertEquals(inputTypography, actualAppearance.typography)
     }
 
+    @Test
+    fun `picks black launcher text for a light wallpaper scheme when hints are unknown`() {
+        val actualAppearance: ResolvedAppearance = resolve(themeMode = ThemeMode.SYSTEM, isSystemDark = false)
+
+        assertEquals(TextColor.AUTOMATIC, actualAppearance.textColor)
+        assertEquals(Color.Black, actualAppearance.launcherTextColor)
+    }
+
+    @Test
+    fun `picks white launcher text for a dark wallpaper scheme when hints are unknown`() {
+        val actualAppearance: ResolvedAppearance = resolve(themeMode = ThemeMode.SYSTEM, isSystemDark = true)
+
+        assertEquals(TextColor.AUTOMATIC, actualAppearance.textColor)
+        assertEquals(Color.White, actualAppearance.launcherTextColor)
+    }
+
+    @Test
+    fun `uses black launcher text on a light wallpaper in dark theme`() {
+        val actualAppearance: ResolvedAppearance = resolve(
+            themeMode = ThemeMode.DARK,
+            isSystemDark = true,
+            wallpaperColorHints = WallpaperColors.HINT_SUPPORTS_DARK_TEXT
+        )
+
+        assertEquals(Color.Black, actualAppearance.launcherTextColor)
+    }
+
+    @Test
+    fun `uses white launcher text on a dark wallpaper in light theme`() {
+        val actualAppearance: ResolvedAppearance = resolve(
+            themeMode = ThemeMode.LIGHT,
+            isSystemDark = false,
+            wallpaperColorHints = WallpaperColors.HINT_SUPPORTS_DARK_THEME
+        )
+
+        assertEquals(Color.White, actualAppearance.launcherTextColor)
+    }
+
+    @Test
+    fun `keeps white launcher text over a light wallpaper when chosen`() {
+        val actualAppearance: ResolvedAppearance = resolve(
+            themeMode = ThemeMode.SYSTEM,
+            isSystemDark = false,
+            textColor = TextColor.WHITE
+        )
+
+        assertEquals(TextColor.WHITE, actualAppearance.textColor)
+        assertEquals(Color.White, actualAppearance.launcherTextColor)
+    }
+
+    @Test
+    fun `keeps black launcher text over a dark wallpaper when chosen`() {
+        val actualAppearance: ResolvedAppearance = resolve(
+            themeMode = ThemeMode.SYSTEM,
+            isSystemDark = true,
+            textColor = TextColor.BLACK
+        )
+
+        assertEquals(TextColor.BLACK, actualAppearance.textColor)
+        assertEquals(Color.Black, actualAppearance.launcherTextColor)
+    }
+
     private fun resolve(
         themeMode: ThemeMode,
         isSystemDark: Boolean,
-        accentColor: AccentColor = AccentColor.MaterialYou
+        accentColor: AccentColor = AccentColor.MaterialYou,
+        textColor: TextColor = TextColor.AUTOMATIC,
+        wallpaperColorHints: Int? = null
     ): ResolvedAppearance = resolveAppearance(
-        appearanceSettings = AppearanceSettings(themeMode = themeMode).withAccentColor(accentColor),
+        appearanceSettings = AppearanceSettings(themeMode = themeMode, textColor = textColor).withAccentColor(accentColor),
         isSystemDark = isSystemDark,
+        wallpaperColorHints = wallpaperColorHints,
         wallpaperLightColorScheme = wallpaperLightColorScheme,
         wallpaperDarkColorScheme = wallpaperDarkColorScheme,
         typography = inputTypography

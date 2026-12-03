@@ -3,6 +3,7 @@ package core.data.room
 import android.content.ComponentName
 import androidx.room.TypeConverter
 import core.data.appearance.AccentColor
+import core.data.appearance.TextColor
 import core.data.appearance.ThemeMode
 import core.data.icons.model.CustomIcon
 import core.data.icons.model.Icon
@@ -58,6 +59,12 @@ class Converters {
 
     @TypeConverter
     fun fromStringToThemeMode(mode: String): ThemeMode = parseStoredEnum(name = mode, default = ThemeMode.DEFAULT)
+
+    @TypeConverter
+    fun fromTextColorToString(textColor: TextColor): String = textColor.name
+
+    @TypeConverter
+    fun fromStringToTextColor(textColor: String): TextColor = parseStoredEnum(name = textColor, default = TextColor.DEFAULT)
 
     @TypeConverter
     fun fromAccentColorToInt(accentColor: AccentColor?): Int? = when (accentColor) {

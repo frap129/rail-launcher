@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import core.data.appearance.AccentColor
 import core.data.appearance.AppearanceSettings
 import core.data.appearance.IAppearanceSettingsRepository
+import core.data.appearance.TextColor
 import core.data.appearance.ThemeMode
 import core.data.icons.IIconRepository
 import core.data.icons.model.IconPack
@@ -49,6 +50,7 @@ data class SettingsUiState(
     val iconPacks: Set<IconPack>,
     val selectedIconPack: IconPack,
     val themeMode: ThemeMode?,
+    val textColor: TextColor?,
     val accentColor: AccentColor,
     val hidePrivateSpaceWhenLocked: Boolean,
     val isPrivateSpaceAvailable: Boolean,
@@ -89,6 +91,7 @@ private fun Settings.toSettingsUiState(
     iconPacks = iconPacks,
     selectedIconPack = selectedIconPack,
     themeMode = appearanceSettings?.themeMode,
+    textColor = appearanceSettings?.textColor,
     accentColor = appearanceSettings?.accentColor ?: AccentColor.MaterialYou,
     hidePrivateSpaceWhenLocked = hidePrivateSpaceWhenLocked,
     isPrivateSpaceAvailable = isPrivateSpaceAvailable,
@@ -190,6 +193,13 @@ class SettingsViewModel(
     fun setThemeMode(themeMode: ThemeMode) {
         viewModelScope.launchLogged(message = "Failed to store the Theme mode") {
             appearanceSettingsRepository.setThemeMode(themeMode)
+        }
+    }
+
+    /** Persists the Text colour, or Automatic to pick the legible option for the wallpaper. */
+    fun setTextColor(textColor: TextColor) {
+        viewModelScope.launchLogged(message = "Failed to store the Text colour") {
+            appearanceSettingsRepository.setTextColor(textColor)
         }
     }
 
