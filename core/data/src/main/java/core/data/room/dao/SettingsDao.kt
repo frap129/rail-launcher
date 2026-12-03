@@ -7,14 +7,15 @@ import androidx.room.Query
 import androidx.room.Transaction
 import core.data.prefs.Settings
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 
 @Dao
-abstract class SettingsDao : ISingleRowDao<Settings> {
+abstract class SettingsDao :
+    ISingleRowDao<Settings>,
+    TransactionalDao {
     @Query("SELECT * FROM settings WHERE id = 0")
     abstract fun observeRow(): Flow<Settings?>
 
-    open fun observe(): Flow<Settings> = observeRow().map { it ?: Settings() }
+    open fun observe(): Flow<Settings> = observeRow().orDefault(defaultRow = Settings())
 
     @Query("SELECT * FROM settings WHERE id = 0")
     abstract override suspend fun getRow(): Settings?

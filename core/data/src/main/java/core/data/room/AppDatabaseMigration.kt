@@ -2,6 +2,8 @@ package core.data.room
 
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import core.data.appearance.AppearanceSettings
+import core.data.appearance.ThemeMode
 import core.data.folders.FolderRecord
 import core.data.launches.LaunchCountRecord
 import core.data.prefs.AppListOrder
@@ -273,6 +275,17 @@ val MIGRATION_35_36: Migration = object : Migration(35, 36) {
     }
 }
 
+/** Adds the table that stores Appearance settings, with the Theme mode defaulting to always dark. */
+val MIGRATION_36_37: Migration = object : Migration(36, 37) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS ${AppearanceSettings.TABLE_NAME} " +
+                "(id INTEGER NOT NULL, ${AppearanceSettings.COLUMN_THEME_MODE} TEXT NOT NULL " +
+                "DEFAULT '${ThemeMode.DEFAULT_NAME}', PRIMARY KEY(id))"
+        )
+    }
+}
+
 /** Every migration Rail applies, so [core.data.room.AppDatabase] can open any database Rail shipped. */
 val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_11_12,
@@ -299,11 +312,17 @@ val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_32_33,
     MIGRATION_33_34,
     MIGRATION_34_35,
-    MIGRATION_35_36
+    MIGRATION_35_36,
+    MIGRATION_36_37
 )
+
+/** Adds [column] to [table] with [definition], keeping every other column. */
+private fun SupportSQLiteDatabase.addColumn(table: String, column: String, definition: String) {
+    execSQL("ALTER TABLE $table ADD COLUMN $column $definition")
+}
 
 /** Adds the Boolean settings [column], defaulting to [isEnabledByDefault], keeping every other setting. */
 private fun SupportSQLiteDatabase.addBooleanSetting(column: String, isEnabledByDefault: Boolean) {
     val defaultValue: Int = if (isEnabledByDefault) 1 else 0
-    execSQL("ALTER TABLE ${Settings.TABLE_NAME} ADD COLUMN $column INTEGER NOT NULL DEFAULT $defaultValue")
+    addColumn(table = Settings.TABLE_NAME, column = column, definition = "INTEGER NOT NULL DEFAULT $defaultValue")
 }

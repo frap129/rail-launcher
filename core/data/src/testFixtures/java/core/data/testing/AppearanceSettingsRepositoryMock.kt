@@ -1,0 +1,25 @@
+package core.data.testing
+
+import core.data.appearance.AppearanceSettings
+import core.data.appearance.IAppearanceSettingsRepository
+import core.data.appearance.ThemeMode
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableStateFlow
+
+/** A MockK [IAppearanceSettingsRepository] exposing [settings] and storing successful writes in it. */
+fun createAppearanceSettingsRepositoryMock(
+    settings: AppearanceSettings = AppearanceSettings(),
+    settingsFlow: MutableStateFlow<AppearanceSettings> = MutableStateFlow(settings)
+): IAppearanceSettingsRepository {
+    val mockAppearanceSettingsRepository: IAppearanceSettingsRepository = mockk()
+    every { mockAppearanceSettingsRepository.appearanceSettings } returns settingsFlow
+    every { mockAppearanceSettingsRepository.latestAppearanceSettings } answers { settingsFlow.value }
+    coEvery { mockAppearanceSettingsRepository.setThemeMode(any()) } coAnswers {
+        val themeMode: ThemeMode = firstArg()
+        settingsFlow.value = settingsFlow.value.copy(themeMode = themeMode)
+    }
+    coEvery { mockAppearanceSettingsRepository.reset() } coAnswers { settingsFlow.value = AppearanceSettings() }
+    return mockAppearanceSettingsRepository
+}

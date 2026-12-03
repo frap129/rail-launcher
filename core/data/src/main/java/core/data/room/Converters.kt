@@ -2,6 +2,7 @@ package core.data.room
 
 import android.content.ComponentName
 import androidx.room.TypeConverter
+import core.data.appearance.ThemeMode
 import core.data.icons.model.CustomIcon
 import core.data.icons.model.Icon
 import core.data.prefs.AppListOrder
@@ -19,12 +20,26 @@ import core.data.widgets.MediaPlayerPlacement
 import core.data.widgets.WidgetAreaHeightLimit
 import core.data.widgets.WidgetKind
 import core.data.widgets.WidgetSpacing
+import java.util.concurrent.ConcurrentHashMap
+import timber.log.Timber
 
 private const val TAP_TARGET_NONE: String = "none"
 private const val TAP_TARGET_OPEN_AGENDA: String = "agenda"
 private const val TAP_TARGET_LAUNCHABLE_PREFIX: String = "launchable:"
 
 class Converters {
+    /** The unknown stored enum names already logged, so a query Room re-runs on every write logs each one once. */
+    private val loggedUnknownEnumNames: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** The [Enum] entry named [name], or [default] when a stored name no longer matches an entry. */
+    private inline fun <reified T : Enum<T>> parseStoredEnum(name: String, default: T): T =
+        enumValues<T>().firstOrNull { entry -> entry.name == name } ?: run {
+            if (loggedUnknownEnumNames.add("${T::class.java.name}.$name")) {
+                Timber.w("Unknown %s name %s; using %s", T::class.java.simpleName, name, default.name)
+            }
+            default
+        }
+
     @TypeConverter
     fun fromComponentNameToString(componentName: ComponentName): String = componentName.flattenToString()
 
@@ -38,11 +53,16 @@ class Converters {
     fun fromStringToApplicationIcon(packageName: String): Icon.ApplicationIcon = Icon.ApplicationIcon(packageName)
 
     @TypeConverter
+    fun fromThemeModeToString(mode: ThemeMode): String = mode.name
+
+    @TypeConverter
+    fun fromStringToThemeMode(mode: String): ThemeMode = parseStoredEnum(name = mode, default = ThemeMode.DEFAULT)
+
+    @TypeConverter
     fun fromWidgetKindToString(kind: WidgetKind): String = kind.name
 
     @TypeConverter
-    fun fromStringToWidgetKind(kind: String): WidgetKind =
-        WidgetKind.entries.firstOrNull { entry -> entry.name == kind } ?: WidgetKind.UNKNOWN
+    fun fromStringToWidgetKind(kind: String): WidgetKind = parseStoredEnum(name = kind, default = WidgetKind.UNKNOWN)
 
     @TypeConverter
     fun fromWidgetAreaHeightLimitToString(limit: WidgetAreaHeightLimit): String = limit.name
@@ -60,43 +80,38 @@ class Converters {
     fun fromClockStyleToString(style: ClockStyle): String = style.name
 
     @TypeConverter
-    fun fromStringToClockStyle(style: String): ClockStyle =
-        ClockStyle.entries.firstOrNull { entry -> entry.name == style } ?: ClockStyle.CLASSIC
+    fun fromStringToClockStyle(style: String): ClockStyle = parseStoredEnum(name = style, default = ClockStyle.CLASSIC)
 
     @TypeConverter
     fun fromTimeFormatToString(format: TimeFormat): String = format.name
 
     @TypeConverter
-    fun fromStringToTimeFormat(format: String): TimeFormat =
-        TimeFormat.entries.firstOrNull { entry -> entry.name == format } ?: TimeFormat.SYSTEM
+    fun fromStringToTimeFormat(format: String): TimeFormat = parseStoredEnum(name = format, default = TimeFormat.SYSTEM)
 
     @TypeConverter
     fun fromDateFormatPresetToString(format: DateFormatPreset): String = format.name
 
     @TypeConverter
-    fun fromStringToDateFormatPreset(format: String): DateFormatPreset =
-        DateFormatPreset.entries.firstOrNull { entry -> entry.name == format } ?: DateFormatPreset.FULL
+    fun fromStringToDateFormatPreset(format: String): DateFormatPreset = parseStoredEnum(name = format, default = DateFormatPreset.FULL)
 
     @TypeConverter
     fun fromHeaderAlignmentToString(alignment: HeaderAlignment): String = alignment.name
 
     @TypeConverter
-    fun fromStringToHeaderAlignment(alignment: String): HeaderAlignment =
-        HeaderAlignment.entries.firstOrNull { entry -> entry.name == alignment } ?: HeaderAlignment.START
+    fun fromStringToHeaderAlignment(alignment: String): HeaderAlignment = parseStoredEnum(name = alignment, default = HeaderAlignment.START)
 
     @TypeConverter
     fun fromHeaderSizeToString(size: HeaderSize): String = size.name
 
     @TypeConverter
-    fun fromStringToHeaderSize(size: String): HeaderSize =
-        HeaderSize.entries.firstOrNull { entry -> entry.name == size } ?: HeaderSize.DEFAULT
+    fun fromStringToHeaderSize(size: String): HeaderSize = parseStoredEnum(name = size, default = HeaderSize.DEFAULT)
 
     @TypeConverter
     fun fromBatteryVisibilityToString(visibility: BatteryVisibility): String = visibility.name
 
     @TypeConverter
     fun fromStringToBatteryVisibility(visibility: String): BatteryVisibility =
-        BatteryVisibility.entries.firstOrNull { entry -> entry.name == visibility } ?: BatteryVisibility.NEVER
+        parseStoredEnum(name = visibility, default = BatteryVisibility.NEVER)
 
     @TypeConverter
     fun fromHeaderTapSettingToString(setting: HeaderTapSetting?): String? = when (setting) {
@@ -120,34 +135,31 @@ class Converters {
 
     @TypeConverter
     fun fromStringToMediaPlayerPlacement(placement: String): MediaPlayerPlacement =
-        MediaPlayerPlacement.entries.firstOrNull { entry -> entry.name == placement } ?: MediaPlayerPlacement.BELOW_WIDGET_AREA
+        parseStoredEnum(name = placement, default = MediaPlayerPlacement.BELOW_WIDGET_AREA)
 
     @TypeConverter
     fun fromScrubEdgesToString(edges: ScrubEdges): String = edges.name
 
     @TypeConverter
-    fun fromStringToScrubEdges(edges: String): ScrubEdges =
-        ScrubEdges.entries.firstOrNull { entry -> entry.name == edges } ?: ScrubEdges.DEFAULT
+    fun fromStringToScrubEdges(edges: String): ScrubEdges = parseStoredEnum(name = edges, default = ScrubEdges.DEFAULT)
 
     @TypeConverter
     fun fromRailSideToString(side: RailSide): String = side.name
 
     @TypeConverter
-    fun fromStringToRailSide(side: String): RailSide = RailSide.entries.firstOrNull { entry -> entry.name == side } ?: RailSide.DEFAULT
+    fun fromStringToRailSide(side: String): RailSide = parseStoredEnum(name = side, default = RailSide.DEFAULT)
 
     @TypeConverter
     fun fromAppListOrderToString(order: AppListOrder): String = order.name
 
     @TypeConverter
-    fun fromStringToAppListOrder(order: String): AppListOrder =
-        AppListOrder.entries.firstOrNull { entry -> entry.name == order } ?: AppListOrder.DEFAULT
+    fun fromStringToAppListOrder(order: String): AppListOrder = parseStoredEnum(name = order, default = AppListOrder.DEFAULT)
 
     @TypeConverter
     fun fromSearchEngineToString(engine: SearchEngine): String = engine.name
 
     @TypeConverter
-    fun fromStringToSearchEngine(engine: String): SearchEngine =
-        SearchEngine.entries.firstOrNull { entry -> entry.name == engine } ?: SearchEngine.None
+    fun fromStringToSearchEngine(engine: String): SearchEngine = parseStoredEnum(name = engine, default = SearchEngine.None)
 
     @TypeConverter
     fun fromCustomIconToString(icon: CustomIcon?): String? = icon?.format()

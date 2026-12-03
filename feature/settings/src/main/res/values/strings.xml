@@ -2,6 +2,14 @@
 <resources>
     <string name="appearance">Appearance</string>
     <string name="appearance_summary">Customize Rail launchers appearance</string>
+    <string name="theme_mode">Theme mode</string>
+    <string name="theme_mode_system">Follow the system</string>
+    <string name="theme_mode_light">Always light</string>
+    <string name="theme_mode_dark">Always dark</string>
+    <string name="reset_appearance">Reset appearance</string>
+    <string name="reset_appearance_title">Reset appearance?</string>
+    <string name="reset_appearance_body">Theme mode returns to its default. Your Icon pack, custom icons, names and other settings
+        are kept.</string>
     <string name="rotate_home">Rotate Home</string>
     <string name="rotate_home_forced_summary">Android always rotates large screens</string>
     <string name="app_list_order">App List order</string>

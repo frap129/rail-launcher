@@ -1,5 +1,6 @@
 package feature.settings
 
+import core.data.appearance.IAppearanceSettingsRepository
 import core.data.icons.model.Icon
 import core.data.launchables.ILaunchableRepository
 import core.data.prefs.IPreferencesRepository
@@ -7,6 +8,7 @@ import core.data.profiles.IPrivateSpaceStatus
 import core.data.search.IContactSearchSource
 import core.data.search.IStoppedSuggestionRepository
 import core.data.testing.TEST_RAIL_ICON_RES_ID
+import core.data.testing.createAppearanceSettingsRepositoryMock
 import core.data.testing.createContactSearchSourceMock
 import core.data.testing.createIconRepositoryMock
 import core.data.testing.createLaunchableRepositoryMock
@@ -21,7 +23,8 @@ fun createSettingsViewModel(
     mockPrivateSpaceStatus: IPrivateSpaceStatus = createPrivateSpaceStatusMock(),
     mockContactSearchSource: IContactSearchSource = createContactSearchSourceMock(),
     mockLaunchableRepository: ILaunchableRepository = createLaunchableRepositoryMock(),
-    mockStoppedSuggestionRepository: IStoppedSuggestionRepository = createStoppedSuggestionRepositoryMock()
+    mockStoppedSuggestionRepository: IStoppedSuggestionRepository = createStoppedSuggestionRepositoryMock(),
+    mockAppearanceSettingsRepository: IAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock()
 ): SettingsViewModel = SettingsViewModel(
     prefsRepo = mockPreferencesRepository,
     iconRepo = createIconRepositoryMock(inputIcon = Icon.RailIcon(resId = TEST_RAIL_ICON_RES_ID)),
@@ -31,5 +34,6 @@ fun createSettingsViewModel(
         mockContactSearchSource = mockContactSearchSource
     ),
     launchableRepo = mockLaunchableRepository,
-    stoppedSuggestionRepo = mockStoppedSuggestionRepository
+    stoppedSuggestionRepo = mockStoppedSuggestionRepository,
+    appearanceSettingsRepository = mockAppearanceSettingsRepository
 )

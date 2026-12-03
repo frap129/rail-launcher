@@ -8,14 +8,13 @@ import androidx.room.Transaction
 import core.data.widgets.WidgetAreaSettings
 import core.data.widgets.WidgetAreaSettingsRecord
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 
 @Dao
 abstract class WidgetAreaSettingsDao {
     @Query("SELECT * FROM widget_area_settings WHERE id = 0")
     abstract fun observeRow(): Flow<WidgetAreaSettingsRecord?>
 
-    fun observe(): Flow<WidgetAreaSettings> = observeRow().map { row -> row?.toDomain() ?: WidgetAreaSettings.Default }
+    fun observe(): Flow<WidgetAreaSettings> = observeRow().orDefault(defaultRow = WidgetAreaSettings.Default) { row -> row.toDomain() }
 
     @Query("SELECT * FROM widget_area_settings WHERE id = 0")
     abstract suspend fun getRow(): WidgetAreaSettingsRecord?

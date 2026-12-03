@@ -1,5 +1,6 @@
 package core.data.room
 
+import core.data.appearance.ThemeMode
 import core.data.prefs.AppListOrder
 import core.data.prefs.BatteryVisibility
 import core.data.prefs.ClockStyle
@@ -11,6 +12,7 @@ import core.data.prefs.RailSide
 import core.data.prefs.ScrubEdges
 import core.data.prefs.SearchEngine
 import core.data.prefs.TimeFormat
+import core.data.testing.TimberLogRecorder
 import core.data.widgets.MediaPlayerPlacement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -102,6 +104,38 @@ class ConvertersTest {
     @Test
     fun `decodes an empty calendar id string as an empty set`() {
         assertTrue(converters.fromStringToCalendarIdSet("").isEmpty())
+    }
+
+    @Test
+    fun `round trips Theme modes by name`() {
+        ThemeMode.entries.forEach { mode ->
+            assertEquals(mode, converters.fromStringToThemeMode(converters.fromThemeModeToString(mode)))
+        }
+    }
+
+    @Test
+    fun `falls back to always dark for an unknown Theme mode and logs it`() {
+        val mockLogRecorder: TimberLogRecorder = TimberLogRecorder()
+
+        mockLogRecorder.record {
+            assertEquals(ThemeMode.DARK, converters.fromStringToThemeMode("UNKNOWN"))
+        }
+
+        mockLogRecorder.assertLogged(ThemeMode::class.java.simpleName)
+        mockLogRecorder.assertLogged("UNKNOWN")
+        mockLogRecorder.assertLogged(ThemeMode.DARK.name)
+    }
+
+    @Test
+    fun `logs an unknown stored enum name only once`() {
+        val mockLogRecorder: TimberLogRecorder = TimberLogRecorder()
+
+        mockLogRecorder.record {
+            converters.fromStringToThemeMode("UNKNOWN")
+            converters.fromStringToThemeMode("UNKNOWN")
+        }
+
+        assertEquals(1, mockLogRecorder.countLogged("UNKNOWN"))
     }
 
     @Test

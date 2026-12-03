@@ -1,0 +1,20 @@
+package core.data.appearance
+
+import kotlinx.coroutines.flow.Flow
+
+/** Rail's Appearance settings, stored in one Room row. */
+interface IAppearanceSettingsRepository {
+    val appearanceSettings: Flow<AppearanceSettings>
+
+    /**
+     * The Appearance settings [appearanceSettings] last emitted, or null before the first read, so
+     * a recreated screen can draw its first frame without waiting for the database.
+     */
+    val latestAppearanceSettings: AppearanceSettings?
+
+    /** Stores the Theme mode that chooses the light or dark colour scheme. */
+    suspend fun setThemeMode(themeMode: ThemeMode)
+
+    /** Restores Rail's Appearance settings to their defaults, keeping the Icon pack, custom icons, names and every other setting. */
+    suspend fun reset()
+}

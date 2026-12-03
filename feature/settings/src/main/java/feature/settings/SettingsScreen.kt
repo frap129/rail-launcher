@@ -16,8 +16,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardColors
 import androidx.compose.material3.Checkbox
@@ -73,6 +76,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -99,6 +103,7 @@ import compose.icons.fontawesomeicons.solid.Palette
 import compose.icons.fontawesomeicons.solid.Search
 import compose.icons.fontawesomeicons.solid.Th
 import compose.icons.fontawesomeicons.solid.TrashAlt
+import core.data.appearance.ThemeMode
 import core.data.calendar.CalendarInfo
 import core.data.calendar.ICalendarPermissionGate
 import core.data.icons.model.IconPack
@@ -132,6 +137,7 @@ import core.ui.composables.SettingsSwitchDependency
 import core.ui.composables.SettingsSwitchRow
 import core.ui.composables.SingleChoiceDialog
 import core.ui.composables.SingleChoiceOption
+import core.ui.composables.SingleChoiceSettingsRow
 import core.ui.composables.WarningRow
 import core.ui.composables.rememberPermissionRequestState
 import core.ui.composables.settingsContentPadding
@@ -309,6 +315,7 @@ fun SettingsScreen(
                 SettingsScreen.Appearance -> SettingsAppearanceScreen(
                     iconPacks = uiState.iconPacks,
                     selectedIconPack = uiState.selectedIconPack,
+                    themeMode = uiState.themeMode,
                     railSide = uiState.railSide,
                     scrubEdges = uiState.scrubEdges,
                     appListOrder = uiState.appListOrder,
@@ -322,6 +329,8 @@ fun SettingsScreen(
                     hasStoppedSuggestions = hasStoppedSuggestions,
                     actions = SettingsAppearanceActions(
                         onIconPackSelected = { iconPack -> viewModel.setIconPack(iconPack) },
+                        onThemeModeSelected = viewModel::setThemeMode,
+                        onResetAppearance = viewModel::resetAppearance,
                         onResetCustomIcons = viewModel::resetCustomIcons,
                         onAppListOrderSelected = viewModel::setAppListOrder,
                         onRankFoldersByUseChange = viewModel::setRankFoldersByUse,
@@ -1404,19 +1413,46 @@ private fun <T> SettingsSegmentedRow(
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        SingleChoiceSegmentedButtonRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = ButtonDefaults.MinHeight)
+                .height(IntrinsicSize.Min)
+        ) {
             options.forEachIndexed { index, option ->
                 SegmentedButton(
                     selected = selected == option,
                     onClick = { onSelect(option) },
                     shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                    modifier = Modifier.fillMaxHeight(),
                     enabled = enabled
                 ) {
-                    Text(label(option))
+                    Text(text = label(option), textAlign = TextAlign.Center)
                 }
             }
         }
     }
+}
+
+/** The Theme mode row, showing the chosen mode and offering every mode in a dialog. */
+@Composable
+private fun ThemeModeRow(themeMode: ThemeMode, onThemeModeSelected: (ThemeMode) -> Unit) {
+    SingleChoiceSettingsRow(
+        title = stringResource(R.string.theme_mode),
+        value = stringResource(themeMode.labelResource()),
+        selected = themeMode,
+        options = ThemeMode.entries.map { mode ->
+            SingleChoiceOption(value = mode, label = stringResource(mode.labelResource()))
+        },
+        onSelect = onThemeModeSelected
+    )
+}
+
+@StringRes
+private fun ThemeMode.labelResource(): Int = when (this) {
+    ThemeMode.SYSTEM -> R.string.theme_mode_system
+    ThemeMode.LIGHT -> R.string.theme_mode_light
+    ThemeMode.DARK -> R.string.theme_mode_dark
 }
 
 @StringRes
@@ -1513,6 +1549,8 @@ private fun displayMaxOffsetDp(context: Context): Int {
 /** What the Appearance screen asks its host to change. */
 class SettingsAppearanceActions(
     val onIconPackSelected: (IconPack) -> Unit,
+    val onThemeModeSelected: (ThemeMode) -> Unit,
+    val onResetAppearance: () -> Unit,
     val onResetCustomIcons: () -> Unit,
     val onAppListOrderSelected: (AppListOrder) -> Unit,
     val onRankFoldersByUseChange: (Boolean) -> Unit,
@@ -1530,6 +1568,7 @@ class SettingsAppearanceActions(
 fun SettingsAppearanceScreen(
     iconPacks: Set<IconPack>,
     selectedIconPack: IconPack,
+    themeMode: ThemeMode?,
     railSide: RailSide,
     scrubEdges: ScrubEdges,
     appListOrder: AppListOrder,
@@ -1553,6 +1592,22 @@ fun SettingsAppearanceScreen(
         sdkInt = Build.VERSION.SDK_INT
     )
     LazyColumn(modifier = Modifier.fillMaxSize()) {
+        if (themeMode != null) {
+            item {
+                ThemeModeRow(
+                    themeMode = themeMode,
+                    onThemeModeSelected = actions.onThemeModeSelected
+                )
+            }
+        }
+        item {
+            SettingsConfirmedDestructiveRow(
+                title = stringResource(R.string.reset_appearance),
+                dialogTitle = stringResource(R.string.reset_appearance_title),
+                dialogBody = stringResource(R.string.reset_appearance_body),
+                onConfirm = actions.onResetAppearance
+            )
+        }
         item {
             IconPackRow(
                 iconPacks = iconPacks,
