@@ -24,6 +24,10 @@ class IAppearanceSettingsRepositoryImpl(private val appearanceSettingsDao: Appea
         appearanceSettingsDao.update { settings -> settings.copy(themeMode = themeMode) }
     }
 
+    override suspend fun setAccentColor(accentColor: AccentColor) {
+        appearanceSettingsDao.update { settings -> settings.withAccentColor(accentColor) }
+    }
+
     override suspend fun reset() {
         appearanceSettingsDao.upsert(AppearanceSettings())
     }

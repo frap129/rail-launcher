@@ -1,5 +1,6 @@
 package core.data.testing
 
+import core.data.appearance.AccentColor
 import core.data.appearance.AppearanceSettings
 import core.data.appearance.IAppearanceSettingsRepository
 import core.data.appearance.ThemeMode
@@ -19,6 +20,10 @@ fun createAppearanceSettingsRepositoryMock(
     coEvery { mockAppearanceSettingsRepository.setThemeMode(any()) } coAnswers {
         val themeMode: ThemeMode = firstArg()
         settingsFlow.value = settingsFlow.value.copy(themeMode = themeMode)
+    }
+    coEvery { mockAppearanceSettingsRepository.setAccentColor(any()) } coAnswers {
+        val accentColor: AccentColor = firstArg()
+        settingsFlow.value = settingsFlow.value.withAccentColor(accentColor)
     }
     coEvery { mockAppearanceSettingsRepository.reset() } coAnswers { settingsFlow.value = AppearanceSettings() }
     return mockAppearanceSettingsRepository

@@ -9,22 +9,28 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import core.data.appearance.AccentColor
 import core.data.appearance.ThemeMode
 import core.data.folders.Folder
 import core.data.icons.model.IconPack
 import core.data.prefs.AppListOrder
 import core.data.prefs.RailSide
 import core.data.prefs.ScrubEdges
+import core.data.testing.TEST_ACCENT_COLOR
 import core.data.testing.TEST_SDK
 import core.data.testing.TEST_SDK_36
 import core.ui.R as CoreUiR
@@ -35,6 +41,8 @@ import core.ui.composables.assertSheetTitleMatchesRowContent
 import core.ui.composables.getString
 import core.util.RECENT_INSTALL_WINDOW_DAYS
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,6 +59,10 @@ private val FOLDER_ACTIONS_LABELS: List<Int> = listOf(
     R.string.on_home,
     CoreUiR.string.delete_folder
 )
+
+private const val INPUT_ACCENT_COLOR_HEX: String = "#0F9D58"
+private val EXPECTED_ACCENT_COLOR_HEX_VALUE: AccentColor.Custom = AccentColor.Custom(0xFF0F9D58.toInt())
+private const val INVALID_ACCENT_COLOR_HEX: String = "#GGGGGG"
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [TEST_SDK])
@@ -127,6 +139,117 @@ class SettingsSheetRowsTest {
     }
 
     @Test
+    fun `shows Material You as the default Accent colour`() {
+        setAppearanceContent(accentColor = AccentColor.MaterialYou)
+
+        composeRule.showSettingsLabel(getString(R.string.accent_colour))
+        composeRule.onNodeWithText(getString(R.string.accent_colour_material_you)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `shows a palette Accent colour by name`() {
+        setAppearanceContent(accentColor = TEST_ACCENT_COLOR)
+
+        composeRule.showSettingsLabel(getString(R.string.accent_colour))
+        composeRule.onNodeWithText(getString(R.string.accent_colour_blue)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `reports a palette Accent colour`() {
+        var actualAccentColor: AccentColor? = null
+        var hasReported: Boolean = false
+        setAppearanceContent(
+            onAccentColorSelected = { accentColor ->
+                actualAccentColor = accentColor
+                hasReported = true
+            }
+        )
+
+        composeRule.showSettingsLabel(getString(R.string.accent_colour)).performClick()
+        composeRule.onNodeWithContentDescription(getString(R.string.accent_colour_blue)).performClick()
+
+        composeRule.runOnIdle {
+            assertTrue(hasReported)
+            assertEquals(TEST_ACCENT_COLOR, actualAccentColor)
+        }
+    }
+
+    @Test
+    fun `reports Material You from the Accent colour dialog`() {
+        var actualAccentColor: AccentColor? = TEST_ACCENT_COLOR
+        setAppearanceContent(
+            accentColor = TEST_ACCENT_COLOR,
+            onAccentColorSelected = { accentColor -> actualAccentColor = accentColor }
+        )
+
+        composeRule.showSettingsLabel(getString(R.string.accent_colour)).performClick()
+        composeRule.onNode(
+            hasText(getString(R.string.accent_colour_material_you)) and
+                hasText(getString(R.string.accent_colour_material_you_summary))
+        ).performClick()
+
+        composeRule.runOnIdle { assertEquals(AccentColor.MaterialYou, actualAccentColor) }
+    }
+
+    @Test
+    fun `reports a valid hex Accent colour from the dialog confirm action`() {
+        var actualAccentColor: AccentColor? = null
+        setAppearanceContent(onAccentColorSelected = { accentColor -> actualAccentColor = accentColor })
+
+        composeRule.showSettingsLabel(getString(R.string.accent_colour)).performClick()
+        composeRule.onNode(hasSetTextAction()).performTextInput(INPUT_ACCENT_COLOR_HEX)
+        composeRule.onNodeWithText(getString(CoreUiR.string.done)).performClick()
+
+        composeRule.runOnIdle { assertEquals(EXPECTED_ACCENT_COLOR_HEX_VALUE, actualAccentColor) }
+    }
+
+    @Test
+    fun `reports a valid hex Accent colour from the keyboard Done action`() {
+        var actualAccentColor: AccentColor? = null
+        setAppearanceContent(onAccentColorSelected = { accentColor -> actualAccentColor = accentColor })
+
+        composeRule.showSettingsLabel(getString(R.string.accent_colour)).performClick()
+        composeRule.onNode(hasSetTextAction()).performTextInput(INPUT_ACCENT_COLOR_HEX)
+        composeRule.onNode(hasSetTextAction()).performImeAction()
+
+        composeRule.runOnIdle { assertEquals(EXPECTED_ACCENT_COLOR_HEX_VALUE, actualAccentColor) }
+    }
+
+    @Test
+    fun `rejects an invalid hex Accent colour with a message`() {
+        var hasReported: Boolean = false
+        setAppearanceContent(onAccentColorSelected = { hasReported = true })
+
+        composeRule.showSettingsLabel(getString(R.string.accent_colour)).performClick()
+        composeRule.onNode(hasSetTextAction()).performTextInput(INVALID_ACCENT_COLOR_HEX)
+        composeRule.onNodeWithText(getString(CoreUiR.string.done)).performClick()
+
+        composeRule.onNodeWithText(getString(R.string.accent_colour_hex_invalid)).assertIsDisplayed()
+        composeRule.runOnIdle { assertFalse(hasReported) }
+    }
+
+    @Test
+    fun `clears an invalid hex message when a palette Accent colour is chosen`() {
+        setAppearanceContent()
+
+        composeRule.showSettingsLabel(getString(R.string.accent_colour)).performClick()
+        composeRule.onNode(hasSetTextAction()).performTextInput(INVALID_ACCENT_COLOR_HEX)
+        composeRule.onNodeWithText(getString(CoreUiR.string.done)).performClick()
+        composeRule.onNodeWithText(getString(R.string.accent_colour_hex_invalid)).assertIsDisplayed()
+
+        composeRule.onNodeWithContentDescription(getString(R.string.accent_colour_blue)).performClick()
+
+        composeRule.onNodeWithText(getString(R.string.accent_colour_hex_invalid)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `hides the Accent colour until the stored settings load`() {
+        setAppearanceContent(themeMode = null)
+
+        composeRule.onNodeWithText(getString(R.string.accent_colour)).assertDoesNotExist()
+    }
+
+    @Test
     fun `resets the Appearance settings only after the user confirms`() {
         var actualResets = 0
         setAppearanceContent(onResetAppearance = { actualResets++ })
@@ -143,6 +266,7 @@ class SettingsSheetRowsTest {
             onAppListOrderSelected = { order -> actualOrder = order }
         )
 
+        composeRule.showSettingsLabel(getString(R.string.app_list_order_most_used))
         composeRule.onNodeWithText(getString(R.string.app_list_order_alphabetical)).assertIsDisplayed()
         composeRule.onNodeWithText(getString(R.string.app_list_order_most_used)).assertIsDisplayed().assertIsSelected()
         composeRule.onNodeWithText(getString(R.string.app_list_order_recently_used)).assertIsDisplayed()
@@ -358,6 +482,7 @@ class SettingsSheetRowsTest {
 
     private fun setAppearanceContent(
         themeMode: ThemeMode? = ThemeMode.DARK,
+        accentColor: AccentColor = AccentColor.MaterialYou,
         appListOrder: AppListOrder = AppListOrder.RECENTLY_USED,
         rankFoldersByUse: Boolean = true,
         showRecentlyInstalled: Boolean = false,
@@ -368,6 +493,7 @@ class SettingsSheetRowsTest {
         smallestScreenWidthDp: Int = 411,
         hasStoppedSuggestions: Boolean = false,
         onThemeModeSelected: (ThemeMode) -> Unit = {},
+        onAccentColorSelected: (AccentColor) -> Unit = {},
         onAppListOrderSelected: (AppListOrder) -> Unit = {},
         onRankFoldersByUseChange: (Boolean) -> Unit = {},
         onShowRecentlyInstalledChange: (Boolean) -> Unit = {},
@@ -384,6 +510,7 @@ class SettingsSheetRowsTest {
                 iconPacks = setOf(IconPack.SystemIconPack),
                 selectedIconPack = IconPack.SystemIconPack,
                 themeMode = themeMode,
+                accentColor = accentColor,
                 railSide = RailSide.DEFAULT,
                 scrubEdges = ScrubEdges.DEFAULT,
                 appListOrder = appListOrder,
@@ -398,6 +525,7 @@ class SettingsSheetRowsTest {
                 actions = SettingsAppearanceActions(
                     onIconPackSelected = {},
                     onThemeModeSelected = onThemeModeSelected,
+                    onAccentColorSelected = onAccentColorSelected,
                     onResetAppearance = onResetAppearance,
                     onResetCustomIcons = onResetCustomIcons,
                     onAppListOrderSelected = onAppListOrderSelected,

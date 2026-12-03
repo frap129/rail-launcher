@@ -872,6 +872,42 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
+    fun `adds the Accent colour as Material You and keeps the Theme mode`() {
+        withDatabase(
+            name = "migration-37-38-test",
+            version = 37,
+            createTables = { db ->
+                db.execSQL(
+                    "CREATE TABLE ${AppearanceSettings.TABLE_NAME} (id INTEGER NOT NULL, " +
+                        "${AppearanceSettings.COLUMN_THEME_MODE} TEXT NOT NULL DEFAULT '${ThemeMode.DEFAULT_NAME}', PRIMARY KEY(id))"
+                )
+                db.execSQL(
+                    "INSERT INTO ${AppearanceSettings.TABLE_NAME} (id, ${AppearanceSettings.COLUMN_THEME_MODE}) " +
+                        "VALUES (0, '${ThemeMode.LIGHT.name}')"
+                )
+            }
+        ) { db ->
+            MIGRATION_37_38.migrate(db)
+
+            assertEquals(
+                listOf("id", AppearanceSettings.COLUMN_THEME_MODE, AppearanceSettings.COLUMN_ACCENT_COLOR),
+                db.columnNames(table = AppearanceSettings.TABLE_NAME)
+            )
+            assertEquals(
+                TableColumn(AppearanceSettings.COLUMN_ACCENT_COLOR, "INTEGER", false, false),
+                db.tableColumns(table = AppearanceSettings.TABLE_NAME).last()
+            )
+            assertNull(db.accentColor())
+            assertEquals(ThemeMode.LIGHT.name, db.themeMode())
+        }
+    }
+
+    @Test
+    fun `opens a version 37 database with Room after adding the Accent colour`() {
+        assertOpensAfterMigration(version = 37)
+    }
+
+    @Test
     fun `opens a main database with Room after migrating it to the current version`() {
         assertOpensAfterMigration(version = SEARCH_ENTRIES_DATABASE_VERSION)
     }
@@ -1149,6 +1185,12 @@ private fun SupportSQLiteDatabase.themeMode(): String =
     query("SELECT ${AppearanceSettings.COLUMN_THEME_MODE} FROM ${AppearanceSettings.TABLE_NAME}").use { cursor ->
         cursor.moveToFirst()
         cursor.getString(cursor.getColumnIndexOrThrow(AppearanceSettings.COLUMN_THEME_MODE))
+    }
+
+private fun SupportSQLiteDatabase.accentColor(): Int? =
+    query("SELECT ${AppearanceSettings.COLUMN_ACCENT_COLOR} FROM ${AppearanceSettings.TABLE_NAME}").use { cursor ->
+        cursor.moveToFirst()
+        if (cursor.isNull(0)) null else cursor.getInt(0)
     }
 
 private fun SupportSQLiteDatabase.appListOrder(): String =

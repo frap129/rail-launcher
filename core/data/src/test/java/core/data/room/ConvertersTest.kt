@@ -1,5 +1,7 @@
 package core.data.room
 
+import core.data.appearance.AccentColor
+import core.data.appearance.AccentColorPalette
 import core.data.appearance.ThemeMode
 import core.data.prefs.AppListOrder
 import core.data.prefs.BatteryVisibility
@@ -136,6 +138,18 @@ class ConvertersTest {
         }
 
         assertEquals(1, mockLogRecorder.countLogged("UNKNOWN"))
+    }
+
+    @Test
+    fun `round trips Accent colours and stores Material You as null`() {
+        val inputCustomAccentColor: AccentColor.Custom = AccentColorPalette.blue
+
+        assertEquals(
+            inputCustomAccentColor,
+            converters.fromIntToAccentColor(converters.fromAccentColorToInt(inputCustomAccentColor))
+        )
+        assertNull(converters.fromAccentColorToInt(AccentColor.MaterialYou))
+        assertNull(converters.fromIntToAccentColor(null))
     }
 
     @Test

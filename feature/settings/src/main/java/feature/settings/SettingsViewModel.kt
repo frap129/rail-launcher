@@ -2,6 +2,7 @@ package feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import core.data.appearance.AccentColor
 import core.data.appearance.AppearanceSettings
 import core.data.appearance.IAppearanceSettingsRepository
 import core.data.appearance.ThemeMode
@@ -48,6 +49,7 @@ data class SettingsUiState(
     val iconPacks: Set<IconPack>,
     val selectedIconPack: IconPack,
     val themeMode: ThemeMode?,
+    val accentColor: AccentColor,
     val hidePrivateSpaceWhenLocked: Boolean,
     val isPrivateSpaceAvailable: Boolean,
     val scrubEdges: ScrubEdges,
@@ -87,6 +89,7 @@ private fun Settings.toSettingsUiState(
     iconPacks = iconPacks,
     selectedIconPack = selectedIconPack,
     themeMode = appearanceSettings?.themeMode,
+    accentColor = appearanceSettings?.accentColor ?: AccentColor.MaterialYou,
     hidePrivateSpaceWhenLocked = hidePrivateSpaceWhenLocked,
     isPrivateSpaceAvailable = isPrivateSpaceAvailable,
     scrubEdges = scrubEdges,
@@ -187,6 +190,13 @@ class SettingsViewModel(
     fun setThemeMode(themeMode: ThemeMode) {
         viewModelScope.launchLogged(message = "Failed to store the Theme mode") {
             appearanceSettingsRepository.setThemeMode(themeMode)
+        }
+    }
+
+    /** Persists the Accent colour, or Material You to follow the wallpaper. */
+    fun setAccentColor(accentColor: AccentColor) {
+        viewModelScope.launchLogged(message = "Failed to store the Accent colour") {
+            appearanceSettingsRepository.setAccentColor(accentColor)
         }
     }
 
