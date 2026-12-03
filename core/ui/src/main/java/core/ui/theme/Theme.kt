@@ -7,9 +7,12 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
@@ -17,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import core.data.appearance.AccentColor
 import core.data.appearance.AppearanceSettings
 import core.data.appearance.IAppearanceSettingsRepository
+import core.data.appearance.TextColor
 import core.data.appearance.ThemeMode
 import org.koin.compose.koinInject
 
@@ -24,20 +28,36 @@ private const val ACCENT_CONTAINER_ALPHA: Float = 0.16f
 private const val MINIMUM_CONTRAST_RATIO: Float = 4.5f
 private const val CONTRAST_BLEND_STEP: Float = 0.1f
 
-/** What AppTheme provides for one [AppearanceSettings]: the colour scheme and typography. */
-data class ResolvedAppearance(val colorScheme: ColorScheme, val typography: Typography)
+/**
+ * What AppTheme provides for one [AppearanceSettings]: the colour scheme, typography, the Text
+ * colour setting and the launcher text colour it resolves to.
+ */
+data class ResolvedAppearance(
+    val colorScheme: ColorScheme,
+    val typography: Typography,
+    val textColor: TextColor,
+    val launcherTextColor: Color
+)
+
+/** The resolved appearance AppTheme provides to its content. */
+val LocalResolvedAppearance: ProvidableCompositionLocal<ResolvedAppearance> = staticCompositionLocalOf {
+    error("LocalResolvedAppearance is only provided by AppTheme")
+}
 
 /**
  * Resolves what AppTheme provides from [appearanceSettings], the wallpaper colour schemes, the
- * system dark state and [typography]. The Theme mode overrides the system, so Always light stays
- * light in night mode and Always dark stays dark in day mode, while Follow the system picks the
- * wallpaper scheme that matches. A stored Accent colour replaces the wallpaper scheme's accent
- * roles and keeps them legible on every surface role, while Material You keeps the wallpaper
- * scheme untouched.
+ * system dark state, [wallpaperColorHints] and [typography]. The Theme mode overrides the system,
+ * so Always light stays light in night mode and Always dark stays dark in day mode, while Follow
+ * the system picks the wallpaper scheme that matches. A stored Accent colour replaces the
+ * wallpaper scheme's accent roles and keeps them legible on every surface role, while Material
+ * You keeps the wallpaper scheme untouched. A stored Text colour keeps white or black, while
+ * Automatic follows the live wallpaper hints, or the wallpaper scheme's contrast when they are
+ * unknown.
  */
 fun resolveAppearance(
     appearanceSettings: AppearanceSettings,
     isSystemDark: Boolean,
+    wallpaperColorHints: Int?,
     wallpaperLightColorScheme: ColorScheme,
     wallpaperDarkColorScheme: ColorScheme,
     typography: Typography
@@ -51,7 +71,23 @@ fun resolveAppearance(
         AccentColor.MaterialYou -> wallpaperColorScheme
         is AccentColor.Custom -> wallpaperColorScheme.withAccentColor(accentColor = accentColor)
     }
-    return ResolvedAppearance(colorScheme = colorScheme, typography = typography)
+    val launcherTextColor: Color = when (appearanceSettings.textColor) {
+        TextColor.AUTOMATIC -> when (isWallpaperDarkTextSupported(wallpaperColorHints)) {
+            true -> Color.Black
+            false -> Color.White
+            null -> wallpaperColorScheme.surface.contrastingContentColor()
+        }
+
+        TextColor.WHITE -> Color.White
+
+        TextColor.BLACK -> Color.Black
+    }
+    return ResolvedAppearance(
+        colorScheme = colorScheme,
+        typography = typography,
+        textColor = appearanceSettings.textColor,
+        launcherTextColor = launcherTextColor
+    )
 }
 
 /**
@@ -116,16 +152,16 @@ private fun Color.legibleAccentOn(backgrounds: List<Color>): Color {
 }
 
 @Composable
-fun AppTheme(content: @Composable () -> Unit) {
+fun AppTheme(wallpaperColorHints: Int? = null, content: @Composable () -> Unit) {
     val appearanceSettingsRepository: IAppearanceSettingsRepository = koinInject()
     val appearanceSettings: AppearanceSettings? by appearanceSettingsRepository.appearanceSettings
         .collectAsState(initial = null)
     val storedSettings: AppearanceSettings = appearanceSettings ?: return
     val context = LocalContext.current
-    val wallpaperLightColorScheme: ColorScheme = remember(context) {
+    val wallpaperLightColorScheme: ColorScheme = remember(context, wallpaperColorHints) {
         dynamicLightColorScheme(context).copy(background = Color.Transparent)
     }
-    val wallpaperDarkColorScheme: ColorScheme = remember(context) {
+    val wallpaperDarkColorScheme: ColorScheme = remember(context, wallpaperColorHints) {
         dynamicDarkColorScheme(context).copy(background = Color.Transparent)
     }
     val typography: Typography = getTypography()
@@ -133,6 +169,7 @@ fun AppTheme(content: @Composable () -> Unit) {
     val resolvedAppearance: ResolvedAppearance = remember(
         storedSettings,
         isSystemDark,
+        wallpaperColorHints,
         wallpaperLightColorScheme,
         wallpaperDarkColorScheme,
         typography
@@ -140,6 +177,7 @@ fun AppTheme(content: @Composable () -> Unit) {
         resolveAppearance(
             appearanceSettings = storedSettings,
             isSystemDark = isSystemDark,
+            wallpaperColorHints = wallpaperColorHints,
             wallpaperLightColorScheme = wallpaperLightColorScheme,
             wallpaperDarkColorScheme = wallpaperDarkColorScheme,
             typography = typography
@@ -147,7 +185,8 @@ fun AppTheme(content: @Composable () -> Unit) {
     }
     MaterialTheme(
         colorScheme = resolvedAppearance.colorScheme,
-        typography = resolvedAppearance.typography,
-        content = content
-    )
+        typography = resolvedAppearance.typography
+    ) {
+        CompositionLocalProvider(LocalResolvedAppearance provides resolvedAppearance, content = content)
+    }
 }

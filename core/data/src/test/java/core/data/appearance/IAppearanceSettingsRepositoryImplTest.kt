@@ -35,6 +35,15 @@ class IAppearanceSettingsRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
+    fun `defaults the Text colour to automatic`() = databaseTest {
+        val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
+
+        val actualSettings: AppearanceSettings = repository.appearanceSettings.first()
+
+        assertEquals(TextColor.AUTOMATIC, actualSettings.textColor)
+    }
+
+    @Test
     fun `defaults the Accent colour to Material You`() = databaseTest {
         val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
 
@@ -51,6 +60,16 @@ class IAppearanceSettingsRepositoryImplTest : InMemoryDatabaseTest() {
 
         val actualSettings: AppearanceSettings = awaitAppearanceSettings { settings -> settings.themeMode == ThemeMode.LIGHT }
         assertEquals(AppearanceSettings(themeMode = ThemeMode.LIGHT), actualSettings)
+    }
+
+    @Test
+    fun `stores the chosen Text colour`() = databaseTest {
+        val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
+
+        repository.setTextColor(TextColor.WHITE)
+
+        val actualSettings: AppearanceSettings = awaitAppearanceSettings { settings -> settings.textColor == TextColor.WHITE }
+        assertEquals(TextColor.WHITE, actualSettings.textColor)
     }
 
     @Test
@@ -81,7 +100,7 @@ class IAppearanceSettingsRepositoryImplTest : InMemoryDatabaseTest() {
         val appearanceSettingsDao: AppearanceSettingsDao = database.getAppearanceSettingsDao()
         val settingsDao: SettingsDao = database.getSettingsDao()
         appearanceSettingsDao.upsert(
-            AppearanceSettings(themeMode = ThemeMode.LIGHT).withAccentColor(TEST_ACCENT_COLOR)
+            AppearanceSettings(themeMode = ThemeMode.LIGHT, textColor = TextColor.BLACK).withAccentColor(TEST_ACCENT_COLOR)
         )
         val inputSettings: Settings = Settings(
             iconPack = TEST_ICON_PACK_PACKAGE,

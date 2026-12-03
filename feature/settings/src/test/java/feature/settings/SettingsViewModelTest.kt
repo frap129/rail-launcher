@@ -4,6 +4,7 @@ import app.cash.turbine.test
 import core.data.appearance.AccentColor
 import core.data.appearance.AppearanceSettings
 import core.data.appearance.IAppearanceSettingsRepository
+import core.data.appearance.TextColor
 import core.data.appearance.ThemeMode
 import core.data.apps.model.App
 import core.data.launchables.LaunchableReadiness
@@ -191,6 +192,42 @@ class SettingsViewModelTest {
         viewModel.setThemeMode(ThemeMode.LIGHT)
 
         coVerify(exactly = 1) { mockAppearanceSettingsRepository.setThemeMode(ThemeMode.LIGHT) }
+    }
+
+    @Test
+    fun `selects no Text colour before the stored one loads`() = runTest {
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock(
+                settings = AppearanceSettings(textColor = TextColor.WHITE)
+            )
+        )
+
+        assertNull(viewModel.uiState.value.textColor)
+    }
+
+    @Test
+    fun `exposes the stored Text colour`() = runTest {
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock(
+                settings = AppearanceSettings(textColor = TextColor.WHITE)
+            )
+        )
+
+        viewModel.uiState.test {
+            assertEquals(TextColor.WHITE, expectMostRecentItem().textColor)
+        }
+    }
+
+    @Test
+    fun `persists the chosen Text colour`() = runTest {
+        val mockAppearanceSettingsRepository: IAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock()
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockAppearanceSettingsRepository = mockAppearanceSettingsRepository
+        )
+
+        viewModel.setTextColor(TextColor.WHITE)
+
+        coVerify(exactly = 1) { mockAppearanceSettingsRepository.setTextColor(TextColor.WHITE) }
     }
 
     @Test

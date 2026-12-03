@@ -31,11 +31,11 @@ android {
 
 dependencies {
     implementation(libs.compose.activity)
+    implementation(project(":core:data"))
     implementation(project(":core:ui"))
     implementation(project(":core:lifecycle"))
     implementation(project(":feature:launcher"))
     implementation(project(":feature:settings"))
     implementation(libs.androidx.profileinstaller)
-    testImplementation(project(":core:data"))
     testImplementation(testFixtures(project(":core:data")))
 }

@@ -20,6 +20,7 @@ import core.data.prefs.Settings
 import core.data.search.SearchHistoryRecord
 import core.data.search.StoppedSuggestionRecord
 import core.data.shortcuts.StandaloneShortcutRecord
+import core.data.testing.TEST_ACCENT_COLOR
 import core.data.testing.TEST_CUSTOM_SEARCH_ENGINE_TEMPLATE
 import core.data.testing.TEST_ICON_PACK_PACKAGE
 import core.data.testing.TEST_SDK
@@ -908,6 +909,50 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
+    fun `adds the Text colour defaulting to automatic and keeps the Theme mode and Accent colour`() {
+        withDatabase(
+            name = "migration-38-39-test",
+            version = 38,
+            createTables = { db ->
+                db.execSQL(
+                    "CREATE TABLE ${AppearanceSettings.TABLE_NAME} (id INTEGER NOT NULL, " +
+                        "${AppearanceSettings.COLUMN_THEME_MODE} TEXT NOT NULL DEFAULT '${ThemeMode.DEFAULT_NAME}', " +
+                        "${AppearanceSettings.COLUMN_ACCENT_COLOR} INTEGER, PRIMARY KEY(id))"
+                )
+                db.execSQL(
+                    "INSERT INTO ${AppearanceSettings.TABLE_NAME} " +
+                        "(id, ${AppearanceSettings.COLUMN_THEME_MODE}, ${AppearanceSettings.COLUMN_ACCENT_COLOR}) " +
+                        "VALUES (0, '${ThemeMode.LIGHT.name}', ${TEST_ACCENT_COLOR.argb})"
+                )
+            }
+        ) { db ->
+            MIGRATION_38_39.migrate(db)
+
+            assertEquals(
+                listOf(
+                    "id",
+                    AppearanceSettings.COLUMN_THEME_MODE,
+                    AppearanceSettings.COLUMN_ACCENT_COLOR,
+                    AppearanceSettings.COLUMN_TEXT_COLOR
+                ),
+                db.columnNames(table = AppearanceSettings.TABLE_NAME)
+            )
+            assertEquals(
+                TableColumn(AppearanceSettings.COLUMN_TEXT_COLOR, "TEXT", true, false),
+                db.tableColumns(table = AppearanceSettings.TABLE_NAME).last()
+            )
+            assertEquals("AUTOMATIC", db.textColor())
+            assertEquals(ThemeMode.LIGHT.name, db.themeMode())
+            assertEquals(TEST_ACCENT_COLOR.argb, db.accentColor())
+        }
+    }
+
+    @Test
+    fun `opens a version 38 database with Room after adding the Text colour`() {
+        assertOpensAfterMigration(version = 38)
+    }
+
+    @Test
     fun `opens a main database with Room after migrating it to the current version`() {
         assertOpensAfterMigration(version = SEARCH_ENTRIES_DATABASE_VERSION)
     }
@@ -1185,6 +1230,12 @@ private fun SupportSQLiteDatabase.themeMode(): String =
     query("SELECT ${AppearanceSettings.COLUMN_THEME_MODE} FROM ${AppearanceSettings.TABLE_NAME}").use { cursor ->
         cursor.moveToFirst()
         cursor.getString(cursor.getColumnIndexOrThrow(AppearanceSettings.COLUMN_THEME_MODE))
+    }
+
+private fun SupportSQLiteDatabase.textColor(): String =
+    query("SELECT ${AppearanceSettings.COLUMN_TEXT_COLOR} FROM ${AppearanceSettings.TABLE_NAME}").use { cursor ->
+        cursor.moveToFirst()
+        cursor.getString(cursor.getColumnIndexOrThrow(AppearanceSettings.COLUMN_TEXT_COLOR))
     }
 
 private fun SupportSQLiteDatabase.accentColor(): Int? =

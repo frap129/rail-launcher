@@ -98,6 +98,7 @@ import core.ui.popups.showFolderSnackbars
 import core.ui.search.ContactRowAction
 import core.ui.search.openContactRow
 import core.ui.search.openSearchResultRow
+import core.ui.theme.ProvideLauncherTextColor
 import core.ui.util.consumeTouches
 import core.ui.widgets.AddPlacementSheet
 import core.ui.widgets.AddWidgetFlowState
@@ -445,33 +446,37 @@ fun LauncherScreen(
         }
     }
     Box(Modifier.fillMaxSize()) {
-        LauncherContent(
-            modifier = Modifier.fillMaxSize(),
-            viewModel = viewModel,
-            widgetViewModel = widgetViewModel,
-            railBounds = railBounds,
-            railSide = railSide,
-            showRail = showRail,
-            onItemLaunch = launchLaunchable,
-            onRowTap = openRow,
-            onOpenAgenda = requestOpenAgenda,
-            onRequestHomeRole = onRequestHomeRole,
-            onItemOpenPopup = openLaunchablePopup,
-            onItemAnchorChanged = { owner, anchor -> popupCardViewModel.onAnchorChanged(owner.key, anchor) },
-            onCopyCalculatorRow = { result ->
-                // Android 13 and later show the system's own clipboard confirmation.
-                if (copyCalculatorRowResult(context = context, result = result) && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                    coroutineScope.showSnackbar(snackbarHostState = snackbarHostState, message = calculatorCopiedMessage)
-                }
-            },
-            onOpenSearchRow = openSearchRow,
-            onContactRowAction = openContactRowAction,
-            onOpenSearchSettings = { navController.navigate(route = SEARCH_SETTINGS_ROUTE) },
-            homeIconsDrawn = homeIconsDrawn,
-            isResizing = isResizing,
-            isEditingWidgets = isEditingWidgets,
-            homeEditMode = homeEditMode
-        )
+        ProvideLauncherTextColor {
+            LauncherContent(
+                modifier = Modifier.fillMaxSize(),
+                viewModel = viewModel,
+                widgetViewModel = widgetViewModel,
+                railBounds = railBounds,
+                railSide = railSide,
+                showRail = showRail,
+                onItemLaunch = launchLaunchable,
+                onRowTap = openRow,
+                onOpenAgenda = requestOpenAgenda,
+                onRequestHomeRole = onRequestHomeRole,
+                onItemOpenPopup = openLaunchablePopup,
+                onItemAnchorChanged = { owner, anchor -> popupCardViewModel.onAnchorChanged(owner.key, anchor) },
+                onCopyCalculatorRow = { result ->
+                    // Android 13 and later show the system's own clipboard confirmation.
+                    if (copyCalculatorRowResult(context = context, result = result) &&
+                        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+                    ) {
+                        coroutineScope.showSnackbar(snackbarHostState = snackbarHostState, message = calculatorCopiedMessage)
+                    }
+                },
+                onOpenSearchRow = openSearchRow,
+                onContactRowAction = openContactRowAction,
+                onOpenSearchSettings = { navController.navigate(route = SEARCH_SETTINGS_ROUTE) },
+                homeIconsDrawn = homeIconsDrawn,
+                isResizing = isResizing,
+                isEditingWidgets = isEditingWidgets,
+                homeEditMode = homeEditMode
+            )
+        }
         if (agendaState.isOpen) {
             AgendaSheet(
                 days = agendaState.days,
@@ -496,20 +501,22 @@ fun LauncherScreen(
             onRequestHomeRole = onRequestHomeRole,
             modifier = Modifier.fillMaxSize()
         )
-        LauncherRail(
-            railItems = railItems,
-            uiState = { viewModel.uiState.value },
-            railBounds = railBounds,
-            railSide = railSide,
-            scrubEdges = scrubEdges,
-            showRail = showRail,
-            isCardOpen = popupCardViewModel::isOpen,
-            railHaptics = railHaptics,
-            onRailTouched = popupCardViewModel::close,
-            onRailPreview = viewModel::onRailPreview,
-            onRailReleased = viewModel::onRailReleased,
-            homeEditMode = homeEditMode
-        )
+        ProvideLauncherTextColor {
+            LauncherRail(
+                railItems = railItems,
+                uiState = { viewModel.uiState.value },
+                railBounds = railBounds,
+                railSide = railSide,
+                scrubEdges = scrubEdges,
+                showRail = showRail,
+                isCardOpen = popupCardViewModel::isOpen,
+                railHaptics = railHaptics,
+                onRailTouched = popupCardViewModel::close,
+                onRailPreview = viewModel::onRailPreview,
+                onRailReleased = viewModel::onRailReleased,
+                homeEditMode = homeEditMode
+            )
+        }
         LauncherDoneButton(viewModel, widgetViewModel, popupEditor)
         LauncherMenu(
             viewModel = viewModel,

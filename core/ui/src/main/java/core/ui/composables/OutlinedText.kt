@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
+import core.ui.theme.launcherTextColor
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -29,7 +30,7 @@ fun OutlinedText(
     text: String,
     modifier: Modifier = Modifier,
     contentAlignment: Alignment = Alignment.TopStart,
-    fillColor: Color = MaterialTheme.colorScheme.onSurface,
+    fillColor: Color = launcherTextColor(),
     outlineColor: Color = MaterialTheme.colorScheme.surfaceContainerLowest,
     fontSize: TextUnit = TextUnit.Unspecified,
     fontStyle: FontStyle? = null,

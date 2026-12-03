@@ -23,6 +23,7 @@ import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.ShieldAlt
 import core.ui.GroupMark
 import core.ui.R
+import core.ui.theme.launcherTextColor
 
 private val shieldOutlineWidth: Dp = 1.dp
 
@@ -39,7 +40,7 @@ internal fun GroupMarkContent(
     fontWeight: FontWeight? = null,
     lineHeight: TextUnit = TextUnit.Unspecified,
     textAlign: TextAlign? = null,
-    fillColor: Color = MaterialTheme.colorScheme.onSurface,
+    fillColor: Color = launcherTextColor(),
     isOutlined: Boolean = true,
     shieldSize: Dp = groupMarkShieldSize
 ) {

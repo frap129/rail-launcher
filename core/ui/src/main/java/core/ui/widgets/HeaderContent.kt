@@ -51,6 +51,7 @@ import core.ui.composables.OutlinedText
 import core.ui.composables.SheetRow
 import core.ui.composables.SheetTextTitle
 import core.ui.layout.minTouchTargetSize
+import core.ui.theme.launcherTextColor
 
 private val previewSpacing: Dp = 8.dp
 private val previewPadding: Dp = 20.dp
@@ -429,7 +430,11 @@ private fun HeaderEventLine(event: EventModel, presentation: HeaderLinePresentat
 
 @Composable
 private fun HeaderBattery(model: BatteryModel, presentation: HeaderLinePresentation, fillWidth: Boolean = true) {
-    val fillColor: Color = if (model.isLow) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    val fillColor: Color = if (model.isLow) {
+        MaterialTheme.colorScheme.error
+    } else {
+        launcherTextColor()
+    }
     HeaderTapTargetBox(
         clickLabel = stringResource(R.string.open_battery_usage),
         spokenText = stringResource(model.contentDescriptionRes, model.percent),
