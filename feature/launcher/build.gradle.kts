@@ -19,3 +19,14 @@ dependencies {
     testImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.test.compose.ui.testManifest)
 }
+
+/**
+ * The full launcher suite fills its fixed test heap with Robolectric and MockK state by the end
+ * of the run. Forking in groups releases that state between workers without a JVM per class;
+ * eight is the largest group that stays under the heap.
+ */
+private val launcherTestClassesPerFork: Long = 8L
+
+unitTestForking {
+    classesPerFork.set(launcherTestClassesPerFork)
+}
