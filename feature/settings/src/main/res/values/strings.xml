@@ -10,6 +10,8 @@
     <string name="text_colour_automatic">Automatic</string>
     <string name="text_colour_white">White</string>
     <string name="text_colour_black">Black</string>
+    <string name="text_size">Text size</string>
+    <string name="text_size_value">%1$d%%</string>
     <string name="accent_colour">Accent colour</string>
     <string name="accent_colour_material_you">Material You</string>
     <string name="accent_colour_material_you_summary">Follow the wallpaper</string>
@@ -26,8 +28,8 @@
     <string name="accent_colour_purple">Purple</string>
     <string name="reset_appearance">Reset appearance</string>
     <string name="reset_appearance_title">Reset appearance?</string>
-    <string name="reset_appearance_body">Theme mode, Accent colour and Text colour return to their defaults. Your Icon pack, custom
-        icons, names and other settings are kept.</string>
+    <string name="reset_appearance_body">Theme mode, Accent colour, Text colour and Text size return to their defaults. Your Icon
+        pack, custom icons, names and other settings are kept.</string>
     <string name="rotate_home">Rotate Home</string>
     <string name="rotate_home_forced_summary">Android always rotates large screens</string>
     <string name="app_list_order">App List order</string>

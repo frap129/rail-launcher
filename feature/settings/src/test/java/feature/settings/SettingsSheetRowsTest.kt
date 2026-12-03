@@ -1,7 +1,10 @@
 package feature.settings
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
@@ -19,12 +22,14 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import core.data.appearance.AccentColor
 import core.data.appearance.TextColor
+import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
 import core.data.folders.Folder
 import core.data.icons.model.IconPack
@@ -163,6 +168,39 @@ class SettingsSheetRowsTest {
         setAppearanceContent(textColor = null)
 
         composeRule.onNodeWithText(getString(R.string.text_colour)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `shows the stored Text size with its percentage and announces it`() {
+        setAppearanceContent(textSize = TextSize(130))
+        val expectedValue: String = getString(R.string.text_size_value, 130)
+
+        composeRule.showSettingsLabel(getString(R.string.text_size))
+        composeRule.onNodeWithText(expectedValue).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(getString(R.string.text_size))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expectedValue))
+    }
+
+    @Test
+    fun `reports the chosen Text size`() {
+        val expectedTextSize: TextSize = TextSize(130)
+        var actualTextSize: TextSize? = null
+        setAppearanceContent(
+            textSize = TextSize.DEFAULT,
+            onTextSizeChange = { textSize -> actualTextSize = textSize }
+        )
+
+        composeRule.onNodeWithContentDescription(getString(R.string.text_size))
+            .performSemanticsAction(SemanticsActions.SetProgress) { setProgress -> setProgress(130f) }
+
+        composeRule.runOnIdle { assertEquals(expectedTextSize, actualTextSize) }
+    }
+
+    @Test
+    fun `hides the Text size until the stored settings load`() {
+        setAppearanceContent(textSize = null)
+
+        composeRule.onNodeWithText(getString(R.string.text_size)).assertDoesNotExist()
     }
 
     @Test
@@ -510,6 +548,7 @@ class SettingsSheetRowsTest {
     private fun setAppearanceContent(
         themeMode: ThemeMode? = ThemeMode.DARK,
         textColor: TextColor? = TextColor.DEFAULT,
+        textSize: TextSize? = TextSize.DEFAULT,
         accentColor: AccentColor = AccentColor.MaterialYou,
         appListOrder: AppListOrder = AppListOrder.RECENTLY_USED,
         rankFoldersByUse: Boolean = true,
@@ -522,6 +561,7 @@ class SettingsSheetRowsTest {
         hasStoppedSuggestions: Boolean = false,
         onThemeModeSelected: (ThemeMode) -> Unit = {},
         onTextColorSelected: (TextColor) -> Unit = {},
+        onTextSizeChange: (TextSize) -> Unit = {},
         onAccentColorSelected: (AccentColor) -> Unit = {},
         onAppListOrderSelected: (AppListOrder) -> Unit = {},
         onRankFoldersByUseChange: (Boolean) -> Unit = {},
@@ -540,6 +580,7 @@ class SettingsSheetRowsTest {
                 selectedIconPack = IconPack.SystemIconPack,
                 themeMode = themeMode,
                 textColor = textColor,
+                textSize = textSize,
                 accentColor = accentColor,
                 railSide = RailSide.DEFAULT,
                 scrubEdges = ScrubEdges.DEFAULT,
@@ -556,6 +597,7 @@ class SettingsSheetRowsTest {
                     onIconPackSelected = {},
                     onThemeModeSelected = onThemeModeSelected,
                     onTextColorSelected = onTextColorSelected,
+                    onTextSizeChange = onTextSizeChange,
                     onAccentColorSelected = onAccentColorSelected,
                     onResetAppearance = onResetAppearance,
                     onResetCustomIcons = onResetCustomIcons,

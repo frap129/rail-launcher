@@ -1,5 +1,7 @@
 package core.ui.composables
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
@@ -9,14 +11,20 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import core.data.appearance.TextSize
 import core.data.launchables.model.LaunchableGroup
 import core.data.testing.TEST_SDK
 import core.ui.GroupMark
+import core.ui.composables.scrollrail.RailMetrics
 import core.ui.composables.scrollrail.RailScrubState
 import core.ui.composables.scrollrail.SCROLL_RAIL_TEST_TAG
 import core.ui.composables.scrollrail.ScrollRail
 import core.ui.composables.scrollrail.railScrubInput
 import core.ui.composables.scrollrail.rememberRailScrubState
+import core.ui.theme.withTextSize
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -62,8 +70,84 @@ class GroupMarkContentTest {
         composeRule.onAllNodesWithContentDescription("Private Space").assertCountEquals(2)
     }
 
+    @Test
+    fun `scales the Rail marks and bubble with the Text size`() {
+        var actualMetrics: RailMetrics? = null
+        val inputTypography: Typography = Typography().withTextSize(TextSize(130))
+        composeRule.setContent {
+            MaterialTheme(typography = inputTypography) {
+                val items: List<GroupMark> = listOf(GroupMark.Label("A"))
+                val state: RailScrubState = rememberRailScrubState(
+                    items = items,
+                    onScroll = {},
+                    onScrollEnded = {},
+                    onWheelScroll = {},
+                    onPointerExit = {},
+                    railHaptics = true
+                )
+                actualMetrics = state.metrics
+                ScrollRail(state = state, items = items)
+            }
+        }
+
+        composeRule.runOnIdle {
+            val actualRailMetrics: RailMetrics = requireNotNull(actualMetrics)
+            assertEquals(20.8f, actualRailMetrics.markTextStyle.fontSize.value, 0.001f)
+            assertEquals(36.4f, actualRailMetrics.bubbleTextStyle.fontSize.value, 0.001f)
+            assertEquals(26f, actualRailMetrics.markHeight.value, 0.001f)
+            assertEquals(54.6f, actualRailMetrics.highlightSize.value, 0.001f)
+        }
+    }
+
+    @Test
+    fun `fits the Rail marks and their text to a height that cannot hold the Text size`() {
+        val inputTypography: Typography = Typography().withTextSize(TextSize(130))
+        val actualMetrics: RailMetrics = railMetrics(typography = inputTypography, maxRailHeight = 725.dp)
+
+        assertEquals(25f, actualMetrics.markHeight.value, 0.001f)
+        assertEquals(20f, actualMetrics.markTextStyle.fontSize.value, 0.001f)
+        assertEquals(36.4f, actualMetrics.bubbleTextStyle.fontSize.value, 0.001f)
+    }
+
+    @Test
+    fun `keeps the Rail marks at the Text size when the height fits them`() {
+        val inputTypography: Typography = Typography().withTextSize(TextSize.DEFAULT)
+        val actualMetrics: RailMetrics = railMetrics(typography = inputTypography, maxRailHeight = 725.dp)
+
+        assertEquals(20f, actualMetrics.markHeight.value, 0.001f)
+        assertEquals(16f, actualMetrics.markTextStyle.fontSize.value, 0.001f)
+        assertEquals(28f, actualMetrics.bubbleTextStyle.fontSize.value, 0.001f)
+    }
+
+    /** The metrics the Rail measures for [RAIL_MARKS] in a [maxRailHeight] tall Rail drawn in [typography]. */
+    private fun railMetrics(typography: Typography, maxRailHeight: Dp): RailMetrics {
+        var actualMetrics: RailMetrics? = null
+        composeRule.setContent {
+            MaterialTheme(typography = typography) {
+                val actualState: RailScrubState = rememberRailScrubState(
+                    items = RAIL_MARKS,
+                    onScroll = {},
+                    onScrollEnded = {},
+                    onWheelScroll = {},
+                    onPointerExit = {},
+                    railHaptics = true,
+                    maxRailHeight = maxRailHeight
+                )
+                actualMetrics = actualState.metrics
+                ScrollRail(state = actualState, items = RAIL_MARKS)
+            }
+        }
+        composeRule.waitForIdle()
+        return requireNotNull(actualMetrics)
+    }
+
     private fun assertPrivateSpaceShield() {
         composeRule.onNodeWithContentDescription("Private Space").assertExists()
         composeRule.onNodeWithText(LaunchableGroup.PrivateSpace.LABEL).assertDoesNotExist()
+    }
+
+    private companion object {
+        const val RAIL_MARK_COUNT: Int = 29
+        val RAIL_MARKS: List<GroupMark> = List(RAIL_MARK_COUNT) { index -> GroupMark.Label(text = index.toString()) }
     }
 }

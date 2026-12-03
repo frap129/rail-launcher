@@ -52,7 +52,7 @@ val LocalResolvedAppearance: ProvidableCompositionLocal<ResolvedAppearance> = st
  * wallpaper scheme's accent roles and keeps them legible on every surface role, while Material
  * You keeps the wallpaper scheme untouched. A stored Text colour keeps white or black, while
  * Automatic follows the live wallpaper hints, or the wallpaper scheme's contrast when they are
- * unknown.
+ * unknown. The Text size scales [typography] over the system font size.
  */
 fun resolveAppearance(
     appearanceSettings: AppearanceSettings,
@@ -84,7 +84,7 @@ fun resolveAppearance(
     }
     return ResolvedAppearance(
         colorScheme = colorScheme,
-        typography = typography,
+        typography = typography.withTextSize(textSize = appearanceSettings.textSize),
         textColor = appearanceSettings.textColor,
         launcherTextColor = launcherTextColor
     )

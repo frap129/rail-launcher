@@ -118,6 +118,7 @@ import compose.icons.fontawesomeicons.solid.TrashAlt
 import core.data.appearance.AccentColor
 import core.data.appearance.AccentColorPalette
 import core.data.appearance.TextColor
+import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
 import core.data.appearance.formatAccentColorHex
 import core.data.appearance.parseAccentColorHex
@@ -139,6 +140,7 @@ import core.data.widgets.WidgetAreaSettings
 import core.data.widgets.WidgetSpacing
 import core.ui.R as CoreUiR
 import core.ui.composables.CalendarPermissionResumeRefresh
+import core.ui.composables.LabelledSlider
 import core.ui.composables.NotificationAccessRow
 import core.ui.composables.OnResume
 import core.ui.composables.PermissionDeniedDialog
@@ -188,6 +190,7 @@ import core.util.openApplicationDetailsSettings
 import core.util.openDefaultHomeSettings
 import core.util.readAppVersionName
 import core.util.requestUninstall
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
@@ -207,7 +210,9 @@ private val exclusionsAppIconSize: Dp = 40.dp
 private val accentColorSwatchPadding: Dp = 4.dp
 private val accentColorSwatchGap: Dp = 8.dp
 private val accentColorSwatchBorderWidth: Dp = 2.dp
+private val textSizeRowVerticalPadding: Dp = 8.dp
 private const val ACCENT_COLOR_SWATCHES_PER_ROW: Int = 4
+private const val TEXT_SIZE_STEP_PERCENT: Int = 5
 
 private data class AccentColorSwatch(val color: AccentColor.Custom, @StringRes val label: Int)
 
@@ -353,6 +358,7 @@ fun SettingsScreen(
                     selectedIconPack = uiState.selectedIconPack,
                     themeMode = uiState.themeMode,
                     textColor = uiState.textColor,
+                    textSize = uiState.textSize,
                     accentColor = uiState.accentColor,
                     railSide = uiState.railSide,
                     scrubEdges = uiState.scrubEdges,
@@ -369,6 +375,7 @@ fun SettingsScreen(
                         onIconPackSelected = { iconPack -> viewModel.setIconPack(iconPack) },
                         onThemeModeSelected = viewModel::setThemeMode,
                         onTextColorSelected = viewModel::setTextColor,
+                        onTextSizeChange = viewModel::setTextSize,
                         onAccentColorSelected = viewModel::setAccentColor,
                         onResetAppearance = viewModel::resetAppearance,
                         onResetCustomIcons = viewModel::resetCustomIcons,
@@ -1488,6 +1495,32 @@ private fun ThemeModeRow(themeMode: ThemeMode, onThemeModeSelected: (ThemeMode) 
     )
 }
 
+/** The Text size slider, labelled with its current percentage for TalkBack. */
+@Composable
+private fun TextSizeRow(textSize: TextSize, onTextSizeChange: (TextSize) -> Unit) {
+    val label: String = stringResource(R.string.text_size)
+    val valueLabel: String = stringResource(R.string.text_size_value, textSize.percent)
+    Column(modifier = Modifier.padding(horizontal = settingsContentPadding, vertical = textSizeRowVerticalPadding)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(text = label, style = MaterialTheme.typography.bodyLarge)
+            Spacer(modifier = Modifier.weight(1f))
+            Text(text = valueLabel, style = MaterialTheme.typography.bodyLarge)
+        }
+        LabelledSlider(
+            value = textSize.percent.toFloat(),
+            onValueChange = { percent -> onTextSizeChange(TextSize(percent.roundToInt())) },
+            modifier = Modifier.fillMaxWidth(),
+            valueRange = TextSize.MIN_PERCENT.toFloat()..TextSize.MAX_PERCENT.toFloat(),
+            steps = (TextSize.MAX_PERCENT - TextSize.MIN_PERCENT) / TEXT_SIZE_STEP_PERCENT - 1,
+            valueLabel = valueLabel,
+            label = label
+        )
+    }
+}
+
 @StringRes
 private fun ThemeMode.labelResource(): Int = when (this) {
     ThemeMode.SYSTEM -> R.string.theme_mode_system
@@ -1598,6 +1631,7 @@ class SettingsAppearanceActions(
     val onIconPackSelected: (IconPack) -> Unit,
     val onThemeModeSelected: (ThemeMode) -> Unit,
     val onTextColorSelected: (TextColor) -> Unit,
+    val onTextSizeChange: (TextSize) -> Unit,
     val onAccentColorSelected: (AccentColor) -> Unit,
     val onResetAppearance: () -> Unit,
     val onResetCustomIcons: () -> Unit,
@@ -1619,6 +1653,7 @@ fun SettingsAppearanceScreen(
     selectedIconPack: IconPack,
     themeMode: ThemeMode?,
     textColor: TextColor?,
+    textSize: TextSize?,
     accentColor: AccentColor,
     railSide: RailSide,
     scrubEdges: ScrubEdges,
@@ -1664,6 +1699,14 @@ fun SettingsAppearanceScreen(
                         selected = textColor,
                         onSelect = actions.onTextColorSelected,
                         label = { colour -> stringResource(colour.labelResource()) }
+                    )
+                }
+            }
+            if (textSize != null) {
+                item {
+                    TextSizeRow(
+                        textSize = textSize,
+                        onTextSizeChange = actions.onTextSizeChange
                     )
                 }
             }

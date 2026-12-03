@@ -5,6 +5,7 @@ import core.data.appearance.AccentColor
 import core.data.appearance.AppearanceSettings
 import core.data.appearance.IAppearanceSettingsRepository
 import core.data.appearance.TextColor
+import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
 import core.data.apps.model.App
 import core.data.launchables.LaunchableReadiness
@@ -160,99 +161,94 @@ class SettingsViewModelTest {
 
     @Test
     fun `selects no Theme mode before the stored one loads`() = runTest {
-        val viewModel: SettingsViewModel = createSettingsViewModel(
-            mockAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock(
-                settings = AppearanceSettings(themeMode = ThemeMode.LIGHT)
-            )
+        assertLeavesAppearanceSettingUnset(
+            inputSettings = AppearanceSettings(themeMode = ThemeMode.LIGHT),
+            read = { themeMode }
         )
-
-        assertNull(viewModel.uiState.value.themeMode)
     }
 
     @Test
     fun `exposes the stored Theme mode`() = runTest {
-        val viewModel: SettingsViewModel = createSettingsViewModel(
-            mockAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock(
-                settings = AppearanceSettings(themeMode = ThemeMode.LIGHT)
-            )
+        assertAppearanceExposesSetting(
+            expected = ThemeMode.LIGHT,
+            inputSettings = AppearanceSettings(themeMode = ThemeMode.LIGHT),
+            read = { themeMode }
         )
-
-        viewModel.uiState.test {
-            assertEquals(ThemeMode.LIGHT, expectMostRecentItem().themeMode)
-        }
     }
 
     @Test
     fun `persists the chosen Theme mode`() = runTest {
-        val mockAppearanceSettingsRepository: IAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock()
-        val viewModel: SettingsViewModel = createSettingsViewModel(
-            mockAppearanceSettingsRepository = mockAppearanceSettingsRepository
+        assertPersistsAppearanceSetting(
+            persist = { setThemeMode(ThemeMode.LIGHT) },
+            verifyCall = { setThemeMode(ThemeMode.LIGHT) }
         )
-
-        viewModel.setThemeMode(ThemeMode.LIGHT)
-
-        coVerify(exactly = 1) { mockAppearanceSettingsRepository.setThemeMode(ThemeMode.LIGHT) }
     }
 
     @Test
     fun `selects no Text colour before the stored one loads`() = runTest {
-        val viewModel: SettingsViewModel = createSettingsViewModel(
-            mockAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock(
-                settings = AppearanceSettings(textColor = TextColor.WHITE)
-            )
+        assertLeavesAppearanceSettingUnset(
+            inputSettings = AppearanceSettings(textColor = TextColor.WHITE),
+            read = { textColor }
         )
-
-        assertNull(viewModel.uiState.value.textColor)
     }
 
     @Test
     fun `exposes the stored Text colour`() = runTest {
-        val viewModel: SettingsViewModel = createSettingsViewModel(
-            mockAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock(
-                settings = AppearanceSettings(textColor = TextColor.WHITE)
-            )
+        assertAppearanceExposesSetting(
+            expected = TextColor.WHITE,
+            inputSettings = AppearanceSettings(textColor = TextColor.WHITE),
+            read = { textColor }
         )
-
-        viewModel.uiState.test {
-            assertEquals(TextColor.WHITE, expectMostRecentItem().textColor)
-        }
     }
 
     @Test
     fun `persists the chosen Text colour`() = runTest {
-        val mockAppearanceSettingsRepository: IAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock()
-        val viewModel: SettingsViewModel = createSettingsViewModel(
-            mockAppearanceSettingsRepository = mockAppearanceSettingsRepository
+        assertPersistsAppearanceSetting(
+            persist = { setTextColor(TextColor.WHITE) },
+            verifyCall = { setTextColor(TextColor.WHITE) }
         )
+    }
 
-        viewModel.setTextColor(TextColor.WHITE)
+    @Test
+    fun `selects no Text size before the stored one loads`() = runTest {
+        assertLeavesAppearanceSettingUnset(
+            inputSettings = AppearanceSettings(textSize = TextSize(115)),
+            read = { textSize }
+        )
+    }
 
-        coVerify(exactly = 1) { mockAppearanceSettingsRepository.setTextColor(TextColor.WHITE) }
+    @Test
+    fun `exposes the stored Text size`() = runTest {
+        assertAppearanceExposesSetting(
+            expected = TextSize(115),
+            inputSettings = AppearanceSettings(textSize = TextSize(115)),
+            read = { textSize }
+        )
+    }
+
+    @Test
+    fun `persists the chosen Text size`() = runTest {
+        assertPersistsAppearanceSetting(
+            persist = { setTextSize(TextSize(115)) },
+            verifyCall = { setTextSize(TextSize(115)) }
+        )
     }
 
     @Test
     fun `exposes the stored Accent colour`() = runTest {
-        val viewModel: SettingsViewModel = createSettingsViewModel(
-            mockAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock(
-                settings = AppearanceSettings().withAccentColor(TEST_ACCENT_COLOR)
-            )
+        assertAppearanceExposesSetting(
+            expected = TEST_ACCENT_COLOR,
+            inputSettings = AppearanceSettings().withAccentColor(TEST_ACCENT_COLOR),
+            read = { accentColor }
         )
-
-        viewModel.uiState.test {
-            assertEquals(TEST_ACCENT_COLOR, expectMostRecentItem().accentColor)
-        }
     }
 
     @Test
     fun `persists the chosen Accent colour`() = runTest {
-        val mockAppearanceSettingsRepository: IAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock()
-        val viewModel: SettingsViewModel = createSettingsViewModel(
-            mockAppearanceSettingsRepository = mockAppearanceSettingsRepository
+        assertPersistsAppearanceSetting(
+            persist = { setAccentColor(TEST_ACCENT_COLOR) },
+            verifyCall = { setAccentColor(TEST_ACCENT_COLOR) }
         )
-
-        viewModel.setAccentColor(TEST_ACCENT_COLOR)
-
-        coVerify(exactly = 1) { mockAppearanceSettingsRepository.setAccentColor(TEST_ACCENT_COLOR) }
     }
 
     @Test
@@ -822,6 +818,45 @@ class SettingsViewModelTest {
         viewModel.uiState.test {
             assertEquals(expected, expectMostRecentItem().read())
         }
+    }
+
+    private suspend fun <T> TestScope.assertLeavesAppearanceSettingUnset(
+        inputSettings: AppearanceSettings,
+        read: SettingsUiState.() -> T?
+    ) {
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock(settings = inputSettings)
+        )
+
+        assertNull(viewModel.uiState.value.read())
+    }
+
+    private suspend fun <T> TestScope.assertAppearanceExposesSetting(
+        expected: T,
+        inputSettings: AppearanceSettings,
+        read: SettingsUiState.() -> T
+    ) {
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock(settings = inputSettings)
+        )
+
+        viewModel.uiState.test {
+            assertEquals(expected, expectMostRecentItem().read())
+        }
+    }
+
+    private fun TestScope.assertPersistsAppearanceSetting(
+        persist: SettingsViewModel.() -> Unit,
+        verifyCall: suspend IAppearanceSettingsRepository.() -> Unit
+    ) {
+        val mockAppearanceSettingsRepository: IAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock()
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockAppearanceSettingsRepository = mockAppearanceSettingsRepository
+        )
+
+        viewModel.persist()
+
+        coVerify(exactly = 1) { mockAppearanceSettingsRepository.verifyCall() }
     }
 
     private fun TestScope.assertPersists(persist: SettingsViewModel.() -> Unit, verifyCall: IPreferencesRepository.() -> Unit) {

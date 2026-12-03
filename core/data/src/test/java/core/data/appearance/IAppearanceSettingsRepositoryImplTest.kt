@@ -44,6 +44,15 @@ class IAppearanceSettingsRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
+    fun `defaults the Text size to 100 percent`() = databaseTest {
+        val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
+
+        val actualSettings: AppearanceSettings = repository.appearanceSettings.first()
+
+        assertEquals(TextSize(100), actualSettings.textSize)
+    }
+
+    @Test
     fun `defaults the Accent colour to Material You`() = databaseTest {
         val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
 
@@ -70,6 +79,35 @@ class IAppearanceSettingsRepositoryImplTest : InMemoryDatabaseTest() {
 
         val actualSettings: AppearanceSettings = awaitAppearanceSettings { settings -> settings.textColor == TextColor.WHITE }
         assertEquals(TextColor.WHITE, actualSettings.textColor)
+    }
+
+    @Test
+    fun `stores the chosen Text size`() = databaseTest {
+        val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
+
+        repository.setTextSize(TextSize(115))
+
+        val actualSettings: AppearanceSettings = awaitAppearanceSettings { settings -> settings.textSize == TextSize(115) }
+        assertEquals(TextSize(115), actualSettings.textSize)
+    }
+
+    @Test
+    fun `reads a stored Text size outside the range as the nearest bound`() = databaseTest {
+        database.getAppearanceSettingsDao().upsert(AppearanceSettings())
+        val inputPercents: List<Int> = listOf(TextSize.MIN_PERCENT - 1, TextSize.MAX_PERCENT + 1)
+        val expectedTextSizes: List<TextSize> = listOf(TextSize(TextSize.MIN_PERCENT), TextSize(TextSize.MAX_PERCENT))
+
+        inputPercents.zip(expectedTextSizes).forEach { (inputPercent, expectedTextSize) ->
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE ${AppearanceSettings.TABLE_NAME} SET ${AppearanceSettings.COLUMN_TEXT_SIZE} = $inputPercent WHERE id = 0"
+            )
+
+            val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
+
+            val actualSettings: AppearanceSettings = repository.appearanceSettings.first()
+
+            assertEquals(expectedTextSize, actualSettings.textSize)
+        }
     }
 
     @Test
@@ -100,7 +138,11 @@ class IAppearanceSettingsRepositoryImplTest : InMemoryDatabaseTest() {
         val appearanceSettingsDao: AppearanceSettingsDao = database.getAppearanceSettingsDao()
         val settingsDao: SettingsDao = database.getSettingsDao()
         appearanceSettingsDao.upsert(
-            AppearanceSettings(themeMode = ThemeMode.LIGHT, textColor = TextColor.BLACK).withAccentColor(TEST_ACCENT_COLOR)
+            AppearanceSettings(
+                themeMode = ThemeMode.LIGHT,
+                textColor = TextColor.BLACK,
+                textSize = TextSize(115)
+            ).withAccentColor(TEST_ACCENT_COLOR)
         )
         val inputSettings: Settings = Settings(
             iconPack = TEST_ICON_PACK_PACKAGE,

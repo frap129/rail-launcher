@@ -15,11 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.sp
 import core.data.launchables.model.Launchable
 import core.ui.R
-
-private val titleFontSize = 28.sp
 
 /** The test tag on a sheet title's drawn icon, used to measure where the title starts. */
 const val SHEET_TITLE_ICON_TEST_TAG: String = "sheetTitleIcon"
@@ -64,8 +61,8 @@ fun SheetTitle(
         }
         Text(
             text = launchable.name,
-            fontSize = titleFontSize,
-            modifier = if (onNameClick == null) Modifier else Modifier.clickable(onClick = onNameClick)
+            modifier = if (onNameClick == null) Modifier else Modifier.clickable(onClick = onNameClick),
+            style = MaterialTheme.typography.headlineMedium
         )
     }
 }

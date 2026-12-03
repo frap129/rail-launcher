@@ -12,11 +12,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Text
@@ -422,59 +426,68 @@ internal fun BoxScope.LauncherRail(
     }
     // Reads the open Pop-up card, if any, when a Rail gesture starts: an open card takes it first.
     val currentRailPopupCard: () -> RailPopupCard = { RailPopupCard(isOpen = isCardOpen(), close = onRailTouched) }
-    val railScrubState: RailScrubState = rememberRailScrubState(
-        items = railItems,
-        onScroll = { index ->
-            if (railGesture.onScroll(card = currentRailPopupCard()) == RailIndexAction.Act) {
-                onRailPreview(index)
-            }
-        },
-        onScrollEnded = { index ->
-            if (railGesture.onScrollEnded(card = currentRailPopupCard()) == RailIndexAction.Act) {
-                onRailReleased(index)
-            }
-        },
-        onWheelScroll = { deltaY ->
-            railGesture.onWheelScroll(
-                deltaY = deltaY,
-                wheelStep = RailWheelStep(
-                    currentMarkIndex = uiState().findShownRailIndex(railItems = railItems),
-                    markCount = railItems.size,
-                    card = currentRailPopupCard()
-                )
-            ).forEach(onRailReleased)
-        },
-        onPointerExit = railGesture::resetWheelScroll,
-        railHaptics = railHaptics,
-        enabled = isEnabled
-    )
-    if (showRail) {
-        val drawnRailInput: Modifier = if (scrubEdges.includes(railSide)) {
-            Modifier.railScrubInput(state = railScrubState)
-        } else {
-            Modifier
-        }
-        val railHorizontalOffset: Dp = if (railSide.isStart) railHorizontalInset else -railHorizontalInset
-        ScrollRail(
-            state = railScrubState,
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(top = railTopPadding)
+    ) {
+        // The Rail is centred, so half of the leftover height falls below its marks: reserve twice
+        // the bottom inset for the last mark to stay above the system bar.
+        val bottomInset: Dp = WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
+        val railScrubState: RailScrubState = rememberRailScrubState(
             items = railItems,
-            modifier = Modifier
-                .align(railSide.centerAlignment())
-                .padding(0.dp, railTopPadding, 0.dp, 0.dp)
-                .width(railWidth)
-                .offset { IntOffset(railHorizontalOffset.toPx().toInt(), 0) }
-                .then(drawnRailInput)
-                .publishRailBounds(railBounds = railBounds),
-            railSide = railSide
+            onScroll = { index ->
+                if (railGesture.onScroll(card = currentRailPopupCard()) == RailIndexAction.Act) {
+                    onRailPreview(index)
+                }
+            },
+            onScrollEnded = { index ->
+                if (railGesture.onScrollEnded(card = currentRailPopupCard()) == RailIndexAction.Act) {
+                    onRailReleased(index)
+                }
+            },
+            onWheelScroll = { deltaY ->
+                railGesture.onWheelScroll(
+                    deltaY = deltaY,
+                    wheelStep = RailWheelStep(
+                        currentMarkIndex = uiState().findShownRailIndex(railItems = railItems),
+                        markCount = railItems.size,
+                        card = currentRailPopupCard()
+                    )
+                ).forEach(onRailReleased)
+            },
+            onPointerExit = railGesture::resetWheelScroll,
+            railHaptics = railHaptics,
+            maxRailHeight = (maxHeight - bottomInset * 2).coerceAtLeast(0.dp),
+            enabled = isEnabled
         )
-    }
-    scrubStripSides.forEach { stripSide ->
-        val hiddenRailBounds: Modifier = if (stripSide == railSide) {
-            Modifier.publishRailBounds(railBounds = railBounds)
-        } else {
-            Modifier
+        if (showRail) {
+            val drawnRailInput: Modifier = if (scrubEdges.includes(railSide)) {
+                Modifier.railScrubInput(state = railScrubState)
+            } else {
+                Modifier
+            }
+            val railHorizontalOffset: Dp = if (railSide.isStart) railHorizontalInset else -railHorizontalInset
+            ScrollRail(
+                state = railScrubState,
+                items = railItems,
+                modifier = Modifier
+                    .align(railSide.centerAlignment())
+                    .width(railWidth)
+                    .offset { IntOffset(railHorizontalOffset.toPx().toInt(), 0) }
+                    .then(drawnRailInput)
+                    .publishRailBounds(railBounds = railBounds),
+                railSide = railSide
+            )
         }
-        RailScrubStrip(state = railScrubState, railSide = railSide, stripSide = stripSide, modifier = hiddenRailBounds)
+        scrubStripSides.forEach { stripSide ->
+            val hiddenRailBounds: Modifier = if (stripSide == railSide) {
+                Modifier.publishRailBounds(railBounds = railBounds)
+            } else {
+                Modifier
+            }
+            RailScrubStrip(state = railScrubState, railSide = railSide, stripSide = stripSide, modifier = hiddenRailBounds)
+        }
     }
 }
 
@@ -491,7 +504,6 @@ private fun BoxScope.RailScrubStrip(state: RailScrubState, railSide: RailSide, s
     Box(
         modifier = Modifier
             .align(stripSide.centerAlignment())
-            .padding(0.dp, railTopPadding, 0.dp, 0.dp)
             .width(homeEdgePadding)
             .height(state.railHeight)
             .then(modifier)

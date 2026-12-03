@@ -276,6 +276,10 @@ _Avoid_: Theme colour, highlight colour, primary colour
 The Appearance setting that chooses the launcher text colour: automatic, white or black. Automatic picks the legible option for the current wallpaper, and White or Black override it on Home, the App List and Search. It applies live and defaults to automatic.
 _Avoid_: Font colour, text tint
 
+**Text size**:
+The Appearance setting that scales Rail's text from 85% to 130% of the system font size. It defaults to 100%, composes with the system font size, and applies live.
+_Avoid_: Font size, font scale, text scale
+
 **Accent colour palette**:
 The named colours the Accent colour dialog offers alongside Material You and the hex field.
 _Avoid_: Swatches, colour grid
@@ -285,7 +289,7 @@ The wallpaper-derived colour scheme Rail uses while the Accent colour is Materia
 _Avoid_: Dynamic colour, Monet
 
 **Reset appearance**:
-The Appearance settings action that restores the Theme mode, Accent colour and Text colour to their defaults, while keeping the Icon pack, Custom icons, names and every other setting on the Appearance screen.
+The Appearance settings action that restores the Theme mode, Accent colour, Text colour and Text size to their defaults, while keeping the Icon pack, Custom icons, names and every other setting on the Appearance screen.
 _Avoid_: Reset theme, restore look
 
 **Rotate Home**:

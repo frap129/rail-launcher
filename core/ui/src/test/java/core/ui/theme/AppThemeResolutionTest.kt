@@ -7,11 +7,13 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
 import core.data.appearance.AccentColor
 import core.data.appearance.AccentColorPalette
 import core.data.appearance.AppearanceSettings
 import core.data.appearance.TextColor
+import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
 import core.data.testing.TEST_ACCENT_COLOR
 import org.junit.Assert.assertEquals
@@ -22,7 +24,7 @@ import org.junit.Test
 class AppThemeResolutionTest {
     private val wallpaperLightColorScheme: ColorScheme = lightColorScheme(primary = Color.White)
     private val wallpaperDarkColorScheme: ColorScheme = darkColorScheme(primary = Color.Black)
-    private val inputTypography: Typography = Typography(bodyLarge = TextStyle(fontSize = 40.sp))
+    private val inputTypography: Typography = Typography(bodyLarge = TextStyle(fontSize = 40.sp, letterSpacing = 0.5.sp))
 
     @Test
     fun `follows the system dark state while the Theme mode follows the system`() {
@@ -130,6 +132,31 @@ class AppThemeResolutionTest {
     }
 
     @Test
+    fun `scales the typography to the Text size bounds`() {
+        val actualSmallestAppearance: ResolvedAppearance =
+            resolve(themeMode = ThemeMode.DARK, isSystemDark = false, textSize = TextSize(85))
+        val actualLargestAppearance: ResolvedAppearance =
+            resolve(themeMode = ThemeMode.DARK, isSystemDark = false, textSize = TextSize(130))
+
+        assertEquals(34f, actualSmallestAppearance.typography.bodyLarge.fontSize.value)
+        assertEquals(52f, actualLargestAppearance.typography.bodyLarge.fontSize.value)
+        assertEquals(0.425f, actualSmallestAppearance.typography.bodyLarge.letterSpacing.value, 0.0001f)
+        assertEquals(0.65f, actualLargestAppearance.typography.bodyLarge.letterSpacing.value, 0.0001f)
+    }
+
+    @Test
+    fun `composes the Text size with the system font size`() {
+        val inputAppearance: ResolvedAppearance =
+            resolve(themeMode = ThemeMode.DARK, isSystemDark = false, textSize = TextSize(130))
+
+        val actualPx: Float = with(Density(density = 1f, fontScale = 0.85f)) {
+            inputAppearance.typography.bodyLarge.fontSize.toPx()
+        }
+
+        assertEquals(44.2f, actualPx, 0.001f)
+    }
+
+    @Test
     fun `picks black launcher text for a light wallpaper scheme when hints are unknown`() {
         val actualAppearance: ResolvedAppearance = resolve(themeMode = ThemeMode.SYSTEM, isSystemDark = false)
 
@@ -196,9 +223,14 @@ class AppThemeResolutionTest {
         isSystemDark: Boolean,
         accentColor: AccentColor = AccentColor.MaterialYou,
         textColor: TextColor = TextColor.AUTOMATIC,
+        textSize: TextSize = TextSize.DEFAULT,
         wallpaperColorHints: Int? = null
     ): ResolvedAppearance = resolveAppearance(
-        appearanceSettings = AppearanceSettings(themeMode = themeMode, textColor = textColor).withAccentColor(accentColor),
+        appearanceSettings = AppearanceSettings(
+            themeMode = themeMode,
+            textColor = textColor,
+            textSize = textSize
+        ).withAccentColor(accentColor),
         isSystemDark = isSystemDark,
         wallpaperColorHints = wallpaperColorHints,
         wallpaperLightColorScheme = wallpaperLightColorScheme,

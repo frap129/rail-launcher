@@ -12,6 +12,8 @@ data class AppearanceSettings(
     val themeMode: ThemeMode = ThemeMode.DEFAULT,
     @ColumnInfo(name = AppearanceSettings.COLUMN_TEXT_COLOR, defaultValue = TextColor.DEFAULT_NAME)
     val textColor: TextColor = TextColor.DEFAULT,
+    @ColumnInfo(name = AppearanceSettings.COLUMN_TEXT_SIZE, defaultValue = TextSize.DEFAULT_PERCENT_NAME)
+    val textSize: TextSize = TextSize.DEFAULT,
     @ColumnInfo(name = AppearanceSettings.COLUMN_ACCENT_COLOR)
     internal val storedAccentColor: AccentColor? = null
 ) {
@@ -31,6 +33,7 @@ data class AppearanceSettings(
         const val TABLE_NAME: String = "appearance_settings"
         const val COLUMN_THEME_MODE: String = "theme_mode"
         const val COLUMN_TEXT_COLOR: String = "text_color"
+        const val COLUMN_TEXT_SIZE: String = "text_size"
         const val COLUMN_ACCENT_COLOR: String = "accent_color"
     }
 }
@@ -62,5 +65,62 @@ enum class TextColor {
 
         /** The Text colour that picks the legible option for the current wallpaper. */
         val DEFAULT: TextColor = TextColor.valueOf(DEFAULT_NAME)
+    }
+}
+
+/**
+ * A whole-number percentage setting, bounded to [minPercent]..[maxPercent], shared by the
+ * percentage settings such as Text size and Dim level.
+ */
+abstract class BoundedPercent(
+    percent: Int,
+    val minPercent: Int,
+    val maxPercent: Int
+) {
+    init {
+        require(percent in minPercent..maxPercent) { "percent must be between $minPercent and $maxPercent" }
+        require((maxPercent - minPercent) % STEP_PERCENT == 0) { "percent range must be a multiple of $STEP_PERCENT" }
+    }
+
+    /** The bounded percentage this setting stores. */
+    abstract val percent: Int
+
+    /** The percent divided by 100, so a Text size scales by it and a Dim level dims by it. */
+    val fraction: Float
+        get() = percent / PERCENT_UNIT
+
+    companion object {
+        /** The whole-percent step every bounded percentage setting moves in, so its slider divides evenly. */
+        const val STEP_PERCENT: Int = 5
+
+        /** [percent] clamped into [minPercent]..[maxPercent], for a corrupt stored value. */
+        fun coerce(percent: Int, minPercent: Int, maxPercent: Int): Int = percent.coerceIn(minPercent, maxPercent)
+
+        private const val PERCENT_UNIT: Float = 100f
+    }
+}
+
+/** The launcher Text size: a percentage of the system font size from [MIN_PERCENT] to [MAX_PERCENT]. */
+data class TextSize(override val percent: Int) : BoundedPercent(
+    percent = percent,
+    minPercent = MIN_PERCENT,
+    maxPercent = MAX_PERCENT
+) {
+    /** The scale this Text size applies on top of the system font size. */
+    val scale: Float
+        get() = fraction
+
+    companion object {
+        const val MIN_PERCENT: Int = 85
+        const val MAX_PERCENT: Int = 130
+
+        /** The percentage stored in the database and its exported schema for [DEFAULT]. */
+        const val DEFAULT_PERCENT_NAME: String = "100"
+
+        /** The default percentage, derived from [DEFAULT_PERCENT_NAME] so the stored default cannot drift. */
+        val DEFAULT_PERCENT: Int = DEFAULT_PERCENT_NAME.toInt()
+
+        /** The Text size that leaves the system font size unchanged. */
+        val DEFAULT: TextSize = TextSize(DEFAULT_PERCENT)
     }
 }
