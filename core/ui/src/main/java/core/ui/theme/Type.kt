@@ -7,9 +7,11 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.isSpecified
 import core.data.appearance.FontId
 import core.data.appearance.TextSize
+import java.io.File
 
-/** Rail's typography drawn in the [fontId] Font. */
-fun getTypography(fontId: FontId): Typography = Typography().withFontFamily(fontFamily = resolveFontFamily(fontId))
+/** Rail's typography drawn in the [fontId] Font, or in the Imported font stored at [importedFontFile]. */
+fun getTypography(fontId: FontId, importedFontFile: File? = null): Typography =
+    Typography().withFontFamily(fontFamily = resolveFontFamily(fontId = fontId, importedFontFile = importedFontFile))
 
 /** This typography with every text style transformed by [transform]. */
 private fun Typography.mapTextStyles(transform: (TextStyle) -> TextStyle): Typography = copy(

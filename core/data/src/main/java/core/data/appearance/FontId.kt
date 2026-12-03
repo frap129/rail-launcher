@@ -1,7 +1,7 @@
 package core.data.appearance
 
 /**
- * The id of the Font Rail draws its text in: [SYSTEM] or a Bundled font's id.
+ * The id of the Font Rail draws its text in: [SYSTEM], a Bundled font's id or an Imported font's id.
  */
 data class FontId(val value: String) {
     companion object {

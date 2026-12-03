@@ -3,6 +3,7 @@ package feature.settings
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Insets
+import android.net.Uri
 import android.os.Build
 import android.os.Process
 import android.view.WindowInsets
@@ -115,7 +116,6 @@ import compose.icons.fontawesomeicons.solid.Icons
 import compose.icons.fontawesomeicons.solid.Palette
 import compose.icons.fontawesomeicons.solid.Search
 import compose.icons.fontawesomeicons.solid.Th
-import compose.icons.fontawesomeicons.solid.TrashAlt
 import core.data.appearance.AccentColor
 import core.data.appearance.AccentColorPalette
 import core.data.appearance.FontId
@@ -126,6 +126,7 @@ import core.data.appearance.formatAccentColorHex
 import core.data.appearance.parseAccentColorHex
 import core.data.calendar.CalendarInfo
 import core.data.calendar.ICalendarPermissionGate
+import core.data.fonts.ImportedFont
 import core.data.icons.model.IconPack
 import core.data.prefs.AppListOrder
 import core.data.prefs.BatteryVisibility
@@ -147,6 +148,7 @@ import core.ui.composables.NotificationAccessRow
 import core.ui.composables.OnResume
 import core.ui.composables.PermissionDeniedDialog
 import core.ui.composables.PermissionRequestState
+import core.ui.composables.RowRemoveButton
 import core.ui.composables.RuntimePermission
 import core.ui.composables.SettingsActionRow
 import core.ui.composables.SettingsConfirmedDestructiveRow
@@ -161,6 +163,7 @@ import core.ui.composables.SingleChoiceOption
 import core.ui.composables.SingleChoiceRow
 import core.ui.composables.SingleChoiceSettingsRow
 import core.ui.composables.WarningRow
+import core.ui.composables.dialogListMaxHeight
 import core.ui.composables.rememberPermissionRequestState
 import core.ui.composables.settingsContentPadding
 import core.ui.composables.sheetContainerColor
@@ -363,7 +366,9 @@ fun SettingsScreen(
                     themeMode = uiState.themeMode,
                     textColor = uiState.textColor,
                     textSize = uiState.textSize,
-                    fontId = uiState.fontId,
+                    font = uiState.font,
+                    importedFonts = uiState.importedFonts,
+                    fontImportFailure = uiState.fontImportFailure,
                     accentColor = uiState.accentColor,
                     railSide = uiState.railSide,
                     scrubEdges = uiState.scrubEdges,
@@ -382,6 +387,8 @@ fun SettingsScreen(
                         onTextColorSelected = viewModel::setTextColor,
                         onTextSizeChange = viewModel::setTextSize,
                         onFontSelected = viewModel::setFont,
+                        onImportFont = viewModel::importFont,
+                        onRemoveImportedFont = viewModel::removeImportedFont,
                         onAccentColorSelected = viewModel::setAccentColor,
                         onResetAppearance = viewModel::resetAppearance,
                         onResetCustomIcons = viewModel::resetCustomIcons,
@@ -834,12 +841,10 @@ private fun AppWidgetSettingsRow(widget: WidgetSettingsAppWidget, onRemove: () -
                 )
             },
             trailingContent = {
-                IconButton(onClick = onRemove) {
-                    Icon(
-                        imageVector = FontAwesomeIcons.Solid.TrashAlt,
-                        contentDescription = stringResource(CoreUiR.string.remove_widget)
-                    )
-                }
+                RowRemoveButton(
+                    contentDescription = stringResource(CoreUiR.string.remove_widget),
+                    onClick = onRemove
+                )
             }
         )
         if (expanded) {
@@ -1366,7 +1371,7 @@ private fun CalendarSelectionDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.calendars)) },
         text = {
-            LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+            LazyColumn(modifier = Modifier.heightIn(max = dialogListMaxHeight)) {
                 groups.forEach { (accountName, accountCalendars) ->
                     item(key = "account:$accountName") {
                         Text(
@@ -1650,6 +1655,8 @@ class SettingsAppearanceActions(
     val onTextColorSelected: (TextColor) -> Unit,
     val onTextSizeChange: (TextSize) -> Unit,
     val onFontSelected: (FontId) -> Unit,
+    val onImportFont: (Uri) -> Unit,
+    val onRemoveImportedFont: (ImportedFont) -> Unit,
     val onAccentColorSelected: (AccentColor) -> Unit,
     val onResetAppearance: () -> Unit,
     val onResetCustomIcons: () -> Unit,
@@ -1672,7 +1679,9 @@ fun SettingsAppearanceScreen(
     themeMode: ThemeMode?,
     textColor: TextColor?,
     textSize: TextSize?,
-    fontId: FontId?,
+    font: ChosenFont?,
+    importedFonts: List<ImportedFont>?,
+    fontImportFailure: FontImportFailure?,
     accentColor: AccentColor,
     railSide: RailSide,
     scrubEdges: ScrubEdges,
@@ -1729,12 +1738,28 @@ fun SettingsAppearanceScreen(
                     )
                 }
             }
-            if (fontId != null) {
+            if (font != null && importedFonts != null) {
                 item {
                     FontRow(
-                        fontId = fontId,
+                        fontId = font.fontId,
+                        isUnavailable = font.isUnavailable,
+                        importedFonts = importedFonts,
                         onFontSelected = actions.onFontSelected
                     )
+                }
+                item {
+                    ImportFontRow(
+                        failure = fontImportFailure,
+                        onImportFont = actions.onImportFont
+                    )
+                }
+                if (importedFonts.isNotEmpty()) {
+                    item {
+                        ImportedFontsRow(
+                            importedFonts = importedFonts,
+                            onRemoveFont = actions.onRemoveImportedFont
+                        )
+                    }
                 }
             }
         }

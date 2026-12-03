@@ -1,6 +1,8 @@
 package feature.settings
 
 import core.data.appearance.IAppearanceSettingsRepository
+import core.data.fonts.IImportedFontImporter
+import core.data.fonts.IImportedFontStore
 import core.data.icons.model.Icon
 import core.data.launchables.ILaunchableRepository
 import core.data.prefs.IPreferencesRepository
@@ -11,6 +13,8 @@ import core.data.testing.TEST_RAIL_ICON_RES_ID
 import core.data.testing.createAppearanceSettingsRepositoryMock
 import core.data.testing.createContactSearchSourceMock
 import core.data.testing.createIconRepositoryMock
+import core.data.testing.createImportedFontImporterMock
+import core.data.testing.createImportedFontStoreMock
 import core.data.testing.createLaunchableRepositoryMock
 import core.data.testing.createPreferencesRepositoryMock
 import core.data.testing.createPrivateSpaceStatusMock
@@ -24,7 +28,9 @@ fun createSettingsViewModel(
     mockContactSearchSource: IContactSearchSource = createContactSearchSourceMock(),
     mockLaunchableRepository: ILaunchableRepository = createLaunchableRepositoryMock(),
     mockStoppedSuggestionRepository: IStoppedSuggestionRepository = createStoppedSuggestionRepositoryMock(),
-    mockAppearanceSettingsRepository: IAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock()
+    mockAppearanceSettingsRepository: IAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock(),
+    mockImportedFontStore: IImportedFontStore = createImportedFontStoreMock(),
+    mockImportedFontImporter: IImportedFontImporter = createImportedFontImporterMock()
 ): SettingsViewModel = SettingsViewModel(
     prefsRepo = mockPreferencesRepository,
     iconRepo = createIconRepositoryMock(inputIcon = Icon.RailIcon(resId = TEST_RAIL_ICON_RES_ID)),
@@ -35,5 +41,7 @@ fun createSettingsViewModel(
     ),
     launchableRepo = mockLaunchableRepository,
     stoppedSuggestionRepo = mockStoppedSuggestionRepository,
-    appearanceSettingsRepository = mockAppearanceSettingsRepository
+    appearanceSettingsRepository = mockAppearanceSettingsRepository,
+    importedFontStore = mockImportedFontStore,
+    importedFontImporter = mockImportedFontImporter
 )

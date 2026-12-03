@@ -27,6 +27,9 @@ interface IAppearanceSettingsRepository {
     /** Stores the Accent colour, or Material You to follow the wallpaper. */
     suspend fun setAccentColor(accentColor: AccentColor)
 
-    /** Restores Rail's Appearance settings to their defaults, keeping the Icon pack, custom icons, names and every other setting. */
+    /**
+     * Restores Rail's Appearance settings to their defaults, keeping the Icon pack, custom icons,
+     * names, Imported fonts and every other setting.
+     */
     suspend fun reset()
 }

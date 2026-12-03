@@ -40,6 +40,10 @@ import core.data.favorites.IFavoritesRepository
 import core.data.favorites.IFavoritesRepositoryImpl
 import core.data.folders.IFolderRepository
 import core.data.folders.IFolderRepositoryImpl
+import core.data.fonts.IImportedFontImporter
+import core.data.fonts.IImportedFontImporterImpl
+import core.data.fonts.IImportedFontStore
+import core.data.fonts.IImportedFontStoreImpl
 import core.data.homerole.IHomeRoleSource
 import core.data.homerole.IHomeRoleSourceImpl
 import core.data.icons.IHomeIconCache
@@ -325,6 +329,8 @@ class MainApplication :
             )
         }
         single<IIconImageImporter> { IIconImageImporterImpl(context = androidContext(), imageStore = get()) }
+        single<IImportedFontStore> { IImportedFontStoreImpl(context = androidContext()) }
+        single<IImportedFontImporter> { IImportedFontImporterImpl(context = androidContext(), fontStore = get()) }
         single<IIconRepository> {
             IIconRepositoryImpl(androidContext(), get(), get(), get(), get(), get(), get(named(APP_SCOPE_QUALIFIER)))
         }
@@ -620,7 +626,9 @@ class MainApplication :
                 searchSettings = get(),
                 launchableRepo = get(),
                 stoppedSuggestionRepo = get(),
-                appearanceSettingsRepository = get()
+                appearanceSettingsRepository = get(),
+                importedFontStore = get(),
+                importedFontImporter = get()
             )
         }
         viewModel { (session: IPopupSession) ->

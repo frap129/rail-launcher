@@ -6,10 +6,14 @@
    The Last-known App list is derived, rebuildable data that must be rebuilt on
    the device, not restored, so its separate database is excluded. See ADR
    0005.
+
+   Imported fonts live in the private fonts directory and can be large, so they
+   are excluded while the database stays included. See ADR 0007.
 -->
 <full-backup-content>
     <exclude domain="database" path="last-known-apps" />
     <exclude domain="database" path="last-known-apps-wal" />
     <exclude domain="database" path="last-known-apps-shm" />
     <exclude domain="database" path="last-known-apps-journal" />
+    <exclude domain="file" path="fonts/" />
 </full-backup-content>

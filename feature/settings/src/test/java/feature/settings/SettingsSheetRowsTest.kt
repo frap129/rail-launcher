@@ -33,11 +33,15 @@ import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
 import core.data.folders.Folder
+import core.data.fonts.ImportedFont
 import core.data.icons.model.IconPack
 import core.data.prefs.AppListOrder
 import core.data.prefs.RailSide
 import core.data.prefs.ScrubEdges
 import core.data.testing.TEST_ACCENT_COLOR
+import core.data.testing.TEST_IMPORTED_FONT
+import core.data.testing.TEST_IMPORTED_FONT_ID
+import core.data.testing.TEST_IMPORTED_FONT_NAME
 import core.data.testing.TEST_SDK
 import core.data.testing.TEST_SDK_36
 import core.ui.R as CoreUiR
@@ -143,7 +147,7 @@ class SettingsSheetRowsTest {
         val expectedFontId: FontId = FontId.SPACE_GROTESK
         var actualFontId: FontId? = null
         setAppearanceContent(
-            fontId = FontId.SYSTEM,
+            font = ChosenFont(fontId = FontId.SYSTEM, isUnavailable = false),
             onFontSelected = { fontId -> actualFontId = fontId }
         )
 
@@ -158,17 +162,97 @@ class SettingsSheetRowsTest {
 
     @Test
     fun `hides the Font row until the stored Font loads`() {
-        setAppearanceContent(fontId = null)
+        setAppearanceContent(font = null)
 
         composeRule.onNodeWithText(getString(R.string.font)).assertDoesNotExist()
     }
 
     @Test
     fun `shows the chosen bundled Font`() {
-        setAppearanceContent(fontId = FontId.FRAUNCES)
+        setAppearanceContent(font = ChosenFont(fontId = FontId.FRAUNCES, isUnavailable = false))
 
         composeRule.showSettingsLabel(getString(R.string.font))
         composeRule.onNodeWithText(getString(CoreUiR.string.font_fraunces)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `shows an imported Font in the Font choices and reports it`() {
+        var actualFontId: FontId? = null
+        setAppearanceContent(
+            font = ChosenFont(fontId = FontId.SYSTEM, isUnavailable = false),
+            importedFonts = listOf(TEST_IMPORTED_FONT),
+            onFontSelected = { fontId -> actualFontId = fontId }
+        )
+
+        composeRule.showSettingsLabel(getString(R.string.font)).performClick()
+        composeRule.onNode(hasText(TEST_IMPORTED_FONT_NAME) and hasAnyAncestor(isDialog())).performClick()
+
+        composeRule.runOnIdle { assertEquals(TEST_IMPORTED_FONT_ID, actualFontId) }
+    }
+
+    @Test
+    fun `shows the chosen imported Font by name`() {
+        setAppearanceContent(
+            font = ChosenFont(fontId = TEST_IMPORTED_FONT_ID, isUnavailable = false),
+            importedFonts = listOf(TEST_IMPORTED_FONT)
+        )
+
+        composeRule.showSettingsLabel(getString(R.string.font))
+        composeRule.onNodeWithText(TEST_IMPORTED_FONT_NAME).assertIsDisplayed()
+    }
+
+    @Test
+    fun `shows the system font and a message when the chosen Font cannot be drawn`() {
+        setAppearanceContent(
+            font = ChosenFont(fontId = FontId.SYSTEM, isUnavailable = true),
+            importedFonts = emptyList()
+        )
+
+        composeRule.showSettingsLabel(getString(R.string.font))
+        composeRule.onNodeWithText(getString(CoreUiR.string.system_default)).assertIsDisplayed()
+        composeRule.showSettingsLabel(getString(R.string.font_unavailable))
+    }
+
+    @Test
+    fun `hides the Import font file row until the stored Font loads`() {
+        setAppearanceContent(font = null)
+
+        composeRule.onNodeWithText(getString(R.string.import_font_file)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `shows a failed font import message`() {
+        setAppearanceContent(fontImportFailure = FontImportFailure.NOT_A_FONT)
+
+        composeRule.showSettingsLabel(getString(R.string.import_font_failed))
+    }
+
+    @Test
+    fun `shows a too-large font import message`() {
+        setAppearanceContent(fontImportFailure = FontImportFailure.TOO_LARGE)
+
+        composeRule.showSettingsLabel(getString(R.string.import_font_too_large))
+    }
+
+    @Test
+    fun `hides the Imported fonts row when no Imported font exists`() {
+        setAppearanceContent(importedFonts = emptyList())
+
+        composeRule.onNodeWithText(getString(R.string.imported_fonts)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `lists the Imported fonts and reports the removed one`() {
+        var actualRemovedFont: ImportedFont? = null
+        setAppearanceContent(
+            importedFonts = listOf(TEST_IMPORTED_FONT),
+            onRemoveImportedFont = { font -> actualRemovedFont = font }
+        )
+
+        composeRule.showSettingsLabel(getString(R.string.imported_fonts)).performClick()
+        composeRule.onNodeWithContentDescription(getString(CoreUiR.string.remove_item, TEST_IMPORTED_FONT_NAME)).performClick()
+
+        composeRule.runOnIdle { assertEquals(TEST_IMPORTED_FONT, actualRemovedFont) }
     }
 
     @Test
@@ -583,7 +667,9 @@ class SettingsSheetRowsTest {
         themeMode: ThemeMode? = ThemeMode.DARK,
         textColor: TextColor? = TextColor.DEFAULT,
         textSize: TextSize? = TextSize.DEFAULT,
-        fontId: FontId? = FontId.SYSTEM,
+        font: ChosenFont? = ChosenFont(fontId = FontId.SYSTEM, isUnavailable = false),
+        importedFonts: List<ImportedFont>? = emptyList(),
+        fontImportFailure: FontImportFailure? = null,
         accentColor: AccentColor = AccentColor.MaterialYou,
         appListOrder: AppListOrder = AppListOrder.RECENTLY_USED,
         rankFoldersByUse: Boolean = true,
@@ -598,6 +684,7 @@ class SettingsSheetRowsTest {
         onTextColorSelected: (TextColor) -> Unit = {},
         onTextSizeChange: (TextSize) -> Unit = {},
         onFontSelected: (FontId) -> Unit = {},
+        onRemoveImportedFont: (ImportedFont) -> Unit = {},
         onAccentColorSelected: (AccentColor) -> Unit = {},
         onAppListOrderSelected: (AppListOrder) -> Unit = {},
         onRankFoldersByUseChange: (Boolean) -> Unit = {},
@@ -617,7 +704,9 @@ class SettingsSheetRowsTest {
                 themeMode = themeMode,
                 textColor = textColor,
                 textSize = textSize,
-                fontId = fontId,
+                font = font,
+                importedFonts = importedFonts,
+                fontImportFailure = fontImportFailure,
                 accentColor = accentColor,
                 railSide = RailSide.DEFAULT,
                 scrubEdges = ScrubEdges.DEFAULT,
@@ -636,6 +725,8 @@ class SettingsSheetRowsTest {
                     onTextColorSelected = onTextColorSelected,
                     onTextSizeChange = onTextSizeChange,
                     onFontSelected = onFontSelected,
+                    onImportFont = {},
+                    onRemoveImportedFont = onRemoveImportedFont,
                     onAccentColorSelected = onAccentColorSelected,
                     onResetAppearance = onResetAppearance,
                     onResetCustomIcons = onResetCustomIcons,

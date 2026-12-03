@@ -281,20 +281,24 @@ The Appearance setting that scales Rail's text from 85% to 130% of the system fo
 _Avoid_: Font size, font scale, text scale
 
 **Font**:
-The Appearance setting that chooses the typeface Rail draws its text in: the system font or a Bundled font. It defaults to the system font and applies live.
+The Appearance setting that chooses the typeface Rail draws its text in: the system font, a Bundled font, or an Imported font. It defaults to the system font and applies live.
 _Avoid_: Typeface, font family (when meaning the setting)
 
 **Font id**:
-The stored identifier of a Font: `SYSTEM` for the system font, or a Bundled font's id, named beside `FontId.SYSTEM` in `core:data` and mapped to its font resources in `core:ui`.
+The stored identifier of a Font: `SYSTEM` for the system font, a Bundled font's id, or an Imported font's generated id. Bundled ids are named beside `FontId.SYSTEM` in `core:data` and mapped to their font resources in `core:ui`.
 _Avoid_: Font name, font key
 
 **Font choices**:
-The fonts the Font setting offers: the system font and every Bundled font.
+The fonts the Font setting offers: the system font, every Bundled font and every Imported font.
 _Avoid_: Font list, font menu
 
 **Bundled font**:
 A font Rail ships in `core:ui` under the SIL Open Font License 1.1, chosen by its Font id and listed with its copyright holder and licence on the Licences screen.
 _Avoid_: Built-in font, packaged font, installed font
+
+**Imported font**:
+A .ttf or .otf font file the user imports with the Import font file row. Rail copies it into its private fonts directory under a generated Font id, lists it in the Font choices by name, and deletes its file when the user removes it. Removing the chosen Imported font returns the Font to the system font, and an Imported font whose file no longer loads draws in the system font. Imported fonts are excluded from Android backup, so after a restore the stored Font id falls back to the system font with the load-failure message until the user imports the font again.
+_Avoid_: Custom font, user font, downloaded font
 
 **Licences screen**:
 The Rail Settings screen listing every Bundled font with its copyright holder and the full SIL Open Font License 1.1 text it ships under.
@@ -309,7 +313,7 @@ The wallpaper-derived colour scheme Rail uses while the Accent colour is Materia
 _Avoid_: Dynamic colour, Monet
 
 **Reset appearance**:
-The Appearance settings action that restores the Theme mode, Accent colour, Text colour, Text size and Font to their defaults, while keeping the Icon pack, Custom icons, names and every other setting on the Appearance screen.
+The Appearance settings action that restores the Theme mode, Accent colour, Text colour, Text size and Font to their defaults, while keeping the Icon pack, Custom icons, names, Imported fonts and every other setting on the Appearance screen.
 _Avoid_: Reset theme, restore look
 
 **Rotate Home**:
