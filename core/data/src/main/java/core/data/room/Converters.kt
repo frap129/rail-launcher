@@ -4,6 +4,7 @@ import android.content.ComponentName
 import androidx.room.TypeConverter
 import core.data.appearance.AccentColor
 import core.data.appearance.BoundedPercent
+import core.data.appearance.FontId
 import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
@@ -67,6 +68,12 @@ class Converters {
 
     @TypeConverter
     fun fromStringToTextColor(textColor: String): TextColor = parseStoredEnum(name = textColor, default = TextColor.DEFAULT)
+
+    @TypeConverter
+    fun fromFontIdToString(fontId: FontId): String = fontId.value
+
+    @TypeConverter
+    fun fromStringToFontId(value: String): FontId = FontId(value)
 
     @TypeConverter
     fun fromTextSizeToInt(textSize: TextSize): Int = textSize.percent

@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import core.data.appearance.AccentColor
+import core.data.appearance.FontId
 import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
@@ -135,6 +136,39 @@ class SettingsSheetRowsTest {
         }
 
         assertEquals(listOf(expectedSegmentHeight, expectedSegmentHeight, expectedSegmentHeight), actualSegmentHeights)
+    }
+
+    @Test
+    fun `shows the Font choices and reports the chosen Font`() {
+        val expectedFontId: FontId = FontId.SPACE_GROTESK
+        var actualFontId: FontId? = null
+        setAppearanceContent(
+            fontId = FontId.SYSTEM,
+            onFontSelected = { fontId -> actualFontId = fontId }
+        )
+
+        composeRule.showSettingsLabel(getString(R.string.font))
+        composeRule.onNode(hasText(getString(R.string.font)) and hasClickAction()).performClick()
+        composeRule.onNode(hasText(getString(CoreUiR.string.system_default)) and hasAnyAncestor(isDialog()))
+            .assertIsSelected()
+        composeRule.onNode(hasText(getString(CoreUiR.string.font_space_grotesk)) and hasAnyAncestor(isDialog())).performClick()
+
+        composeRule.runOnIdle { assertEquals(expectedFontId, actualFontId) }
+    }
+
+    @Test
+    fun `hides the Font row until the stored Font loads`() {
+        setAppearanceContent(fontId = null)
+
+        composeRule.onNodeWithText(getString(R.string.font)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `shows the chosen bundled Font`() {
+        setAppearanceContent(fontId = FontId.FRAUNCES)
+
+        composeRule.showSettingsLabel(getString(R.string.font))
+        composeRule.onNodeWithText(getString(CoreUiR.string.font_fraunces)).assertIsDisplayed()
     }
 
     @Test
@@ -549,6 +583,7 @@ class SettingsSheetRowsTest {
         themeMode: ThemeMode? = ThemeMode.DARK,
         textColor: TextColor? = TextColor.DEFAULT,
         textSize: TextSize? = TextSize.DEFAULT,
+        fontId: FontId? = FontId.SYSTEM,
         accentColor: AccentColor = AccentColor.MaterialYou,
         appListOrder: AppListOrder = AppListOrder.RECENTLY_USED,
         rankFoldersByUse: Boolean = true,
@@ -562,6 +597,7 @@ class SettingsSheetRowsTest {
         onThemeModeSelected: (ThemeMode) -> Unit = {},
         onTextColorSelected: (TextColor) -> Unit = {},
         onTextSizeChange: (TextSize) -> Unit = {},
+        onFontSelected: (FontId) -> Unit = {},
         onAccentColorSelected: (AccentColor) -> Unit = {},
         onAppListOrderSelected: (AppListOrder) -> Unit = {},
         onRankFoldersByUseChange: (Boolean) -> Unit = {},
@@ -581,6 +617,7 @@ class SettingsSheetRowsTest {
                 themeMode = themeMode,
                 textColor = textColor,
                 textSize = textSize,
+                fontId = fontId,
                 accentColor = accentColor,
                 railSide = RailSide.DEFAULT,
                 scrubEdges = ScrubEdges.DEFAULT,
@@ -598,6 +635,7 @@ class SettingsSheetRowsTest {
                     onThemeModeSelected = onThemeModeSelected,
                     onTextColorSelected = onTextColorSelected,
                     onTextSizeChange = onTextSizeChange,
+                    onFontSelected = onFontSelected,
                     onAccentColorSelected = onAccentColorSelected,
                     onResetAppearance = onResetAppearance,
                     onResetCustomIcons = onResetCustomIcons,

@@ -280,6 +280,26 @@ _Avoid_: Font colour, text tint
 The Appearance setting that scales Rail's text from 85% to 130% of the system font size. It defaults to 100%, composes with the system font size, and applies live.
 _Avoid_: Font size, font scale, text scale
 
+**Font**:
+The Appearance setting that chooses the typeface Rail draws its text in: the system font or a Bundled font. It defaults to the system font and applies live.
+_Avoid_: Typeface, font family (when meaning the setting)
+
+**Font id**:
+The stored identifier of a Font: `SYSTEM` for the system font, or a Bundled font's id, named beside `FontId.SYSTEM` in `core:data` and mapped to its font resources in `core:ui`.
+_Avoid_: Font name, font key
+
+**Font choices**:
+The fonts the Font setting offers: the system font and every Bundled font.
+_Avoid_: Font list, font menu
+
+**Bundled font**:
+A font Rail ships in `core:ui` under the SIL Open Font License 1.1, chosen by its Font id and listed with its copyright holder and licence on the Licences screen.
+_Avoid_: Built-in font, packaged font, installed font
+
+**Licences screen**:
+The Rail Settings screen listing every Bundled font with its copyright holder and the full SIL Open Font License 1.1 text it ships under.
+_Avoid_: Licenses screen, credits screen
+
 **Accent colour palette**:
 The named colours the Accent colour dialog offers alongside Material You and the hex field.
 _Avoid_: Swatches, colour grid
@@ -289,7 +309,7 @@ The wallpaper-derived colour scheme Rail uses while the Accent colour is Materia
 _Avoid_: Dynamic colour, Monet
 
 **Reset appearance**:
-The Appearance settings action that restores the Theme mode, Accent colour, Text colour and Text size to their defaults, while keeping the Icon pack, Custom icons, names and every other setting on the Appearance screen.
+The Appearance settings action that restores the Theme mode, Accent colour, Text colour, Text size and Font to their defaults, while keeping the Icon pack, Custom icons, names and every other setting on the Appearance screen.
 _Avoid_: Reset theme, restore look
 
 **Rotate Home**:

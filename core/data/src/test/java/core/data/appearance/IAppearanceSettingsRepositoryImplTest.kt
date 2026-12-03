@@ -53,6 +53,15 @@ class IAppearanceSettingsRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
+    fun `defaults the Font to the system font`() = databaseTest {
+        val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
+
+        val actualSettings: AppearanceSettings = repository.appearanceSettings.first()
+
+        assertEquals(FontId.SYSTEM, actualSettings.fontId)
+    }
+
+    @Test
     fun `defaults the Accent colour to Material You`() = databaseTest {
         val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
 
@@ -111,6 +120,16 @@ class IAppearanceSettingsRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
+    fun `stores the chosen Font`() = databaseTest {
+        val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
+
+        repository.setFont(FontId.SPACE_GROTESK)
+
+        val actualSettings: AppearanceSettings = awaitAppearanceSettings { settings -> settings.fontId == FontId.SPACE_GROTESK }
+        assertEquals(FontId.SPACE_GROTESK, actualSettings.fontId)
+    }
+
+    @Test
     fun `stores the chosen Accent colour`() = databaseTest {
         val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
 
@@ -141,7 +160,8 @@ class IAppearanceSettingsRepositoryImplTest : InMemoryDatabaseTest() {
             AppearanceSettings(
                 themeMode = ThemeMode.LIGHT,
                 textColor = TextColor.BLACK,
-                textSize = TextSize(115)
+                textSize = TextSize(115),
+                fontId = FontId.SPACE_GROTESK
             ).withAccentColor(TEST_ACCENT_COLOR)
         )
         val inputSettings: Settings = Settings(

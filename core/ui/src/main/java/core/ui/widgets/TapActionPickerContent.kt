@@ -66,7 +66,7 @@ fun TapActionPickerContent(state: TapActionPickerState, partUi: TapActionPartUi,
         LazyColumn(modifier = Modifier.weight(1f)) {
             item {
                 TapActionRow(
-                    label = stringResource(CoreUiR.string.tap_action_system_default),
+                    label = stringResource(CoreUiR.string.system_default),
                     selected = partUi.selected == HeaderTapSetting.SystemDefault,
                     icon = {
                         RowLeadingIcon(imageVector = partUi.icon)

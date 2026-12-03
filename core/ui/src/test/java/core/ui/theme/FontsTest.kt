@@ -1,0 +1,68 @@
+package core.ui.theme
+
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontListFontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.ResourceFont
+import core.data.appearance.FontId
+import core.ui.R
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Test
+
+private val expectedSpaceGroteskFontResources: Map<FontWeight, Int> = mapOf(
+    FontWeight.Normal to R.font.space_grotesk_regular,
+    FontWeight.Medium to R.font.space_grotesk_medium,
+    FontWeight.SemiBold to R.font.space_grotesk_semibold,
+    FontWeight.Bold to R.font.space_grotesk_bold,
+    FontWeight.Black to R.font.space_grotesk_bold
+)
+
+private val expectedFrauncesFontResources: Map<FontWeight, Int> = mapOf(
+    FontWeight.Normal to R.font.fraunces_regular,
+    FontWeight.Medium to R.font.fraunces_medium,
+    FontWeight.SemiBold to R.font.fraunces_semibold,
+    FontWeight.Bold to R.font.fraunces_bold,
+    FontWeight.Black to R.font.fraunces_black
+)
+
+private val expectedAtkinsonHyperlegibleFontResources: Map<FontWeight, Int> = mapOf(
+    FontWeight.Normal to R.font.atkinson_hyperlegible_regular,
+    FontWeight.Medium to R.font.atkinson_hyperlegible_regular,
+    FontWeight.SemiBold to R.font.atkinson_hyperlegible_bold,
+    FontWeight.Bold to R.font.atkinson_hyperlegible_bold,
+    FontWeight.Black to R.font.atkinson_hyperlegible_bold
+)
+
+class FontsTest {
+    @Test
+    fun `maps every Bundled font's Font id to its own font family`() {
+        val expectedFontResources: Map<FontId, Map<FontWeight, Int>> = mapOf(
+            FontId.SPACE_GROTESK to expectedSpaceGroteskFontResources,
+            FontId.FRAUNCES to expectedFrauncesFontResources,
+            FontId.ATKINSON_HYPERLEGIBLE to expectedAtkinsonHyperlegibleFontResources
+        )
+        val actualFamilies: Map<FontId, FontFamily> = expectedFontResources.keys.associateWith(::resolveFontFamily)
+
+        assertFalse(actualFamilies.containsValue(FontFamily.Default))
+        assertEquals(expectedFontResources, actualFamilies.mapValues { (_, family) -> family.fontResourcesByWeight() })
+    }
+
+    @Test
+    fun `uses the system font for the system Font`() {
+        assertSame(FontFamily.Default, resolveFontFamily(FontId.SYSTEM))
+    }
+
+    @Test
+    fun `draws the typography in the chosen Font`() {
+        val actualFontFamily: FontFamily = requireNotNull(getTypography(fontId = FontId.SPACE_GROTESK).bodyLarge.fontFamily)
+
+        assertEquals(expectedSpaceGroteskFontResources, actualFontFamily.fontResourcesByWeight())
+    }
+}
+
+private fun FontFamily.fontResourcesByWeight(): Map<FontWeight, Int> = (this as FontListFontFamily).fonts.associate { font ->
+    val resourceFont: ResourceFont = font as ResourceFont
+    resourceFont.weight to resourceFont.resId
+}

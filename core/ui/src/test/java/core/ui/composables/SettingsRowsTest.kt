@@ -65,7 +65,7 @@ class SettingsRowsTest {
             content = { TapActionRows() },
             labels = {
                 listOf(
-                    composeRule.onNodeWithText(getString(CoreUiR.string.tap_action_system_default)),
+                    composeRule.onNodeWithText(getString(CoreUiR.string.system_default)),
                     composeRule.onNodeWithText(getString(CoreUiR.string.tap_action_nothing)),
                     composeRule.onNodeWithText(getString(CoreUiR.string.open_agenda)),
                     composeRule.onNodeWithText(APP_NAME)

@@ -3,6 +3,7 @@ package core.data.room
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import core.data.appearance.AppearanceSettings
+import core.data.appearance.FontId
 import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
@@ -321,6 +322,17 @@ val MIGRATION_39_40: Migration = object : Migration(39, 40) {
     }
 }
 
+/** Adds the Font to the Appearance settings, defaulting to the system font. */
+val MIGRATION_40_41: Migration = object : Migration(40, 41) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.addColumn(
+            table = AppearanceSettings.TABLE_NAME,
+            column = AppearanceSettings.COLUMN_FONT_ID,
+            definition = "TEXT NOT NULL DEFAULT '${FontId.DEFAULT_NAME}'"
+        )
+    }
+}
+
 /** Every migration Rail applies, so [core.data.room.AppDatabase] can open any database Rail shipped. */
 val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_11_12,
@@ -351,7 +363,8 @@ val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_36_37,
     MIGRATION_37_38,
     MIGRATION_38_39,
-    MIGRATION_39_40
+    MIGRATION_39_40,
+    MIGRATION_40_41
 )
 
 /** Adds [column] to [table] with [definition], keeping every other column. */

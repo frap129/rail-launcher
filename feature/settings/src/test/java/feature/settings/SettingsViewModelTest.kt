@@ -3,6 +3,7 @@ package feature.settings
 import app.cash.turbine.test
 import core.data.appearance.AccentColor
 import core.data.appearance.AppearanceSettings
+import core.data.appearance.FontId
 import core.data.appearance.IAppearanceSettingsRepository
 import core.data.appearance.TextColor
 import core.data.appearance.TextSize
@@ -231,6 +232,31 @@ class SettingsViewModelTest {
         assertPersistsAppearanceSetting(
             persist = { setTextSize(TextSize(115)) },
             verifyCall = { setTextSize(TextSize(115)) }
+        )
+    }
+
+    @Test
+    fun `selects no Font before the stored Font loads`() = runTest {
+        assertLeavesAppearanceSettingUnset(
+            inputSettings = AppearanceSettings(fontId = FontId.SPACE_GROTESK),
+            read = { fontId }
+        )
+    }
+
+    @Test
+    fun `exposes the stored Font`() = runTest {
+        assertAppearanceExposesSetting(
+            expected = FontId.SPACE_GROTESK,
+            inputSettings = AppearanceSettings(fontId = FontId.SPACE_GROTESK),
+            read = { fontId }
+        )
+    }
+
+    @Test
+    fun `persists the chosen Font`() = runTest {
+        assertPersistsAppearanceSetting(
+            persist = { setFont(FontId.SPACE_GROTESK) },
+            verifyCall = { setFont(FontId.SPACE_GROTESK) }
         )
     }
 

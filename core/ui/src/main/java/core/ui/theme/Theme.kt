@@ -164,7 +164,7 @@ fun AppTheme(wallpaperColorHints: Int? = null, content: @Composable () -> Unit) 
     val wallpaperDarkColorScheme: ColorScheme = remember(context, wallpaperColorHints) {
         dynamicDarkColorScheme(context).copy(background = Color.Transparent)
     }
-    val typography: Typography = getTypography()
+    val typography: Typography = getTypography(fontId = storedSettings.fontId)
     val isSystemDark: Boolean = isSystemInDarkTheme()
     val resolvedAppearance: ResolvedAppearance = remember(
         storedSettings,
