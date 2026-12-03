@@ -21,6 +21,9 @@ interface IAppearanceSettingsRepository {
     /** Stores the Text size that scales Rail's text over the system font size. */
     suspend fun setTextSize(textSize: TextSize)
 
+    /** Stores the Font Rail draws its text in, or the system font. */
+    suspend fun setFont(fontId: FontId)
+
     /** Stores the Accent colour, or Material You to follow the wallpaper. */
     suspend fun setAccentColor(accentColor: AccentColor)
 

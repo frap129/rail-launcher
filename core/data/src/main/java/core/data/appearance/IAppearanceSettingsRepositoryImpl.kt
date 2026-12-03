@@ -32,6 +32,10 @@ class IAppearanceSettingsRepositoryImpl(private val appearanceSettingsDao: Appea
         appearanceSettingsDao.update { settings -> settings.copy(textSize = textSize) }
     }
 
+    override suspend fun setFont(fontId: FontId) {
+        appearanceSettingsDao.update { settings -> settings.copy(fontId = fontId) }
+    }
+
     override suspend fun setAccentColor(accentColor: AccentColor) {
         appearanceSettingsDao.update { settings -> settings.withAccentColor(accentColor) }
     }

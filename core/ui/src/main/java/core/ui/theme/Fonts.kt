@@ -1,0 +1,80 @@
+package core.ui.theme
+
+import androidx.annotation.StringRes
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import core.data.appearance.FontId
+import core.ui.R
+import timber.log.Timber
+
+/** A font Rail ships with: the Font id it is chosen by, its name, its copyright holder and the family it draws text in. */
+data class BundledFont(val fontId: FontId, @StringRes val name: Int, @StringRes val copyright: Int, val fontFamily: FontFamily)
+
+/** Space Grotesk in every requested weight. The family has no Black cut, so a Black request uses Bold. */
+internal val spaceGroteskFontFamily: FontFamily = FontFamily(
+    Font(R.font.space_grotesk_regular, FontWeight.Normal),
+    Font(R.font.space_grotesk_medium, FontWeight.Medium),
+    Font(R.font.space_grotesk_semibold, FontWeight.SemiBold),
+    Font(R.font.space_grotesk_bold, FontWeight.Bold),
+    Font(R.font.space_grotesk_bold, FontWeight.Black)
+)
+
+/** Fraunces in every requested weight. */
+internal val frauncesFontFamily: FontFamily = FontFamily(
+    Font(R.font.fraunces_regular, FontWeight.Normal),
+    Font(R.font.fraunces_medium, FontWeight.Medium),
+    Font(R.font.fraunces_semibold, FontWeight.SemiBold),
+    Font(R.font.fraunces_bold, FontWeight.Bold),
+    Font(R.font.fraunces_black, FontWeight.Black)
+)
+
+/**
+ * Atkinson Hyperlegible, which ships only Regular and Bold: a Medium request uses Regular, while a
+ * SemiBold or Black request uses Bold.
+ */
+internal val atkinsonHyperlegibleFontFamily: FontFamily = FontFamily(
+    Font(R.font.atkinson_hyperlegible_regular, FontWeight.Normal),
+    Font(R.font.atkinson_hyperlegible_regular, FontWeight.Medium),
+    Font(R.font.atkinson_hyperlegible_bold, FontWeight.SemiBold),
+    Font(R.font.atkinson_hyperlegible_bold, FontWeight.Bold),
+    Font(R.font.atkinson_hyperlegible_bold, FontWeight.Black)
+)
+
+/**
+ * Every font Rail ships with, all licensed under the SIL Open Font License 1.1: the static Google
+ * Fonts releases of Space Grotesk (2020), Fraunces (2018) and Atkinson Hyperlegible (2020). Their
+ * copyright notices and licence text are shown on the Licences screen.
+ */
+val bundledFonts: List<BundledFont> = listOf(
+    BundledFont(
+        fontId = FontId.SPACE_GROTESK,
+        name = R.string.font_space_grotesk,
+        copyright = R.string.font_space_grotesk_copyright,
+        fontFamily = spaceGroteskFontFamily
+    ),
+    BundledFont(
+        fontId = FontId.FRAUNCES,
+        name = R.string.font_fraunces,
+        copyright = R.string.font_fraunces_copyright,
+        fontFamily = frauncesFontFamily
+    ),
+    BundledFont(
+        fontId = FontId.ATKINSON_HYPERLEGIBLE,
+        name = R.string.font_atkinson_hyperlegible,
+        copyright = R.string.font_atkinson_hyperlegible_copyright,
+        fontFamily = atkinsonHyperlegibleFontFamily
+    )
+)
+
+/** The Bundled font [fontId] names, or null when it is not a Bundled font id. */
+fun bundledFont(fontId: FontId): BundledFont? = bundledFonts.find { font -> font.fontId == fontId }
+
+/** The font family for [fontId], or the system font when [fontId] names no Bundled font. */
+fun resolveFontFamily(fontId: FontId): FontFamily = when {
+    fontId == FontId.SYSTEM -> FontFamily.Default
+    else -> bundledFont(fontId)?.fontFamily ?: run {
+        Timber.w("No Bundled font has the Font id %s", fontId.value)
+        FontFamily.Default
+    }
+}

@@ -14,6 +14,8 @@ data class AppearanceSettings(
     val textColor: TextColor = TextColor.DEFAULT,
     @ColumnInfo(name = AppearanceSettings.COLUMN_TEXT_SIZE, defaultValue = TextSize.DEFAULT_PERCENT_NAME)
     val textSize: TextSize = TextSize.DEFAULT,
+    @ColumnInfo(name = AppearanceSettings.COLUMN_FONT_ID, defaultValue = FontId.DEFAULT_NAME)
+    val fontId: FontId = FontId.SYSTEM,
     @ColumnInfo(name = AppearanceSettings.COLUMN_ACCENT_COLOR)
     internal val storedAccentColor: AccentColor? = null
 ) {
@@ -34,6 +36,7 @@ data class AppearanceSettings(
         const val COLUMN_THEME_MODE: String = "theme_mode"
         const val COLUMN_TEXT_COLOR: String = "text_color"
         const val COLUMN_TEXT_SIZE: String = "text_size"
+        const val COLUMN_FONT_ID: String = "font_id"
         const val COLUMN_ACCENT_COLOR: String = "accent_color"
     }
 }

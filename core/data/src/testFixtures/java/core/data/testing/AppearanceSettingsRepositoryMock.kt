@@ -2,6 +2,7 @@ package core.data.testing
 
 import core.data.appearance.AccentColor
 import core.data.appearance.AppearanceSettings
+import core.data.appearance.FontId
 import core.data.appearance.IAppearanceSettingsRepository
 import core.data.appearance.TextColor
 import core.data.appearance.TextSize
@@ -30,6 +31,10 @@ fun createAppearanceSettingsRepositoryMock(
     coEvery { mockAppearanceSettingsRepository.setTextSize(any()) } coAnswers {
         val textSize: TextSize = firstArg()
         settingsFlow.value = settingsFlow.value.copy(textSize = textSize)
+    }
+    coEvery { mockAppearanceSettingsRepository.setFont(any()) } coAnswers {
+        val fontId: FontId = firstArg()
+        settingsFlow.value = settingsFlow.value.copy(fontId = fontId)
     }
     coEvery { mockAppearanceSettingsRepository.setAccentColor(any()) } coAnswers {
         val accentColor: AccentColor = firstArg()

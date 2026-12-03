@@ -29,6 +29,14 @@ class SettingsAdvancedSectionTest {
     val composeRule: ComposeContentTestRule = createComposeRule()
 
     @Test
+    fun `given main Settings, when Licences is tapped, then the Licences screen is requested`() {
+        var actualRequests: Int = 0
+        setMainContent(toLicences = { actualRequests++ })
+        composeRule.showSettingsLabel(getString(R.string.licences)).performClick()
+        composeRule.runOnIdle { assertEquals(1, actualRequests) }
+    }
+
+    @Test
     fun `given main Settings, when Advanced loads, then its labelled rows and version are shown`() {
         setMainContent()
         composeRule.showSettingsLabel(getString(R.string.advanced))
@@ -135,7 +143,8 @@ class SettingsAdvancedSectionTest {
     private fun setMainContent(
         versionName: String = INPUT_VERSION_NAME,
         defaultLauncherPromptEnabled: Boolean = true,
-        advancedActions: SettingsAdvancedActions = createAdvancedActions()
+        advancedActions: SettingsAdvancedActions = createAdvancedActions(),
+        toLicences: () -> Unit = {}
     ) {
         composeRule.setContent {
             SettingsMainScreen(
@@ -146,6 +155,7 @@ class SettingsAdvancedSectionTest {
                 toPopups = {},
                 toSearch = {},
                 toHiddenApps = {},
+                toLicences = toLicences,
                 onHidePrivateSpaceWhenLockedChange = {},
                 defaultLauncherPromptEnabled = defaultLauncherPromptEnabled,
                 versionName = versionName,

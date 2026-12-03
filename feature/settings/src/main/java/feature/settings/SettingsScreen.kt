@@ -107,6 +107,7 @@ import com.composables.core.rememberMenuState
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.Calendar
+import compose.icons.fontawesomeicons.solid.Certificate
 import compose.icons.fontawesomeicons.solid.Clock
 import compose.icons.fontawesomeicons.solid.EyeSlash
 import compose.icons.fontawesomeicons.solid.HandPointer
@@ -117,6 +118,7 @@ import compose.icons.fontawesomeicons.solid.Th
 import compose.icons.fontawesomeicons.solid.TrashAlt
 import core.data.appearance.AccentColor
 import core.data.appearance.AccentColorPalette
+import core.data.appearance.FontId
 import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
@@ -306,6 +308,7 @@ fun SettingsScreen(
                         SettingsScreen.Popups -> stringResource(R.string.gestures_and_popups)
                         SettingsScreen.Search -> stringResource(CoreUiR.string.search)
                         SettingsScreen.HiddenApps -> stringResource(R.string.hidden_apps)
+                        SettingsScreen.Licences -> stringResource(R.string.licences)
                     }
 
                     Text(
@@ -340,6 +343,7 @@ fun SettingsScreen(
                     toPopups = { navController.navigate(route = POPUPS_SETTINGS_ROUTE) },
                     toSearch = { navController.navigate(route = SEARCH_SETTINGS_ROUTE) },
                     toHiddenApps = { navController.navigate(route = "$SETTINGS_ROUTE/${SettingsScreen.HiddenApps.key}") },
+                    toLicences = { navController.navigate(route = "$SETTINGS_ROUTE/${SettingsScreen.Licences.key}") },
                     onHidePrivateSpaceWhenLockedChange = viewModel::setHidePrivateSpaceWhenLocked,
                     defaultLauncherPromptEnabled = uiState.defaultLauncherPromptEnabled,
                     versionName = readSettingsVersionName(),
@@ -359,6 +363,7 @@ fun SettingsScreen(
                     themeMode = uiState.themeMode,
                     textColor = uiState.textColor,
                     textSize = uiState.textSize,
+                    fontId = uiState.fontId,
                     accentColor = uiState.accentColor,
                     railSide = uiState.railSide,
                     scrubEdges = uiState.scrubEdges,
@@ -376,6 +381,7 @@ fun SettingsScreen(
                         onThemeModeSelected = viewModel::setThemeMode,
                         onTextColorSelected = viewModel::setTextColor,
                         onTextSizeChange = viewModel::setTextSize,
+                        onFontSelected = viewModel::setFont,
                         onAccentColorSelected = viewModel::setAccentColor,
                         onResetAppearance = viewModel::resetAppearance,
                         onResetCustomIcons = viewModel::resetCustomIcons,
@@ -402,6 +408,8 @@ fun SettingsScreen(
                 SettingsScreen.Search -> SearchSettingsScreen()
 
                 SettingsScreen.HiddenApps -> HiddenAppsScreen(viewModel = viewModel)
+
+                SettingsScreen.Licences -> LicencesScreen()
             }
         }
     }
@@ -423,6 +431,7 @@ fun SettingsMainScreen(
     toPopups: () -> Unit,
     toSearch: () -> Unit,
     toHiddenApps: () -> Unit,
+    toLicences: () -> Unit,
     onHidePrivateSpaceWhenLockedChange: (Boolean) -> Unit,
     defaultLauncherPromptEnabled: Boolean,
     versionName: String,
@@ -467,6 +476,14 @@ fun SettingsMainScreen(
                 summary = R.string.hidden_apps_summary,
                 icon = FontAwesomeIcons.Solid.EyeSlash,
                 onClick = toHiddenApps
+            )
+        }
+        item {
+            SettingsNavigationRow(
+                title = R.string.licences,
+                summary = R.string.licences_summary,
+                icon = FontAwesomeIcons.Solid.Certificate,
+                onClick = toLicences
             )
         }
         if (isPrivateSpaceAvailable) {
@@ -1632,6 +1649,7 @@ class SettingsAppearanceActions(
     val onThemeModeSelected: (ThemeMode) -> Unit,
     val onTextColorSelected: (TextColor) -> Unit,
     val onTextSizeChange: (TextSize) -> Unit,
+    val onFontSelected: (FontId) -> Unit,
     val onAccentColorSelected: (AccentColor) -> Unit,
     val onResetAppearance: () -> Unit,
     val onResetCustomIcons: () -> Unit,
@@ -1654,6 +1672,7 @@ fun SettingsAppearanceScreen(
     themeMode: ThemeMode?,
     textColor: TextColor?,
     textSize: TextSize?,
+    fontId: FontId?,
     accentColor: AccentColor,
     railSide: RailSide,
     scrubEdges: ScrubEdges,
@@ -1707,6 +1726,14 @@ fun SettingsAppearanceScreen(
                     TextSizeRow(
                         textSize = textSize,
                         onTextSizeChange = actions.onTextSizeChange
+                    )
+                }
+            }
+            if (fontId != null) {
+                item {
+                    FontRow(
+                        fontId = fontId,
+                        onFontSelected = actions.onFontSelected
                     )
                 }
             }

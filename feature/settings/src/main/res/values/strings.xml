@@ -28,8 +28,8 @@
     <string name="accent_colour_purple">Purple</string>
     <string name="reset_appearance">Reset appearance</string>
     <string name="reset_appearance_title">Reset appearance?</string>
-    <string name="reset_appearance_body">Theme mode, Accent colour, Text colour and Text size return to their defaults. Your Icon
-        pack, custom icons, names and other settings are kept.</string>
+    <string name="reset_appearance_body">Theme mode, Accent colour, Text colour, Text size and font settings return to their
+        defaults. Your Icon pack, custom icons, names and other settings are kept.</string>
     <string name="rotate_home">Rotate Home</string>
     <string name="rotate_home_forced_summary">Android always rotates large screens</string>
     <string name="app_list_order">App List order</string>
@@ -184,6 +184,12 @@
     <string name="version_unavailable">Version unavailable</string>
     <string name="hidden_apps">Hidden apps</string>
     <string name="hidden_apps_summary">Unhide apps you removed from the App List</string>
+    <string name="licences">Licences</string>
+    <string name="licences_summary">Bundled fonts and their licences</string>
+    <string name="bundled_fonts">Bundled fonts</string>
+    <string name="bundled_font_licence">%1$s\nLicensed under the %2$s.</string>
+    <string name="font">Font</string>
+    <string name="sil_open_font_licence" translatable="false">SIL Open Font License 1.1</string>
     <string name="unhide">Unhide</string>
     <string name="unhide_app">Unhide %1$s</string>
     <string name="no_hidden_apps">No hidden apps</string>

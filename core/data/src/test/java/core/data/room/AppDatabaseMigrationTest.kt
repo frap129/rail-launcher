@@ -1009,6 +1009,66 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
+    fun `adds the Font defaulting to the system font and keeps the other Appearance settings`() {
+        withDatabase(
+            name = "migration-40-41-test",
+            version = 40,
+            createTables = { db ->
+                db.createAppearanceSettingsRow(
+                    AppearanceSettingsColumn(
+                        name = AppearanceSettings.COLUMN_THEME_MODE,
+                        definition = "TEXT NOT NULL DEFAULT '${ThemeMode.DEFAULT_NAME}'",
+                        value = "'${ThemeMode.LIGHT.name}'"
+                    ),
+                    AppearanceSettingsColumn(
+                        name = AppearanceSettings.COLUMN_TEXT_COLOR,
+                        definition = "TEXT NOT NULL DEFAULT '${TextColor.DEFAULT_NAME}'",
+                        value = "'${TextColor.WHITE.name}'"
+                    ),
+                    AppearanceSettingsColumn(
+                        name = AppearanceSettings.COLUMN_TEXT_SIZE,
+                        definition = "INTEGER NOT NULL DEFAULT 100",
+                        value = "115"
+                    ),
+                    AppearanceSettingsColumn(
+                        name = AppearanceSettings.COLUMN_ACCENT_COLOR,
+                        definition = "INTEGER",
+                        value = "${TEST_ACCENT_COLOR.argb}"
+                    )
+                )
+            }
+        ) { db ->
+            MIGRATION_40_41.migrate(db)
+
+            assertEquals(
+                listOf(
+                    "id",
+                    AppearanceSettings.COLUMN_THEME_MODE,
+                    AppearanceSettings.COLUMN_TEXT_COLOR,
+                    AppearanceSettings.COLUMN_TEXT_SIZE,
+                    AppearanceSettings.COLUMN_ACCENT_COLOR,
+                    AppearanceSettings.COLUMN_FONT_ID
+                ),
+                db.columnNames(table = AppearanceSettings.TABLE_NAME)
+            )
+            assertEquals(
+                TableColumn(AppearanceSettings.COLUMN_FONT_ID, "TEXT", true, false),
+                db.tableColumns(table = AppearanceSettings.TABLE_NAME).last()
+            )
+            assertEquals("SYSTEM", db.fontId())
+            assertEquals(ThemeMode.LIGHT.name, db.themeMode())
+            assertEquals(TextColor.WHITE.name, db.textColor())
+            assertEquals(115, db.textSize())
+            assertEquals(TEST_ACCENT_COLOR.argb, db.accentColor())
+        }
+    }
+
+    @Test
+    fun `opens a version 40 database with Room after adding the Font`() {
+        assertOpensAfterMigration(version = 40)
+    }
+
+    @Test
     fun `opens a main database with Room after migrating it to the current version`() {
         assertOpensAfterMigration(version = SEARCH_ENTRIES_DATABASE_VERSION)
     }
@@ -1307,6 +1367,8 @@ private fun SupportSQLiteDatabase.textColor(): String =
     appearanceColumnValue(column = AppearanceSettings.COLUMN_TEXT_COLOR) { getString(0) }
 
 private fun SupportSQLiteDatabase.textSize(): Int = appearanceColumnValue(column = AppearanceSettings.COLUMN_TEXT_SIZE) { getInt(0) }
+
+private fun SupportSQLiteDatabase.fontId(): String = appearanceColumnValue(column = AppearanceSettings.COLUMN_FONT_ID) { getString(0) }
 
 private fun SupportSQLiteDatabase.accentColor(): Int? =
     query("SELECT ${AppearanceSettings.COLUMN_ACCENT_COLOR} FROM ${AppearanceSettings.TABLE_NAME}").use { cursor ->

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import core.data.appearance.AccentColor
 import core.data.appearance.AppearanceSettings
+import core.data.appearance.FontId
 import core.data.appearance.IAppearanceSettingsRepository
 import core.data.appearance.TextColor
 import core.data.appearance.TextSize
@@ -44,7 +45,8 @@ enum class SettingsScreen(val key: String) {
     Widgets("widgets"),
     Popups(POPUPS_SETTINGS_KEY),
     Search(SEARCH_SETTINGS_KEY),
-    HiddenApps("hidden_apps")
+    HiddenApps("hidden_apps"),
+    Licences("licences")
 }
 
 data class SettingsUiState(
@@ -53,6 +55,7 @@ data class SettingsUiState(
     val themeMode: ThemeMode?,
     val textColor: TextColor?,
     val textSize: TextSize?,
+    val fontId: FontId?,
     val accentColor: AccentColor,
     val hidePrivateSpaceWhenLocked: Boolean,
     val isPrivateSpaceAvailable: Boolean,
@@ -95,6 +98,7 @@ private fun Settings.toSettingsUiState(
     themeMode = appearanceSettings?.themeMode,
     textColor = appearanceSettings?.textColor,
     textSize = appearanceSettings?.textSize,
+    fontId = appearanceSettings?.fontId,
     accentColor = appearanceSettings?.accentColor ?: AccentColor.MaterialYou,
     hidePrivateSpaceWhenLocked = hidePrivateSpaceWhenLocked,
     isPrivateSpaceAvailable = isPrivateSpaceAvailable,
@@ -210,6 +214,13 @@ class SettingsViewModel(
     fun setTextSize(textSize: TextSize) {
         viewModelScope.launchLogged(message = "Failed to store the Text size") {
             appearanceSettingsRepository.setTextSize(textSize)
+        }
+    }
+
+    /** Persists the Font Rail draws its text in, or the system font. */
+    fun setFont(fontId: FontId) {
+        viewModelScope.launchLogged(message = "Failed to store the Font") {
+            appearanceSettingsRepository.setFont(fontId)
         }
     }
 
