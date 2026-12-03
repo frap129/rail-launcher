@@ -268,8 +268,20 @@ _Avoid_: Theme settings, look settings
 The Appearance setting that chooses Rail's light or dark colour scheme: follow the system, always light, or always dark. It defaults to always dark, matching Rail's look before the setting existed, and applies live.
 _Avoid_: Dark mode, theme (alone)
 
+**Accent colour**:
+The Appearance setting that replaces the wallpaper scheme's accent roles with a colour the user picks from a palette or enters as a six-digit hex value. It is stored as opaque ARGB, defaults to Material You, and applies live.
+_Avoid_: Theme colour, highlight colour, primary colour
+
+**Accent colour palette**:
+The named colours the Accent colour dialog offers alongside Material You and the hex field.
+_Avoid_: Swatches, colour grid
+
+**Material You**:
+The wallpaper-derived colour scheme Rail uses while the Accent colour is Material You, which follows the wallpaper in both light and dark modes.
+_Avoid_: Dynamic colour, Monet
+
 **Reset appearance**:
-The Appearance settings action that restores the Theme mode to its default, while keeping the Icon pack, Custom icons, names and every other setting on the Appearance screen.
+The Appearance settings action that restores the Theme mode and Accent colour to their defaults, while keeping the Icon pack, Custom icons, names and every other setting on the Appearance screen.
 _Avoid_: Reset theme, restore look
 
 **Rotate Home**:

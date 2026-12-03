@@ -6,10 +6,24 @@
     <string name="theme_mode_system">Follow the system</string>
     <string name="theme_mode_light">Always light</string>
     <string name="theme_mode_dark">Always dark</string>
+    <string name="accent_colour">Accent colour</string>
+    <string name="accent_colour_material_you">Material You</string>
+    <string name="accent_colour_material_you_summary">Follow the wallpaper</string>
+    <string name="accent_colour_palette">Palette</string>
+    <string name="accent_colour_hex">Hex colour</string>
+    <string name="accent_colour_hex_invalid">Enter a hex colour like #4CAF50</string>
+    <string name="accent_colour_red">Red</string>
+    <string name="accent_colour_orange">Orange</string>
+    <string name="accent_colour_yellow">Yellow</string>
+    <string name="accent_colour_green">Green</string>
+    <string name="accent_colour_teal">Teal</string>
+    <string name="accent_colour_blue">Blue</string>
+    <string name="accent_colour_indigo">Indigo</string>
+    <string name="accent_colour_purple">Purple</string>
     <string name="reset_appearance">Reset appearance</string>
     <string name="reset_appearance_title">Reset appearance?</string>
-    <string name="reset_appearance_body">Theme mode returns to its default. Your Icon pack, custom icons, names and other settings
-        are kept.</string>
+    <string name="reset_appearance_body">Theme mode and Accent colour return to their defaults. Your Icon pack, custom icons, names
+        and other settings are kept.</string>
     <string name="rotate_home">Rotate Home</string>
     <string name="rotate_home_forced_summary">Android always rotates large screens</string>
     <string name="app_list_order">App List order</string>

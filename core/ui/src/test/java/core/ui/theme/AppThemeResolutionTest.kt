@@ -7,9 +7,14 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
+import core.data.appearance.AccentColor
+import core.data.appearance.AccentColorPalette
 import core.data.appearance.AppearanceSettings
 import core.data.appearance.ThemeMode
+import core.data.testing.TEST_ACCENT_COLOR
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppThemeResolutionTest {
@@ -41,14 +46,93 @@ class AppThemeResolutionTest {
     }
 
     @Test
+    fun `follows the wallpaper while the Accent colour is Material You`() {
+        val actualAppearance: ResolvedAppearance = resolve(themeMode = ThemeMode.DARK, isSystemDark = false)
+
+        assertEquals(wallpaperDarkColorScheme.primary, actualAppearance.colorScheme.primary)
+    }
+
+    @Test
+    fun `uses the Accent colour for the accent roles instead of the wallpaper colours`() {
+        val actualColorScheme: ColorScheme = resolve(
+            themeMode = ThemeMode.DARK,
+            isSystemDark = false,
+            accentColor = TEST_ACCENT_COLOR
+        ).colorScheme
+        val expectedAccentColor: Color = Color(TEST_ACCENT_COLOR.argb)
+
+        assertEquals(expectedAccentColor, actualColorScheme.surfaceTint)
+        assertNotEquals(wallpaperDarkColorScheme.primary, actualColorScheme.primary)
+        assertNotEquals(wallpaperDarkColorScheme.secondary, actualColorScheme.secondary)
+        assertNotEquals(wallpaperDarkColorScheme.tertiary, actualColorScheme.tertiary)
+        assertNotEquals(wallpaperDarkColorScheme.inversePrimary, actualColorScheme.inversePrimary)
+        assertTrue(actualColorScheme.inversePrimary.contrastRatio(actualColorScheme.inverseSurface) >= 4.5f)
+    }
+
+    @Test
+    fun `raises a light Accent colour to the minimum contrast on a light surface`() {
+        val inputAccentColors: List<AccentColor.Custom> = listOf(AccentColorPalette.orange, AccentColorPalette.yellow)
+
+        val actualColorSchemes: List<ColorScheme> = inputAccentColors.map { accentColor ->
+            resolve(themeMode = ThemeMode.LIGHT, isSystemDark = false, accentColor = accentColor).colorScheme
+        }
+
+        actualColorSchemes.forEach { actualColorScheme ->
+            assertTrue(actualColorScheme.primary.contrastRatio(actualColorScheme.surface) >= 4.5f)
+            assertTrue(actualColorScheme.primary.contrastRatio(actualColorScheme.surfaceContainerHigh) >= 4.5f)
+            assertTrue(actualColorScheme.primary.contrastRatio(actualColorScheme.surfaceContainerHighest) >= 4.5f)
+            assertTrue(actualColorScheme.secondary.contrastRatio(actualColorScheme.surface) >= 4.5f)
+            assertTrue(actualColorScheme.tertiary.contrastRatio(actualColorScheme.surface) >= 4.5f)
+            assertEquals(Color.White, actualColorScheme.onPrimary)
+            assertTrue(actualColorScheme.onPrimary.contrastRatio(actualColorScheme.primary) >= 4.5f)
+        }
+    }
+
+    @Test
+    fun `keeps an Accent colour that already reads on the light surface`() {
+        val inputAccentColor: AccentColor.Custom = AccentColorPalette.indigo
+        val expectedAccentColor: Color = Color(inputAccentColor.argb)
+
+        val actualColorScheme: ColorScheme = resolve(
+            themeMode = ThemeMode.LIGHT,
+            isSystemDark = false,
+            accentColor = inputAccentColor
+        ).colorScheme
+
+        assertEquals(expectedAccentColor, actualColorScheme.primary)
+        assertEquals(expectedAccentColor, actualColorScheme.secondary)
+        assertEquals(expectedAccentColor, actualColorScheme.tertiary)
+    }
+
+    @Test
+    fun `raises a dark Accent colour to the minimum contrast on a dark surface`() {
+        val inputAccentColor: AccentColor.Custom = AccentColorPalette.indigo
+
+        val actualColorScheme: ColorScheme = resolve(
+            themeMode = ThemeMode.DARK,
+            isSystemDark = true,
+            accentColor = inputAccentColor
+        ).colorScheme
+
+        assertNotEquals(Color(inputAccentColor.argb), actualColorScheme.primary)
+        assertTrue(actualColorScheme.primary.contrastRatio(actualColorScheme.surface) >= 4.5f)
+        assertEquals(Color.Black, actualColorScheme.onPrimary)
+        assertTrue(actualColorScheme.onPrimary.contrastRatio(actualColorScheme.primary) >= 4.5f)
+    }
+
+    @Test
     fun `applies the provided typography`() {
         val actualAppearance: ResolvedAppearance = resolve(themeMode = ThemeMode.DARK, isSystemDark = false)
 
         assertEquals(inputTypography, actualAppearance.typography)
     }
 
-    private fun resolve(themeMode: ThemeMode, isSystemDark: Boolean): ResolvedAppearance = resolveAppearance(
-        appearanceSettings = AppearanceSettings(themeMode = themeMode),
+    private fun resolve(
+        themeMode: ThemeMode,
+        isSystemDark: Boolean,
+        accentColor: AccentColor = AccentColor.MaterialYou
+    ): ResolvedAppearance = resolveAppearance(
+        appearanceSettings = AppearanceSettings(themeMode = themeMode).withAccentColor(accentColor),
         isSystemDark = isSystemDark,
         wallpaperLightColorScheme = wallpaperLightColorScheme,
         wallpaperDarkColorScheme = wallpaperDarkColorScheme,

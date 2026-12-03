@@ -15,6 +15,9 @@ interface IAppearanceSettingsRepository {
     /** Stores the Theme mode that chooses the light or dark colour scheme. */
     suspend fun setThemeMode(themeMode: ThemeMode)
 
+    /** Stores the Accent colour, or Material You to follow the wallpaper. */
+    suspend fun setAccentColor(accentColor: AccentColor)
+
     /** Restores Rail's Appearance settings to their defaults, keeping the Icon pack, custom icons, names and every other setting. */
     suspend fun reset()
 }

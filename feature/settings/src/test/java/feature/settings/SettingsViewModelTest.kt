@@ -1,6 +1,7 @@
 package feature.settings
 
 import app.cash.turbine.test
+import core.data.appearance.AccentColor
 import core.data.appearance.AppearanceSettings
 import core.data.appearance.IAppearanceSettingsRepository
 import core.data.appearance.ThemeMode
@@ -18,6 +19,7 @@ import core.data.profiles.ProfileKind
 import core.data.search.IStoppedSuggestionRepository
 import core.data.testing.MainDispatcherRule
 import core.data.testing.PRIVATE_USER_ID
+import core.data.testing.TEST_ACCENT_COLOR
 import core.data.testing.TEST_CUSTOM_SEARCH_ENGINE_TEMPLATE
 import core.data.testing.TEST_SDK
 import core.data.testing.TimberLogRecorder
@@ -189,6 +191,45 @@ class SettingsViewModelTest {
         viewModel.setThemeMode(ThemeMode.LIGHT)
 
         coVerify(exactly = 1) { mockAppearanceSettingsRepository.setThemeMode(ThemeMode.LIGHT) }
+    }
+
+    @Test
+    fun `exposes the stored Accent colour`() = runTest {
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock(
+                settings = AppearanceSettings().withAccentColor(TEST_ACCENT_COLOR)
+            )
+        )
+
+        viewModel.uiState.test {
+            assertEquals(TEST_ACCENT_COLOR, expectMostRecentItem().accentColor)
+        }
+    }
+
+    @Test
+    fun `persists the chosen Accent colour`() = runTest {
+        val mockAppearanceSettingsRepository: IAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock()
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockAppearanceSettingsRepository = mockAppearanceSettingsRepository
+        )
+
+        viewModel.setAccentColor(TEST_ACCENT_COLOR)
+
+        coVerify(exactly = 1) { mockAppearanceSettingsRepository.setAccentColor(TEST_ACCENT_COLOR) }
+    }
+
+    @Test
+    fun `restores Material You by choosing it`() = runTest {
+        val mockAppearanceSettingsRepository: IAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock(
+            settings = AppearanceSettings().withAccentColor(TEST_ACCENT_COLOR)
+        )
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockAppearanceSettingsRepository = mockAppearanceSettingsRepository
+        )
+
+        viewModel.setAccentColor(AccentColor.MaterialYou)
+
+        coVerify(exactly = 1) { mockAppearanceSettingsRepository.setAccentColor(AccentColor.MaterialYou) }
     }
 
     @Test

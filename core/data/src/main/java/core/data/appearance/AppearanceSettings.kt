@@ -9,11 +9,26 @@ import androidx.room.PrimaryKey
 data class AppearanceSettings(
     @PrimaryKey val id: Int = 0,
     @ColumnInfo(name = AppearanceSettings.COLUMN_THEME_MODE, defaultValue = ThemeMode.DEFAULT_NAME)
-    val themeMode: ThemeMode = ThemeMode.DEFAULT
+    val themeMode: ThemeMode = ThemeMode.DEFAULT,
+    @ColumnInfo(name = AppearanceSettings.COLUMN_ACCENT_COLOR)
+    internal val storedAccentColor: AccentColor? = null
 ) {
+    /** The chosen Accent colour, with Material You when none is stored. */
+    val accentColor: AccentColor
+        get() = storedAccentColor ?: AccentColor.MaterialYou
+
+    /** A copy of these settings with [accentColor] stored as its ARGB, or Material You when it is Material You. */
+    fun withAccentColor(accentColor: AccentColor): AppearanceSettings = copy(
+        storedAccentColor = when (accentColor) {
+            AccentColor.MaterialYou -> null
+            is AccentColor.Custom -> accentColor
+        }
+    )
+
     companion object {
         const val TABLE_NAME: String = "appearance_settings"
         const val COLUMN_THEME_MODE: String = "theme_mode"
+        const val COLUMN_ACCENT_COLOR: String = "accent_color"
     }
 }
 

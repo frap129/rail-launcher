@@ -13,7 +13,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -30,9 +32,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -69,6 +76,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -76,6 +84,10 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -103,7 +115,11 @@ import compose.icons.fontawesomeicons.solid.Palette
 import compose.icons.fontawesomeicons.solid.Search
 import compose.icons.fontawesomeicons.solid.Th
 import compose.icons.fontawesomeicons.solid.TrashAlt
+import core.data.appearance.AccentColor
+import core.data.appearance.AccentColorPalette
 import core.data.appearance.ThemeMode
+import core.data.appearance.formatAccentColorHex
+import core.data.appearance.parseAccentColorHex
 import core.data.calendar.CalendarInfo
 import core.data.calendar.ICalendarPermissionGate
 import core.data.icons.model.IconPack
@@ -137,12 +153,14 @@ import core.ui.composables.SettingsSwitchDependency
 import core.ui.composables.SettingsSwitchRow
 import core.ui.composables.SingleChoiceDialog
 import core.ui.composables.SingleChoiceOption
+import core.ui.composables.SingleChoiceRow
 import core.ui.composables.SingleChoiceSettingsRow
 import core.ui.composables.WarningRow
 import core.ui.composables.rememberPermissionRequestState
 import core.ui.composables.settingsContentPadding
 import core.ui.composables.sheetContainerColor
 import core.ui.layout.isRotationForced
+import core.ui.layout.minTouchTargetSize
 import core.ui.layout.resolveRotateHome
 import core.ui.model.data.Destination
 import core.ui.model.data.HOME_ADD_WIDGET_REQUEST_KEY
@@ -185,6 +203,23 @@ private const val STACKS_SECTION_ROWS = 3
 private val exclusionsHeaderStartPadding: Dp = 4.dp
 private val exclusionsHeaderPadding: Dp = 8.dp
 private val exclusionsAppIconSize: Dp = 40.dp
+private val accentColorSwatchPadding: Dp = 4.dp
+private val accentColorSwatchGap: Dp = 8.dp
+private val accentColorSwatchBorderWidth: Dp = 2.dp
+private const val ACCENT_COLOR_SWATCHES_PER_ROW: Int = 4
+
+private data class AccentColorSwatch(val color: AccentColor.Custom, @StringRes val label: Int)
+
+private val accentColorSwatches: List<AccentColorSwatch> = listOf(
+    AccentColorSwatch(color = AccentColorPalette.red, label = R.string.accent_colour_red),
+    AccentColorSwatch(color = AccentColorPalette.orange, label = R.string.accent_colour_orange),
+    AccentColorSwatch(color = AccentColorPalette.yellow, label = R.string.accent_colour_yellow),
+    AccentColorSwatch(color = AccentColorPalette.green, label = R.string.accent_colour_green),
+    AccentColorSwatch(color = AccentColorPalette.teal, label = R.string.accent_colour_teal),
+    AccentColorSwatch(color = AccentColorPalette.blue, label = R.string.accent_colour_blue),
+    AccentColorSwatch(color = AccentColorPalette.indigo, label = R.string.accent_colour_indigo),
+    AccentColorSwatch(color = AccentColorPalette.purple, label = R.string.accent_colour_purple)
+)
 
 private fun mediaSectionIndex(appWidgetCount: Int): Int = WIDGET_AREA_SECTION_ROWS +
     HEADER_SECTION_ROWS +
@@ -316,6 +351,7 @@ fun SettingsScreen(
                     iconPacks = uiState.iconPacks,
                     selectedIconPack = uiState.selectedIconPack,
                     themeMode = uiState.themeMode,
+                    accentColor = uiState.accentColor,
                     railSide = uiState.railSide,
                     scrubEdges = uiState.scrubEdges,
                     appListOrder = uiState.appListOrder,
@@ -330,6 +366,7 @@ fun SettingsScreen(
                     actions = SettingsAppearanceActions(
                         onIconPackSelected = { iconPack -> viewModel.setIconPack(iconPack) },
                         onThemeModeSelected = viewModel::setThemeMode,
+                        onAccentColorSelected = viewModel::setAccentColor,
                         onResetAppearance = viewModel::resetAppearance,
                         onResetCustomIcons = viewModel::resetCustomIcons,
                         onAppListOrderSelected = viewModel::setAppListOrder,
@@ -1550,6 +1587,7 @@ private fun displayMaxOffsetDp(context: Context): Int {
 class SettingsAppearanceActions(
     val onIconPackSelected: (IconPack) -> Unit,
     val onThemeModeSelected: (ThemeMode) -> Unit,
+    val onAccentColorSelected: (AccentColor) -> Unit,
     val onResetAppearance: () -> Unit,
     val onResetCustomIcons: () -> Unit,
     val onAppListOrderSelected: (AppListOrder) -> Unit,
@@ -1569,6 +1607,7 @@ fun SettingsAppearanceScreen(
     iconPacks: Set<IconPack>,
     selectedIconPack: IconPack,
     themeMode: ThemeMode?,
+    accentColor: AccentColor,
     railSide: RailSide,
     scrubEdges: ScrubEdges,
     appListOrder: AppListOrder,
@@ -1597,6 +1636,12 @@ fun SettingsAppearanceScreen(
                 ThemeModeRow(
                     themeMode = themeMode,
                     onThemeModeSelected = actions.onThemeModeSelected
+                )
+            }
+            item {
+                AccentColorRow(
+                    accentColor = accentColor,
+                    onAccentColorSelected = actions.onAccentColorSelected
                 )
             }
         }
@@ -1708,6 +1753,144 @@ fun SettingsAppearanceScreen(
             )
         }
     }
+}
+
+@Composable
+private fun AccentColorRow(accentColor: AccentColor, onAccentColorSelected: (AccentColor) -> Unit) {
+    var showDialog: Boolean by remember { mutableStateOf(false) }
+    val customAccentColor: AccentColor.Custom? = accentColor as? AccentColor.Custom
+    val swatch: AccentColorSwatch? = accentColorSwatches.find { candidate -> candidate.color == customAccentColor }
+    val value: String = when {
+        customAccentColor == null -> stringResource(R.string.accent_colour_material_you)
+        swatch != null -> stringResource(swatch.label)
+        else -> formatAccentColorHex(customAccentColor)
+    }
+    SettingsActionRow(
+        title = stringResource(R.string.accent_colour),
+        value = value,
+        onClick = { showDialog = true }
+    )
+    if (showDialog) {
+        AccentColorDialog(
+            accentColor = accentColor,
+            onAccentColorSelected = onAccentColorSelected,
+            onDismiss = { showDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun AccentColorDialog(accentColor: AccentColor, onAccentColorSelected: (AccentColor) -> Unit, onDismiss: () -> Unit) {
+    var hexText: String by remember(accentColor) {
+        mutableStateOf((accentColor as? AccentColor.Custom)?.let(::formatAccentColorHex).orEmpty())
+    }
+    var isHexInvalid: Boolean by remember { mutableStateOf(false) }
+    val selectAccentColor: (AccentColor) -> Unit = { selectedAccentColor ->
+        isHexInvalid = false
+        onAccentColorSelected(selectedAccentColor)
+    }
+    val applyHexAndDismiss: () -> Unit = {
+        val parsedAccentColor: AccentColor.Custom? = parseAccentColorHex(hexText)
+        when {
+            hexText.isBlank() -> onDismiss()
+
+            parsedAccentColor == null -> isHexInvalid = true
+
+            else -> {
+                selectAccentColor(parsedAccentColor)
+                onDismiss()
+            }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.accent_colour)) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                MaterialYouAccentColorRow(
+                    isSelected = accentColor == AccentColor.MaterialYou,
+                    onClick = { selectAccentColor(AccentColor.MaterialYou) }
+                )
+                Text(
+                    text = stringResource(R.string.accent_colour_palette),
+                    modifier = Modifier.padding(top = settingsContentPadding, bottom = accentColorSwatchGap),
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(accentColorSwatchGap)) {
+                    accentColorSwatches.chunked(ACCENT_COLOR_SWATCHES_PER_ROW).forEach { rowSwatches ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(accentColorSwatchGap)) {
+                            rowSwatches.forEach { swatch ->
+                                AccentColorSwatchBox(
+                                    swatch = swatch,
+                                    isSelected = swatch.color == accentColor,
+                                    onClick = { selectAccentColor(swatch.color) }
+                                )
+                            }
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = hexText,
+                    onValueChange = { text ->
+                        hexText = text
+                        isHexInvalid = false
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = settingsContentPadding),
+                    label = { Text(stringResource(R.string.accent_colour_hex)) },
+                    isError = isHexInvalid,
+                    supportingText = if (isHexInvalid) {
+                        {
+                            Text(
+                                text = stringResource(R.string.accent_colour_hex_invalid),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { applyHexAndDismiss() })
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = applyHexAndDismiss) {
+                Text(stringResource(CoreUiR.string.done))
+            }
+        }
+    )
+}
+
+@Composable
+private fun MaterialYouAccentColorRow(isSelected: Boolean, onClick: () -> Unit) {
+    SingleChoiceRow(isSelected = isSelected, onClick = onClick) {
+        Text(stringResource(R.string.accent_colour_material_you))
+        Text(
+            text = stringResource(R.string.accent_colour_material_you_summary),
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+}
+
+@Composable
+private fun AccentColorSwatchBox(swatch: AccentColorSwatch, isSelected: Boolean, onClick: () -> Unit) {
+    val label: String = stringResource(swatch.label)
+    val selectionModifier: Modifier = if (isSelected) {
+        Modifier.border(width = accentColorSwatchBorderWidth, color = MaterialTheme.colorScheme.onSurface, shape = CircleShape)
+    } else {
+        Modifier
+    }
+    Box(
+        modifier = Modifier
+            .size(minTouchTargetSize)
+            .selectable(selected = isSelected, role = Role.RadioButton, onClick = onClick)
+            .semantics { contentDescription = label }
+            .padding(accentColorSwatchPadding)
+            .clip(CircleShape)
+            .background(color = Color(swatch.color.argb))
+            .then(selectionModifier)
+    )
 }
 
 @Composable

@@ -286,6 +286,17 @@ val MIGRATION_36_37: Migration = object : Migration(36, 37) {
     }
 }
 
+/** Adds the Accent colour to the Appearance settings, leaving it unset so Material You follows the wallpaper. */
+val MIGRATION_37_38: Migration = object : Migration(37, 38) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.addColumn(
+            table = AppearanceSettings.TABLE_NAME,
+            column = AppearanceSettings.COLUMN_ACCENT_COLOR,
+            definition = "INTEGER"
+        )
+    }
+}
+
 /** Every migration Rail applies, so [core.data.room.AppDatabase] can open any database Rail shipped. */
 val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_11_12,
@@ -313,7 +324,8 @@ val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_33_34,
     MIGRATION_34_35,
     MIGRATION_35_36,
-    MIGRATION_36_37
+    MIGRATION_36_37,
+    MIGRATION_37_38
 )
 
 /** Adds [column] to [table] with [definition], keeping every other column. */

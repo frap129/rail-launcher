@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -167,6 +168,27 @@ fun <T> SingleChoiceSettingsRow(title: String, value: String, selected: T, optio
     }
 }
 
+/** One selectable row in a single-choice dialog, with a RadioButton before [content]. */
+@Composable
+fun SingleChoiceRow(
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .selectable(selected = isSelected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .padding(vertical = singleChoiceRowVerticalPadding),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(selected = isSelected, onClick = null, enabled = enabled)
+        Column(modifier = Modifier.padding(start = settingsContentPadding), content = content)
+    }
+}
+
 @Composable
 fun <T> SingleChoiceDialog(title: String, options: List<SingleChoiceOption<T>>, selected: T, onSelect: (T) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
@@ -175,20 +197,12 @@ fun <T> SingleChoiceDialog(title: String, options: List<SingleChoiceOption<T>>, 
         text = {
             Column {
                 options.forEach { option ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectable(
-                                selected = option.value == selected,
-                                enabled = option.enabled,
-                                role = Role.RadioButton,
-                                onClick = { onSelect(option.value) }
-                            )
-                            .padding(vertical = singleChoiceRowVerticalPadding),
-                        verticalAlignment = Alignment.CenterVertically
+                    SingleChoiceRow(
+                        isSelected = option.value == selected,
+                        enabled = option.enabled,
+                        onClick = { onSelect(option.value) }
                     ) {
-                        RadioButton(selected = option.value == selected, onClick = null, enabled = option.enabled)
-                        Text(text = option.label, modifier = Modifier.padding(start = settingsContentPadding))
+                        Text(text = option.label)
                     }
                 }
             }

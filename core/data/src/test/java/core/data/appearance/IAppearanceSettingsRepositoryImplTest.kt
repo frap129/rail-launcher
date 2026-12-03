@@ -7,6 +7,7 @@ import core.data.prefs.Settings
 import core.data.room.dao.AppearanceSettingsDao
 import core.data.room.dao.SettingsDao
 import core.data.testing.InMemoryDatabaseTest
+import core.data.testing.TEST_ACCENT_COLOR
 import core.data.testing.TEST_ICON_PACK_PACKAGE
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -34,6 +35,15 @@ class IAppearanceSettingsRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
+    fun `defaults the Accent colour to Material You`() = databaseTest {
+        val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
+
+        val actualSettings: AppearanceSettings = repository.appearanceSettings.first()
+
+        assertEquals(AccentColor.MaterialYou, actualSettings.accentColor)
+    }
+
+    @Test
     fun `stores the chosen Theme mode`() = databaseTest {
         val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
 
@@ -44,10 +54,35 @@ class IAppearanceSettingsRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
+    fun `stores the chosen Accent colour`() = databaseTest {
+        val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
+
+        repository.setAccentColor(TEST_ACCENT_COLOR)
+
+        val actualSettings: AppearanceSettings =
+            awaitAppearanceSettings { settings -> settings.accentColor == TEST_ACCENT_COLOR }
+        assertEquals(TEST_ACCENT_COLOR, actualSettings.accentColor)
+    }
+
+    @Test
+    fun `clears the Accent colour back to Material You`() = databaseTest {
+        val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
+        repository.setAccentColor(TEST_ACCENT_COLOR)
+
+        repository.setAccentColor(AccentColor.MaterialYou)
+
+        val actualSettings: AppearanceSettings =
+            awaitAppearanceSettings { settings -> settings.accentColor == AccentColor.MaterialYou }
+        assertEquals(AccentColor.MaterialYou, actualSettings.accentColor)
+    }
+
+    @Test
     fun `reset restores only the Appearance settings and keeps every other setting`() = databaseTest {
         val appearanceSettingsDao: AppearanceSettingsDao = database.getAppearanceSettingsDao()
         val settingsDao: SettingsDao = database.getSettingsDao()
-        appearanceSettingsDao.upsert(AppearanceSettings(themeMode = ThemeMode.LIGHT))
+        appearanceSettingsDao.upsert(
+            AppearanceSettings(themeMode = ThemeMode.LIGHT).withAccentColor(TEST_ACCENT_COLOR)
+        )
         val inputSettings: Settings = Settings(
             iconPack = TEST_ICON_PACK_PACKAGE,
             scrubEdges = ScrubEdges.START,

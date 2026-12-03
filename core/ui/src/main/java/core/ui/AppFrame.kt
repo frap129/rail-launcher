@@ -15,7 +15,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.navigation.NavBackStackEntry
@@ -37,6 +36,7 @@ import core.ui.model.data.LauncherSignal
 import core.ui.model.data.LauncherSignalRequest
 import core.ui.model.data.narrowSearchToHome
 import core.ui.theme.AppTheme
+import core.ui.theme.isDarkSurface
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
@@ -44,8 +44,6 @@ import kotlinx.coroutines.flow.map
 import org.koin.androidx.compose.KoinAndroidContext
 import org.koin.compose.koinInject
 import org.koin.core.annotation.KoinExperimentalAPI
-
-private const val DARK_SURFACE_LUMINANCE_THRESHOLD: Float = 0.5f
 
 /** Resolves Home or onboarding from the stored completion preference. */
 internal fun resolveStartDestination(isOnboardingCompleted: Boolean, onboardingRoute: String, homeRoute: String): String =
@@ -95,7 +93,7 @@ fun App(
         ?.isWallpaperBacked ?: false
     val currentOnDestinationChanged by rememberUpdatedState(onDestinationChanged)
     AppTheme {
-        val isSurfaceDark: Boolean = MaterialTheme.colorScheme.surface.luminance() < DARK_SURFACE_LUMINANCE_THRESHOLD
+        val isSurfaceDark: Boolean = MaterialTheme.colorScheme.surface.isDarkSurface()
         val currentRoute: String? = currentBackStackEntry?.destination?.route
         LaunchedEffect(currentBackStackEntry, isSurfaceDark) {
             if (currentBackStackEntry != null) {

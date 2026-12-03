@@ -2,6 +2,7 @@ package core.data.room
 
 import android.content.ComponentName
 import androidx.room.TypeConverter
+import core.data.appearance.AccentColor
 import core.data.appearance.ThemeMode
 import core.data.icons.model.CustomIcon
 import core.data.icons.model.Icon
@@ -57,6 +58,15 @@ class Converters {
 
     @TypeConverter
     fun fromStringToThemeMode(mode: String): ThemeMode = parseStoredEnum(name = mode, default = ThemeMode.DEFAULT)
+
+    @TypeConverter
+    fun fromAccentColorToInt(accentColor: AccentColor?): Int? = when (accentColor) {
+        null, AccentColor.MaterialYou -> null
+        is AccentColor.Custom -> accentColor.argb
+    }
+
+    @TypeConverter
+    fun fromIntToAccentColor(argb: Int?): AccentColor? = argb?.let(AccentColor::Custom)
 
     @TypeConverter
     fun fromWidgetKindToString(kind: WidgetKind): String = kind.name
