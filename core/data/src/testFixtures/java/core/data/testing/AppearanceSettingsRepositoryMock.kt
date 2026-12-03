@@ -4,6 +4,7 @@ import core.data.appearance.AccentColor
 import core.data.appearance.AppearanceSettings
 import core.data.appearance.IAppearanceSettingsRepository
 import core.data.appearance.TextColor
+import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
 import io.mockk.coEvery
 import io.mockk.every
@@ -25,6 +26,10 @@ fun createAppearanceSettingsRepositoryMock(
     coEvery { mockAppearanceSettingsRepository.setTextColor(any()) } coAnswers {
         val textColor: TextColor = firstArg()
         settingsFlow.value = settingsFlow.value.copy(textColor = textColor)
+    }
+    coEvery { mockAppearanceSettingsRepository.setTextSize(any()) } coAnswers {
+        val textSize: TextSize = firstArg()
+        settingsFlow.value = settingsFlow.value.copy(textSize = textSize)
     }
     coEvery { mockAppearanceSettingsRepository.setAccentColor(any()) } coAnswers {
         val accentColor: AccentColor = firstArg()

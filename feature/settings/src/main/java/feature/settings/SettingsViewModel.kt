@@ -6,6 +6,7 @@ import core.data.appearance.AccentColor
 import core.data.appearance.AppearanceSettings
 import core.data.appearance.IAppearanceSettingsRepository
 import core.data.appearance.TextColor
+import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
 import core.data.icons.IIconRepository
 import core.data.icons.model.IconPack
@@ -51,6 +52,7 @@ data class SettingsUiState(
     val selectedIconPack: IconPack,
     val themeMode: ThemeMode?,
     val textColor: TextColor?,
+    val textSize: TextSize?,
     val accentColor: AccentColor,
     val hidePrivateSpaceWhenLocked: Boolean,
     val isPrivateSpaceAvailable: Boolean,
@@ -92,6 +94,7 @@ private fun Settings.toSettingsUiState(
     selectedIconPack = selectedIconPack,
     themeMode = appearanceSettings?.themeMode,
     textColor = appearanceSettings?.textColor,
+    textSize = appearanceSettings?.textSize,
     accentColor = appearanceSettings?.accentColor ?: AccentColor.MaterialYou,
     hidePrivateSpaceWhenLocked = hidePrivateSpaceWhenLocked,
     isPrivateSpaceAvailable = isPrivateSpaceAvailable,
@@ -200,6 +203,13 @@ class SettingsViewModel(
     fun setTextColor(textColor: TextColor) {
         viewModelScope.launchLogged(message = "Failed to store the Text colour") {
             appearanceSettingsRepository.setTextColor(textColor)
+        }
+    }
+
+    /** Persists the Text size that scales Rail's text over the system font size. */
+    fun setTextSize(textSize: TextSize) {
+        viewModelScope.launchLogged(message = "Failed to store the Text size") {
+            appearanceSettingsRepository.setTextSize(textSize)
         }
     }
 

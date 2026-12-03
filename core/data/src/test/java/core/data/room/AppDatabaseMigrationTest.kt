@@ -1,12 +1,14 @@
 package core.data.room
 
 import android.content.Context
+import android.database.Cursor
 import androidx.room.Room
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import core.data.appearance.AppearanceSettings
+import core.data.appearance.TextColor
 import core.data.appearance.ThemeMode
 import core.data.favorites.FavoriteRecord
 import core.data.folders.FolderRecord
@@ -878,13 +880,12 @@ class AppDatabaseMigrationTest {
             name = "migration-37-38-test",
             version = 37,
             createTables = { db ->
-                db.execSQL(
-                    "CREATE TABLE ${AppearanceSettings.TABLE_NAME} (id INTEGER NOT NULL, " +
-                        "${AppearanceSettings.COLUMN_THEME_MODE} TEXT NOT NULL DEFAULT '${ThemeMode.DEFAULT_NAME}', PRIMARY KEY(id))"
-                )
-                db.execSQL(
-                    "INSERT INTO ${AppearanceSettings.TABLE_NAME} (id, ${AppearanceSettings.COLUMN_THEME_MODE}) " +
-                        "VALUES (0, '${ThemeMode.LIGHT.name}')"
+                db.createAppearanceSettingsRow(
+                    AppearanceSettingsColumn(
+                        name = AppearanceSettings.COLUMN_THEME_MODE,
+                        definition = "TEXT NOT NULL DEFAULT '${ThemeMode.DEFAULT_NAME}'",
+                        value = "'${ThemeMode.LIGHT.name}'"
+                    )
                 )
             }
         ) { db ->
@@ -914,15 +915,17 @@ class AppDatabaseMigrationTest {
             name = "migration-38-39-test",
             version = 38,
             createTables = { db ->
-                db.execSQL(
-                    "CREATE TABLE ${AppearanceSettings.TABLE_NAME} (id INTEGER NOT NULL, " +
-                        "${AppearanceSettings.COLUMN_THEME_MODE} TEXT NOT NULL DEFAULT '${ThemeMode.DEFAULT_NAME}', " +
-                        "${AppearanceSettings.COLUMN_ACCENT_COLOR} INTEGER, PRIMARY KEY(id))"
-                )
-                db.execSQL(
-                    "INSERT INTO ${AppearanceSettings.TABLE_NAME} " +
-                        "(id, ${AppearanceSettings.COLUMN_THEME_MODE}, ${AppearanceSettings.COLUMN_ACCENT_COLOR}) " +
-                        "VALUES (0, '${ThemeMode.LIGHT.name}', ${TEST_ACCENT_COLOR.argb})"
+                db.createAppearanceSettingsRow(
+                    AppearanceSettingsColumn(
+                        name = AppearanceSettings.COLUMN_THEME_MODE,
+                        definition = "TEXT NOT NULL DEFAULT '${ThemeMode.DEFAULT_NAME}'",
+                        value = "'${ThemeMode.LIGHT.name}'"
+                    ),
+                    AppearanceSettingsColumn(
+                        name = AppearanceSettings.COLUMN_ACCENT_COLOR,
+                        definition = "INTEGER",
+                        value = "${TEST_ACCENT_COLOR.argb}"
+                    )
                 )
             }
         ) { db ->
@@ -950,6 +953,59 @@ class AppDatabaseMigrationTest {
     @Test
     fun `opens a version 38 database with Room after adding the Text colour`() {
         assertOpensAfterMigration(version = 38)
+    }
+
+    @Test
+    fun `adds the Text size defaulting to 100 and keeps the other Appearance settings`() {
+        withDatabase(
+            name = "migration-39-40-test",
+            version = 39,
+            createTables = { db ->
+                db.createAppearanceSettingsRow(
+                    AppearanceSettingsColumn(
+                        name = AppearanceSettings.COLUMN_THEME_MODE,
+                        definition = "TEXT NOT NULL DEFAULT '${ThemeMode.DEFAULT_NAME}'",
+                        value = "'${ThemeMode.LIGHT.name}'"
+                    ),
+                    AppearanceSettingsColumn(
+                        name = AppearanceSettings.COLUMN_TEXT_COLOR,
+                        definition = "TEXT NOT NULL DEFAULT '${TextColor.DEFAULT_NAME}'",
+                        value = "'${TextColor.WHITE.name}'"
+                    ),
+                    AppearanceSettingsColumn(
+                        name = AppearanceSettings.COLUMN_ACCENT_COLOR,
+                        definition = "INTEGER",
+                        value = "${TEST_ACCENT_COLOR.argb}"
+                    )
+                )
+            }
+        ) { db ->
+            MIGRATION_39_40.migrate(db)
+
+            assertEquals(
+                listOf(
+                    "id",
+                    AppearanceSettings.COLUMN_THEME_MODE,
+                    AppearanceSettings.COLUMN_TEXT_COLOR,
+                    AppearanceSettings.COLUMN_ACCENT_COLOR,
+                    AppearanceSettings.COLUMN_TEXT_SIZE
+                ),
+                db.columnNames(table = AppearanceSettings.TABLE_NAME)
+            )
+            assertEquals(
+                TableColumn(AppearanceSettings.COLUMN_TEXT_SIZE, "INTEGER", true, false),
+                db.tableColumns(table = AppearanceSettings.TABLE_NAME).last()
+            )
+            assertEquals(100, db.textSize())
+            assertEquals(ThemeMode.LIGHT.name, db.themeMode())
+            assertEquals(TextColor.WHITE.name, db.textColor())
+            assertEquals(TEST_ACCENT_COLOR.argb, db.accentColor())
+        }
+    }
+
+    @Test
+    fun `opens a version 39 database with Room after adding the Text size`() {
+        assertOpensAfterMigration(version = 39)
     }
 
     @Test
@@ -994,6 +1050,9 @@ private fun withDatabase(
 
 /** A Settings column a migration test creates, with its definition and stored value. */
 private data class SettingsColumn(val name: String, val definition: String, val value: String)
+
+/** An Appearance settings column a migration test creates, with its definition and stored value. */
+private data class AppearanceSettingsColumn(val name: String, val definition: String, val value: String)
 
 /**
  * Creates [name] at [version] from its exported Room schema, runs [insertRows] on it and closes it,
@@ -1160,6 +1219,15 @@ private fun SupportSQLiteDatabase.createSettingsRow(
 
 private fun Boolean.toSql(): String = if (this) "1" else "0"
 
+/** Creates the Appearance settings table from [columns], with the columns each database version had, and inserts one row. */
+private fun SupportSQLiteDatabase.createAppearanceSettingsRow(vararg columns: AppearanceSettingsColumn) {
+    val definitions: String = columns.joinToString(separator = "") { column -> ", ${column.name} ${column.definition}" }
+    val columnNames: String = columns.joinToString(separator = "") { column -> ", ${column.name}" }
+    val values: String = columns.joinToString(separator = "") { column -> ", ${column.value}" }
+    execSQL("CREATE TABLE ${AppearanceSettings.TABLE_NAME} (id INTEGER NOT NULL$definitions, PRIMARY KEY(id))")
+    execSQL("INSERT INTO ${AppearanceSettings.TABLE_NAME} (id$columnNames) VALUES (0$values)")
+}
+
 /** A table column a migration test reads, with the shape SQLite reports for it. */
 private data class TableColumn(val name: String, val type: String, val isNotNull: Boolean, val isPrimaryKey: Boolean)
 
@@ -1226,17 +1294,19 @@ private fun SupportSQLiteDatabase.railSide(): String =
         cursor.getString(cursor.getColumnIndexOrThrow(Settings.COLUMN_RAIL_SIDE))
     }
 
-private fun SupportSQLiteDatabase.themeMode(): String =
-    query("SELECT ${AppearanceSettings.COLUMN_THEME_MODE} FROM ${AppearanceSettings.TABLE_NAME}").use { cursor ->
+private fun <T> SupportSQLiteDatabase.appearanceColumnValue(column: String, read: Cursor.() -> T): T =
+    query("SELECT $column FROM ${AppearanceSettings.TABLE_NAME}").use { cursor ->
         cursor.moveToFirst()
-        cursor.getString(cursor.getColumnIndexOrThrow(AppearanceSettings.COLUMN_THEME_MODE))
+        cursor.read()
     }
 
+private fun SupportSQLiteDatabase.themeMode(): String =
+    appearanceColumnValue(column = AppearanceSettings.COLUMN_THEME_MODE) { getString(0) }
+
 private fun SupportSQLiteDatabase.textColor(): String =
-    query("SELECT ${AppearanceSettings.COLUMN_TEXT_COLOR} FROM ${AppearanceSettings.TABLE_NAME}").use { cursor ->
-        cursor.moveToFirst()
-        cursor.getString(cursor.getColumnIndexOrThrow(AppearanceSettings.COLUMN_TEXT_COLOR))
-    }
+    appearanceColumnValue(column = AppearanceSettings.COLUMN_TEXT_COLOR) { getString(0) }
+
+private fun SupportSQLiteDatabase.textSize(): Int = appearanceColumnValue(column = AppearanceSettings.COLUMN_TEXT_SIZE) { getInt(0) }
 
 private fun SupportSQLiteDatabase.accentColor(): Int? =
     query("SELECT ${AppearanceSettings.COLUMN_ACCENT_COLOR} FROM ${AppearanceSettings.TABLE_NAME}").use { cursor ->

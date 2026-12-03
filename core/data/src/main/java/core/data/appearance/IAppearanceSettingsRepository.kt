@@ -18,6 +18,9 @@ interface IAppearanceSettingsRepository {
     /** Stores the Text colour, or Automatic to pick the legible option for the wallpaper. */
     suspend fun setTextColor(textColor: TextColor)
 
+    /** Stores the Text size that scales Rail's text over the system font size. */
+    suspend fun setTextSize(textSize: TextSize)
+
     /** Stores the Accent colour, or Material You to follow the wallpaper. */
     suspend fun setAccentColor(accentColor: AccentColor)
 

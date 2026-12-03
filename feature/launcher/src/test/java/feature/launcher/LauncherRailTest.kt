@@ -28,8 +28,11 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import core.data.launchables.model.LaunchableGroup
 import core.data.prefs.RailSide
 import core.data.prefs.ScrubEdges
@@ -585,6 +588,18 @@ class LauncherRailTest {
     }
 
     @Test
+    fun `aligns the scrub strip with the drawn Rail`() {
+        setRailContent(scrubEdges = ScrubEdges.BOTH)
+        composeRule.waitForIdle()
+
+        val actualRailBounds: DpRect = composeRule.onNodeWithTag(SCROLL_RAIL_TEST_TAG).getUnclippedBoundsInRoot()
+        val actualStripBounds: DpRect =
+            composeRule.onNodeWithTag(railScrubStripTestTag(side = RailSide.START)).getUnclippedBoundsInRoot()
+
+        assertEquals(actualRailBounds.center().y.value, actualStripBounds.center().y.value, RAIL_ALIGNMENT_TOLERANCE.value)
+    }
+
+    @Test
     fun `publishes the Rail bounds from the hidden Rail's own strip`() {
         val railBounds: RailBounds = setRailContent(
             scrubEdges = ScrubEdges.BOTH,
@@ -787,7 +802,7 @@ class LauncherRailTest {
         val actualBubbleBounds: DpRect = composeRule.onNodeWithTag(SCROLL_RAIL_BUBBLE_TEST_TAG).getUnclippedBoundsInRoot()
         val actualRootBounds: DpRect = composeRule.screenBounds()
         with(composeRule.density) {
-            val actualBubbleCenterX: Float = (actualBubbleBounds.left.toPx() + actualBubbleBounds.right.toPx()) / 2f
+            val actualBubbleCenterX: Float = actualBubbleBounds.center().x.toPx()
             val isBubbleOnRight: Boolean = actualBubbleCenterX > actualRailBounds.center.x
             assertEquals(isRailOnLeft, isBubbleOnRight)
         }
@@ -807,9 +822,7 @@ class LauncherRailTest {
             )
         }
         with(composeRule.density) {
-            val actualRootLeftPx: Float = actualRootBounds.left.toPx()
-            val actualRootRightPx: Float = actualRootBounds.right.toPx()
-            assertEquals(isOnLeft, actualBounds.center.x < (actualRootLeftPx + actualRootRightPx) / 2f)
+            assertEquals(isOnLeft, actualBounds.center.x < actualRootBounds.center().x.toPx())
         }
         assertHorizontallyInsideScreen(actualBoundsDp, actualRootBounds, "Rail must be inside the screen")
     }
@@ -818,10 +831,10 @@ class LauncherRailTest {
         composeRule.waitForIdle()
         val actualStripBounds: DpRect = composeRule.onNodeWithTag(railScrubStripTestTag(side = side)).getUnclippedBoundsInRoot()
         val actualRootBounds: DpRect = composeRule.screenBounds()
-        assertEquals(isOnLeft, actualStripBounds.centerX() < actualRootBounds.centerX())
+        assertEquals(isOnLeft, actualStripBounds.center().x < actualRootBounds.center().x)
     }
 
-    private fun DpRect.centerX(): Float = (left.value + right.value) / 2f
+    private fun DpRect.center(): DpOffset = DpOffset(x = (left + right) / 2f, y = (top + bottom) / 2f)
 
     /** Drags the Rail scrub strip on [side] and returns how many marks it scrubbed. */
     private fun dragScrubStrip(side: RailSide): Int = dragScrubEdge(tag = railScrubStripTestTag(side = side))
@@ -850,6 +863,7 @@ class LauncherRailTest {
     private companion object {
         const val ROW_TEST_TAG: String = "row"
         const val ROW_SWIPE_START_FRACTION: Float = 0.3f
+        val RAIL_ALIGNMENT_TOLERANCE: Dp = 1.dp
         val HOME_UI_STATE: LauncherUiState.Home = LauncherUiState.Home(
             lazyListState = LazyListState(),
             favorites = emptyList(),

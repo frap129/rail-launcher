@@ -15,13 +15,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import core.data.prefs.RailSide
 import core.ui.GroupMark
 import core.ui.composables.GroupMarkContent
@@ -107,8 +105,9 @@ private fun RailBubble(state: RailScrubState, items: List<GroupMark>, placement:
             .testTag(SCROLL_RAIL_BUBBLE_TEST_TAG)
             .background(color = theme.primaryContainer, shape = CircleShape),
         contentAlignment = Alignment.Center,
-        fontSize = 28.sp,
-        lineHeight = metrics.highlightSize.value.sp,
+        fontSize = metrics.bubbleTextStyle.fontSize,
+        fontWeight = metrics.bubbleTextStyle.fontWeight,
+        lineHeight = metrics.bubbleTextStyle.lineHeight,
         textAlign = TextAlign.Center,
         fillColor = theme.onPrimaryContainer,
         isOutlined = false,
@@ -130,9 +129,9 @@ private fun RailMarks(state: RailScrubState, items: List<GroupMark>, placement: 
             GroupMarkContent(
                 mark = mark,
                 contentAlignment = Alignment.Center,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.W500,
-                lineHeight = 16.sp,
+                fontSize = metrics.markTextStyle.fontSize,
+                fontWeight = metrics.markTextStyle.fontWeight,
+                lineHeight = metrics.markTextStyle.lineHeight,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .size(metrics.markHeight)

@@ -5,6 +5,8 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -26,8 +28,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import core.data.prefs.RailSide
 import core.ui.GroupMark
@@ -40,20 +45,27 @@ private const val NO_SELECTED_MARK: Int = -1
 private const val BEND_STRENGTH_RESTING: Float = 0f
 private const val BEND_STRENGTH_ACTIVE: Float = 1f
 private const val MIN_PEAK_DP: Float = 150f
-private val markHeightDp: Dp = 20.dp
-private val highlightSizeDp: Dp = 42.dp
+private const val MARK_HEIGHT_TO_FONT_SIZE: Float = 1.25f
+private const val HIGHLIGHT_SIZE_TO_FONT_SIZE: Float = 1.5f
 private val bendSpring: SpringSpec<Offset> = spring(stiffness = Spring.StiffnessMediumLow)
 private val bendStrengthSpring: SpringSpec<Float> = spring(stiffness = Spring.StiffnessMediumLow)
 private val bubbleSpring: SpringSpec<Offset> = spring()
 
-internal class RailMetrics(density: Float) {
-    val markHeight: Dp = markHeightDp
-    val highlightSize: Dp = highlightSizeDp
-    val markHeightPx: Float = markHeight.value * density
-    val minPeakPx: Float = MIN_PEAK_DP * density
-    val highlightSizePx: Float = highlightSize.value * density
-    val railWidthPx: Float = railWidth.value * density
+internal class RailMetrics(markTextStyle: TextStyle, val bubbleTextStyle: TextStyle, density: Density, maxMarkHeight: Dp = Dp.Infinity) {
+    val markHeight: Dp = with(density) { markTextStyle.fontSize.toDp() * MARK_HEIGHT_TO_FONT_SIZE }
+        .coerceAtMost(maxMarkHeight)
+    val markTextStyle: TextStyle = markTextStyle.atFontSize(
+        fontSize = with(density) { (markHeight / MARK_HEIGHT_TO_FONT_SIZE).toSp() }
+    )
+    val highlightSize: Dp = with(density) { bubbleTextStyle.fontSize.toDp() * HIGHLIGHT_SIZE_TO_FONT_SIZE }
+    val markHeightPx: Float = with(density) { markHeight.toPx() }
+    val minPeakPx: Float = MIN_PEAK_DP * density.density
+    val highlightSizePx: Float = with(density) { highlightSize.toPx() }
+    val railWidthPx: Float = with(density) { railWidth.toPx() }
 }
+
+/** This text style at [fontSize], with its line height following it. */
+private fun TextStyle.atFontSize(fontSize: TextUnit): TextStyle = copy(fontSize = fontSize, lineHeight = fontSize)
 
 private class RailPointerAnimation {
     private val bendAnimation: Animatable<Offset, *> = Animatable(Offset.Zero, Offset.VectorConverter)
@@ -91,7 +103,7 @@ class RailScrubState internal constructor(
     private val markCount: Int,
     enabled: Boolean,
     private val railHaptics: State<Boolean>,
-    density: Float,
+    internal val metrics: RailMetrics,
     private val hapticFeedback: HapticFeedback,
     private val scope: CoroutineScope,
     private val onScroll: (Int) -> Unit,
@@ -99,12 +111,11 @@ class RailScrubState internal constructor(
     internal val onWheelScroll: (deltaY: Float) -> Unit,
     internal val onPointerExit: () -> Unit
 ) {
-    internal val metrics: RailMetrics = RailMetrics(density = density)
     internal val isEnabled: Boolean = enabled
 
     /** The height of the drawn Rail's marks and touch column. */
     val railHeight: Dp = (metrics.markHeight.value * markCount).dp
-    private val railHeightPx: Float = railHeight.value * density
+    private val railHeightPx: Float = metrics.markHeightPx * markCount
     private val pointerAnimation: RailPointerAnimation = RailPointerAnimation()
 
     /** The mark under the pointer during a scrub, or -1 when no scrub is active. */
@@ -170,7 +181,11 @@ class RailScrubState internal constructor(
     }
 }
 
-/** Creates the Rail's scrub state, keeping the latest callbacks without restarting a scrub. */
+/**
+ * Creates the Rail's scrub state, keeping the latest callbacks without restarting a scrub.
+ * [maxRailHeight] is the height the marks may use: when the Text size would draw them taller,
+ * their height and text size shrink so all of them still fit.
+ */
 @Composable
 fun rememberRailScrubState(
     items: List<GroupMark>,
@@ -179,22 +194,33 @@ fun rememberRailScrubState(
     onWheelScroll: (deltaY: Float) -> Unit,
     onPointerExit: () -> Unit,
     railHaptics: Boolean,
+    maxRailHeight: Dp = Dp.Infinity,
     enabled: Boolean = true
 ): RailScrubState {
     val hapticFeedback: HapticFeedback = LocalHapticFeedback.current
     val scope: CoroutineScope = rememberCoroutineScope()
-    val density: Float = LocalDensity.current.density
+    val density: Density = LocalDensity.current
+    val typography: Typography = MaterialTheme.typography
+    val maxMarkHeight: Dp = if (items.isEmpty()) Dp.Infinity else maxRailHeight / items.size
+    val metrics: RailMetrics = remember(density, typography, maxMarkHeight) {
+        RailMetrics(
+            markTextStyle = typography.titleMedium.copy(lineHeight = typography.titleMedium.fontSize),
+            bubbleTextStyle = typography.headlineMedium.copy(lineHeight = typography.headlineMedium.fontSize),
+            density = density,
+            maxMarkHeight = maxMarkHeight
+        )
+    }
     val currentOnScroll: State<(Int) -> Unit> = rememberUpdatedState(onScroll)
     val currentOnScrollEnded: State<(Int) -> Unit> = rememberUpdatedState(onScrollEnded)
     val currentOnWheelScroll: State<(Float) -> Unit> = rememberUpdatedState(onWheelScroll)
     val currentOnPointerExit: State<() -> Unit> = rememberUpdatedState(onPointerExit)
     val currentRailHaptics: State<Boolean> = rememberUpdatedState(railHaptics)
-    return remember(items.size, enabled, density) {
+    return remember(items.size, enabled, metrics) {
         RailScrubState(
             markCount = items.size,
             enabled = enabled,
             railHaptics = currentRailHaptics,
-            density = density,
+            metrics = metrics,
             hapticFeedback = hapticFeedback,
             scope = scope,
             onScroll = { index -> currentOnScroll.value(index) },

@@ -3,6 +3,7 @@ package core.data.room
 import core.data.appearance.AccentColor
 import core.data.appearance.AccentColorPalette
 import core.data.appearance.TextColor
+import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
 import core.data.prefs.AppListOrder
 import core.data.prefs.BatteryVisibility
@@ -151,6 +152,15 @@ class ConvertersTest {
     @Test
     fun `falls back to automatic for an unknown Text colour`() {
         assertEquals(TextColor.AUTOMATIC, converters.fromStringToTextColor("UNKNOWN"))
+    }
+
+    @Test
+    fun `round trips Text sizes and coerces a corrupt stored percentage`() {
+        val inputTextSize: TextSize = TextSize(115)
+
+        assertEquals(inputTextSize, converters.fromIntToTextSize(converters.fromTextSizeToInt(inputTextSize)))
+        assertEquals(TextSize(85), converters.fromIntToTextSize(50))
+        assertEquals(TextSize(130), converters.fromIntToTextSize(200))
     }
 
     @Test
