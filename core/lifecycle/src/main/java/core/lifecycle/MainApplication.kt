@@ -11,6 +11,8 @@ import androidx.room.Room
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import core.data.appearance.IAppearanceSettingsRepository
+import core.data.appearance.IAppearanceSettingsRepositoryImpl
 import core.data.apps.IAppRepository
 import core.data.apps.IAppRepositoryImpl
 import core.data.apps.ILastKnownAppStore
@@ -84,6 +86,7 @@ import core.data.profiles.IProfileSourceImpl
 import core.data.room.APP_DATABASE_MIGRATIONS
 import core.data.room.AppDatabase
 import core.data.room.LastKnownAppDatabase
+import core.data.room.dao.AppearanceSettingsDao
 import core.data.room.dao.CustomIconPackDao
 import core.data.room.dao.EventSettingsDao
 import core.data.room.dao.FavoriteDao
@@ -271,6 +274,7 @@ class MainApplication :
         single<PackIconDao> { database.getPackIconDao() }
         single<LaunchableCustomizationDao> { database.getLaunchableCustomizationDao() }
         single<SettingsDao> { database.getSettingsDao() }
+        single<AppearanceSettingsDao> { database.getAppearanceSettingsDao() }
         single<HeaderSettingsDao> { database.getHeaderSettingsDao() }
         single<EventSettingsDao> { database.getEventSettingsDao() }
         single<FavoriteDao> { database.getFavoriteDao() }
@@ -326,6 +330,9 @@ class MainApplication :
         }
         single<IPreferencesRepository> {
             IPreferencesRepositoryImpl(get(), get(), get(), get(named(APP_SCOPE_QUALIFIER)))
+        }
+        single<IAppearanceSettingsRepository> {
+            IAppearanceSettingsRepositoryImpl(appearanceSettingsDao = get(), scope = get(named(APP_SCOPE_QUALIFIER)))
         }
         single<IHomeRoleSource> { IHomeRoleSourceImpl(androidContext()) }
         single<IShortcutListener> { IShortcutListenerImpl(context = androidContext()) }
@@ -612,7 +619,8 @@ class MainApplication :
                 privateSpaceStatus = get(),
                 searchSettings = get(),
                 launchableRepo = get(),
-                stoppedSuggestionRepo = get()
+                stoppedSuggestionRepo = get(),
+                appearanceSettingsRepository = get()
             )
         }
         viewModel { (session: IPopupSession) ->

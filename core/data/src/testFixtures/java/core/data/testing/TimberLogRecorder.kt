@@ -36,6 +36,9 @@ class TimberLogRecorder : Timber.Tree() {
         assertTrue("Expected a log entry containing $text", recordedEntries.any { entry -> entry.contains(text) })
     }
 
+    /** The number of logged entries containing [text]. */
+    fun countLogged(text: String): Int = recordedEntries.count { entry -> entry.contains(text) }
+
     /** Asserts something was logged and no entry contains any of [identifiers]. */
     fun assertLoggedWithout(vararg identifiers: String) {
         assertTrue("Expected a log entry", recordedEntries.isNotEmpty())

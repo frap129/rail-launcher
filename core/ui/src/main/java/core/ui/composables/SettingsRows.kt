@@ -144,6 +144,29 @@ fun BoxScope.SettingsSnackbarHost(hostState: SnackbarHostState) {
 
 data class SingleChoiceOption<T>(val value: T, val label: String, val enabled: Boolean = true)
 
+/** A Settings action row that shows [value] and opens a single-choice dialog of [options]. */
+@Composable
+fun <T> SingleChoiceSettingsRow(title: String, value: String, selected: T, options: List<SingleChoiceOption<T>>, onSelect: (T) -> Unit) {
+    var showDialog: Boolean by remember { mutableStateOf(false) }
+    SettingsActionRow(
+        title = title,
+        value = value,
+        onClick = { showDialog = true }
+    )
+    if (showDialog) {
+        SingleChoiceDialog(
+            title = title,
+            options = options,
+            selected = selected,
+            onSelect = { option ->
+                onSelect(option)
+                showDialog = false
+            },
+            onDismiss = { showDialog = false }
+        )
+    }
+}
+
 @Composable
 fun <T> SingleChoiceDialog(title: String, options: List<SingleChoiceOption<T>>, selected: T, onSelect: (T) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(

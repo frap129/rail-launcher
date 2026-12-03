@@ -1,6 +1,9 @@
 package feature.settings
 
 import app.cash.turbine.test
+import core.data.appearance.AppearanceSettings
+import core.data.appearance.IAppearanceSettingsRepository
+import core.data.appearance.ThemeMode
 import core.data.apps.model.App
 import core.data.launchables.LaunchableReadiness
 import core.data.launchables.model.Launchable
@@ -19,6 +22,7 @@ import core.data.testing.TEST_CUSTOM_SEARCH_ENGINE_TEMPLATE
 import core.data.testing.TEST_SDK
 import core.data.testing.TimberLogRecorder
 import core.data.testing.createApp
+import core.data.testing.createAppearanceSettingsRepositoryMock
 import core.data.testing.createContactSearchSourceMock
 import core.data.testing.createLaunchableRepositoryMock
 import core.data.testing.createPreferencesRepositoryMock
@@ -149,6 +153,56 @@ class SettingsViewModelTest {
 
             verify(exactly = 1) { mockPreferencesRepository.setHidden(inputHiddenApp, false) }
         }
+    }
+
+    @Test
+    fun `selects no Theme mode before the stored one loads`() = runTest {
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock(
+                settings = AppearanceSettings(themeMode = ThemeMode.LIGHT)
+            )
+        )
+
+        assertNull(viewModel.uiState.value.themeMode)
+    }
+
+    @Test
+    fun `exposes the stored Theme mode`() = runTest {
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock(
+                settings = AppearanceSettings(themeMode = ThemeMode.LIGHT)
+            )
+        )
+
+        viewModel.uiState.test {
+            assertEquals(ThemeMode.LIGHT, expectMostRecentItem().themeMode)
+        }
+    }
+
+    @Test
+    fun `persists the chosen Theme mode`() = runTest {
+        val mockAppearanceSettingsRepository: IAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock()
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockAppearanceSettingsRepository = mockAppearanceSettingsRepository
+        )
+
+        viewModel.setThemeMode(ThemeMode.LIGHT)
+
+        coVerify(exactly = 1) { mockAppearanceSettingsRepository.setThemeMode(ThemeMode.LIGHT) }
+    }
+
+    @Test
+    fun `resets every Appearance setting`() = runTest {
+        val mockAppearanceSettingsRepository: IAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock(
+            settings = AppearanceSettings(themeMode = ThemeMode.LIGHT)
+        )
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockAppearanceSettingsRepository = mockAppearanceSettingsRepository
+        )
+
+        viewModel.resetAppearance()
+
+        coVerify(exactly = 1) { mockAppearanceSettingsRepository.reset() }
     }
 
     @Test

@@ -3,6 +3,7 @@ package core.data.room
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import core.data.appearance.AppearanceSettings
 import core.data.favorites.FavoriteRecord
 import core.data.folders.FolderRecord
 import core.data.icons.model.Icon
@@ -15,6 +16,7 @@ import core.data.prefs.EventSettings
 import core.data.prefs.HeaderSettings
 import core.data.prefs.LaunchableCustomization
 import core.data.prefs.Settings
+import core.data.room.dao.AppearanceSettingsDao
 import core.data.room.dao.CustomIconPackDao
 import core.data.room.dao.EventSettingsDao
 import core.data.room.dao.FavoriteDao
@@ -47,6 +49,7 @@ import core.data.widgets.WidgetRecord
         Icon.PackIcon::class,
         LaunchableCustomization::class,
         Settings::class,
+        AppearanceSettings::class,
         HeaderSettings::class,
         EventSettings::class,
         FavoriteRecord::class,
@@ -64,7 +67,7 @@ import core.data.widgets.WidgetRecord
         LaunchCountRecord::class,
         StoppedSuggestionRecord::class
     ],
-    version = 36
+    version = 37
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
@@ -72,6 +75,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun getPackIconDao(): PackIconDao
     abstract fun getLaunchableCustomizationDao(): LaunchableCustomizationDao
     abstract fun getSettingsDao(): SettingsDao
+    abstract fun getAppearanceSettingsDao(): AppearanceSettingsDao
     abstract fun getHeaderSettingsDao(): HeaderSettingsDao
     abstract fun getEventSettingsDao(): EventSettingsDao
     abstract fun getFavoriteDao(): FavoriteDao

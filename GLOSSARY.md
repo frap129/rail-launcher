@@ -260,6 +260,18 @@ _Avoid_: Pin, starred app, dock
 The launcher's default state, showing the Widget Area and Favorites.
 _Avoid_: Favorites screen, home page, dashboard
 
+**Appearance settings**:
+Rail's stored look, kept in one Room row and read through AppTheme: Theme mode, Accent colour, Text colour, Text size, Font, Two-font mode, Decorative font, Icon size, Hide status bar and Dim level. Reset appearance restores exactly these.
+_Avoid_: Theme settings, look settings
+
+**Theme mode**:
+The Appearance setting that chooses Rail's light or dark colour scheme: follow the system, always light, or always dark. It defaults to always dark, matching Rail's look before the setting existed, and applies live.
+_Avoid_: Dark mode, theme (alone)
+
+**Reset appearance**:
+The Appearance settings action that restores the Theme mode to its default, while keeping the Icon pack, Custom icons, names and every other setting on the Appearance screen.
+_Avoid_: Reset theme, restore look
+
 **Rotate Home**:
 The Appearance settings switch that lets Rail follow the system's rotation. When unset, it is off below a smallest screen width of 600dp and on at 600dp or more. On Android 16 and later at 600dp or more, Android always rotates large screens, so Rail shows the switch on and disabled with an explanation.
 

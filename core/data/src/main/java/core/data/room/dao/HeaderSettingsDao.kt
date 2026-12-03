@@ -7,14 +7,13 @@ import androidx.room.Query
 import androidx.room.Transaction
 import core.data.prefs.HeaderSettings
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 
 @Dao
 abstract class HeaderSettingsDao : ISingleRowDao<HeaderSettings> {
     @Query("SELECT * FROM header_settings WHERE id = 0")
     abstract fun observeRow(): Flow<HeaderSettings?>
 
-    open fun observe(): Flow<HeaderSettings> = observeRow().map { settings -> settings ?: HeaderSettings() }
+    open fun observe(): Flow<HeaderSettings> = observeRow().orDefault(defaultRow = HeaderSettings())
 
     @Query("SELECT * FROM header_settings WHERE id = 0")
     abstract override suspend fun getRow(): HeaderSettings?

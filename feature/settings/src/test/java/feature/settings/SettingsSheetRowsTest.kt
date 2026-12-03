@@ -6,7 +6,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
@@ -14,6 +16,10 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import core.data.appearance.ThemeMode
 import core.data.folders.Folder
 import core.data.icons.model.IconPack
 import core.data.prefs.AppListOrder
@@ -75,6 +81,57 @@ class SettingsSheetRowsTest {
             titleContent = composeRule.onNodeWithTag(SHEET_TITLE_ICON_TEST_TAG, useUnmergedTree = true),
             rowLeadingContent = composeRule.onNodeWithText(getString(R.string.name), useUnmergedTree = true)
         )
+    }
+
+    @Test
+    fun `shows the Theme mode as the chosen value and reports the chosen mode from its dialog`() {
+        val expectedThemeMode: ThemeMode = ThemeMode.DARK
+        var actualThemeMode: ThemeMode? = null
+        setAppearanceContent(
+            themeMode = ThemeMode.SYSTEM,
+            onThemeModeSelected = { themeMode -> actualThemeMode = themeMode }
+        )
+
+        composeRule.showSettingsLabel(getString(R.string.theme_mode))
+        composeRule.onNode(hasText(getString(R.string.theme_mode)) and hasClickAction()).performClick()
+        composeRule.onNode(hasText(getString(R.string.theme_mode_system)) and hasAnyAncestor(isDialog())).assertIsSelected()
+        composeRule.onNode(hasText(getString(R.string.theme_mode_light)) and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        composeRule.onNode(hasText(getString(R.string.theme_mode_dark)) and hasAnyAncestor(isDialog())).performClick()
+
+        composeRule.runOnIdle { assertEquals(expectedThemeMode, actualThemeMode) }
+    }
+
+    @Test
+    @Config(sdk = [TEST_SDK], qualifiers = "w300dp-h800dp")
+    fun `gives every App List order segment the height of its wrapped label`() {
+        setAppearanceContent(appListOrder = AppListOrder.ALPHABETICAL)
+        val expectedSegmentHeight: Dp = 56.dp
+
+        composeRule.showSettingsLabel(getString(R.string.app_list_order))
+        val actualSegmentHeights: List<Dp> = listOf(
+            getString(R.string.app_list_order_alphabetical),
+            getString(R.string.app_list_order_most_used),
+            getString(R.string.app_list_order_recently_used)
+        ).map { label ->
+            composeRule.onNode(hasText(label) and hasClickAction()).getUnclippedBoundsInRoot().height
+        }
+
+        assertEquals(listOf(expectedSegmentHeight, expectedSegmentHeight, expectedSegmentHeight), actualSegmentHeights)
+    }
+
+    @Test
+    fun `hides the Theme mode choices until the stored mode loads`() {
+        setAppearanceContent(themeMode = null)
+
+        composeRule.onNodeWithText(getString(R.string.theme_mode)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `resets the Appearance settings only after the user confirms`() {
+        var actualResets = 0
+        setAppearanceContent(onResetAppearance = { actualResets++ })
+
+        assertResetRunsOnlyAfterConfirming(title = getString(R.string.reset_appearance), actualResets = { actualResets })
     }
 
     @Test
@@ -300,6 +357,7 @@ class SettingsSheetRowsTest {
     }
 
     private fun setAppearanceContent(
+        themeMode: ThemeMode? = ThemeMode.DARK,
         appListOrder: AppListOrder = AppListOrder.RECENTLY_USED,
         rankFoldersByUse: Boolean = true,
         showRecentlyInstalled: Boolean = false,
@@ -309,6 +367,7 @@ class SettingsSheetRowsTest {
         rotateHome: Boolean? = null,
         smallestScreenWidthDp: Int = 411,
         hasStoppedSuggestions: Boolean = false,
+        onThemeModeSelected: (ThemeMode) -> Unit = {},
         onAppListOrderSelected: (AppListOrder) -> Unit = {},
         onRankFoldersByUseChange: (Boolean) -> Unit = {},
         onShowRecentlyInstalledChange: (Boolean) -> Unit = {},
@@ -316,6 +375,7 @@ class SettingsSheetRowsTest {
         onShowRailChange: (Boolean) -> Unit = {},
         onSuggestOftenUsedAppsChange: (Boolean) -> Unit = {},
         onRotateHomeChange: (Boolean) -> Unit = {},
+        onResetAppearance: () -> Unit = {},
         onResetCustomIcons: () -> Unit = {},
         onResetStoppedSuggestions: () -> Unit = {}
     ) {
@@ -323,6 +383,7 @@ class SettingsSheetRowsTest {
             SettingsAppearanceScreen(
                 iconPacks = setOf(IconPack.SystemIconPack),
                 selectedIconPack = IconPack.SystemIconPack,
+                themeMode = themeMode,
                 railSide = RailSide.DEFAULT,
                 scrubEdges = ScrubEdges.DEFAULT,
                 appListOrder = appListOrder,
@@ -336,6 +397,8 @@ class SettingsSheetRowsTest {
                 hasStoppedSuggestions = hasStoppedSuggestions,
                 actions = SettingsAppearanceActions(
                     onIconPackSelected = {},
+                    onThemeModeSelected = onThemeModeSelected,
+                    onResetAppearance = onResetAppearance,
                     onResetCustomIcons = onResetCustomIcons,
                     onAppListOrderSelected = onAppListOrderSelected,
                     onRankFoldersByUseChange = onRankFoldersByUseChange,

@@ -7,14 +7,13 @@ import androidx.room.Query
 import androidx.room.Transaction
 import core.data.prefs.EventSettings
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 
 @Dao
 abstract class EventSettingsDao : ISingleRowDao<EventSettings> {
     @Query("SELECT * FROM event_settings WHERE id = 0")
     abstract fun observeRow(): Flow<EventSettings?>
 
-    fun observe(): Flow<EventSettings> = observeRow().map { settings -> (settings ?: EventSettings()).withValidMaxEvents() }
+    fun observe(): Flow<EventSettings> = observeRow().orDefault(defaultRow = EventSettings()) { settings -> settings.withValidMaxEvents() }
 
     @Query("SELECT * FROM event_settings WHERE id = 0")
     abstract override suspend fun getRow(): EventSettings?

@@ -2,6 +2,9 @@ package feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import core.data.appearance.AppearanceSettings
+import core.data.appearance.IAppearanceSettingsRepository
+import core.data.appearance.ThemeMode
 import core.data.icons.IIconRepository
 import core.data.icons.model.IconPack
 import core.data.launchables.ILaunchableRepository
@@ -44,6 +47,7 @@ enum class SettingsScreen(val key: String) {
 data class SettingsUiState(
     val iconPacks: Set<IconPack>,
     val selectedIconPack: IconPack,
+    val themeMode: ThemeMode?,
     val hidePrivateSpaceWhenLocked: Boolean,
     val isPrivateSpaceAvailable: Boolean,
     val scrubEdges: ScrubEdges,
@@ -76,11 +80,13 @@ data class SettingsUiState(
 private fun Settings.toSettingsUiState(
     iconPacks: Set<IconPack>,
     selectedIconPack: IconPack,
+    appearanceSettings: AppearanceSettings?,
     isPrivateSpaceAvailable: Boolean,
     hasContactPermission: Boolean
 ): SettingsUiState = SettingsUiState(
     iconPacks = iconPacks,
     selectedIconPack = selectedIconPack,
+    themeMode = appearanceSettings?.themeMode,
     hidePrivateSpaceWhenLocked = hidePrivateSpaceWhenLocked,
     isPrivateSpaceAvailable = isPrivateSpaceAvailable,
     scrubEdges = scrubEdges,
@@ -115,7 +121,8 @@ class SettingsViewModel(
     private val privateSpaceStatus: IPrivateSpaceStatus,
     private val searchSettings: ISearchSettings,
     private val launchableRepo: ILaunchableRepository,
-    private val stoppedSuggestionRepo: IStoppedSuggestionRepository
+    private val stoppedSuggestionRepo: IStoppedSuggestionRepository,
+    private val appearanceSettingsRepository: IAppearanceSettingsRepository
 ) : ViewModel() {
     private val searchContactsUiEvents: SearchContactsUiEvents = SearchContactsUiEvents()
 
@@ -149,11 +156,16 @@ class SettingsViewModel(
         selectedIconPack,
         prefsRepo.settings,
         privateSpaceStatus.status,
-        searchSettings.hasContactsPermission
-    ) { iconPacks, selectedIconPack, settings, status, hasContactPermission ->
+        combine(
+            searchSettings.hasContactsPermission,
+            appearanceSettingsRepository.appearanceSettings
+        ) { hasContactPermission, appearanceSettings -> hasContactPermission to appearanceSettings }
+    ) { iconPacks, selectedIconPack, settings, status, contactPermissionAndAppearance ->
+        val (hasContactPermission, appearanceSettings) = contactPermissionAndAppearance
         settings.toSettingsUiState(
             iconPacks = iconPacks,
             selectedIconPack = selectedIconPack,
+            appearanceSettings = appearanceSettings,
             isPrivateSpaceAvailable = status.profile != null,
             hasContactPermission = hasContactPermission
         )
@@ -163,12 +175,27 @@ class SettingsViewModel(
         defaultSettings.toSettingsUiState(
             iconPacks = setOf(IconPack.SystemIconPack),
             selectedIconPack = IconPack.SystemIconPack,
+            appearanceSettings = null,
             isPrivateSpaceAvailable = privateSpaceStatus.currentStatus().profile != null,
             hasContactPermission = searchSettings.hasContactsPermission.value
         )
     )
 
     fun setIconPack(iconPack: IconPack) = prefsRepo.setIconPack(iconPack)
+
+    /** Persists the Theme mode that chooses Rail's light or dark colour scheme. */
+    fun setThemeMode(themeMode: ThemeMode) {
+        viewModelScope.launchLogged(message = "Failed to store the Theme mode") {
+            appearanceSettingsRepository.setThemeMode(themeMode)
+        }
+    }
+
+    /** Restores every Appearance setting to its default. */
+    fun resetAppearance() {
+        viewModelScope.launchLogged(message = "Failed to reset the appearance settings") {
+            appearanceSettingsRepository.reset()
+        }
+    }
 
     /** Clears every Custom icon while keeping custom names. */
     fun resetCustomIcons() = prefsRepo.resetCustomIcons()

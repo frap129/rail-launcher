@@ -6,6 +6,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import core.data.appearance.AppearanceSettings
+import core.data.appearance.ThemeMode
 import core.data.favorites.FavoriteRecord
 import core.data.folders.FolderRecord
 import core.data.launches.LaunchCountRecord
@@ -843,6 +845,33 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
+    fun `creates the Appearance settings table defaulting to the dark Theme mode`() {
+        withDatabase(
+            name = "migration-36-37-test",
+            version = 36,
+            createTables = { db -> db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE) }
+        ) { db ->
+            MIGRATION_36_37.migrate(db)
+
+            assertEquals(
+                listOf("id", AppearanceSettings.COLUMN_THEME_MODE),
+                db.columnNames(table = AppearanceSettings.TABLE_NAME)
+            )
+            assertEquals(
+                TableColumn(AppearanceSettings.COLUMN_THEME_MODE, "TEXT", true, false),
+                db.tableColumns(table = AppearanceSettings.TABLE_NAME).last()
+            )
+            db.execSQL("INSERT INTO ${AppearanceSettings.TABLE_NAME} (id) VALUES (0)")
+            assertEquals(ThemeMode.DEFAULT.name, db.themeMode())
+        }
+    }
+
+    @Test
+    fun `opens a version 36 database with Room after adding the Appearance settings table`() {
+        assertOpensAfterMigration(version = 36)
+    }
+
+    @Test
     fun `opens a main database with Room after migrating it to the current version`() {
         assertOpensAfterMigration(version = SEARCH_ENTRIES_DATABASE_VERSION)
     }
@@ -1114,6 +1143,12 @@ private fun SupportSQLiteDatabase.railSide(): String =
     query("SELECT ${Settings.COLUMN_RAIL_SIDE} FROM ${Settings.TABLE_NAME}").use { cursor ->
         cursor.moveToFirst()
         cursor.getString(cursor.getColumnIndexOrThrow(Settings.COLUMN_RAIL_SIDE))
+    }
+
+private fun SupportSQLiteDatabase.themeMode(): String =
+    query("SELECT ${AppearanceSettings.COLUMN_THEME_MODE} FROM ${AppearanceSettings.TABLE_NAME}").use { cursor ->
+        cursor.moveToFirst()
+        cursor.getString(cursor.getColumnIndexOrThrow(AppearanceSettings.COLUMN_THEME_MODE))
     }
 
 private fun SupportSQLiteDatabase.appListOrder(): String =
