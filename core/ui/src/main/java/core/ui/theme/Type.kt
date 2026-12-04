@@ -42,7 +42,8 @@ private fun Typography.withFontFamily(fontFamily: FontFamily): Typography =
     mapTextStyles { textStyle -> textStyle.copy(fontFamily = fontFamily) }
 
 /** This typography with every text style scaled by [textSize] over the system font size. */
-fun Typography.withTextSize(textSize: TextSize): Typography = mapTextStyles { textStyle -> textStyle.withTextSize(scale = textSize.scale) }
+fun Typography.withTextSize(textSize: TextSize): Typography =
+    mapTextStyles { textStyle -> textStyle.withTextSize(scale = textSize.fraction) }
 
 private fun TextStyle.withTextSize(scale: Float): TextStyle = copy(
     fontSize = fontSize.withTextSize(scale = scale),

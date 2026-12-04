@@ -3,14 +3,15 @@ package core.data.widgets
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import core.data.room.BooleanColumnDefault
 
 /** Persisted preferences for the Widget Area and its stacks. */
 @Entity(tableName = "widget_area_settings")
 data class WidgetAreaSettingsRecord(
     @PrimaryKey val id: Int = 0,
     @ColumnInfo(name = "max_stack_pages", defaultValue = "4") val maxStackPages: Int = WidgetAreaSettings.DEFAULT_MAX_STACK_PAGES,
-    @ColumnInfo(name = "stack_indicator_visible", defaultValue = "1") val stackIndicatorVisible: Boolean = true,
-    @ColumnInfo(name = "height_limit_enabled", defaultValue = "1") val heightLimitEnabled: Boolean = true,
+    @ColumnInfo(name = "stack_indicator_visible", defaultValue = BooleanColumnDefault.TRUE) val stackIndicatorVisible: Boolean = true,
+    @ColumnInfo(name = "height_limit_enabled", defaultValue = BooleanColumnDefault.TRUE) val heightLimitEnabled: Boolean = true,
     @ColumnInfo(name = "height_limit", defaultValue = "TWO_THIRDS") val heightLimit: WidgetAreaHeightLimit = WidgetAreaHeightLimit.DEFAULT,
     @ColumnInfo(name = "top_offset_dp", defaultValue = "0") val topOffsetDp: Int = 0,
     @ColumnInfo(name = "widget_spacing_dp", defaultValue = "16") val widgetSpacing: WidgetSpacing = WidgetSpacing.DEFAULT

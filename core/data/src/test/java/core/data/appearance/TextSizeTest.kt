@@ -13,7 +13,7 @@ class TextSizeTest {
     fun `honours its 85 and 130 percent bounds`() {
         assertBoundedPercent(
             createSetting = ::TextSize,
-            fractionOf = TextSize::scale,
+            coerceSetting = TextSize::coerced,
             minPercent = 85,
             maxPercent = 130,
             expectedMinFraction = 0.85f,

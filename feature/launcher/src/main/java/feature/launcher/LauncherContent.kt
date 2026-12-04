@@ -67,6 +67,7 @@ import core.ui.composables.FocusRevealContent
 import core.ui.composables.LauncherItemActions
 import core.ui.composables.LauncherItemGroup
 import core.ui.composables.PrivateSpaceActions
+import core.ui.composables.WallpaperScrim
 import core.ui.composables.rememberAppListRowState
 import core.ui.composables.scrollrail.RailBounds
 import core.ui.composables.scrollrail.RailGesture
@@ -87,6 +88,9 @@ import core.ui.popups.PopupAnchor
 import core.ui.popups.PopupEditState
 import core.ui.search.ContactRowAction
 import core.ui.search.SearchOptionsActions
+import core.ui.theme.LocalResolvedAppearance
+import core.ui.theme.ProvideLauncherTextColor
+import core.ui.theme.ResolvedAppearance
 import core.ui.util.consumeTouches
 import core.ui.widgets.WidgetAreaUi
 import core.ui.widgets.WidgetEditDraft
@@ -136,6 +140,8 @@ internal fun LauncherContent(
 ) {
     val uiState: LauncherUiState by viewModel.uiState.collectAsState()
     val privateSpaceSettingsIntent: IntentSender? by viewModel.privateSpaceSettingsIntent.collectAsState()
+    val resolvedAppearance: ResolvedAppearance = LocalResolvedAppearance.current
+    val wallpaperScrimAlpha: Float = resolvedAppearance.wallpaperScrimAlpha
     val context: Context = LocalContext.current
     val defaultLauncherPromptActions: DefaultLauncherPromptActions = remember(viewModel, onRequestHomeRole) {
         DefaultLauncherPromptActions(
@@ -183,14 +189,14 @@ internal fun LauncherContent(
     val isEditingHome: Boolean = homeEditMode != HomeEditMode.None
     val isSwipeUpEnabled: Boolean = isHomeVisible && home?.isSwipeUpEnabled == true && !isEditingHome
     val isSwipeDownEnabled: Boolean = isHomeVisible && home?.isSwipeDownEnabled == true && !isEditingHome
-    val homeAlpha: State<Float> = animateFloatAsState(
-        targetValue = if (isHomeVisible) 1f else 0f,
-        animationSpec = if (isHomeVisible) {
-            tween(durationMillis = DEFAULT_FADE_IN_MILLIS, delayMillis = DEFAULT_FADE_IN_DELAY_MILLIS)
-        } else {
-            tween(durationMillis = DEFAULT_FADE_OUT_MILLIS)
-        },
-        label = "homeAlpha"
+    val homeAlpha: State<Float> = rememberDefaultFadeAlpha(isVisible = isHomeVisible, label = "homeAlpha")
+    val isWallpaperScrimDrawn: Boolean = uiState.drawsWallpaperScrim()
+    // The Dim wallpaper scrim follows the App List and Search states' own fade, both of which use
+    // the default spec, so it never pops in or out and never doubles up during a Rail reveal.
+    val wallpaperScrimAlphaState: State<Float> = rememberDefaultFadeAlpha(
+        isVisible = isWallpaperScrimDrawn,
+        label = "wallpaperScrimAlpha",
+        visibleAlpha = wallpaperScrimAlpha
     )
     // Consumes touches that miss the App List and land on the hidden Home.
     val hiddenHomeModifier: Modifier = remember {
@@ -252,6 +258,7 @@ internal fun LauncherContent(
                 onResizeOutsideTap = widgetViewModel::finishResize
             )
         }
+        WallpaperScrim(alpha = wallpaperScrimAlphaState.value)
         FocusRevealContent(
             modifier = Modifier.fillMaxSize(),
             targetState = uiState,
@@ -275,66 +282,68 @@ internal fun LauncherContent(
                 }
             }
         ) { state ->
-            when (state) {
-                is LauncherUiState.Home, LauncherUiState.Loading -> {}
+            ProvideLauncherTextColor(isDimmed = state.drawsWallpaperScrim()) {
+                when (state) {
+                    is LauncherUiState.Home, LauncherUiState.Loading -> {}
 
-                is LauncherUiState.AppList.Browsing -> {
-                    val rowState: AppListRowState = rememberAppListRowState(
-                        isEditingFavorites = state.isEditingFavorites,
-                        favorites = viewModel.favorites,
-                        isRowFocusEnabled = state == uiState,
-                        isPopupSwipeEnabled = !isEditingHome
-                    )
-                    LauncherAppList(
-                        modifier = Modifier.fillMaxSize(),
-                        appList = state.groups,
-                        recentlyInstalled = state.recentlyInstalled,
-                        lazyListState = state.lazyListState,
-                        rowState = rowState,
-                        itemActions = itemActions,
-                        folderSummaryLines = state.folderSummaryLines,
-                        topOffset = viewModel.listStartOffsetPx.toDp(context).dp,
-                        bottomOffset = viewModel.listEndOffsetPx.toDp(context).dp,
-                        railSide = railSide,
-                        showRail = showRail,
-                        notifications = state.notifications
-                    )
-                }
+                    is LauncherUiState.AppList.Browsing -> {
+                        val rowState: AppListRowState = rememberAppListRowState(
+                            isEditingFavorites = state.isEditingFavorites,
+                            favorites = viewModel.favorites,
+                            isRowFocusEnabled = state == uiState,
+                            isPopupSwipeEnabled = !isEditingHome
+                        )
+                        LauncherAppList(
+                            modifier = Modifier.fillMaxSize(),
+                            appList = state.groups,
+                            recentlyInstalled = state.recentlyInstalled,
+                            lazyListState = state.lazyListState,
+                            rowState = rowState,
+                            itemActions = itemActions,
+                            folderSummaryLines = state.folderSummaryLines,
+                            topOffset = viewModel.listStartOffsetPx.toDp(context).dp,
+                            bottomOffset = viewModel.listEndOffsetPx.toDp(context).dp,
+                            railSide = railSide,
+                            showRail = showRail,
+                            notifications = state.notifications
+                        )
+                    }
 
-                is LauncherUiState.AppList.Scrolling -> {
-                    val rowState: AppListRowState = rememberAppListRowState(
-                        isEditingFavorites = state.isEditingFavorites,
-                        favorites = viewModel.favorites,
-                        isRowFocusEnabled = state == uiState,
-                        isPopupSwipeEnabled = false
-                    )
-                    LauncherItemGroup(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(
-                                start = appListStartInset(railSide = railSide, showRail = showRail),
-                                top = viewModel.listStartOffsetPx.toDp(context).dp
-                            ),
-                        group = state.group,
-                        rowState = rowState,
-                        itemActions = itemActions,
-                        folderSummaryLines = state.folderSummaryLines
-                    )
-                }
+                    is LauncherUiState.AppList.Scrolling -> {
+                        val rowState: AppListRowState = rememberAppListRowState(
+                            isEditingFavorites = state.isEditingFavorites,
+                            favorites = viewModel.favorites,
+                            isRowFocusEnabled = state == uiState,
+                            isPopupSwipeEnabled = false
+                        )
+                        LauncherItemGroup(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(
+                                    start = appListStartInset(railSide = railSide, showRail = showRail),
+                                    top = viewModel.listStartOffsetPx.toDp(context).dp
+                                ),
+                            group = state.group,
+                            rowState = rowState,
+                            itemActions = itemActions,
+                            folderSummaryLines = state.folderSummaryLines
+                        )
+                    }
 
-                is LauncherUiState.Search -> {
-                    LauncherSearch(
-                        search = state,
-                        shouldAutoLaunch = viewModel::shouldAutoLaunch,
-                        itemActions = itemActions,
-                        contactsEvents = viewModel.events,
-                        searchOptionsActions = searchOptionsActions,
-                        onQueryChange = viewModel::setSearchQuery,
-                        onSearchGo = viewModel::onSearchGo,
-                        onCopyCalculatorRow = onCopyCalculatorRow,
-                        onOpenSearchRow = onOpenSearchRow,
-                        onContactRowAction = onContactRowAction
-                    )
+                    is LauncherUiState.Search -> {
+                        LauncherSearch(
+                            search = state,
+                            shouldAutoLaunch = viewModel::shouldAutoLaunch,
+                            itemActions = itemActions,
+                            contactsEvents = viewModel.events,
+                            searchOptionsActions = searchOptionsActions,
+                            onQueryChange = viewModel::setSearchQuery,
+                            onSearchGo = viewModel::onSearchGo,
+                            onCopyCalculatorRow = onCopyCalculatorRow,
+                            onOpenSearchRow = onOpenSearchRow,
+                            onContactRowAction = onContactRowAction
+                        )
+                    }
                 }
             }
         }
@@ -380,6 +389,24 @@ private fun rememberHomeFullyDrawn(isHomeDrawable: Boolean): Boolean {
 
 /** Applies [tag] to this modifier only while [isTagged], so the benchmark can wait for the milestone. */
 private fun Modifier.testTagWhen(isTagged: Boolean, tag: String): Modifier = then(if (isTagged) Modifier.testTag(tag) else Modifier)
+
+/**
+ * Animates [visibleAlpha] in and back to 0 with the default fade, so a surface that crosses the
+ * default launcher transition fades in step with its content.
+ */
+@Composable
+private fun rememberDefaultFadeAlpha(isVisible: Boolean, label: String, visibleAlpha: Float = 1f): State<Float> = animateFloatAsState(
+    targetValue = if (isVisible) visibleAlpha else 0f,
+    animationSpec = if (isVisible) {
+        tween(durationMillis = DEFAULT_FADE_IN_MILLIS, delayMillis = DEFAULT_FADE_IN_DELAY_MILLIS)
+    } else {
+        tween(durationMillis = DEFAULT_FADE_OUT_MILLIS)
+    },
+    label = label
+)
+
+/** Whether the Wallpaper scrim draws behind this launcher state: the App List and Search only. */
+internal fun LauncherUiState.drawsWallpaperScrim(): Boolean = this is LauncherUiState.AppList || this is LauncherUiState.Search
 
 /** The Rail mark for the group this launcher state shows, or the Star outside the App List. */
 internal fun LauncherUiState.findShownRailIndex(railItems: List<GroupMark>): Int = when (this) {

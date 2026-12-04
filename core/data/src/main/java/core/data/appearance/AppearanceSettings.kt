@@ -3,6 +3,7 @@ package core.data.appearance
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import core.data.room.BooleanColumnDefault
 
 /** Rail's Appearance settings: the stored look every Compose surface reads through AppTheme. */
 @Entity(tableName = AppearanceSettings.TABLE_NAME)
@@ -16,11 +17,13 @@ data class AppearanceSettings(
     val textSize: TextSize = TextSize.DEFAULT,
     @ColumnInfo(name = AppearanceSettings.COLUMN_ICON_SIZE, defaultValue = IconSize.DEFAULT_NAME)
     val iconSize: IconSize = IconSize.DEFAULT,
-    @ColumnInfo(name = AppearanceSettings.COLUMN_HIDE_STATUS_BAR, defaultValue = AppearanceSettings.BOOLEAN_FALSE_DEFAULT_NAME)
+    @ColumnInfo(name = AppearanceSettings.COLUMN_HIDE_STATUS_BAR, defaultValue = BooleanColumnDefault.FALSE)
     val hideStatusBar: Boolean = false,
+    @ColumnInfo(name = AppearanceSettings.COLUMN_DIM_LEVEL, defaultValue = DimLevel.DEFAULT_PERCENT_NAME)
+    val dimLevel: DimLevel = DimLevel.DEFAULT,
     @ColumnInfo(name = AppearanceSettings.COLUMN_FONT_ID, defaultValue = FontId.DEFAULT_NAME)
     val fontId: FontId = FontId.SYSTEM,
-    @ColumnInfo(name = AppearanceSettings.COLUMN_TWO_FONT_MODE, defaultValue = AppearanceSettings.BOOLEAN_FALSE_DEFAULT_NAME)
+    @ColumnInfo(name = AppearanceSettings.COLUMN_TWO_FONT_MODE, defaultValue = BooleanColumnDefault.FALSE)
     val twoFontMode: Boolean = false,
     @ColumnInfo(name = AppearanceSettings.COLUMN_DECORATIVE_FONT_ID)
     val decorativeFontId: FontId? = null,
@@ -46,13 +49,11 @@ data class AppearanceSettings(
         const val COLUMN_TEXT_SIZE: String = "text_size"
         const val COLUMN_ICON_SIZE: String = "icon_size"
         const val COLUMN_HIDE_STATUS_BAR: String = "hide_status_bar"
+        const val COLUMN_DIM_LEVEL: String = "dim_level"
         const val COLUMN_FONT_ID: String = "font_id"
         const val COLUMN_TWO_FONT_MODE: String = "two_font_mode"
         const val COLUMN_DECORATIVE_FONT_ID: String = "decorative_font_id"
         const val COLUMN_ACCENT_COLOR: String = "accent_color"
-
-        /** The value stored in the database and its exported schema for a Boolean that defaults to off. */
-        const val BOOLEAN_FALSE_DEFAULT_NAME: String = "0"
     }
 }
 
@@ -90,44 +91,33 @@ enum class TextColor {
  * A whole-number percentage setting, bounded to [minPercent]..[maxPercent], shared by the
  * percentage settings such as Text size and Dim level.
  */
-abstract class BoundedPercent(
-    percent: Int,
-    val minPercent: Int,
-    val maxPercent: Int
-) {
+abstract class BoundedPercent(percent: Int, val minPercent: Int, val maxPercent: Int) {
     init {
         require(percent in minPercent..maxPercent) { "percent must be between $minPercent and $maxPercent" }
-        require((maxPercent - minPercent) % STEP_PERCENT == 0) { "percent range must be a multiple of $STEP_PERCENT" }
     }
 
     /** The bounded percentage this setting stores. */
     abstract val percent: Int
 
-    /** The percent divided by 100, so a Text size scales by it and a Dim level dims by it. */
+    /** The percent divided by 100: the scale a Text size applies and the Wallpaper scrim alpha a Dim level draws. */
     val fraction: Float
         get() = percent / PERCENT_UNIT
 
     companion object {
-        /** The whole-percent step every bounded percentage setting moves in, so its slider divides evenly. */
+        /** The whole-percent step every bounded percentage setting moves in; each range divides into whole steps. */
         const val STEP_PERCENT: Int = 5
-
-        /** [percent] clamped into [minPercent]..[maxPercent], for a corrupt stored value. */
-        fun coerce(percent: Int, minPercent: Int, maxPercent: Int): Int = percent.coerceIn(minPercent, maxPercent)
 
         private const val PERCENT_UNIT: Float = 100f
     }
 }
 
 /** The launcher Text size: a percentage of the system font size from [MIN_PERCENT] to [MAX_PERCENT]. */
-data class TextSize(override val percent: Int) : BoundedPercent(
-    percent = percent,
-    minPercent = MIN_PERCENT,
-    maxPercent = MAX_PERCENT
-) {
-    /** The scale this Text size applies on top of the system font size. */
-    val scale: Float
-        get() = fraction
-
+data class TextSize(override val percent: Int) :
+    BoundedPercent(
+        percent = percent,
+        minPercent = MIN_PERCENT,
+        maxPercent = MAX_PERCENT
+    ) {
     companion object {
         const val MIN_PERCENT: Int = 85
         const val MAX_PERCENT: Int = 130
@@ -140,6 +130,39 @@ data class TextSize(override val percent: Int) : BoundedPercent(
 
         /** The Text size that leaves the system font size unchanged. */
         val DEFAULT: TextSize = TextSize(DEFAULT_PERCENT)
+
+        /** The Text size for a stored [percent], clamped into range so a corrupt stored value still loads. */
+        fun coerced(percent: Int): TextSize = TextSize(percent.coerceIn(MIN_PERCENT, MAX_PERCENT))
+    }
+}
+
+/**
+ * How strongly Dim wallpaper draws its Wallpaper scrim over the App List and Search, as a
+ * percentage from [MIN_PERCENT] (none) to [MAX_PERCENT] (strong).
+ */
+data class DimLevel(override val percent: Int) :
+    BoundedPercent(
+        percent = percent,
+        minPercent = MIN_PERCENT,
+        maxPercent = MAX_PERCENT
+    ) {
+    companion object {
+        const val MIN_PERCENT: Int = 0
+
+        /** The strongest Dim level, which still keeps the wallpaper visible behind the scrim. */
+        const val MAX_PERCENT: Int = 60
+
+        /** The percentage stored in the database and its exported schema for [DEFAULT]. */
+        const val DEFAULT_PERCENT_NAME: String = "0"
+
+        /** The default percentage, derived from [DEFAULT_PERCENT_NAME] so the stored default cannot drift. */
+        val DEFAULT_PERCENT: Int = DEFAULT_PERCENT_NAME.toInt()
+
+        /** The Dim level that draws no scrim. */
+        val DEFAULT: DimLevel = DimLevel(DEFAULT_PERCENT)
+
+        /** The Dim level for a stored [percent], clamped into range so a corrupt stored value still loads. */
+        fun coerced(percent: Int): DimLevel = DimLevel(percent.coerceIn(MIN_PERCENT, MAX_PERCENT))
     }
 }
 

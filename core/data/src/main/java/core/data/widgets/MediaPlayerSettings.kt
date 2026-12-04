@@ -4,6 +4,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import androidx.room.TypeConverters
+import core.data.room.BooleanColumnDefault
 import core.data.room.ExcludedPackagesConverters
 
 /** Where the Media Player sits relative to the Widget Area. */
@@ -17,9 +18,9 @@ enum class MediaPlayerPlacement {
 @TypeConverters(ExcludedPackagesConverters::class)
 data class MediaPlayerSettings(
     @PrimaryKey val id: Int = 0,
-    @ColumnInfo(name = "enabled", defaultValue = "0") val enabled: Boolean = false,
-    @ColumnInfo(name = "show_when_paused", defaultValue = "1") val showWhenPaused: Boolean = true,
-    @ColumnInfo(name = "show_artwork", defaultValue = "1") val showArtwork: Boolean = true,
+    @ColumnInfo(name = "enabled", defaultValue = BooleanColumnDefault.FALSE) val enabled: Boolean = false,
+    @ColumnInfo(name = "show_when_paused", defaultValue = BooleanColumnDefault.TRUE) val showWhenPaused: Boolean = true,
+    @ColumnInfo(name = "show_artwork", defaultValue = BooleanColumnDefault.TRUE) val showArtwork: Boolean = true,
     @ColumnInfo(name = "placement", defaultValue = "BELOW_WIDGET_AREA") val placement: MediaPlayerPlacement =
         MediaPlayerPlacement.BELOW_WIDGET_AREA,
     @ColumnInfo(name = "excluded_packages", defaultValue = "") val excludedPackages: Set<String> = emptySet()

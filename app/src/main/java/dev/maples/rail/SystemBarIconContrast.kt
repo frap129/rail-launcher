@@ -1,8 +1,10 @@
 package dev.maples.rail
 
 import android.app.WallpaperColors
+import core.data.appearance.DimLevel
 import core.data.appearance.TextColor
-import core.ui.theme.isWallpaperDarkTextSupported
+import core.lifecycle.DimWallpaper
+import core.ui.theme.isDarkContentLegibleOnWallpaper
 
 /**
  * Whether the system bar icons should be dark so they stay legible against the
@@ -19,7 +21,10 @@ import core.ui.theme.isWallpaperDarkTextSupported
  *
  * The wallpaper's hints decide the icon tone whenever it gives one, so the
  * icons stay visible whatever Text colour is chosen. Only an unknown wallpaper
- * lets an explicit Text colour decide.
+ * lets an explicit Text colour decide. While the App List or Search draws the
+ * Wallpaper scrim, a light wallpaper follows the dimmed wallpaper's contrast
+ * instead, so the icons turn light once the Dim level makes them the more
+ * visible tone.
  *
  * @param isWallpaperBacked whether the destination shows the wallpaper behind
  * the bars
@@ -28,20 +33,23 @@ import core.ui.theme.isWallpaperDarkTextSupported
  * @param wallpaperColorHints the hints from [WallpaperColors.getColorHints], or
  * null when the wallpaper colors are unknown
  * @param isNightMode whether the system is currently in night mode
+ * @param dimWallpaper the Dim level and whether the App List or Search draws the
+ * Wallpaper scrim
  */
 internal fun shouldUseDarkSystemBarIcons(
     isWallpaperBacked: Boolean,
     isSurfaceDark: Boolean,
     textColor: TextColor,
     wallpaperColorHints: Int?,
-    isNightMode: Boolean
+    isNightMode: Boolean,
+    dimWallpaper: DimWallpaper
 ): Boolean {
-    val isDarkTextSupported: Boolean? = isWallpaperDarkTextSupported(wallpaperColorHints)
-    return when {
-        !isWallpaperBacked -> !isSurfaceDark
-        isDarkTextSupported != null -> isDarkTextSupported
-        textColor == TextColor.WHITE -> false
-        textColor == TextColor.BLACK -> true
-        else -> !isNightMode
-    }
+    if (!isWallpaperBacked) return !isSurfaceDark
+    val dimLevel: DimLevel = if (dimWallpaper.isDimmedSurfaceShown) dimWallpaper.dimLevel else DimLevel.DEFAULT
+    return isDarkContentLegibleOnWallpaper(wallpaperColorHints = wallpaperColorHints, dimLevel = dimLevel)
+        ?: when (textColor) {
+            TextColor.WHITE -> false
+            TextColor.BLACK -> true
+            TextColor.AUTOMATIC -> !isNightMode
+        }
 }

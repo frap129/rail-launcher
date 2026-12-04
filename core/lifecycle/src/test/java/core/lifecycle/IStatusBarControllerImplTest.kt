@@ -2,7 +2,6 @@ package core.lifecycle
 
 import core.data.appearance.AppearanceSettings
 import core.data.appearance.TextSize
-import core.data.testing.createAppearanceSettingsRepositoryMock
 import core.ui.model.data.LauncherSystemBars
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -178,15 +177,13 @@ class IStatusBarControllerImplTest {
         settings: AppearanceSettings,
         settingsFlow: MutableStateFlow<AppearanceSettings> = MutableStateFlow(settings)
     ): StatusBarControllerFixture {
-        val mockAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock(settings = settings, settingsFlow = settingsFlow)
-        val launcherSystemBars: LauncherSystemBars = LauncherSystemBars().apply {
-            setHomeOrAppListShown(isHomeOrAppListShown = true)
-        }
+        val appearanceFixture: AppearanceFixture = createAppearanceFixture(settings = settings, settingsFlow = settingsFlow)
+        appearanceFixture.launcherSystemBars.setHomeOrAppListShown(isHomeOrAppListShown = true)
         val mockWindowStatusBar: RecordingWindowStatusBar = RecordingWindowStatusBar()
         val controller: IStatusBarController = IStatusBarControllerImpl(
             windowStatusBar = mockWindowStatusBar,
-            appearanceSettingsRepository = mockAppearanceSettingsRepository,
-            launcherSystemBars = launcherSystemBars,
+            appearanceSettingsRepository = appearanceFixture.mockAppearanceSettingsRepository,
+            launcherSystemBars = appearanceFixture.launcherSystemBars,
             coroutineScope = backgroundScope
         )
         controller.setLauncherShown(isLauncherShown = true)
@@ -194,7 +191,7 @@ class IStatusBarControllerImplTest {
         return StatusBarControllerFixture(
             controller = controller,
             mockWindowStatusBar = mockWindowStatusBar,
-            launcherSystemBars = launcherSystemBars
+            launcherSystemBars = appearanceFixture.launcherSystemBars
         )
     }
 }

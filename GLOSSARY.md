@@ -288,6 +288,18 @@ _Avoid_: App icon size, icon scale, icon dimensions
 The Appearance setting that hides the status bar on Home and the App List, while Search, a Pop-up, a sheet, a picker and Rail Settings keep it. Swiping down from the top edge reveals it briefly through the system transient bars, holding a scroll shows it for two seconds (ADR 0008), and Swipe down still expands the notification shade. It is off by default and Reset appearance turns it off.
 _Avoid_: Immersive mode, fullscreen
 
+**Dim wallpaper**:
+The Appearance setting that draws a Wallpaper scrim behind the App List and Search, so lists stay readable on busy wallpapers. The scrim fades with the existing App List and Search transitions. Home does not draw it and keeps its text outline. Settings, Pop-ups and sheets leave it out, except the Dim wallpaper preview in Settings, which draws it over the real wallpaper.
+_Avoid_: Wallpaper tint, wallpaper dimming, dim overlay
+
+**Dim level**:
+The strength of the Wallpaper scrim Dim wallpaper draws, a percentage from 0% (none) to 60% (strong). It is stored in Room, defaults to none, applies live, and Reset appearance restores none.
+_Avoid_: Dim strength, tint opacity
+
+**Wallpaper scrim**:
+The black layer Dim wallpaper draws at the Dim level's alpha, between Home and the App List and Search rows. Automatic launcher text and the system bar icons follow the dimmed wallpaper's contrast while it is drawn.
+_Avoid_: Dim overlay, wallpaper tint
+
 **Font**:
 The Appearance setting that chooses the typeface Rail draws its text in: the system font, a Bundled font, or an Imported font. It defaults to the system font and applies live.
 _Avoid_: Typeface, font family (when meaning the setting)
@@ -333,7 +345,7 @@ The wallpaper-derived colour scheme Rail uses while the Accent colour is Materia
 _Avoid_: Dynamic colour, Monet
 
 **Reset appearance**:
-The Appearance settings action that restores the Theme mode, Accent colour, Text colour, Text size, Font, Two-font mode, Decorative font, Icon size and Hide status bar to their defaults, while keeping the Icon pack, Custom icons, names, Imported fonts and every other setting on the Appearance screen.
+The Appearance settings action that restores the Theme mode, Accent colour, Text colour, Text size, Font, Two-font mode, Decorative font, Icon size, Hide status bar and Dim wallpaper to their defaults, while keeping the Icon pack, Custom icons, names, Imported fonts and every other setting on the Appearance screen.
 _Avoid_: Reset theme, restore look
 
 **Rotate Home**:

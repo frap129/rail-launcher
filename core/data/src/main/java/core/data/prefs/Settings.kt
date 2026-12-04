@@ -3,67 +3,68 @@ package core.data.prefs
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import core.data.room.BooleanColumnDefault
 
 @Entity(tableName = Settings.TABLE_NAME)
 data class Settings(
     @PrimaryKey val id: Int = 0,
     @ColumnInfo(name = Settings.COLUMN_ICON_PACK) val iconPack: String? = null,
-    @ColumnInfo(name = Settings.COLUMN_HIDE_PRIVATE_SPACE_WHEN_LOCKED, defaultValue = "0")
+    @ColumnInfo(name = Settings.COLUMN_HIDE_PRIVATE_SPACE_WHEN_LOCKED, defaultValue = BooleanColumnDefault.FALSE)
     val hidePrivateSpaceWhenLocked: Boolean = false,
     @ColumnInfo(name = Settings.COLUMN_SCRUB_EDGES, defaultValue = "BOTH")
     val scrubEdges: ScrubEdges = ScrubEdges.DEFAULT,
     @ColumnInfo(name = Settings.COLUMN_RAIL_SIDE, defaultValue = "END")
     val railSide: RailSide = RailSide.DEFAULT,
-    @ColumnInfo(name = Settings.COLUMN_OPEN_SEARCH_ON_SWIPE_UP, defaultValue = "1")
+    @ColumnInfo(name = Settings.COLUMN_OPEN_SEARCH_ON_SWIPE_UP, defaultValue = BooleanColumnDefault.TRUE)
     val openSearchOnSwipeUp: Boolean = true,
-    @ColumnInfo(name = Settings.COLUMN_OPEN_SEARCH_ON_HOME_PRESS, defaultValue = "0")
+    @ColumnInfo(name = Settings.COLUMN_OPEN_SEARCH_ON_HOME_PRESS, defaultValue = BooleanColumnDefault.FALSE)
     val openSearchOnHomePress: Boolean = false,
-    @ColumnInfo(name = Settings.COLUMN_SEARCH_SUGGESTIONS, defaultValue = "1")
+    @ColumnInfo(name = Settings.COLUMN_SEARCH_SUGGESTIONS, defaultValue = BooleanColumnDefault.TRUE)
     val searchSuggestions: Boolean = true,
-    @ColumnInfo(name = Settings.COLUMN_SEARCH_AUTO_LAUNCH, defaultValue = "0")
+    @ColumnInfo(name = Settings.COLUMN_SEARCH_AUTO_LAUNCH, defaultValue = BooleanColumnDefault.FALSE)
     val searchAutoLaunch: Boolean = false,
-    @ColumnInfo(name = Settings.COLUMN_SEARCH_BOTTOM_ANCHORED_RESULTS, defaultValue = "0")
+    @ColumnInfo(name = Settings.COLUMN_SEARCH_BOTTOM_ANCHORED_RESULTS, defaultValue = BooleanColumnDefault.FALSE)
     val searchBottomAnchoredResults: Boolean = false,
-    @ColumnInfo(name = Settings.COLUMN_SEARCH_CALCULATOR_ROW, defaultValue = "1")
+    @ColumnInfo(name = Settings.COLUMN_SEARCH_CALCULATOR_ROW, defaultValue = BooleanColumnDefault.TRUE)
     val searchCalculatorRow: Boolean = true,
-    @ColumnInfo(name = Settings.COLUMN_SEARCH_WEB_ROW, defaultValue = "1")
+    @ColumnInfo(name = Settings.COLUMN_SEARCH_WEB_ROW, defaultValue = BooleanColumnDefault.TRUE)
     val searchWebRow: Boolean = true,
-    @ColumnInfo(name = Settings.COLUMN_SEARCH_PLAY_STORE_ROW, defaultValue = "0")
+    @ColumnInfo(name = Settings.COLUMN_SEARCH_PLAY_STORE_ROW, defaultValue = BooleanColumnDefault.FALSE)
     val searchPlayStoreRow: Boolean = false,
-    @ColumnInfo(name = Settings.COLUMN_SEARCH_WEB_SUGGESTIONS, defaultValue = "0")
+    @ColumnInfo(name = Settings.COLUMN_SEARCH_WEB_SUGGESTIONS, defaultValue = BooleanColumnDefault.FALSE)
     val searchWebSuggestions: Boolean = false,
-    @ColumnInfo(name = Settings.COLUMN_SEARCH_CONTACTS, defaultValue = "0")
+    @ColumnInfo(name = Settings.COLUMN_SEARCH_CONTACTS, defaultValue = BooleanColumnDefault.FALSE)
     val searchContacts: Boolean = false,
-    @ColumnInfo(name = Settings.COLUMN_SEARCH_SHOW_HIDDEN_APPS, defaultValue = "1")
+    @ColumnInfo(name = Settings.COLUMN_SEARCH_SHOW_HIDDEN_APPS, defaultValue = BooleanColumnDefault.TRUE)
     val searchShowHiddenApps: Boolean = true,
     @ColumnInfo(name = Settings.COLUMN_SEARCH_ENGINE, defaultValue = "None")
     val searchEngine: SearchEngine = SearchEngine.None,
     @ColumnInfo(name = Settings.COLUMN_SEARCH_ENGINE_TEMPLATE)
     val searchEngineTemplate: String? = null,
-    @ColumnInfo(name = Settings.COLUMN_EXPAND_NOTIFICATIONS_ON_SWIPE_DOWN, defaultValue = "1")
+    @ColumnInfo(name = Settings.COLUMN_EXPAND_NOTIFICATIONS_ON_SWIPE_DOWN, defaultValue = BooleanColumnDefault.TRUE)
     val expandNotificationsOnSwipeDown: Boolean = true,
     @ColumnInfo(name = Settings.COLUMN_APP_LIST_ORDER, defaultValue = "RECENTLY_USED")
     val appListOrder: AppListOrder = AppListOrder.DEFAULT,
-    @ColumnInfo(name = Settings.COLUMN_RANK_FOLDERS_BY_USE, defaultValue = "1")
+    @ColumnInfo(name = Settings.COLUMN_RANK_FOLDERS_BY_USE, defaultValue = BooleanColumnDefault.TRUE)
     val rankFoldersByUse: Boolean = true,
-    @ColumnInfo(name = Settings.COLUMN_SHOW_RECENTLY_INSTALLED, defaultValue = "0")
+    @ColumnInfo(name = Settings.COLUMN_SHOW_RECENTLY_INSTALLED, defaultValue = BooleanColumnDefault.FALSE)
     val showRecentlyInstalled: Boolean = false,
-    @ColumnInfo(name = Settings.COLUMN_RAIL_HAPTICS, defaultValue = "1")
+    @ColumnInfo(name = Settings.COLUMN_RAIL_HAPTICS, defaultValue = BooleanColumnDefault.TRUE)
     val railHaptics: Boolean = true,
-    @ColumnInfo(name = Settings.COLUMN_SHOW_RAIL, defaultValue = "1")
+    @ColumnInfo(name = Settings.COLUMN_SHOW_RAIL, defaultValue = BooleanColumnDefault.TRUE)
     val showRail: Boolean = true,
-    @ColumnInfo(name = Settings.COLUMN_SUGGEST_OFTEN_USED_APPS, defaultValue = "1")
+    @ColumnInfo(name = Settings.COLUMN_SUGGEST_OFTEN_USED_APPS, defaultValue = BooleanColumnDefault.TRUE)
     val suggestOftenUsedApps: Boolean = true,
     /** Null keeps the smallest-screen-width default until the user chooses. */
     @ColumnInfo(name = Settings.COLUMN_ROTATE_HOME)
     val rotateHome: Boolean? = null,
-    @ColumnInfo(name = Settings.COLUMN_DEFAULT_LAUNCHER_PROMPT_ENABLED, defaultValue = "1")
+    @ColumnInfo(name = Settings.COLUMN_DEFAULT_LAUNCHER_PROMPT_ENABLED, defaultValue = BooleanColumnDefault.TRUE)
     val defaultLauncherPromptEnabled: Boolean = true,
-    @ColumnInfo(name = Settings.COLUMN_ONBOARDING_COMPLETED, defaultValue = "0")
+    @ColumnInfo(name = Settings.COLUMN_ONBOARDING_COMPLETED, defaultValue = BooleanColumnDefault.FALSE)
     val onboardingCompleted: Boolean = false,
-    @ColumnInfo(name = Settings.COLUMN_HOME_NOTIFICATIONS_ENABLED, defaultValue = "1")
+    @ColumnInfo(name = Settings.COLUMN_HOME_NOTIFICATIONS_ENABLED, defaultValue = BooleanColumnDefault.TRUE)
     val homeNotificationsEnabled: Boolean = true,
-    @ColumnInfo(name = Settings.COLUMN_SHOW_NOTIFICATIONS_IN_APP_LIST, defaultValue = "0")
+    @ColumnInfo(name = Settings.COLUMN_SHOW_NOTIFICATIONS_IN_APP_LIST, defaultValue = BooleanColumnDefault.FALSE)
     val showNotificationsInAppList: Boolean = false
 ) {
     companion object {

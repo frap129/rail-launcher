@@ -16,7 +16,9 @@ fun createResolvedAppearance(
     decorativeTypography: Typography = typography,
     textColor: TextColor = TextColor.AUTOMATIC,
     launcherTextColor: Color = Color.White,
+    dimmedLauncherTextColor: Color = launcherTextColor,
     iconMetrics: LaunchableIconMetrics = defaultLaunchableIconMetrics,
+    wallpaperScrimAlpha: Float = 0f,
     hideStatusBar: Boolean = false
 ): ResolvedAppearance = ResolvedAppearance(
     colorScheme = colorScheme,
@@ -24,6 +26,8 @@ fun createResolvedAppearance(
     decorativeTypography = decorativeTypography,
     textColor = textColor,
     launcherTextColor = launcherTextColor,
+    dimmedLauncherTextColor = dimmedLauncherTextColor,
     iconMetrics = iconMetrics,
+    wallpaperScrimAlpha = wallpaperScrimAlpha,
     hideStatusBar = hideStatusBar
 )

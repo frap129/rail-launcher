@@ -1181,6 +1181,54 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
+    fun `adds the Dim level defaulting to none and keeps the Appearance settings`() {
+        withDatabase(
+            name = "migration-44-45-test",
+            version = 44,
+            createTables = { db -> db.createVersion44AppearanceSettingsRow() }
+        ) { db ->
+            MIGRATION_44_45.migrate(db)
+
+            assertEquals(
+                listOf(
+                    "id",
+                    AppearanceSettings.COLUMN_THEME_MODE,
+                    AppearanceSettings.COLUMN_TEXT_COLOR,
+                    AppearanceSettings.COLUMN_TEXT_SIZE,
+                    AppearanceSettings.COLUMN_ACCENT_COLOR,
+                    AppearanceSettings.COLUMN_FONT_ID,
+                    "two_font_mode",
+                    "decorative_font_id",
+                    AppearanceSettings.COLUMN_ICON_SIZE,
+                    AppearanceSettings.COLUMN_HIDE_STATUS_BAR,
+                    AppearanceSettings.COLUMN_DIM_LEVEL
+                ),
+                db.columnNames(table = AppearanceSettings.TABLE_NAME)
+            )
+            assertEquals(
+                TableColumn(AppearanceSettings.COLUMN_DIM_LEVEL, "INTEGER", true, false),
+                db.tableColumn(table = AppearanceSettings.TABLE_NAME, name = AppearanceSettings.COLUMN_DIM_LEVEL)
+            )
+            assertEquals(0, db.dimLevel())
+            assertAppearanceSettingsKept(
+                db = db,
+                expectedTextColor = "WHITE",
+                expectedTextSize = 115,
+                expectedFontId = "SPACE_GROTESK",
+                expectedTwoFontMode = true,
+                expectedDecorativeFontId = "FRAUNCES",
+                expectedIconSize = "LARGE",
+                expectedHideStatusBar = true
+            )
+        }
+    }
+
+    @Test
+    fun `opens a version 44 database with Room after adding the Dim level`() {
+        assertOpensAfterMigration(version = 44)
+    }
+
+    @Test
     fun `opens a main database with Room after migrating it to the current version`() {
         assertOpensAfterMigration(version = SEARCH_ENTRIES_DATABASE_VERSION)
     }
@@ -1441,7 +1489,7 @@ private fun SupportSQLiteDatabase.createVersion41AppearanceSettingsRow() {
 private fun appearanceSettingsColumnsBeforeIconSize(): List<AppearanceSettingsColumn> = appearanceSettingsColumnsBeforeTwoFont() + listOf(
     AppearanceSettingsColumn(
         name = AppearanceSettings.COLUMN_TWO_FONT_MODE,
-        definition = "INTEGER NOT NULL DEFAULT ${AppearanceSettings.BOOLEAN_FALSE_DEFAULT_NAME}",
+        definition = "INTEGER NOT NULL DEFAULT 0",
         value = "1"
     ),
     AppearanceSettingsColumn(
@@ -1458,13 +1506,29 @@ private fun SupportSQLiteDatabase.createVersion42AppearanceSettingsRow() {
 
 /** Creates the Appearance settings table as version 43 stores it, with the Icon size the Hide status bar migration keeps. */
 private fun SupportSQLiteDatabase.createVersion43AppearanceSettingsRow() {
-    val columns: List<AppearanceSettingsColumn> = appearanceSettingsColumnsBeforeIconSize() + AppearanceSettingsColumn(
+    createAppearanceSettingsRow(*appearanceSettingsColumnsBeforeHideStatusBar().toTypedArray())
+}
+
+/** The Appearance settings columns version 43 stores, filled with the migration-test values. */
+private fun appearanceSettingsColumnsBeforeHideStatusBar(): List<AppearanceSettingsColumn> =
+    appearanceSettingsColumnsBeforeIconSize() + AppearanceSettingsColumn(
         name = AppearanceSettings.COLUMN_ICON_SIZE,
         definition = "TEXT NOT NULL DEFAULT '${IconSize.DEFAULT_NAME}'",
         value = "'${IconSize.LARGE.name}'"
     )
-    createAppearanceSettingsRow(*columns.toTypedArray())
+
+/** Creates the Appearance settings table as version 44 stores it, with the Hide status bar setting the Dim level migration keeps. */
+private fun SupportSQLiteDatabase.createVersion44AppearanceSettingsRow() {
+    createAppearanceSettingsRow(*appearanceSettingsColumnsBeforeDimLevel().toTypedArray())
 }
+
+/** The Appearance settings columns version 44 stores, filled with the migration-test values. */
+private fun appearanceSettingsColumnsBeforeDimLevel(): List<AppearanceSettingsColumn> =
+    appearanceSettingsColumnsBeforeHideStatusBar() + AppearanceSettingsColumn(
+        name = AppearanceSettings.COLUMN_HIDE_STATUS_BAR,
+        definition = "INTEGER NOT NULL DEFAULT 0",
+        value = "1"
+    )
 
 /**
  * Asserts the Appearance settings an Appearance migration keeps: the Theme mode and Accent
@@ -1477,7 +1541,8 @@ private fun assertAppearanceSettingsKept(
     expectedFontId: String? = null,
     expectedTwoFontMode: Boolean? = null,
     expectedDecorativeFontId: String? = null,
-    expectedIconSize: String? = null
+    expectedIconSize: String? = null,
+    expectedHideStatusBar: Boolean? = null
 ) {
     assertEquals("LIGHT", db.themeMode())
     assertEquals(TEST_ACCENT_COLOR.argb, db.accentColor())
@@ -1487,6 +1552,7 @@ private fun assertAppearanceSettingsKept(
     expectedTwoFontMode?.let { expected -> assertEquals(expected, db.twoFontMode()) }
     expectedDecorativeFontId?.let { expected -> assertEquals(expected, db.decorativeFontId()) }
     expectedIconSize?.let { expected -> assertEquals(expected, db.iconSize()) }
+    expectedHideStatusBar?.let { expected -> assertEquals(expected, db.hideStatusBar()) }
 }
 
 /** A table column a migration test reads, with the shape SQLite reports for it. */
@@ -1576,6 +1642,8 @@ private fun SupportSQLiteDatabase.iconSize(): String = appearanceColumnValue(col
 
 private fun SupportSQLiteDatabase.hideStatusBar(): Boolean =
     appearanceColumnValue(column = AppearanceSettings.COLUMN_HIDE_STATUS_BAR) { getInt(0) != 0 }
+
+private fun SupportSQLiteDatabase.dimLevel(): Int = appearanceColumnValue(column = AppearanceSettings.COLUMN_DIM_LEVEL) { getInt(0) }
 
 private fun SupportSQLiteDatabase.fontId(): String = appearanceColumnValue(column = AppearanceSettings.COLUMN_FONT_ID) { getString(0) }
 

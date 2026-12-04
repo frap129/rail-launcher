@@ -235,8 +235,13 @@ class MainActivity : TemplateActivity() {
         isSurfaceDark = isSurfaceDark,
         textColor = textColor,
         wallpaperColorHints = wallpaperColorHints,
-        isNightMode = resources.isNightMode()
+        isNightMode = resources.isNightMode(),
+        dimWallpaper = dimWallpaperState.dimWallpaper.value
     )
+
+    override fun onSystemBarIconToneChange() {
+        updateSystemBarIconAppearance()
+    }
 
     private fun updateSystemBarIconAppearance() {
         statusBarController.setDarkIcons(

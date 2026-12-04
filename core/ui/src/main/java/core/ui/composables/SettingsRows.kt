@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,12 +38,15 @@ import androidx.compose.ui.unit.dp
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.TrashAlt
+import core.data.appearance.BoundedPercent
 import core.ui.R as CoreUiR
+import kotlin.math.roundToInt
 
 private val navigationIconSize: Dp = 64.dp
 private val settingsSectionTitleBottomPadding: Dp = 8.dp
 private val settingsErrorVerticalPadding: Dp = 4.dp
 private val singleChoiceRowVerticalPadding: Dp = 12.dp
+private val percentRowVerticalPadding: Dp = 8.dp
 
 /** The padding around Settings content that is not a row, such as an empty state or a search field. */
 val settingsContentPadding: Dp = 16.dp
@@ -118,6 +122,39 @@ fun SettingsDestructiveRow(title: String, onClick: () -> Unit, containerColor: C
         headlineContent = { Text(text = title, color = MaterialTheme.colorScheme.error) },
         containerColor = containerColor
     )
+}
+
+/**
+ * A Settings slider row for a bounded percentage [setting], showing [title] and [valueLabel]
+ * above it. Both labels are announced to accessibility services.
+ */
+@Composable
+fun <T : BoundedPercent> PercentSettingsRow(
+    title: String,
+    valueLabel: String,
+    setting: T,
+    onSettingChange: (T) -> Unit,
+    settingFromPercent: (Int) -> T
+) {
+    Column(modifier = Modifier.padding(horizontal = settingsContentPadding, vertical = percentRowVerticalPadding)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(text = title, style = MaterialTheme.typography.bodyLarge)
+            Spacer(modifier = Modifier.weight(1f))
+            Text(text = valueLabel, style = MaterialTheme.typography.bodyLarge)
+        }
+        LabelledSlider(
+            value = setting.percent.toFloat(),
+            onValueChange = { percent -> onSettingChange(settingFromPercent(percent.roundToInt())) },
+            modifier = Modifier.fillMaxWidth(),
+            valueRange = setting.minPercent.toFloat()..setting.maxPercent.toFloat(),
+            steps = (setting.maxPercent - setting.minPercent) / BoundedPercent.STEP_PERCENT - 1,
+            valueLabel = valueLabel,
+            label = title
+        )
+    }
 }
 
 /** A [SettingsDestructiveRow] that runs [onConfirm] only after the user confirms the [DestructiveConfirmationDialog]. */

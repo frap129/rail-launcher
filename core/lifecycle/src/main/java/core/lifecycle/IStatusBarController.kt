@@ -5,7 +5,7 @@ package core.lifecycle
  * launcher shows Home or the App List, and the brief reveals a hold asks for.
  */
 interface IStatusBarController {
-    /** Starts following the stored setting and the launcher's system bar state. */
+    /** Starts following the stored Hide status bar setting and the launcher's system bar state. */
     fun start()
 
     /** Records whether the launcher destination is shown, since only the launcher hides the status bar. */

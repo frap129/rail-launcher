@@ -42,15 +42,15 @@ class TimberLogRecorder : Timber.Tree() {
         assertFalse("Expected no log entry containing $text", hasLoggedEntry(text = text))
     }
 
-    /** The number of logged entries containing [text]. */
-    fun countLogged(text: String): Int = recordedEntries.count { entry -> entry.contains(text) }
-
     /** Asserts something was logged and no entry contains any of [identifiers]. */
     fun assertLoggedWithout(vararg identifiers: String) {
         assertTrue("Expected a log entry", recordedEntries.isNotEmpty())
         val leakedIdentifier: String? = identifiers.firstOrNull { identifier -> hasLoggedEntry(text = identifier) }
         assertNull("Log leaked $leakedIdentifier", leakedIdentifier)
     }
+
+    /** The number of logged entries containing [text]. */
+    fun countLogged(text: String): Int = recordedEntries.count { entry -> entry.contains(text) }
 
     private fun hasLoggedEntry(text: String): Boolean = recordedEntries.any { entry -> entry.contains(text) }
 }

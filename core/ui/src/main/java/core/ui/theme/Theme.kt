@@ -23,11 +23,13 @@ import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.text.font.FontFamily
 import core.data.appearance.AccentColor
 import core.data.appearance.AppearanceSettings
+import core.data.appearance.DimLevel
 import core.data.appearance.FontId
 import core.data.appearance.IAppearanceSettingsRepository
 import core.data.appearance.TextColor
 import core.data.appearance.ThemeMode
 import core.data.fonts.IImportedFontStore
+import core.ui.composables.wallpaperScrimColor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -39,10 +41,18 @@ private const val MINIMUM_CONTRAST_RATIO: Float = 4.5f
 private const val CONTRAST_BLEND_STEP: Float = 0.1f
 
 /**
+ * The sRGB colour of a wallpaper at the dimmest relative luminance the system reports as
+ * supporting dark text (0.5), so Automatic launcher text and system bar icons can stay legible
+ * under the Wallpaper scrim without knowing the wallpaper's exact colour.
+ */
+private val DARK_TEXT_WALLPAPER_COLOR: Color = Color(red = 0.735f, green = 0.735f, blue = 0.735f)
+
+/**
  * What AppTheme provides for one [AppearanceSettings]: the colour scheme, typography, the
- * Header and group marks' typography, the Text colour setting, the launcher text colour it
- * resolves to, the launcher row icon metrics and whether Rail hides the status bar on Home and
- * the App List.
+ * Header and group marks' typography, the Text colour setting, the launcher text colours it
+ * resolves to over the undimmed wallpaper and over the Wallpaper scrim, the launcher row icon
+ * metrics, the alpha of the Wallpaper scrim Dim wallpaper draws behind the App List and Search,
+ * and whether Rail hides the status bar on Home and the App List.
  */
 data class ResolvedAppearance(
     val colorScheme: ColorScheme,
@@ -50,7 +60,9 @@ data class ResolvedAppearance(
     val decorativeTypography: Typography,
     val textColor: TextColor,
     val launcherTextColor: Color,
+    val dimmedLauncherTextColor: Color,
     val iconMetrics: LaunchableIconMetrics,
+    val wallpaperScrimAlpha: Float,
     val hideStatusBar: Boolean
 )
 
@@ -67,10 +79,11 @@ val LocalResolvedAppearance: ProvidableCompositionLocal<ResolvedAppearance> = st
  * wallpaper scheme's accent roles and keeps them legible on every surface role, while Material
  * You keeps the wallpaper scheme untouched. A stored Text colour keeps white or black, while
  * Automatic follows the live wallpaper hints, or the wallpaper scheme's contrast when they are
- * unknown. The Text size scales [typography] and [decorativeTypography] over the system font
- * size; the caller chooses [decorativeTypography] from the resolved Font ids. The Icon size sets
- * the launcher row icon metrics, and the Hide status bar setting carries through so the launcher
- * can stay clear of the transient bars.
+ * unknown, and turns light once the Dim level makes light content the more legible choice on the
+ * dimmed surfaces. The Text size scales [typography] and [decorativeTypography] over the system
+ * font size; the caller chooses [decorativeTypography] from the resolved Font ids. The Icon size
+ * sets the launcher row icon metrics, the Dim level sets the Wallpaper scrim alpha, and the Hide
+ * status bar setting carries through so the launcher can stay clear of the transient bars.
  */
 fun resolveAppearance(
     appearanceSettings: AppearanceSettings,
@@ -90,17 +103,18 @@ fun resolveAppearance(
         AccentColor.MaterialYou -> wallpaperColorScheme
         is AccentColor.Custom -> wallpaperColorScheme.withAccentColor(accentColor = accentColor)
     }
-    val launcherTextColor: Color = when (appearanceSettings.textColor) {
-        TextColor.AUTOMATIC -> when (isWallpaperDarkTextSupported(wallpaperColorHints)) {
-            true -> Color.Black
-            false -> Color.White
-            null -> wallpaperColorScheme.surface.contrastingContentColor()
-        }
-
-        TextColor.WHITE -> Color.White
-
-        TextColor.BLACK -> Color.Black
-    }
+    val launcherTextColor: Color = resolveLauncherTextColor(
+        textColor = appearanceSettings.textColor,
+        wallpaperColorHints = wallpaperColorHints,
+        wallpaperColorScheme = wallpaperColorScheme,
+        dimLevel = DimLevel.DEFAULT
+    )
+    val dimmedLauncherTextColor: Color = resolveLauncherTextColor(
+        textColor = appearanceSettings.textColor,
+        wallpaperColorHints = wallpaperColorHints,
+        wallpaperColorScheme = wallpaperColorScheme,
+        dimLevel = appearanceSettings.dimLevel
+    )
     val scaledTypography: Typography = typography.withTextSize(textSize = appearanceSettings.textSize)
     return ResolvedAppearance(
         colorScheme = colorScheme,
@@ -108,10 +122,52 @@ fun resolveAppearance(
         decorativeTypography = decorativeTypography.withTextSize(textSize = appearanceSettings.textSize),
         textColor = appearanceSettings.textColor,
         launcherTextColor = launcherTextColor,
+        dimmedLauncherTextColor = dimmedLauncherTextColor,
         iconMetrics = resolveLaunchableIconMetrics(iconSize = appearanceSettings.iconSize),
+        wallpaperScrimAlpha = appearanceSettings.dimLevel.fraction,
         hideStatusBar = appearanceSettings.hideStatusBar
     )
 }
+
+/**
+ * Whether dark content, such as Automatic launcher text or system bar icons, has a higher WCAG
+ * contrast than light content on a wallpaper that supports dark text, dimmed by [dimLevel]. It
+ * assumes the dimmest wallpaper the hint allows, so a stronger Dim level turns content light
+ * before a brighter wallpaper would need it.
+ */
+private fun isDarkContentMoreLegibleOnDimmedWallpaper(dimLevel: DimLevel): Boolean =
+    DARK_TEXT_WALLPAPER_COLOR.withWallpaperScrim(dimLevel = dimLevel).contrastingContentColor() == Color.Black
+
+/**
+ * Whether dark content, such as Automatic launcher text or system bar icons, is the legible choice
+ * over the wallpaper dimmed by [dimLevel], from its [wallpaperColorHints]; null when the hints are
+ * unknown, so the caller decides.
+ */
+fun isDarkContentLegibleOnWallpaper(wallpaperColorHints: Int?, dimLevel: DimLevel): Boolean? =
+    isWallpaperDarkTextSupported(wallpaperColorHints)?.let { isDarkTextSupported: Boolean ->
+        isDarkTextSupported && isDarkContentMoreLegibleOnDimmedWallpaper(dimLevel = dimLevel)
+    }
+
+/** The colour Automatic launcher text draws in over the wallpaper at [dimLevel]. */
+private fun resolveLauncherTextColor(
+    textColor: TextColor,
+    wallpaperColorHints: Int?,
+    wallpaperColorScheme: ColorScheme,
+    dimLevel: DimLevel
+): Color = when (textColor) {
+    TextColor.AUTOMATIC -> when (isDarkContentLegibleOnWallpaper(wallpaperColorHints = wallpaperColorHints, dimLevel = dimLevel)) {
+        true -> Color.Black
+        false -> Color.White
+        null -> wallpaperColorScheme.surface.withWallpaperScrim(dimLevel = dimLevel).contrastingContentColor()
+    }
+
+    TextColor.WHITE -> Color.White
+
+    TextColor.BLACK -> Color.Black
+}
+
+/** This colour with the Wallpaper scrim composited over it at [dimLevel]. */
+private fun Color.withWallpaperScrim(dimLevel: DimLevel): Color = wallpaperScrimColor(alpha = dimLevel.fraction).compositeOver(this)
 
 /**
  * This wallpaper scheme with its primary, secondary and tertiary roles replaced by [accentColor],

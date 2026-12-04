@@ -72,6 +72,16 @@ class IAppearanceSettingsRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
+    fun `defaults the Dim level to none`() = databaseTest {
+        val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
+
+        val actualSettings: AppearanceSettings = repository.appearanceSettings.first()
+
+        assertEquals(0, actualSettings.dimLevel.percent)
+        assertEquals(0f, actualSettings.dimLevel.fraction)
+    }
+
+    @Test
     fun `defaults the Font to the system font`() = databaseTest {
         val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
 
@@ -169,6 +179,16 @@ class IAppearanceSettingsRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
+    fun `stores the chosen Dim level`() = databaseTest {
+        val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
+
+        repository.setDimLevel(DimLevel(40))
+
+        val actualSettings: AppearanceSettings = awaitAppearanceSettings { settings -> settings.dimLevel == DimLevel(40) }
+        assertEquals(0.4f, actualSettings.dimLevel.fraction)
+    }
+
+    @Test
     fun `stores the chosen Font`() = databaseTest {
         val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
 
@@ -245,6 +265,7 @@ class IAppearanceSettingsRepositoryImplTest : InMemoryDatabaseTest() {
                 textSize = TextSize(115),
                 iconSize = IconSize.EXTRA_LARGE,
                 hideStatusBar = true,
+                dimLevel = DimLevel(40),
                 fontId = FontId.SPACE_GROTESK,
                 twoFontMode = true,
                 decorativeFontId = FontId.SPACE_GROTESK

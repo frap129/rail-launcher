@@ -17,11 +17,17 @@ fun launcherTextColor(): Color = LocalLauncherTextColor.current ?: MaterialTheme
 
 /**
  * Provides the resolved launcher text colour to [content], for the wallpaper-backed launcher
- * surfaces only. Pop-ups, sheets and every other surface keep the theme's onSurface.
+ * surfaces only. Pass [isDimmed] on the App List and Search so text reads over the Wallpaper
+ * scrim. Pop-ups, sheets and every other surface keep the theme's onSurface.
  */
 @Composable
-fun ProvideLauncherTextColor(content: @Composable () -> Unit) {
-    val launcherTextColor: Color = LocalResolvedAppearance.current.launcherTextColor
+fun ProvideLauncherTextColor(isDimmed: Boolean = false, content: @Composable () -> Unit) {
+    val resolvedAppearance: ResolvedAppearance = LocalResolvedAppearance.current
+    val launcherTextColor: Color = if (isDimmed) {
+        resolvedAppearance.dimmedLauncherTextColor
+    } else {
+        resolvedAppearance.launcherTextColor
+    }
     CompositionLocalProvider(LocalLauncherTextColor provides launcherTextColor, content = content)
 }
 

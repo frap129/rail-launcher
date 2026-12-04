@@ -6,13 +6,14 @@ import androidx.room.PrimaryKey
 import core.data.icons.model.CustomIcon
 import core.data.launchables.model.LaunchableIcons
 import core.data.launchables.model.LaunchableNames
+import core.data.room.BooleanColumnDefault
 
 @Entity(tableName = LaunchableCustomization.TABLE_NAME)
 data class LaunchableCustomization(
     @PrimaryKey val key: String,
     val name: String? = null,
     val icon: CustomIcon? = null,
-    @ColumnInfo(name = COLUMN_HIDDEN, defaultValue = "0") val isHidden: Boolean = false
+    @ColumnInfo(name = COLUMN_HIDDEN, defaultValue = BooleanColumnDefault.FALSE) val isHidden: Boolean = false
 ) {
     companion object {
         const val TABLE_NAME: String = "launchable_customizations"

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import core.data.appearance.AccentColor
 import core.data.appearance.AppearanceSettings
+import core.data.appearance.DimLevel
 import core.data.appearance.FontId
 import core.data.appearance.IAppearanceSettingsRepository
 import core.data.appearance.IconSize
@@ -71,6 +72,7 @@ data class SettingsUiState(
     val textSize: TextSize?,
     val iconSize: IconSize?,
     val hideStatusBar: Boolean?,
+    val dimLevel: DimLevel?,
     val font: ChosenFont?,
     val twoFontMode: Boolean?,
     val decorativeFontId: FontId?,
@@ -139,6 +141,7 @@ private fun Settings.toSettingsUiState(
         textSize = appearanceSettings?.textSize,
         iconSize = appearanceSettings?.iconSize,
         hideStatusBar = appearanceSettings?.hideStatusBar,
+        dimLevel = appearanceSettings?.dimLevel,
         font = chosenFont,
         twoFontMode = appearanceSettings?.twoFontMode,
         decorativeFontId = appearanceSettings?.decorativeFontId,
@@ -309,6 +312,13 @@ class SettingsViewModel(
     fun setHideStatusBar(hideStatusBar: Boolean) {
         viewModelScope.launchLogged(message = "Failed to store the Hide status bar setting") {
             appearanceSettingsRepository.setHideStatusBar(hideStatusBar = hideStatusBar)
+        }
+    }
+
+    /** Persists the Dim level of the scrim behind the App List and Search. */
+    fun setDimLevel(dimLevel: DimLevel) {
+        viewModelScope.launchLogged(message = "Failed to store the Dim level") {
+            appearanceSettingsRepository.setDimLevel(dimLevel = dimLevel)
         }
     }
 
