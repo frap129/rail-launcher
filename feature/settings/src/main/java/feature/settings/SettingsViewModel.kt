@@ -14,6 +14,7 @@ import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
 import core.data.backup.BackupPreviewResult
 import core.data.backup.BackupRestoreState
+import core.data.backup.BackupShareRequest
 import core.data.backup.BackupState
 import core.data.backup.IBackupRepository
 import core.data.fonts.FontImportResult
@@ -208,8 +209,11 @@ class SettingsViewModel(
     private var pickedBackupUri: Uri? = null
     private var isRestartRequested: Boolean = false
 
-    /** Whether a Backup file is being written, and the last one Advanced created or the failure. */
+    /** Whether a Backup file is being written, and the last one Advanced created, shared or failed. */
     val backupState: StateFlow<BackupState> = backupRepository.state
+
+    /** The Backup files Advanced must show in the system share sheet. */
+    val backupShareRequests: Flow<BackupShareRequest> = backupRepository.shareRequests
 
     /** Whether a Backup file is being restored, and why the last Restore was refused or failed. */
     val restoreState: StateFlow<BackupRestoreState> = backupRepository.restoreState
@@ -477,6 +481,12 @@ class SettingsViewModel(
 
     /** Writes a Backup file of the stored setup to Downloads, unless one is already being written. */
     fun createBackup() = backupRepository.createBackup()
+
+    /** Writes a Backup file of the stored setup to Downloads and asks the screen to share it, unless one is already being written. */
+    fun shareBackup() = backupRepository.shareBackup()
+
+    /** Shows that the written Backup file could not be shared, keeping the file in Downloads. */
+    fun reportShareFailure() = backupRepository.reportShareFailure()
 
     /** Reads the Backup file [uri] the user picked, showing its preview or why Rail rejected it. */
     fun previewBackup(uri: Uri) {

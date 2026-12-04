@@ -33,8 +33,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -63,6 +66,7 @@ class IBackupRepositoryImpl(
 ) : IBackupRepository {
     private val backupState: MutableStateFlow<BackupState> = MutableStateFlow(BackupState.Idle)
     private val backupRestoreState: MutableStateFlow<BackupRestoreState> = MutableStateFlow(BackupRestoreState.Idle)
+    private val shareRequestsStream: MutableSharedFlow<BackupShareRequest> = MutableSharedFlow(extraBufferCapacity = 1)
     private val isBusy: AtomicBoolean = AtomicBoolean(false)
     private val setupSwapper: BackupSetupSwapper = BackupSetupSwapper(
         context = context,
@@ -72,9 +76,20 @@ class IBackupRepositoryImpl(
 
     override val state: StateFlow<BackupState> = backupState.asStateFlow()
 
+    override val shareRequests: Flow<BackupShareRequest> = shareRequestsStream.asSharedFlow()
+
     override val restoreState: StateFlow<BackupRestoreState> = backupRestoreState.asStateFlow()
 
-    override fun createBackup() {
+    override fun createBackup() = writeBackup(share = false)
+
+    override fun shareBackup() = writeBackup(share = true)
+
+    override fun reportShareFailure() {
+        backupState.value = BackupState.ShareFailed
+    }
+
+    /** Writes a Backup file, asking the UI to share it when [share] is set. */
+    private fun writeBackup(share: Boolean) {
         if (!isBusy.compareAndSet(false, true)) {
             Timber.w("A Backup file is already being written or restored")
             return
@@ -82,7 +97,13 @@ class IBackupRepositoryImpl(
         backupState.value = BackupState.Running
         scope.launch(dispatcher) {
             try {
-                backupState.value = writeBackupFile()
+                val written: WrittenBackup? = writeBackupToDownloads()
+                backupState.value = if (written == null) {
+                    BackupState.Failed
+                } else {
+                    BackupState.Written(displayName = written.displayName)
+                }
+                if (written != null && share) publishShareRequest(written = written)
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: Exception) {
@@ -93,6 +114,16 @@ class IBackupRepositoryImpl(
                 isBusy.set(false)
             }
         }
+    }
+
+    /** Delivers [written] to the UI only while it listens, so a share never opens for an earlier tap. */
+    private fun publishShareRequest(written: WrittenBackup) {
+        if (shareRequestsStream.subscriptionCount.value == 0) {
+            Timber.w("Dropped the Backup file's share request because no UI is listening")
+            return
+        }
+        val request: BackupShareRequest = BackupShareRequest(contentUri = written.contentUri)
+        if (!shareRequestsStream.tryEmit(request)) Timber.w("Could not deliver the Backup file's share request")
     }
 
     override suspend fun previewBackup(uri: Uri): BackupPreviewResult = withContext(dispatcher) {
@@ -263,7 +294,8 @@ class IBackupRepositoryImpl(
         }
     }
 
-    private fun writeBackupFile(): BackupState {
+    /** Writes the Backup file to Downloads and returns it, or null when it could not be written. */
+    private fun writeBackupToDownloads(): WrittenBackup? {
         val createdAt: Instant = clockSource.now()
         val requestedName: String = backupFileName(createdAt = createdAt, zoneId = dateTimeZone)
         val uri: Uri? = try {
@@ -272,20 +304,23 @@ class IBackupRepositoryImpl(
             Timber.e(exception, "Could not create the Backup file's Downloads entry")
             null
         }
-        if (uri == null) return BackupState.Failed
+        if (uri == null) return null
         return try {
             val output: OutputStream = context.contentResolver.openOutputStream(uri)
                 ?: throw IOException("Downloads offered no output stream")
             output.use { stream -> writeArchive(output = stream, createdAt = createdAt) }
             context.contentResolver.update(uri, completedDownloadValues(), null, null)
-            BackupState.Written(displayName = storedDisplayName(uri = uri, requestedName = requestedName))
+            WrittenBackup(
+                displayName = storedDisplayName(uri = uri, requestedName = requestedName),
+                contentUri = uri
+            )
         } catch (exception: CancellationException) {
             deleteDownload(uri = uri)
             throw exception
         } catch (exception: Exception) {
             Timber.e(exception, "Could not write the Backup file")
             deleteDownload(uri = uri)
-            BackupState.Failed
+            null
         }
     }
 
@@ -375,6 +410,9 @@ class IBackupRepositoryImpl(
         put(MediaStore.Downloads.IS_PENDING, 0)
     }
 }
+
+/** The Downloads entry a successful Backup write produced, with the content URI a share request carries. */
+private data class WrittenBackup(val displayName: String, val contentUri: Uri)
 
 /** What an archive read found, before the public preview or a Restore uses it. */
 private sealed interface BackupArchiveRead {

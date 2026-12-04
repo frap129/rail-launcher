@@ -125,6 +125,13 @@ class SettingsAdvancedSectionTest {
     }
 
     @Test
+    fun `given Advanced settings, when Share backup is tapped, then a share is requested`() {
+        assertRowActionRequests(getString(R.string.share_backup)) { onAction ->
+            createAdvancedActions(onShareBackup = onAction)
+        }
+    }
+
+    @Test
     fun `given Advanced settings, when Restore backup is tapped, then the picker is requested`() {
         assertRowActionRequests(getString(R.string.restore_backup)) { onAction ->
             createAdvancedActions(onRestoreBackup = onAction)
@@ -198,9 +205,16 @@ class SettingsAdvancedSectionTest {
     }
 
     @Test
-    fun `given a running backup, when Advanced settings load, then Create backup is disabled`() {
+    fun `given a failed share, when Advanced settings load, then the failure is shown and announced`() {
+        setMainContent(backupState = BackupState.ShareFailed)
+        assertAnnouncedAsLiveRegion(text = getString(R.string.backup_share_failed))
+    }
+
+    @Test
+    fun `given a running backup, when Advanced settings load, then the backup rows are disabled`() {
         setMainContent(backupState = BackupState.Running)
         composeRule.showSettingsLabel(getString(R.string.create_backup)).assertIsNotEnabled()
+        composeRule.showSettingsLabel(getString(R.string.share_backup)).assertIsNotEnabled()
     }
 
     @Test
@@ -214,6 +228,7 @@ class SettingsAdvancedSectionTest {
     fun `given a running restore, when Advanced settings load, then backup rows are disabled`() {
         setMainContent(restoreState = BackupRestoreState.Running)
         composeRule.showSettingsLabel(getString(R.string.create_backup)).assertIsNotEnabled()
+        composeRule.showSettingsLabel(getString(R.string.share_backup)).assertIsNotEnabled()
         composeRule.showSettingsLabel(getString(R.string.restore_backup)).assertIsNotEnabled()
     }
 
@@ -254,6 +269,7 @@ class SettingsAdvancedSectionTest {
 
     private fun createAdvancedActions(
         onCreateBackup: () -> Unit = {},
+        onShareBackup: () -> Unit = {},
         onRestoreBackup: () -> Unit = {},
         onConfirmRestoreBackup: () -> Unit = {},
         onDismissBackupPreview: () -> Unit = {},
@@ -266,6 +282,7 @@ class SettingsAdvancedSectionTest {
     ): SettingsAdvancedActions = SettingsAdvancedActions(
         onDefaultLauncherPromptChange = onDefaultLauncherPromptChange,
         onCreateBackup = onCreateBackup,
+        onShareBackup = onShareBackup,
         onRestoreBackup = onRestoreBackup,
         onConfirmRestoreBackup = onConfirmRestoreBackup,
         onDismissBackupPreview = onDismissBackupPreview,
