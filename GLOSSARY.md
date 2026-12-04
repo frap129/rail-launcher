@@ -717,6 +717,10 @@ _Avoid_: Export, backup archive
 What Rail shows after the user picks a Backup file and before anything is restored: the Manifest's creation time, Rail version code and counts of Favorites, Folders and widgets, with a warning that restoring replaces the current setup.
 _Avoid_: Restore details, backup info
 
+**Restore**:
+Replacing Rail's setup with a Backup file's contents after the user confirms its Backup preview: the archived database is migrated in a staged copy, its App Widget ids are dropped, onboarding is marked complete, and the live database, icons and fonts are swapped in before Rail restarts.
+_Avoid_: Import, backup import, load backup
+
 **Manifest**:
 The JSON entry that begins a Backup file, recording its format version, Rail version code, `AppDatabase` schema version, creation time and counts of Favorites, Folders and widgets.
 _Avoid_: Metadata, index

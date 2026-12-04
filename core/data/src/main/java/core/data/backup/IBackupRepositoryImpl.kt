@@ -62,12 +62,23 @@ class IBackupRepositoryImpl(
     private val maxTotalSizeBytes: Long = BackupArchive.MAX_TOTAL_SIZE_BYTES
 ) : IBackupRepository {
     private val backupState: MutableStateFlow<BackupState> = MutableStateFlow(BackupState.Idle)
-    private val isWriting: AtomicBoolean = AtomicBoolean(false)
+    private val backupRestoreState: MutableStateFlow<BackupRestoreState> = MutableStateFlow(BackupRestoreState.Idle)
+    private val isBusy: AtomicBoolean = AtomicBoolean(false)
+    private val setupSwapper: BackupSetupSwapper = BackupSetupSwapper(
+        context = context,
+        database = database,
+        dispatcher = dispatcher
+    )
 
     override val state: StateFlow<BackupState> = backupState.asStateFlow()
 
+    override val restoreState: StateFlow<BackupRestoreState> = backupRestoreState.asStateFlow()
+
     override fun createBackup() {
-        if (!isWriting.compareAndSet(false, true)) return
+        if (!isBusy.compareAndSet(false, true)) {
+            Timber.w("A Backup file is already being written or restored")
+            return
+        }
         backupState.value = BackupState.Running
         scope.launch(dispatcher) {
             try {
@@ -79,15 +90,17 @@ class IBackupRepositoryImpl(
                 backupState.value = BackupState.Failed
             } finally {
                 if (backupState.value == BackupState.Running) backupState.value = BackupState.Failed
-                isWriting.set(false)
+                isBusy.set(false)
             }
         }
     }
 
     override suspend fun previewBackup(uri: Uri): BackupPreviewResult = withContext(dispatcher) {
         try {
-            context.contentResolver.openInputStream(uri)?.use { input -> readBackupPreview(input = input) }
-                ?: BackupPreviewResult.Rejected(rejection = BackupRejection.NOT_A_BACKUP)
+            val input: InputStream = context.contentResolver.openInputStream(uri)
+                ?: return@withContext BackupPreviewResult.Rejected(rejection = BackupRejection.NOT_A_BACKUP)
+            val read: BackupArchiveRead = input.use { stream -> readBackup(input = stream, extractor = null) }
+            read.toPreviewResult()
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
@@ -96,8 +109,41 @@ class IBackupRepositoryImpl(
         }
     }
 
-    /** Reads and validates every entry of the archive in [input], without writing anything. */
-    private fun readBackupPreview(input: InputStream): BackupPreviewResult {
+    override fun restoreBackup(uri: Uri) {
+        if (!isBusy.compareAndSet(false, true)) {
+            Timber.w("A Backup file is already being written or restored")
+            return
+        }
+        backupRestoreState.value = BackupRestoreState.Running
+        scope.launch(dispatcher) {
+            try {
+                when (val outcome: RestoreOutcome = restoreBackupFile(uri = uri)) {
+                    RestoreOutcome.Restored -> backupRestoreState.value = BackupRestoreState.Restored
+                    is RestoreOutcome.Rejected -> backupRestoreState.value = BackupRestoreState.Rejected(rejection = outcome.rejection)
+                    RestoreOutcome.Failed -> backupRestoreState.value = BackupRestoreState.Failed
+                }
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: RestoreSwapException) {
+                Timber.e(exception, "Could not swap in the restored setup")
+                backupRestoreState.value = exception.toRestoreState()
+            } catch (exception: Exception) {
+                Timber.e(exception, "Could not restore the Backup file")
+                backupRestoreState.value = BackupRestoreState.Failed
+            } finally {
+                if (backupRestoreState.value == BackupRestoreState.Running) {
+                    backupRestoreState.value = BackupRestoreState.Failed
+                }
+                isBusy.set(false)
+            }
+        }
+    }
+
+    /**
+     * Reads and validates every entry of the archive in [input], optionally writing non-Manifest
+     * entries through [extractor].
+     */
+    private fun readBackup(input: InputStream, extractor: BackupEntryExtractor?): BackupArchiveRead {
         var hasReadEntry: Boolean = false
         var manifest: BackupManifest? = null
         var hasDatabaseEntry: Boolean = false
@@ -112,14 +158,14 @@ class IBackupRepositoryImpl(
                     hasReadEntry = true
                     entryCount++
                     if (entryCount > maxEntryCount) {
-                        return BackupPreviewResult.Rejected(rejection = BackupRejection.TOO_LARGE)
+                        return BackupArchiveRead.Rejected(rejection = BackupRejection.TOO_LARGE)
                     }
                     val name: String = entry.name
                     if (!name.isSafeArchiveEntryName()) {
-                        return BackupPreviewResult.Rejected(rejection = BackupRejection.UNSAFE_PATH)
+                        return BackupArchiveRead.Rejected(rejection = BackupRejection.UNSAFE_PATH)
                     }
                     if (!name.isBackupEntry()) {
-                        return BackupPreviewResult.Rejected(rejection = BackupRejection.NOT_A_BACKUP)
+                        return BackupArchiveRead.Rejected(rejection = BackupRejection.NOT_A_BACKUP)
                     }
                     val entrySizeLimit: Long = if (name == BackupArchive.MANIFEST_ENTRY) {
                         MAX_MANIFEST_SIZE_BYTES
@@ -134,25 +180,29 @@ class IBackupRepositoryImpl(
                         BackupRejection.TOO_LARGE
                     }
                     if (entry.size > effectiveLimit) {
-                        return BackupPreviewResult.Rejected(rejection = rejectedSize)
+                        return BackupArchiveRead.Rejected(rejection = rejectedSize)
                     }
-                    val content: ByteArrayOutputStream? = if (name == BackupArchive.MANIFEST_ENTRY) {
+                    val manifestContent: ByteArrayOutputStream? = if (name == BackupArchive.MANIFEST_ENTRY) {
                         ByteArrayOutputStream()
                     } else {
                         null
                     }
-                    val bytesRead: Long = zip.copyEntry(output = content, limit = effectiveLimit)
-                        ?: return BackupPreviewResult.Rejected(rejection = rejectedSize)
+                    val entryOutput: OutputStream? = manifestContent ?: extractor?.open(entryName = name)
+                    val bytesRead: Long = try {
+                        zip.copyEntry(output = entryOutput, limit = effectiveLimit)
+                    } finally {
+                        if (manifestContent == null) entryOutput?.close()
+                    } ?: return BackupArchiveRead.Rejected(rejection = rejectedSize)
                     totalEntryBytes += bytesRead
                     zip.closeEntry()
-                    if (content != null) {
-                        val parsedManifest: BackupManifest? = content.toByteArray().toString(Charsets.UTF_8)
+                    if (manifestContent != null) {
+                        val parsedManifest: BackupManifest? = manifestContent.toByteArray().toString(Charsets.UTF_8)
                             .let(BackupManifest::fromJson)
                         if (parsedManifest == null) {
-                            return BackupPreviewResult.Rejected(rejection = BackupRejection.MALFORMED_MANIFEST)
+                            return BackupArchiveRead.Rejected(rejection = BackupRejection.MALFORMED_MANIFEST)
                         }
                         if (parsedManifest.formatVersion > BackupManifest.CURRENT_FORMAT_VERSION) {
-                            return BackupPreviewResult.Rejected(rejection = BackupRejection.MADE_BY_NEWER_RAIL)
+                            return BackupArchiveRead.Rejected(rejection = BackupRejection.MADE_BY_NEWER_RAIL)
                         }
                         manifest = parsedManifest
                     }
@@ -165,7 +215,7 @@ class IBackupRepositoryImpl(
             }
         } catch (exception: IOException) {
             Timber.w(exception, "Could not read the Backup file's archive")
-            return BackupPreviewResult.Rejected(
+            return BackupArchiveRead.Rejected(
                 rejection = if (hasReadEntry) BackupRejection.TRUNCATED else BackupRejection.NOT_A_BACKUP
             )
         }
@@ -176,21 +226,41 @@ class IBackupRepositoryImpl(
     }
 
     /** Validates the archive's Manifest against this Rail and reports what the Backup file holds. */
-    private fun validateBackup(manifest: BackupManifest?, hasRequiredEntries: Boolean): BackupPreviewResult {
+    private fun validateBackup(manifest: BackupManifest?, hasRequiredEntries: Boolean): BackupArchiveRead {
         val backupManifest: BackupManifest = manifest
-            ?: return BackupPreviewResult.Rejected(rejection = BackupRejection.NOT_A_BACKUP)
-        if (!hasRequiredEntries) return BackupPreviewResult.Rejected(rejection = BackupRejection.TRUNCATED)
+            ?: return BackupArchiveRead.Rejected(rejection = BackupRejection.NOT_A_BACKUP)
+        if (!hasRequiredEntries) return BackupArchiveRead.Rejected(rejection = BackupRejection.TRUNCATED)
         val currentSchemaVersion: Int = database.openHelper.readableDatabase.version
         if (backupManifest.databaseSchemaVersion > currentSchemaVersion) {
-            return BackupPreviewResult.Rejected(rejection = BackupRejection.MADE_BY_NEWER_RAIL)
+            return BackupArchiveRead.Rejected(rejection = BackupRejection.MADE_BY_NEWER_RAIL)
         }
         if (backupManifest.databaseSchemaVersion < oldestRestorableSchemaVersion(currentSchemaVersion)) {
-            return BackupPreviewResult.Rejected(rejection = BackupRejection.TOO_OLD_TO_RESTORE)
+            return BackupArchiveRead.Rejected(rejection = BackupRejection.TOO_OLD_TO_RESTORE)
         }
         if (backupManifest.formatVersion != BackupManifest.CURRENT_FORMAT_VERSION) {
-            return BackupPreviewResult.Rejected(rejection = BackupRejection.MALFORMED_MANIFEST)
+            return BackupArchiveRead.Rejected(rejection = BackupRejection.MALFORMED_MANIFEST)
         }
-        return BackupPreviewResult.Ready(preview = backupManifest.toPreview())
+        return BackupArchiveRead.Ready(manifest = backupManifest)
+    }
+
+    /** Reads, stages and swaps in the Backup file [uri], leaving the live setup untouched until the swap. */
+    private suspend fun restoreBackupFile(uri: Uri): RestoreOutcome {
+        val staging: RestoreStaging = setupSwapper.createStaging()
+        try {
+            val input: InputStream = context.contentResolver.openInputStream(uri) ?: return RestoreOutcome.Failed
+            val read: BackupArchiveRead = input.use { stream ->
+                readBackup(input = stream, extractor = staging.extractor())
+            }
+            val ready: BackupArchiveRead.Ready = when (read) {
+                is BackupArchiveRead.Ready -> read
+                is BackupArchiveRead.Rejected -> return RestoreOutcome.Rejected(rejection = read.rejection)
+            }
+            setupSwapper.swapIn(staging = staging, expectedSchemaVersion = ready.manifest.databaseSchemaVersion)
+            return RestoreOutcome.Restored
+        } finally {
+            // A journal means a failed rollback still needs startup recovery, which needs the staging.
+            if (!BackupRestoreFiles.journalFile(context).exists()) staging.delete()
+        }
     }
 
     private fun writeBackupFile(): BackupState {
@@ -305,6 +375,37 @@ class IBackupRepositoryImpl(
         put(MediaStore.Downloads.IS_PENDING, 0)
     }
 }
+
+/** What an archive read found, before the public preview or a Restore uses it. */
+private sealed interface BackupArchiveRead {
+    data class Ready(val manifest: BackupManifest) : BackupArchiveRead
+
+    data class Rejected(val rejection: BackupRejection) : BackupArchiveRead
+}
+
+/** How a Restore ended before the caller restarts Rail. */
+private sealed interface RestoreOutcome {
+    data object Restored : RestoreOutcome
+
+    data class Rejected(val rejection: BackupRejection) : RestoreOutcome
+
+    data object Failed : RestoreOutcome
+}
+
+/** Opens a staged entry's output stream, or null for a directory marker or a file a Restore skips. */
+internal fun interface BackupEntryExtractor {
+    fun open(entryName: String): OutputStream?
+}
+
+/** An archive read as the public preview result. */
+private fun BackupArchiveRead.toPreviewResult(): BackupPreviewResult = when (this) {
+    is BackupArchiveRead.Ready -> BackupPreviewResult.Ready(preview = manifest.toPreview())
+    is BackupArchiveRead.Rejected -> BackupPreviewResult.Rejected(rejection = rejection)
+}
+
+/** The terminal Restore state for a failed swap, distinguishing a safe failure from one that needs a restart. */
+internal fun RestoreSwapException.toRestoreState(): BackupRestoreState =
+    if (isDatabaseClosed || !isRolledBack) BackupRestoreState.SwapFailed else BackupRestoreState.Failed
 
 /** The number of rows in [tableName], as the archived database stores them. */
 internal fun SQLiteDatabase.countRows(tableName: String): Int = rawQuery("SELECT COUNT(*) FROM $tableName", null).use { cursor ->

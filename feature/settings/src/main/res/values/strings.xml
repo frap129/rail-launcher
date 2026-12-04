@@ -188,6 +188,10 @@
     <string name="backup_failed">Could not create backup</string>
     <string name="restore_backup">Restore backup</string>
     <string name="restore_backup_summary">Pick a Backup file to see what it holds</string>
+    <string name="restore_confirm">Restore</string>
+    <string name="restore_running">Restoring backup…</string>
+    <string name="restore_succeeded">Backup restored. Restarting Rail…</string>
+    <string name="restore_failed">Could not restore backup</string>
     <string name="backup_checking">Checking backup…</string>
     <string name="backup_preview_title">Backup preview</string>
     <string name="backup_preview_created">Created %1$s</string>

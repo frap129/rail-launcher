@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import core.data.backup.BackupPreviewResult
 import core.data.backup.BackupRejection
+import core.data.backup.BackupRestoreState
 import core.data.backup.BackupState
 import core.data.testing.TEST_BACKUP_PREVIEW
 import core.data.testing.TEST_SDK
@@ -143,6 +144,17 @@ class SettingsAdvancedSectionTest {
     }
 
     @Test
+    fun `given a checked backup, when Restore is tapped, then the restore is requested`() {
+        var actualRequests: Int = 0
+        setMainContent(
+            backupPreview = BackupPreviewResult.Ready(preview = TEST_BACKUP_PREVIEW),
+            advancedActions = createAdvancedActions(onConfirmRestoreBackup = { actualRequests++ })
+        )
+        composeRule.onNodeWithText(getString(R.string.restore_confirm)).performClick()
+        composeRule.runOnIdle { assertEquals(1, actualRequests) }
+    }
+
+    @Test
     fun `given a rejected backup, when its rejection loads, then the reason is shown and announced`() {
         setMainContent(backupPreview = BackupPreviewResult.Rejected(rejection = BackupRejection.MADE_BY_NEWER_RAIL))
         composeRule.onNodeWithText(getString(R.string.backup_rejected_title)).assertIsDisplayed()
@@ -192,6 +204,32 @@ class SettingsAdvancedSectionTest {
     }
 
     @Test
+    fun `given a running restore, when Advanced settings load, then progress is shown and announced`() {
+        setMainContent(restoreState = BackupRestoreState.Running)
+        assertAnnouncedAsLiveRegion(text = getString(R.string.restore_running))
+        composeRule.onNodeWithTag(RESTORE_PROGRESS_TEST_TAG).assertExists()
+    }
+
+    @Test
+    fun `given a running restore, when Advanced settings load, then backup rows are disabled`() {
+        setMainContent(restoreState = BackupRestoreState.Running)
+        composeRule.showSettingsLabel(getString(R.string.create_backup)).assertIsNotEnabled()
+        composeRule.showSettingsLabel(getString(R.string.restore_backup)).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `given a failed restore, when Advanced settings load, then the failure is shown and announced`() {
+        setMainContent(restoreState = BackupRestoreState.Failed)
+        assertAnnouncedAsLiveRegion(text = getString(R.string.restore_failed))
+    }
+
+    @Test
+    fun `given a completed restore, when Advanced settings load, then the success is announced`() {
+        setMainContent(restoreState = BackupRestoreState.Restored)
+        assertAnnouncedAsLiveRegion(text = getString(R.string.restore_succeeded))
+    }
+
+    @Test
     fun `given Advanced settings, when App info is tapped, then Rail's App info is requested`() {
         assertRowActionRequests(getString(CoreUiR.string.app_info)) { onAction ->
             createAdvancedActions(onOpenAppInfo = onAction)
@@ -217,6 +255,7 @@ class SettingsAdvancedSectionTest {
     private fun createAdvancedActions(
         onCreateBackup: () -> Unit = {},
         onRestoreBackup: () -> Unit = {},
+        onConfirmRestoreBackup: () -> Unit = {},
         onDismissBackupPreview: () -> Unit = {},
         onRestartRail: () -> Unit = {},
         onDefaultLauncherPromptChange: (Boolean) -> Unit = {},
@@ -228,6 +267,7 @@ class SettingsAdvancedSectionTest {
         onDefaultLauncherPromptChange = onDefaultLauncherPromptChange,
         onCreateBackup = onCreateBackup,
         onRestoreBackup = onRestoreBackup,
+        onConfirmRestoreBackup = onConfirmRestoreBackup,
         onDismissBackupPreview = onDismissBackupPreview,
         onReplayOnboarding = onReplayOnboarding,
         onRestartRail = onRestartRail,
@@ -251,6 +291,7 @@ class SettingsAdvancedSectionTest {
         versionName: String = INPUT_VERSION_NAME,
         defaultLauncherPromptEnabled: Boolean = true,
         backupState: BackupState = BackupState.Idle,
+        restoreState: BackupRestoreState = BackupRestoreState.Idle,
         backupPreview: BackupPreviewResult? = null,
         isReadingBackupPreview: Boolean = false,
         advancedActions: SettingsAdvancedActions = createAdvancedActions(),
@@ -270,6 +311,7 @@ class SettingsAdvancedSectionTest {
                 defaultLauncherPromptEnabled = defaultLauncherPromptEnabled,
                 versionName = versionName,
                 backupState = backupState,
+                restoreState = restoreState,
                 backupPreview = backupPreview,
                 isReadingBackupPreview = isReadingBackupPreview,
                 advancedActions = advancedActions

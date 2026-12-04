@@ -4,6 +4,12 @@ import android.content.Context
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import core.data.room.AppDatabase
+import java.net.URL
+import org.json.JSONArray
+import org.json.JSONObject
+
+private const val TABLE_NAME_PLACEHOLDER: String = "\${TABLE_NAME}"
 
 /**
  * Deletes [name] if it exists, creates it at [version] with [createTables], runs [testBody]
@@ -26,4 +32,33 @@ fun createVersionedDatabase(
         .callback(callback)
         .build()
     FrameworkSQLiteOpenHelperFactory().create(configuration).use { helper -> testBody(helper.writableDatabase) }
+}
+
+/**
+ * Creates [name] at [version] from its exported Room schema, runs [insertRows] on it and closes it,
+ * so Room can migrate and validate it when the caller opens it.
+ */
+fun createAppDatabaseFromSchema(context: Context, name: String, version: Int, insertRows: (SupportSQLiteDatabase) -> Unit = {}) {
+    val schemaResource: URL =
+        checkNotNull(AppDatabase::class.java.classLoader?.getResource("${AppDatabase::class.java.name}/$version.json")) {
+            "Missing the exported Room schema for version $version"
+        }
+    val entities: JSONArray = JSONObject(schemaResource.readText()).getJSONObject("database").getJSONArray("entities")
+    createVersionedDatabase(
+        context = context,
+        name = name,
+        version = version,
+        createTables = { db ->
+            for (index in 0 until entities.length()) {
+                val entity: JSONObject = entities.getJSONObject(index)
+                val tableName: String = entity.getString("tableName")
+                db.execSQL(entity.getString("createSql").replace(TABLE_NAME_PLACEHOLDER, tableName))
+                val indices: JSONArray = entity.optJSONArray("indices") ?: JSONArray()
+                for (indexPosition in 0 until indices.length()) {
+                    db.execSQL(indices.getJSONObject(indexPosition).getString("createSql").replace(TABLE_NAME_PLACEHOLDER, tableName))
+                }
+            }
+            insertRows(db)
+        }
+    )
 }

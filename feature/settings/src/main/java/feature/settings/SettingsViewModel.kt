@@ -13,6 +13,7 @@ import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
 import core.data.backup.BackupPreviewResult
+import core.data.backup.BackupRestoreState
 import core.data.backup.BackupState
 import core.data.backup.IBackupRepository
 import core.data.fonts.FontImportResult
@@ -39,8 +40,10 @@ import core.ui.model.data.SETTINGS_MAIN_KEY
 import core.ui.search.SearchContactsUiEvent
 import core.ui.search.SearchContactsUiEvents
 import core.ui.theme.canDrawFont
+import core.util.IRailProcess
 import core.util.WHILE_SUBSCRIBED_TIMEOUT_MS
 import core.util.launchLogged
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -49,6 +52,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import timber.log.Timber
+
+internal const val RESTORE_RESTART_DELAY_MS: Long = 500L
 
 private val defaultSettings: Settings = Settings()
 
@@ -188,7 +194,8 @@ class SettingsViewModel(
     private val appearanceSettingsRepository: IAppearanceSettingsRepository,
     private val importedFontStore: IImportedFontStore,
     private val importedFontImporter: IImportedFontImporter,
-    private val backupRepository: IBackupRepository
+    private val backupRepository: IBackupRepository,
+    private val railProcess: IRailProcess
 ) : ViewModel() {
     private val searchContactsUiEvents: SearchContactsUiEvents = SearchContactsUiEvents()
 
@@ -198,9 +205,14 @@ class SettingsViewModel(
     private val fontImportFailure: MutableStateFlow<FontImportFailure?> = MutableStateFlow(null)
     private val backupPreviewResult: MutableStateFlow<BackupPreviewResult?> = MutableStateFlow(null)
     private val isReadingBackupPreviewState: MutableStateFlow<Boolean> = MutableStateFlow(false)
+    private var pickedBackupUri: Uri? = null
+    private var isRestartRequested: Boolean = false
 
     /** Whether a Backup file is being written, and the last one Advanced created or the failure. */
     val backupState: StateFlow<BackupState> = backupRepository.state
+
+    /** Whether a Backup file is being restored, and why the last Restore was refused or failed. */
+    val restoreState: StateFlow<BackupRestoreState> = backupRepository.restoreState
 
     /** The picked Backup file's preview or rejection, or null before one is picked. */
     val backupPreview: StateFlow<BackupPreviewResult?> = backupPreviewResult.asStateFlow()
@@ -212,6 +224,39 @@ class SettingsViewModel(
         viewModelScope.launchLogged(message = "Failed to load the Imported fonts") {
             importedFontStore.refresh()
         }
+        viewModelScope.launchLogged(message = "Failed to follow the Restore result") {
+            backupRepository.restoreState.collect { state: BackupRestoreState ->
+                when (state) {
+                    is BackupRestoreState.Rejected -> backupPreviewResult.value = BackupPreviewResult.Rejected(rejection = state.rejection)
+
+                    BackupRestoreState.Restored -> {
+                        // Let the success live region be announced before the process restarts.
+                        delay(RESTORE_RESTART_DELAY_MS)
+                        restartRail()
+                    }
+
+                    BackupRestoreState.SwapFailed -> restartRail()
+
+                    BackupRestoreState.Idle, BackupRestoreState.Running, BackupRestoreState.Failed -> Unit
+                }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        // Leaving Settings during the announcement delay must not strand the closed database.
+        if (backupRepository.restoreState.value == BackupRestoreState.Restored ||
+            backupRepository.restoreState.value == BackupRestoreState.SwapFailed
+        ) {
+            restartRail()
+        }
+        super.onCleared()
+    }
+
+    private fun restartRail() {
+        if (isRestartRequested) return
+        isRestartRequested = true
+        railProcess.restartToHome()
     }
 
     /** The Hidden apps the Hidden apps screen lists, by resolved name, or null until the Launchable State loads. */
@@ -435,6 +480,7 @@ class SettingsViewModel(
 
     /** Reads the Backup file [uri] the user picked, showing its preview or why Rail rejected it. */
     fun previewBackup(uri: Uri) {
+        pickedBackupUri = uri
         backupPreviewResult.value = null
         isReadingBackupPreviewState.value = true
         viewModelScope.launchLogged(message = "Failed to read the Backup file") {
@@ -446,8 +492,19 @@ class SettingsViewModel(
         }
     }
 
+    /** Restores the previewed Backup file, replacing the stored setup and restarting Rail. */
+    fun restoreBackup() {
+        val uri: Uri = pickedBackupUri ?: run {
+            Timber.w("No Backup file was picked to restore")
+            return
+        }
+        backupPreviewResult.value = null
+        backupRepository.restoreBackup(uri = uri)
+    }
+
     /** Closes the Backup preview. */
     fun dismissBackupPreview() {
+        pickedBackupUri = null
         backupPreviewResult.value = null
         isReadingBackupPreviewState.value = false
     }

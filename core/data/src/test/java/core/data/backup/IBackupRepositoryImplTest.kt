@@ -8,20 +8,31 @@ import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.room.Room
+import androidx.room.RoomDatabase
 import core.data.favorites.FavoriteRecord
 import core.data.folders.FolderRecord
 import core.data.fonts.FONT_TEMP_FILE_SUFFIX
 import core.data.fonts.ImportedFontFileName
 import core.data.icons.ICON_IMAGES_DIRECTORY
+import core.data.popups.PopupHiddenShortcut
+import core.data.popups.PopupItemRecord
+import core.data.popups.PopupSettingsRecord
+import core.data.prefs.LaunchableCustomization
 import core.data.prefs.Settings
 import core.data.room.APP_DATABASE_MIGRATIONS
+import core.data.room.AppDatabase
 import core.data.room.LastKnownAppDatabase
 import core.data.testing.InMemoryDatabaseTest
 import core.data.testing.TEST_BACKUP_PREVIEW
+import core.data.testing.TEST_ICON_PACK_PACKAGE
+import core.data.testing.createAppDatabaseFromSchema
 import core.data.testing.createClockReading
 import core.data.testing.createClockSourceMock
+import core.data.testing.createVersionedDatabase
 import core.data.testing.privateFontDirectory
 import core.data.time.IClockSource
+import core.data.widgets.PendingAppWidgetRecord
 import core.data.widgets.WidgetKind
 import core.data.widgets.WidgetPlaceRecord
 import core.data.widgets.WidgetRecord
@@ -58,7 +69,23 @@ private const val INPUT_FONT_FILE_NAME: String = "imported-font.ttf"
 private const val INPUT_FONT_TEMP_FILE_NAME: String = INPUT_FONT_FILE_NAME + FONT_TEMP_FILE_SUFFIX
 private const val INPUT_ICON_CONTENT: String = "icon"
 private const val INPUT_FONT_CONTENT: String = "font"
+private const val INPUT_STALE_ICON_CONTENT: String = "stale icon"
+private const val INPUT_STALE_FONT_CONTENT: String = "stale font"
+private const val INPUT_EXTRA_ICON_FILE_NAME: String = "live-only.png"
+private const val INPUT_EXTRA_FONT_FILE_NAME: String = "live-only.ttf"
 private const val INPUT_DATABASE_CONTENT: String = "database"
+private const val INPUT_LAST_KNOWN_CONTENT: String = "last known apps"
+private const val INPUT_POPUP_ITEM_KEY: String = "com.example.shortcut/.Action"
+private const val INPUT_HIDDEN_SHORTCUT_ID: String = "com.example.shortcut/.Action"
+private const val INPUT_WIDGET_PROVIDER: String = "com.example.widget/.Provider"
+private const val INPUT_SETTING_ICON_PACK: String = TEST_ICON_PACK_PACKAGE
+private const val INPUT_CUSTOM_NAME: String = "Custom name"
+private const val INPUT_WIDGET_HEIGHT_DP: Int = 120
+private const val INPUT_APP_WIDGET_ID: Int = 9876
+private const val INPUT_PROFILE_SERIAL: Long = 0L
+private const val INPUT_WIDGET_PLACE_ID: Long = 1L
+private const val INPUT_WIDGET_ID: Long = 1L
+private const val INPUT_OLD_SCHEMA_DATABASE_NAME: String = "restore-old-schema"
 private const val INPUT_REQUESTED_FILE_NAME: String = "rail-backup-2026-12-04-164712.rlb"
 private const val INPUT_STORED_FILE_NAME: String = "rail-backup-2026-12-04-164712 (1).rlb"
 private const val TEST_SNAPSHOT_FILE_NAME: String = "test-backup-snapshot.db"
@@ -214,7 +241,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         val actualResult: BackupPreviewResult = repository.previewBackup(uri = inputBackupUri)
 
         assertEquals(BackupPreviewResult.Ready(preview = TEST_BACKUP_PREVIEW), actualResult)
-        assertSetupUntouched()
+        assertStoredSetup()
     }
 
     @Test
@@ -366,6 +393,287 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         )
     }
 
+    @Test
+    fun `restores the exported setup and replaces its assets`() = databaseTest {
+        seedRestoredSetup()
+        val repository: IBackupRepositoryImpl = exportBackup(storedDisplayName = INPUT_REQUESTED_FILE_NAME)
+        val inputArchive: ByteArray = output.toByteArray()
+        wipeLiveDatabase()
+        ageLiveAssets()
+        val inputLastKnownFile: File = seedLastKnownAppList()
+        stubBackupFile(bytes = inputArchive)
+        val actualRepository: IBackupRepositoryImpl = createRepository()
+
+        actualRepository.restoreBackup(uri = inputBackupUri)
+        finishPendingWork()
+
+        assertEquals(BackupRestoreState.Restored, actualRepository.restoreState.value)
+        val actualRestoredDatabase: AppDatabase = openRestoredDatabase()
+        try {
+            assertStoredSetup(
+                storedDatabase = actualRestoredDatabase,
+                expectedPlaces = listOf(
+                    WidgetPlaceRecord(
+                        id = INPUT_WIDGET_PLACE_ID,
+                        position = INPUT_WIDGET_PLACE_POSITION,
+                        heightDp = INPUT_WIDGET_HEIGHT_DP
+                    )
+                ),
+                expectedWidgets = listOf(
+                    WidgetRecord(
+                        id = INPUT_WIDGET_ID,
+                        placeId = INPUT_WIDGET_PLACE_ID,
+                        pagePosition = INPUT_WIDGET_PAGE_POSITION,
+                        kind = WidgetKind.APP_WIDGET,
+                        appWidgetId = null,
+                        provider = INPUT_WIDGET_PROVIDER,
+                        profileSerial = INPUT_PROFILE_SERIAL
+                    )
+                ),
+                expectedSettings = INPUT_SETTINGS.copy(onboardingCompleted = true)
+            )
+            assertEquals(
+                listOf(PopupItemRecord(ownerKey = INPUT_FAVORITE_KEY, itemKey = INPUT_POPUP_ITEM_KEY, position = INPUT_FAVORITE_POSITION)),
+                actualRestoredDatabase.getPopupDao().getAllItems()
+            )
+            assertEquals(
+                listOf(PopupHiddenShortcut(ownerKey = INPUT_FAVORITE_KEY, shortcutId = INPUT_HIDDEN_SHORTCUT_ID)),
+                actualRestoredDatabase.getPopupDao().observeAllHiddenShortcuts().first()
+            )
+            assertEquals(PopupSettingsRecord(notificationsEnabled = true), actualRestoredDatabase.getPopupDao().observeSettings().first())
+            assertEquals(
+                listOf(LaunchableCustomization(key = INPUT_FAVORITE_KEY, name = INPUT_CUSTOM_NAME)),
+                actualRestoredDatabase.getLaunchableCustomizationDao().observeAll().first()
+            )
+            assertTrue(actualRestoredDatabase.getPendingAppWidgetDao().getIds().isEmpty())
+        } finally {
+            actualRestoredDatabase.close()
+            context.deleteDatabase(AppDatabase.DATABASE_NAME)
+        }
+        assertEquals(INPUT_LAST_KNOWN_CONTENT, inputLastKnownFile.readText())
+        inputLastKnownFile.delete()
+        assertFalse(File(context.filesDir, "$ICON_IMAGES_DIRECTORY/$INPUT_EXTRA_ICON_FILE_NAME").exists())
+        assertFalse(File(privateFontDirectory(context = context), INPUT_EXTRA_FONT_FILE_NAME).exists())
+        assertFalse(File(privateFontDirectory(context = context), INPUT_FONT_TEMP_FILE_NAME).exists())
+    }
+
+    @Test
+    fun `keeps the current setup when a Restore fails after reading the archive`() = databaseTest {
+        seedSetup()
+        stubBackupFile(bytes = createBackupArchive(databaseContent = INPUT_DATABASE_CONTENT.toByteArray()))
+        val repository: IBackupRepositoryImpl = createRepository()
+
+        repository.restoreBackup(uri = inputBackupUri)
+        finishPendingWork()
+
+        assertEquals(BackupRestoreState.Failed, repository.restoreState.value)
+        assertStoredSetup()
+    }
+
+    @Test
+    fun `rechecks a Backup file that changed after its preview`() = databaseTest {
+        seedSetup()
+        stubBackupFile(bytes = createBackupArchive())
+        val repository: IBackupRepositoryImpl = createRepository()
+        assertEquals(BackupPreviewResult.Ready(preview = TEST_BACKUP_PREVIEW), repository.previewBackup(uri = inputBackupUri))
+        stubBackupFile(bytes = "This is not a Backup file".toByteArray())
+
+        repository.restoreBackup(uri = inputBackupUri)
+        finishPendingWork()
+
+        assertEquals(
+            BackupRestoreState.Rejected(rejection = BackupRejection.NOT_A_BACKUP),
+            repository.restoreState.value
+        )
+        assertStoredSetup()
+    }
+
+    @Test
+    fun `restores a Backup file from an older schema and marks onboarding complete`() = databaseTest {
+        val currentSchemaVersion: Int = database.openHelper.readableDatabase.version
+        val olderSchemaVersion: Int = currentSchemaVersion - 1
+        createAppDatabaseFromSchema(context = context, name = INPUT_OLD_SCHEMA_DATABASE_NAME, version = olderSchemaVersion) { db ->
+            db.execSQL("INSERT INTO ${Settings.TABLE_NAME} (id, icon_pack) VALUES (0, '$INPUT_SETTING_ICON_PACK')")
+            db.execSQL(
+                "INSERT INTO ${FavoriteRecord.TABLE_NAME} (key, position) VALUES ('$INPUT_FAVORITE_KEY', $INPUT_FAVORITE_POSITION)"
+            )
+        }
+        val inputOlderDatabaseBytes: ByteArray = context.getDatabasePath(INPUT_OLD_SCHEMA_DATABASE_NAME).readBytes()
+        context.deleteDatabase(INPUT_OLD_SCHEMA_DATABASE_NAME)
+        val inputLastKnownFile: File = seedLastKnownAppList()
+        stubBackupFile(
+            bytes = createBackupArchive(
+                manifest = createManifest(schemaVersion = olderSchemaVersion).toJson(),
+                databaseContent = inputOlderDatabaseBytes
+            )
+        )
+        val actualRepository: IBackupRepositoryImpl = createRepository()
+
+        actualRepository.restoreBackup(uri = inputBackupUri)
+        finishPendingWork()
+
+        assertEquals(BackupRestoreState.Restored, actualRepository.restoreState.value)
+        val actualRestoredDatabase: AppDatabase = openRestoredDatabase()
+        try {
+            assertEquals(currentSchemaVersion, actualRestoredDatabase.openHelper.readableDatabase.version)
+            assertEquals(
+                INPUT_SETTING_ICON_PACK,
+                actualRestoredDatabase.getSettingsDao().getRow()?.iconPack
+            )
+            assertEquals(true, actualRestoredDatabase.getSettingsDao().getRow()?.onboardingCompleted)
+            assertEquals(
+                listOf(FavoriteRecord(key = INPUT_FAVORITE_KEY, position = INPUT_FAVORITE_POSITION)),
+                actualRestoredDatabase.favoriteRecords()
+            )
+        } finally {
+            actualRestoredDatabase.close()
+            context.deleteDatabase(AppDatabase.DATABASE_NAME)
+        }
+        assertEquals(INPUT_LAST_KNOWN_CONTENT, inputLastKnownFile.readText())
+        inputLastKnownFile.delete()
+    }
+
+    @Test
+    fun `keeps the current setup when an asset move fails during the swap`() = databaseTest {
+        seedSetup()
+        val liveIconsDirectory: File = BackupRestoreFiles.liveIconsDirectory(context)
+        val swapper: BackupSetupSwapper = BackupSetupSwapper(
+            context = context,
+            database = database,
+            dispatcher = databaseDispatcher,
+            fileMover = RestoreFileMover { source: File, target: File ->
+                if (target == liveIconsDirectory) throw IOException("Blocked the icon install")
+                moveFile(source = source, target = target)
+            }
+        )
+        val staging: RestoreStaging = swapper.createStaging()
+        createAppDatabaseFromSchema(
+            context = context,
+            name = STAGING_DATABASE_NAME,
+            version = database.openHelper.readableDatabase.version
+        )
+        writeAsset(directory = staging.iconsDirectory, fileName = INPUT_EXTRA_ICON_FILE_NAME, content = INPUT_STALE_ICON_CONTENT)
+        writeAsset(directory = staging.fontsDirectory, fileName = INPUT_EXTRA_FONT_FILE_NAME, content = INPUT_STALE_FONT_CONTENT)
+
+        val actualException: Throwable? = runCatching {
+            swapper.swapIn(staging = staging, expectedSchemaVersion = database.openHelper.readableDatabase.version)
+        }.exceptionOrNull()
+
+        assertTrue(actualException is RestoreSwapException)
+        assertFalse((actualException as RestoreSwapException).isDatabaseClosed)
+        assertTrue(actualException.isRolledBack)
+        assertFalse(BackupRestoreFiles.journalFile(context).exists())
+        assertStoredSetup()
+        staging.delete()
+    }
+
+    @Test
+    fun `keeps the database rows when removing a sidecar fails during the swap`() = databaseTest {
+        val liveDatabase: AppDatabase = openRestoredDatabase()
+        liveDatabase.getFavoriteDao().add(INPUT_FAVORITE_KEY)
+        val currentSchemaVersion: Int = liveDatabase.openHelper.readableDatabase.version
+        val liveDatabaseFile: File = context.getDatabasePath(AppDatabase.DATABASE_NAME)
+        val inputBlockingSidecar: File = File(liveDatabaseFile.path + "-wal").apply {
+            mkdirs()
+            File(this, "blocker").writeText(INPUT_DATABASE_CONTENT)
+        }
+        val swapper: BackupSetupSwapper = BackupSetupSwapper(
+            context = context,
+            database = liveDatabase,
+            dispatcher = databaseDispatcher
+        )
+        val staging: RestoreStaging = swapper.createStaging()
+        createAppDatabaseFromSchema(
+            context = context,
+            name = STAGING_DATABASE_NAME,
+            version = currentSchemaVersion
+        )
+        writeAsset(directory = staging.iconsDirectory, fileName = INPUT_EXTRA_ICON_FILE_NAME, content = INPUT_STALE_ICON_CONTENT)
+        writeAsset(directory = staging.fontsDirectory, fileName = INPUT_EXTRA_FONT_FILE_NAME, content = INPUT_STALE_FONT_CONTENT)
+        writeAsset(
+            directory = BackupRestoreFiles.liveIconsDirectory(context),
+            fileName = INPUT_ICON_FILE_NAME,
+            content = INPUT_ICON_CONTENT
+        )
+        writeAsset(
+            directory = BackupRestoreFiles.liveFontsDirectory(context),
+            fileName = INPUT_FONT_FILE_NAME,
+            content = INPUT_FONT_CONTENT
+        )
+
+        val actualException: Throwable? = runCatching {
+            swapper.swapIn(staging = staging, expectedSchemaVersion = currentSchemaVersion)
+        }.exceptionOrNull()
+
+        assertTrue(actualException is RestoreSwapException)
+        assertTrue((actualException as RestoreSwapException).isDatabaseClosed)
+        assertTrue(actualException.isRolledBack)
+        assertFalse(BackupRestoreFiles.journalFile(context).exists())
+        inputBlockingSidecar.deleteRecursively()
+        val actualReopenedDatabase: AppDatabase = openRestoredDatabase()
+        try {
+            assertEquals(
+                listOf(FavoriteRecord(key = INPUT_FAVORITE_KEY, position = INPUT_FAVORITE_POSITION)),
+                actualReopenedDatabase.favoriteRecords()
+            )
+        } finally {
+            actualReopenedDatabase.close()
+            context.deleteDatabase(AppDatabase.DATABASE_NAME)
+        }
+        assertEquals(INPUT_ICON_CONTENT, File(BackupRestoreFiles.liveIconsDirectory(context), INPUT_ICON_FILE_NAME).readText())
+        assertEquals(INPUT_FONT_CONTENT, File(BackupRestoreFiles.liveFontsDirectory(context), INPUT_FONT_FILE_NAME).readText())
+        staging.delete()
+    }
+
+    @Test
+    fun `fails staging without wiping the current setup when the schema has no migration`() = databaseTest {
+        seedSetup()
+        val swapper: BackupSetupSwapper = BackupSetupSwapper(
+            context = context,
+            database = database,
+            dispatcher = databaseDispatcher
+        )
+        val staging: RestoreStaging = swapper.createStaging()
+        createVersionedDatabase(context = context, name = STAGING_DATABASE_NAME, version = 1)
+
+        val actualException: Throwable? = runCatching {
+            swapper.swapIn(staging = staging, expectedSchemaVersion = 1)
+        }.exceptionOrNull()
+
+        assertTrue(actualException is IllegalStateException)
+        assertFalse(BackupRestoreFiles.journalFile(context).exists())
+        assertStoredSetup()
+        staging.delete()
+    }
+
+    @Test
+    fun `reports Failed when a swap failure rolled back before closing the database`() {
+        val actualState: BackupRestoreState = RestoreSwapException(
+            cause = IOException("Move failed"),
+            isDatabaseClosed = false,
+            isRolledBack = true
+        ).toRestoreState()
+
+        assertEquals(BackupRestoreState.Failed, actualState)
+    }
+
+    @Test
+    fun `reports SwapFailed when a swap failure closed the database or failed to roll back`() {
+        val actualClosedState: BackupRestoreState = RestoreSwapException(
+            cause = IOException("Close failed"),
+            isDatabaseClosed = true,
+            isRolledBack = true
+        ).toRestoreState()
+        val actualUnrolledBackState: BackupRestoreState = RestoreSwapException(
+            cause = IOException("Rollback failed"),
+            isDatabaseClosed = false,
+            isRolledBack = false
+        ).toRestoreState()
+
+        assertEquals(BackupRestoreState.SwapFailed, actualClosedState)
+        assertEquals(BackupRestoreState.SwapFailed, actualUnrolledBackState)
+    }
+
     private fun stubDownloadsEntry() {
         every { mockContentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, any()) } returns inputDownloadUri
         every { mockContentResolver.openOutputStream(inputDownloadUri) } returns output
@@ -408,33 +716,132 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         )
         val actualResult: BackupPreviewResult = repository.previewBackup(uri = inputBackupUri)
         assertEquals(BackupPreviewResult.Rejected(rejection = expectedRejection), actualResult)
-        assertSetupUntouched()
+        assertStoredSetup()
     }
 
     private suspend fun seedSetup() {
         seedFavorite(key = INPUT_FAVORITE_KEY, position = INPUT_FAVORITE_POSITION)
         database.getFolderDao().insert(FolderRecord(id = INPUT_FOLDER_ID))
-        val placeId: Long = database.getWidgetAreaDao().insertPlace(WidgetPlaceRecord(position = INPUT_WIDGET_PLACE_POSITION))
+        database.getWidgetAreaDao().insertPlace(
+            WidgetPlaceRecord(id = INPUT_WIDGET_PLACE_ID, position = INPUT_WIDGET_PLACE_POSITION)
+        )
         database.getWidgetAreaDao().insertWidget(
-            WidgetRecord(placeId = placeId, pagePosition = INPUT_WIDGET_PAGE_POSITION, kind = WidgetKind.HEADER)
+            WidgetRecord(
+                id = INPUT_WIDGET_ID,
+                placeId = INPUT_WIDGET_PLACE_ID,
+                pagePosition = INPUT_WIDGET_PAGE_POSITION,
+                kind = WidgetKind.HEADER
+            )
         )
         database.getSettingsDao().upsert(INPUT_SETTINGS)
         writeAsset(directory = File(context.filesDir, ICON_IMAGES_DIRECTORY), fileName = INPUT_ICON_FILE_NAME, content = INPUT_ICON_CONTENT)
         writeAsset(directory = privateFontDirectory(context = context), fileName = INPUT_FONT_FILE_NAME, content = INPUT_FONT_CONTENT)
     }
 
-    private suspend fun assertSetupUntouched() {
-        assertEquals(listOf(INPUT_FAVORITE_KEY), favoriteRecords().map { record -> record.key })
-        assertEquals(listOf(FolderRecord(id = INPUT_FOLDER_ID)), database.getFolderDao().observeAll().first())
-        assertEquals(
-            listOf(INPUT_WIDGET_PLACE_POSITION),
-            database.getWidgetAreaDao().observePlaces().first().map { place -> place.position }
+    /** Seeds every kind the round-trip Restore must bring back, including App Widget ids that must not survive. */
+    private suspend fun seedRestoredSetup() {
+        seedFavorite(key = INPUT_FAVORITE_KEY, position = INPUT_FAVORITE_POSITION)
+        database.getFolderDao().insert(FolderRecord(id = INPUT_FOLDER_ID))
+        database.getPopupDao().appendItems(ownerKey = INPUT_FAVORITE_KEY, itemKeys = listOf(INPUT_POPUP_ITEM_KEY))
+        database.getPopupDao().setShortcutHidden(
+            ownerKey = INPUT_FAVORITE_KEY,
+            shortcutId = INPUT_HIDDEN_SHORTCUT_ID,
+            hidden = true
         )
-        assertEquals(
-            listOf(WidgetKind.HEADER),
-            database.getWidgetAreaDao().observeWidgets().first().map { widget -> widget.kind }
+        database.getPopupDao().upsertSettings(PopupSettingsRecord(notificationsEnabled = true))
+        database.getLaunchableCustomizationDao().setName(key = INPUT_FAVORITE_KEY, name = INPUT_CUSTOM_NAME)
+        database.getWidgetAreaDao().insertPlace(
+            WidgetPlaceRecord(
+                id = INPUT_WIDGET_PLACE_ID,
+                position = INPUT_WIDGET_PLACE_POSITION,
+                heightDp = INPUT_WIDGET_HEIGHT_DP
+            )
         )
-        assertEquals(INPUT_SETTINGS, database.getSettingsDao().getRow())
+        database.getWidgetAreaDao().insertWidget(
+            WidgetRecord(
+                id = INPUT_WIDGET_ID,
+                placeId = INPUT_WIDGET_PLACE_ID,
+                pagePosition = INPUT_WIDGET_PAGE_POSITION,
+                kind = WidgetKind.APP_WIDGET,
+                appWidgetId = INPUT_APP_WIDGET_ID,
+                provider = INPUT_WIDGET_PROVIDER,
+                profileSerial = INPUT_PROFILE_SERIAL
+            )
+        )
+        database.getPendingAppWidgetDao().insertAll(listOf(PendingAppWidgetRecord(appWidgetId = INPUT_APP_WIDGET_ID)))
+        database.getSettingsDao().upsert(INPUT_SETTINGS)
+        writeAsset(directory = File(context.filesDir, ICON_IMAGES_DIRECTORY), fileName = INPUT_ICON_FILE_NAME, content = INPUT_ICON_CONTENT)
+        writeAsset(directory = privateFontDirectory(context = context), fileName = INPUT_FONT_FILE_NAME, content = INPUT_FONT_CONTENT)
+        writeAsset(
+            directory = privateFontDirectory(context = context),
+            fileName = INPUT_FONT_TEMP_FILE_NAME,
+            content = INPUT_FONT_CONTENT
+        )
+    }
+
+    /** Wipes the live database, leaving its assets stale and with extra files the Backup file does not hold. */
+    private fun wipeLiveDatabase() {
+        context.deleteDatabase(AppDatabase.DATABASE_NAME)
+    }
+
+    private fun ageLiveAssets() {
+        writeAsset(
+            directory = File(context.filesDir, ICON_IMAGES_DIRECTORY),
+            fileName = INPUT_ICON_FILE_NAME,
+            content = INPUT_STALE_ICON_CONTENT
+        )
+        writeAsset(
+            directory = privateFontDirectory(context = context),
+            fileName = INPUT_FONT_FILE_NAME,
+            content = INPUT_STALE_FONT_CONTENT
+        )
+        writeAsset(
+            directory = File(context.filesDir, ICON_IMAGES_DIRECTORY),
+            fileName = INPUT_EXTRA_ICON_FILE_NAME,
+            content = INPUT_STALE_ICON_CONTENT
+        )
+        writeAsset(
+            directory = privateFontDirectory(context = context),
+            fileName = INPUT_EXTRA_FONT_FILE_NAME,
+            content = INPUT_STALE_FONT_CONTENT
+        )
+    }
+
+    private fun seedLastKnownAppList(): File = context.getDatabasePath(LastKnownAppDatabase.DATABASE_NAME).apply {
+        parentFile?.mkdirs()
+        writeText(INPUT_LAST_KNOWN_CONTENT)
+    }
+
+    /** Opens the live database file through the same builder shape the app uses. */
+    private fun openRestoredDatabase(): AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.DATABASE_NAME)
+        .addMigrations(*APP_DATABASE_MIGRATIONS)
+        .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
+        .setQueryCoroutineContext(databaseDispatcher)
+        .build()
+
+    private suspend fun assertStoredSetup(
+        storedDatabase: AppDatabase = database,
+        expectedPlaces: List<WidgetPlaceRecord> = listOf(
+            WidgetPlaceRecord(id = INPUT_WIDGET_PLACE_ID, position = INPUT_WIDGET_PLACE_POSITION)
+        ),
+        expectedWidgets: List<WidgetRecord> = listOf(
+            WidgetRecord(
+                id = INPUT_WIDGET_ID,
+                placeId = INPUT_WIDGET_PLACE_ID,
+                pagePosition = INPUT_WIDGET_PAGE_POSITION,
+                kind = WidgetKind.HEADER
+            )
+        ),
+        expectedSettings: Settings = INPUT_SETTINGS
+    ) {
+        assertEquals(
+            listOf(FavoriteRecord(key = INPUT_FAVORITE_KEY, position = INPUT_FAVORITE_POSITION)),
+            storedDatabase.favoriteRecords()
+        )
+        assertEquals(listOf(FolderRecord(id = INPUT_FOLDER_ID)), storedDatabase.getFolderDao().observeAll().first())
+        assertEquals(expectedPlaces, storedDatabase.getWidgetAreaDao().observePlaces().first())
+        assertEquals(expectedWidgets, storedDatabase.getWidgetAreaDao().observeWidgets().first())
+        assertEquals(expectedSettings, storedDatabase.getSettingsDao().getRow())
         assertEquals(
             INPUT_ICON_CONTENT,
             File(File(context.filesDir, ICON_IMAGES_DIRECTORY), INPUT_ICON_FILE_NAME).readText()
@@ -444,6 +851,8 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             File(privateFontDirectory(context = context), INPUT_FONT_FILE_NAME).readText()
         )
     }
+
+    private suspend fun AppDatabase.favoriteRecords(): List<FavoriteRecord> = getFavoriteDao().observeAll().first()
 
     private fun createManifest(
         formatVersion: Int = BackupManifest.CURRENT_FORMAT_VERSION,
