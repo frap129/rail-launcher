@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-04
-- Ticket: rail-quf.2
+- Ticket: rail-quf.2, rail-quf.5
 
 ## Context
 
@@ -13,9 +13,8 @@ transfer, so a user cannot keep a copy of their own, move a setup to a phone
 that does not share their Google account, or roll back a setup they broke.
 Epic rail-quf adds a user-initiated Backup file under Rail Settings > Advanced.
 
-The archive is the interface between the export and every later restore path,
-so its layout, manifest and compatibility rules need one record before the
-import side exists.
+The archive is the interface between the export and every restore path, so its
+layout, manifest, compatibility rules and swap need one record.
 
 ## Decision
 
@@ -51,22 +50,51 @@ The format version changes only when an older Rail could not read the archive;
 the schema version lets restore migrate the database copy with Room's own
 migrations.
 
-**Restore contract.** A later ticket implements restore against this format:
+**Restore contract.** Settings > Advanced has a Restore backup row that opens
+the system document picker. The picked file is validated and previewed, and
+confirming the preview replaces the current setup:
 
-- The manifest, entry names, entry sizes and schema version are validated
-  before anything is replaced. A newer format or schema version, a path that
-  escapes the archive, a truncated zip or an unknown entry is refused.
-- The database copy is staged in a temporary file and opened without
-  destructive fallback, so Room migrates it to the current version or the
-  restore fails.
-- The live database is swapped atomically only after staging succeeds; the
-  icons and fonts directories are replaced afterwards and a failure before the
-  swap leaves the current setup untouched.
+- The file is validated again when Restore starts, because the picked document
+  can change after its preview. The Manifest, entry names, entry sizes and
+  schema version are all checked before anything is replaced. A newer format or
+  schema version, a path that escapes the archive, a truncated zip or an unknown
+  entry is refused.
+- The database copy and the assets are staged in app-private temporary files.
+  The staged database is opened with Room using `APP_DATABASE_MIGRATIONS` and
+  no destructive fallback, so Room migrates it to the current version or the
+  Restore fails. A schema with no explicit migration chain is refused before the
+  swap.
+- The staged database then drops every App Widget id and the pending App Widget
+  ids, because ids from the backup host are invalid here; Widget places keep
+  their provider, Profile and size for the rebind flow to use. It marks
+  onboarding completed so a Restore never returns to onboarding.
+- Only then does the swap run. Rail writes a journal in its no-backup storage
+  recording that the swap is prepared. The live icons and fonts directories are
+  moved aside, into no-backup storage, and the staged ones moved in; then the
+  live database is closed, its sidecars are removed, and the staged database is
+  renamed over it. That single rename is the commit point.
+- Startup recovery runs before the live database first opens. While the staged
+  database still exists the commit never happened, so recovery restores the
+  aside icons and fonts and deletes the staged setup. Once the staged database
+  is gone the commit happened, so recovery keeps the new database and assets and
+  deletes the asides. It then removes the journal.
+- A failure before the commit restores the old icons and fonts from their aside
+  directories and reports Failed without restarting, so the live setup stays
+  untouched. A failure after the live database started closing, or a rollback
+  that failed, reports SwapFailed; the Settings ViewModel restarts Rail through
+  the existing Restart Rail path so startup recovery can finish. A successful
+  Restore reports Restored, the screen announces it, and the ViewModel restarts
+  Rail after the announcement.
+- The Last-known App list is a separate database and is never read or replaced;
+  Rail rebuilds it from this device's Apps as usual. Restored Favorites,
+  Folders, Pop-ups and customizations resolve through the existing Restored-key
+  and Stale-key cleanup rules described in ADR 0004.
 
 **Relationship to Android backup.** ADR 0004 still governs Android cloud backup
 and device transfer and is unchanged. A Backup file is a separate, explicit
 copy the user owns; it includes Imported fonts that ADR 0007 excludes from
-Android backup, because here the user chooses the file and its size.
+Android backup, because here the user chooses the file and its size. ADR 0007's
+fonts exclusion continues to protect Auto Backup's per-app quota.
 
 ## Consequences
 
@@ -76,5 +104,10 @@ Android backup, because here the user chooses the file and its size.
   stored, but only the user's own Downloads storage holds it.
 - Restore compatibility is gated by the manifest's format and schema versions
   rather than by the Rail version alone.
+- After a Restore, Rail restarts with the backed-up setup, onboarding already
+  completed and no bound App Widgets until the rebind flow runs.
+- The swap is crash-safe: the journal and startup recovery leave the database,
+  icons and fonts all from the old setup or all from the Backup file.
 - Android Auto Backup remains the automatic path, and ADR 0005's Last-known App
-  list exclusion applies to both paths.
+  list exclusion applies to both paths. ADR 0007's Imported-font exclusion
+  still applies only to Android backup.

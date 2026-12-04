@@ -58,6 +58,10 @@ abstract class WidgetAreaDao : TransactionalDao {
     @Query("SELECT app_widget_id FROM widgets WHERE app_widget_id IS NOT NULL")
     abstract suspend fun allAppWidgetIds(): List<Int>
 
+    /** Forgets every App Widget id, as a Restore must, before Rail rebinds each restored Widget. */
+    @Query("UPDATE widgets SET app_widget_id = NULL WHERE app_widget_id IS NOT NULL")
+    abstract suspend fun clearAppWidgetIds()
+
     @Query("SELECT * FROM widgets WHERE id = :widgetId")
     abstract suspend fun getWidget(widgetId: Long): WidgetRecord?
 

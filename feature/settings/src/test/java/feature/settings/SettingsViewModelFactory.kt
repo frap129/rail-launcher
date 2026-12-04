@@ -22,6 +22,8 @@ import core.data.testing.createPreferencesRepositoryMock
 import core.data.testing.createPrivateSpaceStatusMock
 import core.data.testing.createSearchSettings
 import core.data.testing.createStoppedSuggestionRepositoryMock
+import core.util.IRailProcess
+import io.mockk.mockk
 
 /** A [SettingsViewModel] over mocks, with the Search settings it reads and every stored preference defaulted. */
 fun createSettingsViewModel(
@@ -33,7 +35,8 @@ fun createSettingsViewModel(
     mockAppearanceSettingsRepository: IAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock(),
     mockImportedFontStore: IImportedFontStore = createImportedFontStoreMock(),
     mockImportedFontImporter: IImportedFontImporter = createImportedFontImporterMock(),
-    mockBackupRepository: IBackupRepository = createBackupRepositoryMock()
+    mockBackupRepository: IBackupRepository = createBackupRepositoryMock(),
+    mockRailProcess: IRailProcess = mockk(relaxed = true)
 ): SettingsViewModel = SettingsViewModel(
     prefsRepo = mockPreferencesRepository,
     iconRepo = createIconRepositoryMock(inputIcon = Icon.RailIcon(resId = TEST_RAIL_ICON_RES_ID)),
@@ -47,5 +50,6 @@ fun createSettingsViewModel(
     appearanceSettingsRepository = mockAppearanceSettingsRepository,
     importedFontStore = mockImportedFontStore,
     importedFontImporter = mockImportedFontImporter,
-    backupRepository = mockBackupRepository
+    backupRepository = mockBackupRepository,
+    railProcess = mockRailProcess
 )

@@ -21,6 +21,7 @@ import core.data.apps.ILastKnownAppStore
 import core.data.apps.ILastKnownAppStoreImpl
 import core.data.backup.IBackupRepository
 import core.data.backup.IBackupRepositoryImpl
+import core.data.backup.recoverInterruptedBackupRestore
 import core.data.battery.IBatterySource
 import core.data.battery.IBatterySourceImpl
 import core.data.calendar.ICalendarEventSource
@@ -230,16 +231,20 @@ private const val RELEASE_LOG_TAG: String = "Rail"
 
 /**
  * Builds the App Database with every migration Rail ships. It has no destructive fallback, so a
- * database Rail cannot migrate fails to open instead of wiping the user's setup.
+ * database Rail cannot migrate fails to open instead of wiping the user's setup. An interrupted
+ * Restore is recovered first, before the live database opens.
  */
-internal fun createAppDatabase(context: Context): AppDatabase = Room.databaseBuilder(
-    context,
-    AppDatabase::class.java,
-    AppDatabase.DATABASE_NAME
-)
-    .addCallback(WidgetAreaSeedCallback())
-    .addMigrations(*APP_DATABASE_MIGRATIONS)
-    .build()
+internal fun createAppDatabase(context: Context): AppDatabase {
+    recoverInterruptedBackupRestore(context = context)
+    return Room.databaseBuilder(
+        context,
+        AppDatabase::class.java,
+        AppDatabase.DATABASE_NAME
+    )
+        .addCallback(WidgetAreaSeedCallback())
+        .addMigrations(*APP_DATABASE_MIGRATIONS)
+        .build()
+}
 
 class MainApplication :
     Application(),
@@ -665,7 +670,8 @@ class MainApplication :
                 appearanceSettingsRepository = get(),
                 importedFontStore = get(),
                 importedFontImporter = get(),
-                backupRepository = get()
+                backupRepository = get(),
+                railProcess = get()
             )
         }
         viewModel { (session: IPopupSession) ->
