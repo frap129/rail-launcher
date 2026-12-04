@@ -64,22 +64,19 @@ data class ChosenFont(val fontId: FontId, val isUnavailable: Boolean)
 /** Why the last Imported font import failed, or null when it did not. */
 enum class FontImportFailure { NOT_A_FONT, TOO_LARGE }
 
+/** The Font choices the Appearance screen shows once the Imported fonts load. */
+data class FontsUiState(val font: ChosenFont, val decorativeFont: ChosenFont, val importedFonts: List<ImportedFont>)
+
+/**
+ * The stored Appearance settings as the Appearance screen shows them, with [fonts] null until the
+ * Imported fonts load and the last import failure.
+ */
+data class AppearanceUiState(val settings: AppearanceSettings, val fonts: FontsUiState?, val fontImportFailure: FontImportFailure?)
+
 data class SettingsUiState(
     val iconPacks: Set<IconPack>,
     val selectedIconPack: IconPack,
-    val themeMode: ThemeMode?,
-    val textColor: TextColor?,
-    val textSize: TextSize?,
-    val iconSize: IconSize?,
-    val hideStatusBar: Boolean?,
-    val dimLevel: DimLevel?,
-    val font: ChosenFont?,
-    val twoFontMode: Boolean?,
-    val decorativeFontId: FontId?,
-    val decorativeFont: ChosenFont?,
-    val importedFonts: List<ImportedFont>?,
-    val fontImportFailure: FontImportFailure?,
-    val accentColor: AccentColor,
+    val appearance: AppearanceUiState?,
     val hidePrivateSpaceWhenLocked: Boolean,
     val isPrivateSpaceAvailable: Boolean,
     val scrubEdges: ScrubEdges,
@@ -124,63 +121,52 @@ private fun Settings.toSettingsUiState(
     appearanceInputs: SettingsAppearanceInputs,
     isPrivateSpaceAvailable: Boolean,
     hasContactPermission: Boolean
-): SettingsUiState {
-    val appearanceSettings: AppearanceSettings? = appearanceInputs.appearanceSettings
-    val importedFonts: List<ImportedFont>? = appearanceInputs.importedFonts
-    val chosenFont: ChosenFont? = appearanceSettings?.let { settings ->
-        resolveChosenFont(fontId = settings.fontId, importedFonts = importedFonts)
-    }
-    val decorativeFont: ChosenFont? = appearanceSettings?.let { settings ->
-        resolveChosenFont(fontId = settings.decorativeFontId ?: settings.fontId, importedFonts = importedFonts)
-    }
-    return SettingsUiState(
-        iconPacks = iconPacks.iconPacks,
-        selectedIconPack = iconPacks.selectedIconPack,
-        themeMode = appearanceSettings?.themeMode,
-        textColor = appearanceSettings?.textColor,
-        textSize = appearanceSettings?.textSize,
-        iconSize = appearanceSettings?.iconSize,
-        hideStatusBar = appearanceSettings?.hideStatusBar,
-        dimLevel = appearanceSettings?.dimLevel,
-        font = chosenFont,
-        twoFontMode = appearanceSettings?.twoFontMode,
-        decorativeFontId = appearanceSettings?.decorativeFontId,
-        decorativeFont = decorativeFont,
-        importedFonts = importedFonts,
-        fontImportFailure = appearanceInputs.fontImportFailure,
-        accentColor = appearanceSettings?.accentColor ?: AccentColor.MaterialYou,
-        hidePrivateSpaceWhenLocked = hidePrivateSpaceWhenLocked,
-        isPrivateSpaceAvailable = isPrivateSpaceAvailable,
-        scrubEdges = scrubEdges,
-        railSide = railSide,
-        appListOrder = appListOrder,
-        rankFoldersByUse = rankFoldersByUse,
-        showRecentlyInstalled = showRecentlyInstalled,
-        railHaptics = railHaptics,
-        showRail = showRail,
-        suggestOftenUsedApps = suggestOftenUsedApps,
-        rotateHome = rotateHome,
-        defaultLauncherPromptEnabled = defaultLauncherPromptEnabled,
-        expandNotificationsOnSwipeDown = expandNotificationsOnSwipeDown,
-        openSearchOnSwipeUp = openSearchOnSwipeUp,
-        openSearchOnHomePress = openSearchOnHomePress,
-        searchSuggestions = searchSuggestions,
-        searchShowHiddenApps = searchShowHiddenApps,
-        searchAutoLaunch = searchAutoLaunch,
-        searchBottomAnchoredResults = searchBottomAnchoredResults,
-        searchCalculatorRow = searchCalculatorRow,
-        searchWebRow = searchWebRow,
-        searchPlayStoreRow = searchPlayStoreRow,
-        searchWebSuggestions = searchWebSuggestions,
-        searchContacts = isContactResultsEnabled(hasContactsPermission = hasContactPermission),
-        searchEngine = searchEngine,
-        searchEngineTemplate = searchEngineTemplate
+): SettingsUiState = SettingsUiState(
+    iconPacks = iconPacks.iconPacks,
+    selectedIconPack = iconPacks.selectedIconPack,
+    appearance = appearanceInputs.toAppearanceUiState(),
+    hidePrivateSpaceWhenLocked = hidePrivateSpaceWhenLocked,
+    isPrivateSpaceAvailable = isPrivateSpaceAvailable,
+    scrubEdges = scrubEdges,
+    railSide = railSide,
+    appListOrder = appListOrder,
+    rankFoldersByUse = rankFoldersByUse,
+    showRecentlyInstalled = showRecentlyInstalled,
+    railHaptics = railHaptics,
+    showRail = showRail,
+    suggestOftenUsedApps = suggestOftenUsedApps,
+    rotateHome = rotateHome,
+    defaultLauncherPromptEnabled = defaultLauncherPromptEnabled,
+    expandNotificationsOnSwipeDown = expandNotificationsOnSwipeDown,
+    openSearchOnSwipeUp = openSearchOnSwipeUp,
+    openSearchOnHomePress = openSearchOnHomePress,
+    searchSuggestions = searchSuggestions,
+    searchShowHiddenApps = searchShowHiddenApps,
+    searchAutoLaunch = searchAutoLaunch,
+    searchBottomAnchoredResults = searchBottomAnchoredResults,
+    searchCalculatorRow = searchCalculatorRow,
+    searchWebRow = searchWebRow,
+    searchPlayStoreRow = searchPlayStoreRow,
+    searchWebSuggestions = searchWebSuggestions,
+    searchContacts = isContactResultsEnabled(hasContactsPermission = hasContactPermission),
+    searchEngine = searchEngine,
+    searchEngineTemplate = searchEngineTemplate
+)
+
+/** These inputs as the Appearance screen state, or null until the Appearance settings load. */
+private fun SettingsAppearanceInputs.toAppearanceUiState(): AppearanceUiState? = appearanceSettings?.let { settings ->
+    AppearanceUiState(
+        settings = settings,
+        fonts = importedFonts?.let { fonts ->
+            FontsUiState(
+                font = settings.fontId.toChosenFont(importedFonts = fonts),
+                decorativeFont = (settings.decorativeFontId ?: settings.fontId).toChosenFont(importedFonts = fonts),
+                importedFonts = fonts
+            )
+        },
+        fontImportFailure = fontImportFailure
     )
 }
-
-/** The Chosen font for [fontId], or null until the Imported fonts load. */
-private fun resolveChosenFont(fontId: FontId, importedFonts: List<ImportedFont>?): ChosenFont? =
-    importedFonts?.let { fonts -> fontId.toChosenFont(importedFonts = fonts) }
 
 /** This Font shown as the Appearance screen's chosen Font, or the system font when Rail cannot draw it. */
 private fun FontId.toChosenFont(importedFonts: List<ImportedFont>): ChosenFont {
@@ -358,8 +344,8 @@ class SettingsViewModel(
     /** Removes an Imported font, returning the main Font to the system font and the Decorative font to unset. */
     fun removeImportedFont(importedFont: ImportedFont) {
         viewModelScope.launchLogged(message = "Failed to remove an Imported font") {
-            val isChosenFont: Boolean = uiState.value.font?.fontId == importedFont.fontId
-            val isDecorativeFont: Boolean = uiState.value.decorativeFontId == importedFont.fontId
+            val isChosenFont: Boolean = uiState.value.appearance?.fonts?.font?.fontId == importedFont.fontId
+            val isDecorativeFont: Boolean = uiState.value.appearance?.settings?.decorativeFontId == importedFont.fontId
             importedFontStore.deleteFont(fontId = importedFont.fontId)
             if (isChosenFont) {
                 appearanceSettingsRepository.setFont(fontId = FontId.SYSTEM)

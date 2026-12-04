@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import core.data.appearance.AccentColor
+import core.data.appearance.AppearanceSettings
 import core.data.appearance.DimLevel
 import core.data.appearance.FontId
 import core.data.appearance.IconSize
@@ -164,10 +165,11 @@ class SettingsSheetRowsTest {
     }
 
     @Test
-    fun `hides the Font row until the stored Font loads`() {
-        setAppearanceContent(font = null)
+    fun `hides the Font rows until the Imported fonts load`() {
+        setAppearanceContent(importedFonts = null)
 
         composeRule.onNodeWithText(getString(R.string.font)).assertDoesNotExist()
+        composeRule.onNodeWithText(getString(R.string.import_font_file)).assertDoesNotExist()
     }
 
     @Test
@@ -217,13 +219,6 @@ class SettingsSheetRowsTest {
     }
 
     @Test
-    fun `hides the Import font file row until the stored Font loads`() {
-        setAppearanceContent(font = null)
-
-        composeRule.onNodeWithText(getString(R.string.import_font_file)).assertDoesNotExist()
-    }
-
-    @Test
     fun `shows Two-font mode with its summary and reports turning it on`() {
         assertSwitchRow(
             title = getString(R.string.two_font_mode),
@@ -233,13 +228,6 @@ class SettingsSheetRowsTest {
                 setAppearanceContent(twoFontMode = false, onTwoFontModeChange = onCheckedChange)
             }
         )
-    }
-
-    @Test
-    fun `hides Two-font mode until the stored appearance loads`() {
-        setAppearanceContent(twoFontMode = null)
-
-        composeRule.onNodeWithText(getString(R.string.two_font_mode)).assertDoesNotExist()
     }
 
     @Test
@@ -281,7 +269,7 @@ class SettingsSheetRowsTest {
 
     @Test
     fun `hides the Decorative font row until the stored Decorative font loads`() {
-        setAppearanceContent(twoFontMode = true, decorativeFont = null)
+        setAppearanceContent(twoFontMode = true, importedFonts = null)
 
         composeRule.onNodeWithText(getString(R.string.decorative_font)).assertDoesNotExist()
     }
@@ -322,10 +310,19 @@ class SettingsSheetRowsTest {
     }
 
     @Test
-    fun `hides the Theme mode choices until the stored mode loads`() {
-        setAppearanceContent(themeMode = null)
+    fun `hides the Appearance settings until they load`() {
+        setAppearanceContent(isAppearanceLoaded = false)
 
-        composeRule.onNodeWithText(getString(R.string.theme_mode)).assertDoesNotExist()
+        listOf(
+            R.string.theme_mode,
+            R.string.accent_colour,
+            R.string.text_colour,
+            R.string.text_size,
+            R.string.icon_size,
+            R.string.hide_status_bar,
+            R.string.dim_wallpaper,
+            R.string.two_font_mode
+        ).forEach { label: Int -> composeRule.onNodeWithText(getString(label)).assertDoesNotExist() }
     }
 
     @Test
@@ -345,13 +342,6 @@ class SettingsSheetRowsTest {
         composeRule.onNodeWithText(getString(R.string.text_colour_white)).performClick()
 
         composeRule.runOnIdle { assertEquals(expectedTextColor, actualTextColor) }
-    }
-
-    @Test
-    fun `hides the Text colour until the stored settings load`() {
-        setAppearanceContent(textColor = null)
-
-        composeRule.onNodeWithText(getString(R.string.text_colour)).assertDoesNotExist()
     }
 
     @Test
@@ -381,13 +371,6 @@ class SettingsSheetRowsTest {
     }
 
     @Test
-    fun `hides the Text size until the stored settings load`() {
-        setAppearanceContent(textSize = null)
-
-        composeRule.onNodeWithText(getString(R.string.text_size)).assertDoesNotExist()
-    }
-
-    @Test
     fun `shows the Icon size choices and reports the chosen size`() {
         assertSingleChoiceRow(
             title = getString(R.string.icon_size),
@@ -412,13 +395,6 @@ class SettingsSheetRowsTest {
     }
 
     @Test
-    fun `hides the Icon size until the stored settings load`() {
-        setAppearanceContent(iconSize = null)
-
-        composeRule.onNodeWithText(getString(R.string.icon_size)).assertDoesNotExist()
-    }
-
-    @Test
     fun `shows Hide status bar with its summary and reports turning it on`() {
         assertSwitchRow(
             title = getString(R.string.hide_status_bar),
@@ -428,13 +404,6 @@ class SettingsSheetRowsTest {
                 setAppearanceContent(hideStatusBar = false, onHideStatusBarChange = onCheckedChange)
             }
         )
-    }
-
-    @Test
-    fun `hides Hide status bar until the stored settings load`() {
-        setAppearanceContent(hideStatusBar = null)
-
-        composeRule.onNodeWithText(getString(R.string.hide_status_bar)).assertDoesNotExist()
     }
 
     @Test
@@ -462,13 +431,6 @@ class SettingsSheetRowsTest {
             .performSemanticsAction(SemanticsActions.SetProgress) { setProgress -> setProgress(60f) }
 
         composeRule.runOnIdle { assertEquals(expectedDimLevel, actualDimLevel) }
-    }
-
-    @Test
-    fun `hides the Dim level until the stored settings load`() {
-        setAppearanceContent(dimLevel = null)
-
-        composeRule.onNodeWithText(getString(R.string.dim_wallpaper)).assertDoesNotExist()
     }
 
     @Test
@@ -573,13 +535,6 @@ class SettingsSheetRowsTest {
         composeRule.onNodeWithContentDescription(getString(R.string.accent_colour_blue)).performClick()
 
         composeRule.onNodeWithText(getString(R.string.accent_colour_hex_invalid)).assertDoesNotExist()
-    }
-
-    @Test
-    fun `hides the Accent colour until the stored settings load`() {
-        setAppearanceContent(themeMode = null)
-
-        composeRule.onNodeWithText(getString(R.string.accent_colour)).assertDoesNotExist()
     }
 
     @Test
@@ -845,15 +800,16 @@ class SettingsSheetRowsTest {
     }
 
     private fun setAppearanceContent(
-        themeMode: ThemeMode? = ThemeMode.DARK,
-        textColor: TextColor? = TextColor.DEFAULT,
-        textSize: TextSize? = TextSize.DEFAULT,
-        iconSize: IconSize? = IconSize.DEFAULT,
-        hideStatusBar: Boolean? = false,
-        dimLevel: DimLevel? = DimLevel.DEFAULT,
-        font: ChosenFont? = ChosenFont(fontId = FontId.SYSTEM, isUnavailable = false),
-        twoFontMode: Boolean? = false,
-        decorativeFont: ChosenFont? = ChosenFont(fontId = FontId.SYSTEM, isUnavailable = false),
+        isAppearanceLoaded: Boolean = true,
+        themeMode: ThemeMode = ThemeMode.DARK,
+        textColor: TextColor = TextColor.DEFAULT,
+        textSize: TextSize = TextSize.DEFAULT,
+        iconSize: IconSize = IconSize.DEFAULT,
+        hideStatusBar: Boolean = false,
+        dimLevel: DimLevel = DimLevel.DEFAULT,
+        font: ChosenFont = ChosenFont(fontId = FontId.SYSTEM, isUnavailable = false),
+        twoFontMode: Boolean = false,
+        decorativeFont: ChosenFont = ChosenFont(fontId = FontId.SYSTEM, isUnavailable = false),
         importedFonts: List<ImportedFont>? = emptyList(),
         fontImportFailure: FontImportFailure? = null,
         accentColor: AccentColor = AccentColor.MaterialYou,
@@ -893,18 +849,21 @@ class SettingsSheetRowsTest {
                 SettingsAppearanceScreen(
                     iconPacks = setOf(IconPack.SystemIconPack),
                     selectedIconPack = IconPack.SystemIconPack,
-                    themeMode = themeMode,
-                    textColor = textColor,
-                    textSize = textSize,
-                    iconSize = iconSize,
-                    hideStatusBar = hideStatusBar,
-                    dimLevel = dimLevel,
-                    font = font,
-                    twoFontMode = twoFontMode,
-                    decorativeFont = decorativeFont,
-                    importedFonts = importedFonts,
-                    fontImportFailure = fontImportFailure,
-                    accentColor = accentColor,
+                    appearance = AppearanceUiState(
+                        settings = AppearanceSettings(
+                            themeMode = themeMode,
+                            textColor = textColor,
+                            textSize = textSize,
+                            iconSize = iconSize,
+                            hideStatusBar = hideStatusBar,
+                            dimLevel = dimLevel,
+                            twoFontMode = twoFontMode
+                        ).withAccentColor(accentColor),
+                        fonts = importedFonts?.let { fonts: List<ImportedFont> ->
+                            FontsUiState(font = font, decorativeFont = decorativeFont, importedFonts = fonts)
+                        },
+                        fontImportFailure = fontImportFailure
+                    ).takeIf { isAppearanceLoaded },
                     railSide = RailSide.DEFAULT,
                     scrubEdges = ScrubEdges.DEFAULT,
                     appListOrder = appListOrder,

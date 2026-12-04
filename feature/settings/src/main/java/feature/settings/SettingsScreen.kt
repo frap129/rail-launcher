@@ -3,8 +3,6 @@ package feature.settings
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Insets
-import android.net.Uri
-import android.os.Build
 import android.os.Process
 import android.view.WindowInsets
 import android.view.WindowManager
@@ -14,15 +12,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,21 +27,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardColors
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -57,10 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SheetState
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -77,25 +59,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -104,11 +75,6 @@ import androidx.navigation.NavController
 import androidx.navigation.NavDeepLink
 import androidx.navigation.navArgument
 import coil3.compose.AsyncImage
-import com.composables.core.Menu
-import com.composables.core.MenuButton
-import com.composables.core.MenuContent
-import com.composables.core.MenuItem
-import com.composables.core.rememberMenuState
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.Calendar
@@ -116,31 +82,15 @@ import compose.icons.fontawesomeicons.solid.Certificate
 import compose.icons.fontawesomeicons.solid.Clock
 import compose.icons.fontawesomeicons.solid.EyeSlash
 import compose.icons.fontawesomeicons.solid.HandPointer
-import compose.icons.fontawesomeicons.solid.Icons
 import compose.icons.fontawesomeicons.solid.Palette
 import compose.icons.fontawesomeicons.solid.Search
 import compose.icons.fontawesomeicons.solid.Th
-import core.data.appearance.AccentColor
-import core.data.appearance.AccentColorPalette
-import core.data.appearance.DimLevel
-import core.data.appearance.FontId
-import core.data.appearance.IconSize
-import core.data.appearance.TextColor
-import core.data.appearance.TextSize
-import core.data.appearance.ThemeMode
-import core.data.appearance.formatAccentColorHex
-import core.data.appearance.parseAccentColorHex
 import core.data.calendar.CalendarInfo
 import core.data.calendar.ICalendarPermissionGate
-import core.data.fonts.ImportedFont
-import core.data.icons.model.IconPack
-import core.data.prefs.AppListOrder
 import core.data.prefs.BatteryVisibility
 import core.data.prefs.EventSettings
 import core.data.prefs.HeaderAlignment
 import core.data.prefs.HeaderSize
-import core.data.prefs.RailSide
-import core.data.prefs.ScrubEdges
 import core.data.prefs.TimeFormat
 import core.data.prefs.canSetBatteryVisibility
 import core.data.widgets.MediaPlayerPlacement
@@ -151,33 +101,25 @@ import core.ui.R as CoreUiR
 import core.ui.composables.CalendarPermissionResumeRefresh
 import core.ui.composables.NotificationAccessRow
 import core.ui.composables.OnResume
-import core.ui.composables.OutlinedText
-import core.ui.composables.PercentSettingsRow
 import core.ui.composables.PermissionDeniedDialog
 import core.ui.composables.PermissionRequestState
 import core.ui.composables.RowRemoveButton
 import core.ui.composables.RuntimePermission
 import core.ui.composables.SettingsActionRow
-import core.ui.composables.SettingsConfirmedDestructiveRow
 import core.ui.composables.SettingsEmptyState
 import core.ui.composables.SettingsNavigationRow
 import core.ui.composables.SettingsSectionTitle
+import core.ui.composables.SettingsSegmentedRow
 import core.ui.composables.SettingsSnackbarHost
 import core.ui.composables.SettingsSwitchDependency
 import core.ui.composables.SettingsSwitchRow
 import core.ui.composables.SingleChoiceDialog
 import core.ui.composables.SingleChoiceOption
-import core.ui.composables.SingleChoiceRow
-import core.ui.composables.SingleChoiceSettingsRow
-import core.ui.composables.WallpaperScrim
 import core.ui.composables.WarningRow
 import core.ui.composables.dialogListMaxHeight
 import core.ui.composables.rememberPermissionRequestState
 import core.ui.composables.settingsContentPadding
 import core.ui.composables.sheetContainerColor
-import core.ui.layout.isRotationForced
-import core.ui.layout.minTouchTargetSize
-import core.ui.layout.resolveRotateHome
 import core.ui.model.data.Destination
 import core.ui.model.data.HOME_ADD_WIDGET_REQUEST_KEY
 import core.ui.model.data.LAUNCHER_ROUTE
@@ -186,7 +128,6 @@ import core.ui.model.data.OneShotRequest
 import core.ui.model.data.POPUPS_SETTINGS_ROUTE
 import core.ui.model.data.SEARCH_SETTINGS_ROUTE
 import core.ui.model.data.SETTINGS_ROUTE
-import core.ui.theme.ProvideLauncherTextColor
 import core.ui.util.formatDpLabel
 import core.ui.widgets.HeaderClockStyleChooser
 import core.ui.widgets.HeaderTapTargetPart
@@ -199,7 +140,6 @@ import core.ui.widgets.TapActionPickerState
 import core.ui.widgets.labelResource
 import core.ui.widgets.openRailNotificationListenerSettings
 import core.util.IRailProcess
-import core.util.RECENT_INSTALL_WINDOW_DAYS
 import core.util.openApplicationDetailsSettings
 import core.util.openDefaultHomeSettings
 import core.util.readAppVersionName
@@ -220,27 +160,6 @@ private const val STACKS_SECTION_ROWS = 3
 private val exclusionsHeaderStartPadding: Dp = 4.dp
 private val exclusionsHeaderPadding: Dp = 8.dp
 private val exclusionsAppIconSize: Dp = 40.dp
-private val accentColorSwatchPadding: Dp = 4.dp
-private val accentColorSwatchGap: Dp = 8.dp
-private val accentColorSwatchBorderWidth: Dp = 2.dp
-private val dimWallpaperPreviewMinHeight: Dp = 72.dp
-private val dimWallpaperPreviewVerticalPadding: Dp = 8.dp
-private val dimWallpaperPreviewLabelStartPadding: Dp = 20.dp
-private const val ACCENT_COLOR_SWATCHES_PER_ROW: Int = 4
-internal const val DIM_WALLPAPER_PREVIEW_TEST_TAG: String = "dimWallpaperPreview"
-
-private data class AccentColorSwatch(val color: AccentColor.Custom, @StringRes val label: Int)
-
-private val accentColorSwatches: List<AccentColorSwatch> = listOf(
-    AccentColorSwatch(color = AccentColorPalette.red, label = R.string.accent_colour_red),
-    AccentColorSwatch(color = AccentColorPalette.orange, label = R.string.accent_colour_orange),
-    AccentColorSwatch(color = AccentColorPalette.yellow, label = R.string.accent_colour_yellow),
-    AccentColorSwatch(color = AccentColorPalette.green, label = R.string.accent_colour_green),
-    AccentColorSwatch(color = AccentColorPalette.teal, label = R.string.accent_colour_teal),
-    AccentColorSwatch(color = AccentColorPalette.blue, label = R.string.accent_colour_blue),
-    AccentColorSwatch(color = AccentColorPalette.indigo, label = R.string.accent_colour_indigo),
-    AccentColorSwatch(color = AccentColorPalette.purple, label = R.string.accent_colour_purple)
-)
 
 private fun mediaSectionIndex(appWidgetCount: Int): Int = WIDGET_AREA_SECTION_ROWS +
     HEADER_SECTION_ROWS +
@@ -382,18 +301,7 @@ fun SettingsScreen(
                     SettingsScreen.Appearance -> SettingsAppearanceScreen(
                         iconPacks = uiState.iconPacks,
                         selectedIconPack = uiState.selectedIconPack,
-                        themeMode = uiState.themeMode,
-                        textColor = uiState.textColor,
-                        textSize = uiState.textSize,
-                        iconSize = uiState.iconSize,
-                        hideStatusBar = uiState.hideStatusBar,
-                        dimLevel = uiState.dimLevel,
-                        font = uiState.font,
-                        twoFontMode = uiState.twoFontMode,
-                        decorativeFont = uiState.decorativeFont,
-                        importedFonts = uiState.importedFonts,
-                        fontImportFailure = uiState.fontImportFailure,
-                        accentColor = uiState.accentColor,
+                        appearance = uiState.appearance,
                         railSide = uiState.railSide,
                         scrubEdges = uiState.scrubEdges,
                         appListOrder = uiState.appListOrder,
@@ -1492,126 +1400,6 @@ private fun SettingsAlignmentRow(alignment: HeaderAlignment, enabled: Boolean, o
     )
 }
 
-@Composable
-private fun <T> SettingsSegmentedRow(
-    title: String,
-    options: List<T>,
-    selected: T,
-    onSelect: (T) -> Unit,
-    label: @Composable (T) -> String,
-    supportingText: String? = null,
-    enabled: Boolean = true
-) {
-    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Text(text = title, style = MaterialTheme.typography.bodyLarge)
-        if (supportingText != null) {
-            Text(
-                text = supportingText,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium
-            )
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        SingleChoiceSegmentedButtonRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = ButtonDefaults.MinHeight)
-                .height(IntrinsicSize.Min)
-        ) {
-            options.forEachIndexed { index, option ->
-                SegmentedButton(
-                    selected = selected == option,
-                    onClick = { onSelect(option) },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-                    modifier = Modifier.fillMaxHeight(),
-                    enabled = enabled
-                ) {
-                    Text(text = label(option), textAlign = TextAlign.Center)
-                }
-            }
-        }
-    }
-}
-
-/** The Theme mode row, showing the chosen mode and offering every mode in a dialog. */
-@Composable
-private fun ThemeModeRow(themeMode: ThemeMode, onThemeModeSelected: (ThemeMode) -> Unit) {
-    SingleChoiceSettingsRow(
-        title = stringResource(R.string.theme_mode),
-        value = stringResource(themeMode.labelResource()),
-        selected = themeMode,
-        options = ThemeMode.entries.map { mode ->
-            SingleChoiceOption(value = mode, label = stringResource(mode.labelResource()))
-        },
-        onSelect = onThemeModeSelected
-    )
-}
-
-/** The Icon size row, showing the chosen size and offering every size in a dialog. */
-@Composable
-private fun IconSizeRow(iconSize: IconSize, onIconSizeSelected: (IconSize) -> Unit) {
-    SingleChoiceSettingsRow(
-        title = stringResource(R.string.icon_size),
-        value = stringResource(iconSize.labelResource()),
-        selected = iconSize,
-        options = IconSize.entries.map { size ->
-            SingleChoiceOption(value = size, label = stringResource(size.labelResource()))
-        },
-        onSelect = onIconSizeSelected
-    )
-}
-
-/**
- * The Dim wallpaper preview: a hole in the Settings surface that shows the real wallpaper, under
- * the Wallpaper scrim at [dimLevel], with a sample App List row label in the dimmed launcher text
- * colour. It is decorative, so TalkBack reaches the slider instead of the preview.
- */
-@Composable
-internal fun DimWallpaperPreview(dimLevel: DimLevel, modifier: Modifier = Modifier) {
-    Box(modifier = modifier.testTag(DIM_WALLPAPER_PREVIEW_TEST_TAG)) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .drawBehind { drawRect(color = Color.Transparent, blendMode = BlendMode.Clear) }
-        )
-        Box(
-            modifier = Modifier.matchParentSize().clearAndSetSemantics {},
-            contentAlignment = Alignment.CenterStart
-        ) {
-            WallpaperScrim(alpha = dimLevel.fraction)
-            ProvideLauncherTextColor(isDimmed = true) {
-                OutlinedText(
-                    text = stringResource(R.string.dim_wallpaper_preview),
-                    modifier = Modifier.padding(start = dimWallpaperPreviewLabelStartPadding),
-                    style = MaterialTheme.typography.titleMedium
-                )
-            }
-        }
-    }
-}
-
-@StringRes
-private fun ThemeMode.labelResource(): Int = when (this) {
-    ThemeMode.SYSTEM -> R.string.theme_mode_system
-    ThemeMode.LIGHT -> R.string.theme_mode_light
-    ThemeMode.DARK -> R.string.theme_mode_dark
-}
-
-@StringRes
-private fun TextColor.labelResource(): Int = when (this) {
-    TextColor.AUTOMATIC -> R.string.text_colour_automatic
-    TextColor.WHITE -> R.string.text_colour_white
-    TextColor.BLACK -> R.string.text_colour_black
-}
-
-@StringRes
-private fun IconSize.labelResource(): Int = when (this) {
-    IconSize.SMALL -> R.string.size_small
-    IconSize.DEFAULT -> R.string.size_default
-    IconSize.LARGE -> R.string.size_large
-    IconSize.EXTRA_LARGE -> R.string.size_extra_large
-}
-
 @StringRes
 private fun TimeFormat.labelResource(): Int = when (this) {
     TimeFormat.SYSTEM -> R.string.time_format_system
@@ -1701,530 +1489,4 @@ private fun displayMaxOffsetDp(context: Context): Int {
     val density: Float = context.resources.displayMetrics.density
     val safeHeightDp: Int = (safeHeightPx / density).toInt()
     return WidgetAreaSettings.maxOffsetDp(homeHeightDp = safeHeightDp)
-}
-
-/** What the Appearance screen asks its host to change. */
-class SettingsAppearanceActions(
-    val onIconPackSelected: (IconPack) -> Unit,
-    val onThemeModeSelected: (ThemeMode) -> Unit,
-    val onTextColorSelected: (TextColor) -> Unit,
-    val onTextSizeChange: (TextSize) -> Unit,
-    val onIconSizeSelected: (IconSize) -> Unit,
-    val onHideStatusBarChange: (Boolean) -> Unit,
-    val onDimLevelChange: (DimLevel) -> Unit,
-    val onFontSelected: (FontId) -> Unit,
-    val onTwoFontModeChange: (Boolean) -> Unit,
-    val onDecorativeFontSelected: (FontId) -> Unit,
-    val onImportFont: (Uri) -> Unit,
-    val onRemoveImportedFont: (ImportedFont) -> Unit,
-    val onAccentColorSelected: (AccentColor) -> Unit,
-    val onResetAppearance: () -> Unit,
-    val onResetCustomIcons: () -> Unit,
-    val onAppListOrderSelected: (AppListOrder) -> Unit,
-    val onRankFoldersByUseChange: (Boolean) -> Unit,
-    val onShowRecentlyInstalledChange: (Boolean) -> Unit,
-    val onRailHapticsChange: (Boolean) -> Unit,
-    val onShowRailChange: (Boolean) -> Unit,
-    val onSuggestOftenUsedAppsChange: (Boolean) -> Unit,
-    val onRotateHomeChange: (Boolean) -> Unit,
-    val onResetStoppedSuggestions: () -> Unit,
-    val onRailSideSelected: (RailSide) -> Unit,
-    val onScrubEdgesSelected: (ScrubEdges) -> Unit
-)
-
-@Composable
-fun SettingsAppearanceScreen(
-    iconPacks: Set<IconPack>,
-    selectedIconPack: IconPack,
-    themeMode: ThemeMode?,
-    textColor: TextColor?,
-    textSize: TextSize?,
-    iconSize: IconSize?,
-    hideStatusBar: Boolean?,
-    dimLevel: DimLevel?,
-    font: ChosenFont?,
-    twoFontMode: Boolean?,
-    decorativeFont: ChosenFont?,
-    importedFonts: List<ImportedFont>?,
-    fontImportFailure: FontImportFailure?,
-    accentColor: AccentColor,
-    railSide: RailSide,
-    scrubEdges: ScrubEdges,
-    appListOrder: AppListOrder,
-    rankFoldersByUse: Boolean,
-    showRecentlyInstalled: Boolean,
-    railHaptics: Boolean,
-    showRail: Boolean,
-    suggestOftenUsedApps: Boolean,
-    rotateHome: Boolean?,
-    smallestScreenWidthDp: Int,
-    hasStoppedSuggestions: Boolean,
-    actions: SettingsAppearanceActions
-) {
-    val isRotateHomeForced: Boolean = isRotationForced(
-        smallestScreenWidthDp = smallestScreenWidthDp,
-        sdkInt = Build.VERSION.SDK_INT
-    )
-    val isRotateHomeEnabled: Boolean = resolveRotateHome(
-        rotateHome = rotateHome,
-        smallestScreenWidthDp = smallestScreenWidthDp,
-        sdkInt = Build.VERSION.SDK_INT
-    )
-    LazyColumn(modifier = Modifier.fillMaxSize()) {
-        if (themeMode != null) {
-            item {
-                ThemeModeRow(
-                    themeMode = themeMode,
-                    onThemeModeSelected = actions.onThemeModeSelected
-                )
-            }
-            item {
-                AccentColorRow(
-                    accentColor = accentColor,
-                    onAccentColorSelected = actions.onAccentColorSelected
-                )
-            }
-            if (textColor != null) {
-                item {
-                    SettingsSegmentedRow(
-                        title = stringResource(R.string.text_colour),
-                        options = TextColor.entries,
-                        selected = textColor,
-                        onSelect = actions.onTextColorSelected,
-                        label = { colour -> stringResource(colour.labelResource()) }
-                    )
-                }
-            }
-            if (textSize != null) {
-                item {
-                    PercentSettingsRow(
-                        title = stringResource(R.string.text_size),
-                        valueLabel = stringResource(R.string.percent_value, textSize.percent),
-                        setting = textSize,
-                        onSettingChange = actions.onTextSizeChange,
-                        settingFromPercent = ::TextSize
-                    )
-                }
-            }
-            if (iconSize != null) {
-                item {
-                    IconSizeRow(
-                        iconSize = iconSize,
-                        onIconSizeSelected = actions.onIconSizeSelected
-                    )
-                }
-            }
-            if (hideStatusBar != null) {
-                item {
-                    SettingsSwitchRow(
-                        title = stringResource(R.string.hide_status_bar),
-                        checked = hideStatusBar,
-                        supportingText = stringResource(R.string.hide_status_bar_summary),
-                        onCheckedChange = actions.onHideStatusBarChange
-                    )
-                }
-            }
-            if (dimLevel != null) {
-                item {
-                    PercentSettingsRow(
-                        title = stringResource(R.string.dim_wallpaper),
-                        valueLabel = stringResource(R.string.percent_value, dimLevel.percent),
-                        setting = dimLevel,
-                        onSettingChange = actions.onDimLevelChange,
-                        settingFromPercent = ::DimLevel
-                    )
-                }
-                item {
-                    DimWallpaperPreview(
-                        dimLevel = dimLevel,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = settingsContentPadding, vertical = dimWallpaperPreviewVerticalPadding)
-                            .heightIn(min = dimWallpaperPreviewMinHeight)
-                    )
-                }
-            }
-            if (font != null && importedFonts != null) {
-                item {
-                    FontRow(
-                        title = stringResource(R.string.font),
-                        fontId = font.fontId,
-                        isUnavailable = font.isUnavailable,
-                        importedFonts = importedFonts,
-                        onFontSelected = actions.onFontSelected
-                    )
-                }
-                item {
-                    ImportFontRow(
-                        failure = fontImportFailure,
-                        onImportFont = actions.onImportFont
-                    )
-                }
-                if (importedFonts.isNotEmpty()) {
-                    item {
-                        ImportedFontsRow(
-                            importedFonts = importedFonts,
-                            onRemoveFont = actions.onRemoveImportedFont
-                        )
-                    }
-                }
-            }
-            if (twoFontMode != null) {
-                item {
-                    SettingsSwitchRow(
-                        title = stringResource(R.string.two_font_mode),
-                        checked = twoFontMode,
-                        supportingText = stringResource(R.string.two_font_mode_summary),
-                        onCheckedChange = actions.onTwoFontModeChange
-                    )
-                }
-            }
-            if (twoFontMode == true && decorativeFont != null && importedFonts != null) {
-                item {
-                    FontRow(
-                        title = stringResource(R.string.decorative_font),
-                        fontId = decorativeFont.fontId,
-                        isUnavailable = decorativeFont.isUnavailable,
-                        importedFonts = importedFonts,
-                        onFontSelected = actions.onDecorativeFontSelected
-                    )
-                }
-            }
-        }
-        item {
-            SettingsConfirmedDestructiveRow(
-                title = stringResource(R.string.reset_appearance),
-                dialogTitle = stringResource(R.string.reset_appearance_title),
-                dialogBody = stringResource(R.string.reset_appearance_body),
-                onConfirm = actions.onResetAppearance
-            )
-        }
-        item {
-            IconPackRow(
-                iconPacks = iconPacks,
-                selectedIconPack = selectedIconPack,
-                onIconPackSelected = actions.onIconPackSelected
-            )
-        }
-        item {
-            SettingsConfirmedDestructiveRow(
-                title = stringResource(R.string.reset_custom_icons),
-                dialogTitle = stringResource(R.string.reset_custom_icons_title),
-                dialogBody = stringResource(R.string.reset_custom_icons_body),
-                onConfirm = actions.onResetCustomIcons
-            )
-        }
-        item {
-            SettingsSwitchRow(
-                title = stringResource(R.string.rotate_home),
-                checked = isRotateHomeEnabled,
-                dependency = SettingsSwitchDependency(
-                    isMet = !isRotateHomeForced,
-                    supportingText = stringResource(R.string.rotate_home_forced_summary)
-                ),
-                onCheckedChange = actions.onRotateHomeChange
-            )
-        }
-        item {
-            SettingsSegmentedRow(
-                title = stringResource(R.string.app_list_order),
-                options = AppListOrder.entries,
-                selected = appListOrder,
-                onSelect = actions.onAppListOrderSelected,
-                label = { option -> stringResource(option.labelResource()) }
-            )
-        }
-        if (appListOrder != AppListOrder.ALPHABETICAL) {
-            item {
-                SettingsSwitchRow(
-                    title = stringResource(R.string.rank_folders_by_use),
-                    checked = rankFoldersByUse,
-                    onCheckedChange = actions.onRankFoldersByUseChange
-                )
-            }
-        }
-        item {
-            SettingsSwitchRow(
-                title = stringResource(R.string.show_recently_installed),
-                checked = showRecentlyInstalled,
-                supportingText = stringResource(R.string.show_recently_installed_summary, RECENT_INSTALL_WINDOW_DAYS),
-                onCheckedChange = actions.onShowRecentlyInstalledChange
-            )
-        }
-        item {
-            SettingsSwitchRow(
-                title = stringResource(R.string.suggest_often_used_apps),
-                checked = suggestOftenUsedApps,
-                supportingText = stringResource(R.string.suggest_often_used_apps_summary),
-                onCheckedChange = actions.onSuggestOftenUsedAppsChange
-            )
-        }
-        if (hasStoppedSuggestions) {
-            item {
-                SettingsConfirmedDestructiveRow(
-                    title = stringResource(R.string.reset_stopped_suggestions),
-                    dialogTitle = stringResource(R.string.reset_stopped_suggestions_title),
-                    dialogBody = stringResource(R.string.reset_stopped_suggestions_body),
-                    onConfirm = actions.onResetStoppedSuggestions
-                )
-            }
-        }
-        item { SettingsSectionTitle(R.string.rail) }
-        item {
-            SettingsSwitchRow(
-                title = stringResource(R.string.show_rail),
-                checked = showRail,
-                supportingText = stringResource(R.string.show_rail_summary),
-                onCheckedChange = actions.onShowRailChange
-            )
-        }
-        item {
-            RailSideRow(
-                railSide = railSide,
-                onRailSideSelected = actions.onRailSideSelected
-            )
-        }
-        item {
-            ScrubEdgesRow(
-                scrubEdges = scrubEdges,
-                onScrubEdgesSelected = actions.onScrubEdgesSelected
-            )
-        }
-        item {
-            SettingsSwitchRow(
-                title = stringResource(R.string.rail_haptics),
-                checked = railHaptics,
-                supportingText = stringResource(R.string.rail_haptics_summary),
-                onCheckedChange = actions.onRailHapticsChange
-            )
-        }
-    }
-}
-
-@Composable
-private fun AccentColorRow(accentColor: AccentColor, onAccentColorSelected: (AccentColor) -> Unit) {
-    var showDialog: Boolean by remember { mutableStateOf(false) }
-    val customAccentColor: AccentColor.Custom? = accentColor as? AccentColor.Custom
-    val swatch: AccentColorSwatch? = accentColorSwatches.find { candidate -> candidate.color == customAccentColor }
-    val value: String = when {
-        customAccentColor == null -> stringResource(R.string.accent_colour_material_you)
-        swatch != null -> stringResource(swatch.label)
-        else -> formatAccentColorHex(customAccentColor)
-    }
-    SettingsActionRow(
-        title = stringResource(R.string.accent_colour),
-        value = value,
-        onClick = { showDialog = true }
-    )
-    if (showDialog) {
-        AccentColorDialog(
-            accentColor = accentColor,
-            onAccentColorSelected = onAccentColorSelected,
-            onDismiss = { showDialog = false }
-        )
-    }
-}
-
-@Composable
-private fun AccentColorDialog(accentColor: AccentColor, onAccentColorSelected: (AccentColor) -> Unit, onDismiss: () -> Unit) {
-    var hexText: String by remember(accentColor) {
-        mutableStateOf((accentColor as? AccentColor.Custom)?.let(::formatAccentColorHex).orEmpty())
-    }
-    var isHexInvalid: Boolean by remember { mutableStateOf(false) }
-    val selectAccentColor: (AccentColor) -> Unit = { selectedAccentColor ->
-        isHexInvalid = false
-        onAccentColorSelected(selectedAccentColor)
-    }
-    val applyHexAndDismiss: () -> Unit = {
-        val parsedAccentColor: AccentColor.Custom? = parseAccentColorHex(hexText)
-        when {
-            hexText.isBlank() -> onDismiss()
-
-            parsedAccentColor == null -> isHexInvalid = true
-
-            else -> {
-                selectAccentColor(parsedAccentColor)
-                onDismiss()
-            }
-        }
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.accent_colour)) },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                MaterialYouAccentColorRow(
-                    isSelected = accentColor == AccentColor.MaterialYou,
-                    onClick = { selectAccentColor(AccentColor.MaterialYou) }
-                )
-                Text(
-                    text = stringResource(R.string.accent_colour_palette),
-                    modifier = Modifier.padding(top = settingsContentPadding, bottom = accentColorSwatchGap),
-                    style = MaterialTheme.typography.titleSmall
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(accentColorSwatchGap)) {
-                    accentColorSwatches.chunked(ACCENT_COLOR_SWATCHES_PER_ROW).forEach { rowSwatches ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(accentColorSwatchGap)) {
-                            rowSwatches.forEach { swatch ->
-                                AccentColorSwatchBox(
-                                    swatch = swatch,
-                                    isSelected = swatch.color == accentColor,
-                                    onClick = { selectAccentColor(swatch.color) }
-                                )
-                            }
-                        }
-                    }
-                }
-                OutlinedTextField(
-                    value = hexText,
-                    onValueChange = { text ->
-                        hexText = text
-                        isHexInvalid = false
-                    },
-                    modifier = Modifier.fillMaxWidth().padding(top = settingsContentPadding),
-                    label = { Text(stringResource(R.string.accent_colour_hex)) },
-                    isError = isHexInvalid,
-                    supportingText = if (isHexInvalid) {
-                        {
-                            Text(
-                                text = stringResource(R.string.accent_colour_hex_invalid),
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { applyHexAndDismiss() })
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = applyHexAndDismiss) {
-                Text(stringResource(CoreUiR.string.done))
-            }
-        }
-    )
-}
-
-@Composable
-private fun MaterialYouAccentColorRow(isSelected: Boolean, onClick: () -> Unit) {
-    SingleChoiceRow(isSelected = isSelected, onClick = onClick) {
-        Text(stringResource(R.string.accent_colour_material_you))
-        Text(
-            text = stringResource(R.string.accent_colour_material_you_summary),
-            style = MaterialTheme.typography.bodySmall
-        )
-    }
-}
-
-@Composable
-private fun AccentColorSwatchBox(swatch: AccentColorSwatch, isSelected: Boolean, onClick: () -> Unit) {
-    val label: String = stringResource(swatch.label)
-    val selectionModifier: Modifier = if (isSelected) {
-        Modifier.border(width = accentColorSwatchBorderWidth, color = MaterialTheme.colorScheme.onSurface, shape = CircleShape)
-    } else {
-        Modifier
-    }
-    Box(
-        modifier = Modifier
-            .size(minTouchTargetSize)
-            .selectable(selected = isSelected, role = Role.RadioButton, onClick = onClick)
-            .semantics { contentDescription = label }
-            .padding(accentColorSwatchPadding)
-            .clip(CircleShape)
-            .background(color = Color(swatch.color.argb))
-            .then(selectionModifier)
-    )
-}
-
-@Composable
-private fun IconPackRow(iconPacks: Set<IconPack>, selectedIconPack: IconPack, onIconPackSelected: (IconPack) -> Unit) {
-    val theme = MaterialTheme.colorScheme
-    val state = rememberMenuState(expanded = false)
-    Menu(state = state) {
-        MenuButton {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.icon_pack)) },
-                supportingContent = { Text(selectedIconPack.name) },
-                leadingContent = {
-                    Icon(
-                        modifier = Modifier.size(64.dp).padding(16.dp),
-                        imageVector = FontAwesomeIcons.Solid.Icons,
-                        contentDescription = stringResource(R.string.icon_pack)
-                    )
-                }
-            )
-        }
-
-        MenuContent(
-            modifier = Modifier.padding(horizontal = 16.dp)
-        ) {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardColors(
-                    containerColor = theme.surfaceVariant,
-                    contentColor = theme.onSurfaceVariant,
-                    disabledContentColor = theme.onPrimaryContainer,
-                    disabledContainerColor = theme.primaryContainer
-                )
-            ) {
-                iconPacks.forEach { iconPack ->
-                    MenuItem(onClick = { onIconPackSelected.invoke(iconPack) }) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            AsyncImage(
-                                modifier = Modifier.size(64.dp).padding(8.dp),
-                                model = iconPack.icon,
-                                contentDescription = iconPack.name
-                            )
-                            Text(
-                                modifier = Modifier.padding(end = 16.dp),
-                                text = iconPack.name
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RailSideRow(railSide: RailSide, onRailSideSelected: (RailSide) -> Unit) {
-    val isRtl: Boolean = LocalLayoutDirection.current == LayoutDirection.Rtl
-    SettingsSwitchRow(
-        title = stringResource(R.string.show_rail_on_left),
-        checked = railSide.isOnLeft(isRtl = isRtl),
-        onCheckedChange = { showOnLeft -> onRailSideSelected(RailSide.forLeft(isOnLeft = showOnLeft, isRtl = isRtl)) }
-    )
-}
-
-@Composable
-private fun ScrubEdgesRow(scrubEdges: ScrubEdges, onScrubEdgesSelected: (ScrubEdges) -> Unit) {
-    val isRtl: Boolean = LocalLayoutDirection.current == LayoutDirection.Rtl
-    SettingsSegmentedRow(
-        title = stringResource(R.string.scrub_edges),
-        options = ScrubEdges.entries,
-        selected = scrubEdges,
-        onSelect = onScrubEdgesSelected,
-        label = { option -> stringResource(option.labelResource(isRtl = isRtl)) },
-        supportingText = stringResource(R.string.scrub_edges_summary)
-    )
-}
-
-@StringRes
-private fun AppListOrder.labelResource(): Int = when (this) {
-    AppListOrder.ALPHABETICAL -> R.string.app_list_order_alphabetical
-    AppListOrder.MOST_USED -> R.string.app_list_order_most_used
-    AppListOrder.RECENTLY_USED -> R.string.app_list_order_recently_used
-}
-
-@StringRes
-private fun ScrubEdges.labelResource(isRtl: Boolean): Int = when (this) {
-    ScrubEdges.START -> if (isRtl) R.string.scrub_edges_right else R.string.scrub_edges_left
-    ScrubEdges.END -> if (isRtl) R.string.scrub_edges_left else R.string.scrub_edges_right
-    ScrubEdges.BOTH -> R.string.scrub_edges_both
 }
