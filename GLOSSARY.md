@@ -260,6 +260,10 @@ _Avoid_: Pin, starred app, dock
 The launcher's default state, showing the Widget Area and Favorites.
 _Avoid_: Favorites screen, home page, dashboard
 
+**Appearance screen**:
+The Rail Settings screen holding the Appearance settings, reached from the main Settings screen. It holds the colour, text, font and icon settings, the Icon pack and Reset appearance actions, and the App List and Rail settings.
+_Avoid_: Appearance section, theme settings screen
+
 **Appearance settings**:
 Rail's stored look, kept in one Room row and read through AppTheme: Theme mode, Accent colour, Text colour, Text size, Font, Two-font mode, Decorative font, Icon size, Hide status bar and Dim level. Reset appearance restores exactly these.
 _Avoid_: Theme settings, look settings

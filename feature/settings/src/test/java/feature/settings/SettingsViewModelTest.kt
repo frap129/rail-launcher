@@ -176,7 +176,7 @@ class SettingsViewModelTest {
     fun `selects no Theme mode before the stored one loads`() = runTest {
         assertLeavesAppearanceSettingUnset(
             inputSettings = AppearanceSettings(themeMode = ThemeMode.LIGHT),
-            read = { themeMode }
+            read = { appearance?.settings?.themeMode }
         )
     }
 
@@ -185,7 +185,7 @@ class SettingsViewModelTest {
         assertAppearanceExposesSetting(
             expected = ThemeMode.LIGHT,
             inputSettings = AppearanceSettings(themeMode = ThemeMode.LIGHT),
-            read = { themeMode }
+            read = { appearance?.settings?.themeMode }
         )
     }
 
@@ -201,7 +201,7 @@ class SettingsViewModelTest {
     fun `selects no Text colour before the stored one loads`() = runTest {
         assertLeavesAppearanceSettingUnset(
             inputSettings = AppearanceSettings(textColor = TextColor.WHITE),
-            read = { textColor }
+            read = { appearance?.settings?.textColor }
         )
     }
 
@@ -210,7 +210,7 @@ class SettingsViewModelTest {
         assertAppearanceExposesSetting(
             expected = TextColor.WHITE,
             inputSettings = AppearanceSettings(textColor = TextColor.WHITE),
-            read = { textColor }
+            read = { appearance?.settings?.textColor }
         )
     }
 
@@ -226,7 +226,7 @@ class SettingsViewModelTest {
     fun `selects no Text size before the stored one loads`() = runTest {
         assertLeavesAppearanceSettingUnset(
             inputSettings = AppearanceSettings(textSize = TextSize(115)),
-            read = { textSize }
+            read = { appearance?.settings?.textSize }
         )
     }
 
@@ -235,7 +235,7 @@ class SettingsViewModelTest {
         assertAppearanceExposesSetting(
             expected = TextSize(115),
             inputSettings = AppearanceSettings(textSize = TextSize(115)),
-            read = { textSize }
+            read = { appearance?.settings?.textSize }
         )
     }
 
@@ -251,7 +251,7 @@ class SettingsViewModelTest {
     fun `selects no Icon size before the stored one loads`() = runTest {
         assertLeavesAppearanceSettingUnset(
             inputSettings = AppearanceSettings(iconSize = IconSize.EXTRA_LARGE),
-            read = { iconSize }
+            read = { appearance?.settings?.iconSize }
         )
     }
 
@@ -260,7 +260,7 @@ class SettingsViewModelTest {
         assertAppearanceExposesSetting(
             expected = IconSize.EXTRA_LARGE,
             inputSettings = AppearanceSettings(iconSize = IconSize.EXTRA_LARGE),
-            read = { iconSize }
+            read = { appearance?.settings?.iconSize }
         )
     }
 
@@ -276,7 +276,7 @@ class SettingsViewModelTest {
     fun `selects no Hide status bar setting before the stored one loads`() = runTest {
         assertLeavesAppearanceSettingUnset(
             inputSettings = AppearanceSettings(hideStatusBar = true),
-            read = { hideStatusBar }
+            read = { appearance?.settings?.hideStatusBar }
         )
     }
 
@@ -285,7 +285,7 @@ class SettingsViewModelTest {
         assertAppearanceExposesSetting(
             expected = true,
             inputSettings = AppearanceSettings(hideStatusBar = true),
-            read = { hideStatusBar }
+            read = { appearance?.settings?.hideStatusBar }
         )
     }
 
@@ -301,7 +301,7 @@ class SettingsViewModelTest {
     fun `selects no Dim level before the stored one loads`() = runTest {
         assertLeavesAppearanceSettingUnset(
             inputSettings = AppearanceSettings(dimLevel = DimLevel(40)),
-            read = { dimLevel }
+            read = { appearance?.settings?.dimLevel }
         )
     }
 
@@ -310,7 +310,7 @@ class SettingsViewModelTest {
         assertAppearanceExposesSetting(
             expected = DimLevel(40),
             inputSettings = AppearanceSettings(dimLevel = DimLevel(40)),
-            read = { dimLevel }
+            read = { appearance?.settings?.dimLevel }
         )
     }
 
@@ -326,7 +326,7 @@ class SettingsViewModelTest {
     fun `shows no Font until the Imported fonts load`() = runTest {
         assertFontWaitsForImportedFonts(
             settings = AppearanceSettings(fontId = FontId.SPACE_GROTESK),
-            readFont = { font }
+            readFont = { appearance?.fonts?.font }
         )
     }
 
@@ -335,7 +335,7 @@ class SettingsViewModelTest {
         assertExposesChosenFont(
             settings = AppearanceSettings(fontId = FontId.SPACE_GROTESK),
             expectedFontId = FontId.SPACE_GROTESK,
-            readFont = { font }
+            readFont = { appearance?.fonts?.font }
         )
     }
 
@@ -352,7 +352,7 @@ class SettingsViewModelTest {
         val viewModel: SettingsViewModel = createSettingsViewModel()
 
         viewModel.uiState.test {
-            assertEquals(false, expectMostRecentItem().twoFontMode)
+            assertEquals(false, expectMostRecentItem().appearance?.settings?.twoFontMode)
         }
     }
 
@@ -361,7 +361,7 @@ class SettingsViewModelTest {
         assertAppearanceExposesSetting(
             expected = true,
             inputSettings = AppearanceSettings(twoFontMode = true),
-            read = { twoFontMode }
+            read = { appearance?.settings?.twoFontMode }
         )
     }
 
@@ -377,7 +377,7 @@ class SettingsViewModelTest {
     fun `shows no Decorative font until the Imported fonts load`() = runTest {
         assertFontWaitsForImportedFonts(
             settings = AppearanceSettings(twoFontMode = true, decorativeFontId = FontId.SPACE_GROTESK),
-            readFont = { decorativeFont }
+            readFont = { appearance?.fonts?.decorativeFont }
         )
     }
 
@@ -386,7 +386,7 @@ class SettingsViewModelTest {
         assertExposesChosenFont(
             settings = AppearanceSettings(twoFontMode = true, decorativeFontId = FontId.FRAUNCES),
             expectedFontId = FontId.FRAUNCES,
-            readFont = { decorativeFont }
+            readFont = { appearance?.fonts?.decorativeFont }
         )
     }
 
@@ -403,7 +403,7 @@ class SettingsViewModelTest {
         assertExposesChosenFont(
             settings = AppearanceSettings(fontId = FontId.FRAUNCES, twoFontMode = true, decorativeFontId = null),
             expectedFontId = FontId.FRAUNCES,
-            readFont = { decorativeFont }
+            readFont = { appearance?.fonts?.decorativeFont }
         )
     }
 
@@ -411,7 +411,7 @@ class SettingsViewModelTest {
     fun `shows the system font when the chosen Decorative Imported font is not stored`() = runTest {
         assertUnavailableImportedFontFallsBackToSystem(
             settings = AppearanceSettings(twoFontMode = true, decorativeFontId = TEST_IMPORTED_FONT_ID),
-            readFont = { decorativeFont }
+            readFont = { appearance?.fonts?.decorativeFont }
         )
     }
 
@@ -422,7 +422,7 @@ class SettingsViewModelTest {
         )
 
         viewModel.uiState.test {
-            assertEquals(listOf(TEST_IMPORTED_FONT), expectMostRecentItem().importedFonts)
+            assertEquals(listOf(TEST_IMPORTED_FONT), expectMostRecentItem().appearance?.fonts?.importedFonts)
         }
     }
 
@@ -441,8 +441,8 @@ class SettingsViewModelTest {
 
         viewModel.uiState.test {
             val actualState: SettingsUiState = expectMostRecentItem()
-            assertEquals(listOf(TEST_IMPORTED_FONT), actualState.importedFonts)
-            assertNull(actualState.fontImportFailure)
+            assertEquals(listOf(TEST_IMPORTED_FONT), actualState.appearance?.fonts?.importedFonts)
+            assertNull(actualState.appearance?.fontImportFailure)
         }
     }
 
@@ -455,7 +455,7 @@ class SettingsViewModelTest {
         viewModel.importFont(uri = inputFontUri)
 
         viewModel.uiState.test {
-            assertEquals(FontImportFailure.NOT_A_FONT, expectMostRecentItem().fontImportFailure)
+            assertEquals(FontImportFailure.NOT_A_FONT, expectMostRecentItem().appearance?.fontImportFailure)
         }
     }
 
@@ -468,7 +468,7 @@ class SettingsViewModelTest {
         viewModel.importFont(uri = inputFontUri)
 
         viewModel.uiState.test {
-            assertEquals(FontImportFailure.TOO_LARGE, expectMostRecentItem().fontImportFailure)
+            assertEquals(FontImportFailure.TOO_LARGE, expectMostRecentItem().appearance?.fontImportFailure)
         }
     }
 
@@ -488,12 +488,12 @@ class SettingsViewModelTest {
 
         viewModel.importFont(uri = inputFontUri)
         viewModel.uiState.test {
-            assertEquals(FontImportFailure.NOT_A_FONT, expectMostRecentItem().fontImportFailure)
+            assertEquals(FontImportFailure.NOT_A_FONT, expectMostRecentItem().appearance?.fontImportFailure)
         }
         viewModel.importFont(uri = inputFontUri)
 
         viewModel.uiState.test {
-            assertNull(expectMostRecentItem().fontImportFailure)
+            assertNull(expectMostRecentItem().appearance?.fontImportFailure)
         }
     }
 
@@ -501,7 +501,7 @@ class SettingsViewModelTest {
     fun `shows the system font when the chosen Imported font is not stored`() = runTest {
         assertUnavailableImportedFontFallsBackToSystem(
             settings = AppearanceSettings(fontId = TEST_IMPORTED_FONT_ID),
-            readFont = { font }
+            readFont = { appearance?.fonts?.font }
         )
     }
 
@@ -515,7 +515,7 @@ class SettingsViewModelTest {
         )
 
         viewModel.uiState.test {
-            assertEquals(ChosenFont(fontId = TEST_IMPORTED_FONT_ID, isUnavailable = false), expectMostRecentItem().font)
+            assertEquals(ChosenFont(fontId = TEST_IMPORTED_FONT_ID, isUnavailable = false), expectMostRecentItem().appearance?.fonts?.font)
         }
     }
 
@@ -535,7 +535,7 @@ class SettingsViewModelTest {
     fun `returns the Font to the system font when the chosen Imported font is removed`() = runTest {
         assertRemovingChosenImportedFontResetsSlot(
             settings = AppearanceSettings(fontId = TEST_IMPORTED_FONT_ID),
-            readFont = { font },
+            readFont = { appearance?.fonts?.font },
             expectedFontIdAfterReset = FontId.SYSTEM,
             verifyReset = { repository ->
                 coVerify(exactly = 1) { repository.setFont(fontId = FontId.SYSTEM) }
@@ -550,7 +550,7 @@ class SettingsViewModelTest {
         assertRemovingOtherImportedFontKeepsSlot(
             settings = AppearanceSettings(fontId = FontId.SPACE_GROTESK),
             expectedFontId = FontId.SPACE_GROTESK,
-            readFont = { font },
+            readFont = { appearance?.fonts?.font },
             verifyKept = { repository -> coVerify(exactly = 0) { repository.setFont(any()) } }
         )
     }
@@ -563,7 +563,7 @@ class SettingsViewModelTest {
                 twoFontMode = true,
                 decorativeFontId = TEST_IMPORTED_FONT_ID
             ),
-            readFont = { decorativeFont },
+            readFont = { appearance?.fonts?.decorativeFont },
             expectedFontIdAfterReset = FontId.SPACE_GROTESK,
             verifyReset = { repository ->
                 coVerify(exactly = 1) { repository.setDecorativeFont(fontId = null) }
@@ -577,7 +577,7 @@ class SettingsViewModelTest {
         assertRemovingOtherImportedFontKeepsSlot(
             settings = AppearanceSettings(fontId = FontId.SPACE_GROTESK, twoFontMode = true, decorativeFontId = FontId.FRAUNCES),
             expectedFontId = FontId.FRAUNCES,
-            readFont = { decorativeFont },
+            readFont = { appearance?.fonts?.decorativeFont },
             verifyKept = { repository ->
                 coVerify(exactly = 0) { repository.setDecorativeFont(any()) }
                 coVerify(exactly = 0) { repository.setDecorativeFont(null) }
@@ -603,15 +603,15 @@ class SettingsViewModelTest {
         )
 
         viewModel.uiState.test {
-            assertEquals(ChosenFont(fontId = TEST_IMPORTED_FONT_ID, isUnavailable = false), expectMostRecentItem().font)
+            assertEquals(ChosenFont(fontId = TEST_IMPORTED_FONT_ID, isUnavailable = false), expectMostRecentItem().appearance?.fonts?.font)
             viewModel.resetAppearance()
 
             val actualState: SettingsUiState = expectMostRecentItem()
-            assertEquals(ChosenFont(fontId = FontId.SYSTEM, isUnavailable = false), actualState.font)
-            assertEquals(false, actualState.twoFontMode)
-            assertNull(actualState.decorativeFontId)
-            assertEquals(ChosenFont(fontId = FontId.SYSTEM, isUnavailable = false), actualState.decorativeFont)
-            assertEquals(listOf(TEST_IMPORTED_FONT), actualState.importedFonts)
+            assertEquals(ChosenFont(fontId = FontId.SYSTEM, isUnavailable = false), actualState.appearance?.fonts?.font)
+            assertEquals(false, actualState.appearance?.settings?.twoFontMode)
+            assertNull(actualState.appearance?.settings?.decorativeFontId)
+            assertEquals(ChosenFont(fontId = FontId.SYSTEM, isUnavailable = false), actualState.appearance?.fonts?.decorativeFont)
+            assertEquals(listOf(TEST_IMPORTED_FONT), actualState.appearance?.fonts?.importedFonts)
             coVerify(exactly = 0) { mockImportedFontStore.deleteFont(any()) }
         }
     }
@@ -621,7 +621,7 @@ class SettingsViewModelTest {
         assertAppearanceExposesSetting(
             expected = TEST_ACCENT_COLOR,
             inputSettings = AppearanceSettings().withAccentColor(TEST_ACCENT_COLOR),
-            read = { accentColor }
+            read = { appearance?.settings?.accentColor }
         )
     }
 
@@ -658,16 +658,16 @@ class SettingsViewModelTest {
 
         viewModel.uiState.test {
             val storedState: SettingsUiState = expectMostRecentItem()
-            assertEquals(ThemeMode.LIGHT, storedState.themeMode)
-            assertEquals(true, storedState.hideStatusBar)
-            assertEquals(40, storedState.dimLevel?.percent)
+            assertEquals(ThemeMode.LIGHT, storedState.appearance?.settings?.themeMode)
+            assertEquals(true, storedState.appearance?.settings?.hideStatusBar)
+            assertEquals(40, storedState.appearance?.settings?.dimLevel?.percent)
 
             viewModel.resetAppearance()
 
             val actualState: SettingsUiState = awaitItem()
-            assertEquals(ThemeMode.DARK, actualState.themeMode)
-            assertEquals(false, actualState.hideStatusBar)
-            assertEquals(0, actualState.dimLevel?.percent)
+            assertEquals(ThemeMode.DARK, actualState.appearance?.settings?.themeMode)
+            assertEquals(false, actualState.appearance?.settings?.hideStatusBar)
+            assertEquals(0, actualState.appearance?.settings?.dimLevel?.percent)
         }
 
         coVerify(exactly = 1) { mockAppearanceSettingsRepository.reset() }

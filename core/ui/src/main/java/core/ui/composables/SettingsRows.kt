@@ -5,18 +5,26 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -33,6 +41,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import compose.icons.FontAwesomeIcons
@@ -46,7 +55,10 @@ private val navigationIconSize: Dp = 64.dp
 private val settingsSectionTitleBottomPadding: Dp = 8.dp
 private val settingsErrorVerticalPadding: Dp = 4.dp
 private val singleChoiceRowVerticalPadding: Dp = 12.dp
-private val percentRowVerticalPadding: Dp = 8.dp
+
+/** The vertical padding around a Settings row that holds a control under its title, such as a slider or segmented buttons. */
+private val controlRowVerticalPadding: Dp = 8.dp
+private val controlRowTitleSpacing: Dp = 8.dp
 
 /** The padding around Settings content that is not a row, such as an empty state or a search field. */
 val settingsContentPadding: Dp = 16.dp
@@ -136,7 +148,7 @@ fun <T : BoundedPercent> PercentSettingsRow(
     onSettingChange: (T) -> Unit,
     settingFromPercent: (Int) -> T
 ) {
-    Column(modifier = Modifier.padding(horizontal = settingsContentPadding, vertical = percentRowVerticalPadding)) {
+    Column(modifier = Modifier.padding(horizontal = settingsContentPadding, vertical = controlRowVerticalPadding)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -154,6 +166,48 @@ fun <T : BoundedPercent> PercentSettingsRow(
             valueLabel = valueLabel,
             label = title
         )
+    }
+}
+
+/** A Settings segmented row showing [title], an optional [supportingText] and one segment per option. */
+@Composable
+fun <T> SettingsSegmentedRow(
+    title: String,
+    options: List<T>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    label: @Composable (T) -> String,
+    supportingText: String? = null,
+    enabled: Boolean = true
+) {
+    Column(modifier = Modifier.padding(horizontal = settingsContentPadding, vertical = controlRowVerticalPadding)) {
+        Text(text = title, style = MaterialTheme.typography.bodyLarge)
+        if (supportingText != null) {
+            Text(
+                text = supportingText,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+        Spacer(modifier = Modifier.height(controlRowTitleSpacing))
+        SingleChoiceSegmentedButtonRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = ButtonDefaults.MinHeight)
+                .height(IntrinsicSize.Min)
+        ) {
+            options.forEachIndexed { index, option ->
+                SegmentedButton(
+                    selected = selected == option,
+                    onClick = { onSelect(option) },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                    modifier = Modifier.fillMaxHeight(),
+                    enabled = enabled
+                ) {
+                    Text(text = label(option), textAlign = TextAlign.Center)
+                }
+            }
+        }
     }
 }
 
