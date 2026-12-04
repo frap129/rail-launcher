@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-04
-- Ticket: rail-quf.2, rail-quf.3, rail-quf.5
+- Ticket: rail-quf.2, rail-quf.3, rail-quf.5, rail-quf.8
 
 ## Context
 
@@ -120,6 +120,24 @@ confirming the preview replaces the current setup:
   Folders, Pop-ups and customizations resolve through the existing Restored-key
   and Stale-key cleanup rules described in ADR 0004.
 
+**Opening a Backup file.** A Backup file opened from a file manager or another
+app opens the same Backup preview. The system hands the file to Rail's normal
+Home activity, `MainActivity`, which accepts `ACTION_VIEW` content URIs: when
+Rail is already running, `singleTask` delivers the file through `onNewIntent`
+instead of starting another task, so no trampoline activity is needed. Android
+registers no MIME type for `.rlb`, so the filter matches `application/zip` (the
+type Create backup writes), `application/octet-stream` (the generic type a
+provider may report) and, for a provider that reports no type, a content path
+ending in `.rlb` (matched by `pathSuffix`); `file://` URIs are not accepted. A
+content URI can therefore arrive for a file that is not a Backup file, and
+validation refuses it with the same messages as a file picked from Advanced.
+
+Rail reads the URI with the read grant the sending app attaches to the
+activity's intent and does not persist it. The opened file is handed to the
+same Backup preview flow as Restore backup, so Settings shows the same dialog.
+An activity intent is handled once, so a configuration change or recreation
+does not show the same preview again.
+
 **Relationship to Android backup.** ADR 0004 still governs Android cloud backup
 and device transfer and is unchanged. A Backup file is a separate, explicit
 copy the user owns; it includes Imported fonts that ADR 0007 excludes from
@@ -138,6 +156,13 @@ fonts exclusion continues to protect Auto Backup's per-app quota.
   completed and its restored App Widgets rebound at startup. A Widget whose
   provider cannot be bound stays a Needs binding placeholder until the user
   allows widgets.
+- Opening a Backup file from another app, on a fresh install as well as with
+  Rail running, shows the same Backup preview and replacement warning as
+  Restore backup; a foreign content file is refused with the same messages.
+- Because `.rlb` has no registered MIME type, the intent filter also matches
+  `application/zip` and `application/octet-stream`, so Rail is offered for every
+  zip or generic binary content VIEW. Choosing Rail for a foreign file shows the
+  same not-a-Rail-backup rejection and changes nothing.
 - A restored Shortcut in a Profile Rail still sees stays a Shortcut
   placeholder in every place its key is used until it resolves, or the user
   removes it with Remove shortcut or Remove from Pop-up. One whose Profile is

@@ -44,7 +44,6 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 private const val BACKUP_FILE_NAME_PREFIX: String = "rail-backup-"
-private const val BACKUP_FILE_EXTENSION: String = ".rlb"
 private const val SNAPSHOT_FILE_PREFIX: String = "rail-backup-snapshot-"
 private const val SNAPSHOT_FILE_SUFFIX: String = ".db"
 private const val ENTRY_BUFFER_SIZE: Int = 8 * 1024
@@ -452,7 +451,7 @@ internal fun SQLiteDatabase.countRows(tableName: String): Int = rawQuery("SELECT
 
 /** The Downloads name of a Backup file created at [createdAt], including its extension. */
 private fun backupFileName(createdAt: Instant, zoneId: ZoneId): String =
-    BACKUP_FILE_NAME_PREFIX + BACKUP_FILE_NAME_FORMATTER.withZone(zoneId).format(createdAt) + BACKUP_FILE_EXTENSION
+    BACKUP_FILE_NAME_PREFIX + BACKUP_FILE_NAME_FORMATTER.withZone(zoneId).format(createdAt) + BackupArchive.FILE_EXTENSION
 
 /** Whether this entry name stays inside the archive instead of escaping it. */
 private fun String.isSafeArchiveEntryName(): Boolean {

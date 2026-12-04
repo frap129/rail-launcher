@@ -33,6 +33,7 @@ dependencies {
     implementation(libs.compose.activity)
     implementation(project(":core:data"))
     implementation(project(":core:ui"))
+    implementation(project(":core:util"))
     implementation(project(":core:lifecycle"))
     implementation(project(":feature:launcher"))
     implementation(project(":feature:settings"))

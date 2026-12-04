@@ -112,6 +112,7 @@ import core.data.widgets.WidgetAreaHeightLimit
 import core.data.widgets.WidgetAreaSettings
 import core.data.widgets.WidgetSpacing
 import core.ui.R as CoreUiR
+import core.ui.backup.BackupOpenRequestEffect
 import core.ui.backup.ShareBackupRequests
 import core.ui.backup.shareBackup
 import core.ui.composables.CalendarPermissionResumeRefresh
@@ -233,7 +234,7 @@ private fun NavController.startAddWidgetOnHome() {
     OneShotRequest(
         savedStateHandle = getBackStackEntry(LAUNCHER_ROUTE).savedStateHandle,
         key = HOME_ADD_WIDGET_REQUEST_KEY
-    ).request()
+    ).request(value = true)
 }
 
 /** The opaque surface Rail Settings paints behind every screen, through which a preview can punch a hole. */
@@ -260,6 +261,10 @@ fun SettingsScreen(
     val restoreBackupPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         uri?.let { picked -> viewModel.previewBackup(uri = picked) }
     }
+    BackupOpenRequestEffect(
+        savedStateHandle = backStackEntry.savedStateHandle,
+        onPreviewBackup = viewModel::previewBackup
+    )
     val hasStoppedSuggestions: Boolean by viewModel.hasStoppedSuggestions.collectAsState()
     val context: Context = LocalContext.current
     val theme = MaterialTheme.colorScheme

@@ -3,6 +3,7 @@ package core.lifecycle
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import core.data.testing.TEST_BACKUP_URI
 import core.ui.model.data.LauncherSignal
 import core.ui.model.data.SEARCH_ENTRY_URI
 import org.junit.Assert.assertEquals
@@ -124,22 +125,90 @@ class LauncherIntentHandlerTest {
     @Test
     fun `an unrelated VIEW URI emits nothing`() {
         val actualSignals: MutableList<LauncherSignal> = mutableListOf()
-        val launcherIntentHandler: LauncherIntentHandler = createHandler(actualSignals)
+        val actualBackupUris: MutableList<Uri> = mutableListOf()
+        val launcherIntentHandler: LauncherIntentHandler = createHandler(actualSignals, actualBackupUris = actualBackupUris)
         val actualHandled: Boolean = launcherIntentHandler.handle(
             intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")),
             isNewIntent = true
         )
         assertFalse(actualHandled)
         assertTrue(actualSignals.isEmpty())
+        assertTrue(actualBackupUris.isEmpty())
+    }
+
+    @Test
+    fun `an opened Backup file on creation requests its preview`() {
+        val actualSignals: MutableList<LauncherSignal> = mutableListOf()
+        val actualBackupUris: MutableList<Uri> = mutableListOf()
+        val launcherIntentHandler: LauncherIntentHandler = createHandler(actualSignals, actualBackupUris = actualBackupUris)
+        val actualHandled: Boolean = launcherIntentHandler.handle(
+            intent = createBackupIntent(),
+            isNewIntent = false
+        )
+        assertTrue(actualHandled)
+        assertTrue(actualSignals.isEmpty())
+        assertEquals(listOf(TEST_BACKUP_URI), actualBackupUris)
+    }
+
+    @Test
+    fun `an opened Backup file through a new intent requests its preview`() {
+        val actualSignals: MutableList<LauncherSignal> = mutableListOf()
+        val actualBackupUris: MutableList<Uri> = mutableListOf()
+        val launcherIntentHandler: LauncherIntentHandler = createHandler(actualSignals, actualBackupUris = actualBackupUris)
+        val actualHandled: Boolean = launcherIntentHandler.handle(
+            intent = createBackupIntent(),
+            isNewIntent = true
+        )
+        assertTrue(actualHandled)
+        assertTrue(actualSignals.isEmpty())
+        assertEquals(listOf(TEST_BACKUP_URI), actualBackupUris)
+    }
+
+    @Test
+    fun `an opened Backup file already handled on creation is not requested after recreation`() {
+        val inputIntent: Intent = createBackupIntent()
+        val firstHandler: LauncherIntentHandler = createHandler(mutableListOf())
+        firstHandler.handle(intent = inputIntent, isNewIntent = false)
+        val savedState: Bundle = Bundle()
+        firstHandler.save(outState = savedState)
+        val actualBackupUris: MutableList<Uri> = mutableListOf()
+        val recreatedHandler: LauncherIntentHandler = createHandler(mutableListOf(), actualBackupUris = actualBackupUris)
+        recreatedHandler.restore(savedInstanceState = savedState)
+
+        val actualHandled: Boolean = recreatedHandler.handle(intent = inputIntent, isNewIntent = false)
+
+        assertFalse(actualHandled)
+        assertTrue(actualBackupUris.isEmpty())
+    }
+
+    @Test
+    fun `an opened Backup file handled through a new intent is not requested again after recreation`() {
+        val inputIntent: Intent = createBackupIntent()
+        val firstHandler: LauncherIntentHandler = createHandler(mutableListOf())
+        firstHandler.handle(intent = inputIntent, isNewIntent = true)
+        val savedState: Bundle = Bundle()
+        firstHandler.save(outState = savedState)
+        val actualBackupUris: MutableList<Uri> = mutableListOf()
+        val recreatedHandler: LauncherIntentHandler = createHandler(mutableListOf(), actualBackupUris = actualBackupUris)
+        recreatedHandler.restore(savedInstanceState = savedState)
+
+        val actualHandled: Boolean = recreatedHandler.handle(intent = inputIntent, isNewIntent = false)
+
+        assertFalse(actualHandled)
+        assertTrue(actualBackupUris.isEmpty())
     }
 
     private fun createHandler(
         actualSignals: MutableList<LauncherSignal>,
-        inputHomePressState: HomePressState = HomePressState()
+        inputHomePressState: HomePressState = HomePressState(),
+        actualBackupUris: MutableList<Uri> = mutableListOf()
     ): LauncherIntentHandler = LauncherIntentHandler(
         onSignal = actualSignals::add,
+        onBackupOpen = actualBackupUris::add,
         homePressState = inputHomePressState
     )
 
     private fun createSearchEntryIntent(): Intent = Intent(Intent.ACTION_VIEW, Uri.parse(SEARCH_ENTRY_URI))
+
+    private fun createBackupIntent(): Intent = Intent(Intent.ACTION_VIEW, TEST_BACKUP_URI)
 }

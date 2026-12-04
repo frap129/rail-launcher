@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -33,6 +34,7 @@ import core.ui.model.data.KeyboardHelpEntry
 import core.ui.model.data.LauncherInputState
 import core.ui.model.data.resolveKeyboardHelpEntryLabel
 import core.ui.widgets.AppWidgetResults
+import core.util.ConflatedEventChannel
 import feature.launcher.launcherDestination
 import feature.launcher.onboarding.onboardingDestination
 import feature.settings.settingsDestination
@@ -63,10 +65,13 @@ class MainActivity : TemplateActivity() {
      */
     private val launcherSignals: LauncherSignals = LauncherSignals()
 
+    private val backupOpenRequests: ConflatedEventChannel<Uri> = ConflatedEventChannel()
+
     private val homePressState: HomePressState = HomePressState()
 
     private val launcherIntentHandler: LauncherIntentHandler = LauncherIntentHandler(
         onSignal = launcherSignals::signal,
+        onBackupOpen = backupOpenRequests::send,
         homePressState = homePressState
     )
 
@@ -125,6 +130,7 @@ class MainActivity : TemplateActivity() {
                 homeRoute = launcherDestination.route,
                 onboardingRoute = onboardingDestination.route,
                 launcherSignals = launcherSignals.events,
+                backupOpenRequests = backupOpenRequests.flow,
                 wallpaperColorHints = wallpaperColorHints,
                 onDestinationChanged = ::onDestinationChanged
             )

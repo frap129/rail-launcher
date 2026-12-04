@@ -42,6 +42,17 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="rail-launcher" android:host="settings" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="application/zip" />
+                <data android:scheme="content" android:mimeType="application/octet-stream" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:host="*" android:pathSuffix=".rlb" />
+            </intent-filter>
         </activity>
 
         <service
