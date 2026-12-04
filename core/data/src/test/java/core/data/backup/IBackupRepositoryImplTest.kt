@@ -10,6 +10,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import app.cash.turbine.test
 import core.data.favorites.FavoriteRecord
 import core.data.folders.FolderRecord
 import core.data.fonts.FONT_TEMP_FILE_SUFFIX
@@ -26,6 +27,7 @@ import core.data.room.LastKnownAppDatabase
 import core.data.testing.InMemoryDatabaseTest
 import core.data.testing.TEST_BACKUP_PREVIEW
 import core.data.testing.TEST_ICON_PACK_PACKAGE
+import core.data.testing.TimberLogRecorder
 import core.data.testing.createAppDatabaseFromSchema
 import core.data.testing.createClockReading
 import core.data.testing.createClockSourceMock
@@ -230,6 +232,61 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         finishPendingWork()
 
         assertEquals(BackupState.Failed, repository.state.value)
+    }
+
+    @Test
+    fun `shares the exported Backup file from Downloads`() = databaseTest {
+        val repository: IBackupRepositoryImpl = prepareBackup(storedDisplayName = INPUT_STORED_FILE_NAME)
+
+        repository.shareRequests.test {
+            repository.shareBackup()
+            finishPendingWork()
+            assertEquals(BackupShareRequest(contentUri = inputDownloadUri), awaitItem())
+        }
+        assertEquals(BackupState.Written(displayName = INPUT_STORED_FILE_NAME), repository.state.value)
+    }
+
+    @Test
+    fun `drops a share request when no UI is listening`() = databaseTest {
+        val actualLogRecorder: TimberLogRecorder = TimberLogRecorder()
+        lateinit var actualRepository: IBackupRepositoryImpl
+        actualLogRecorder.record {
+            actualRepository = writeBackup(storedDisplayName = INPUT_STORED_FILE_NAME) { shareBackup() }
+        }
+
+        assertEquals(BackupState.Written(displayName = INPUT_STORED_FILE_NAME), actualRepository.state.value)
+        actualLogRecorder.assertLogged("Dropped the Backup file's share request")
+        assertNoBufferedShareRequest(actualRepository)
+    }
+
+    @Test
+    fun `does not share a Backup file created without sharing`() = databaseTest {
+        val repository: IBackupRepositoryImpl = assertNoShareRequest(storedDisplayName = INPUT_REQUESTED_FILE_NAME) {
+            createBackup()
+        }
+
+        assertEquals(BackupState.Written(displayName = INPUT_REQUESTED_FILE_NAME), repository.state.value)
+    }
+
+    @Test
+    fun `shares nothing when the Backup file cannot be written`() = databaseTest {
+        val repository: IBackupRepositoryImpl = assertNoShareRequest(
+            storedDisplayName = INPUT_REQUESTED_FILE_NAME,
+            prepare = {
+                every { mockContentResolver.openOutputStream(inputDownloadUri) } throws IOException("No space left")
+            }
+        ) { shareBackup() }
+
+        assertEquals(BackupState.Failed, repository.state.value)
+    }
+
+    @Test
+    fun `reports a Backup file that could not be shared`() = databaseTest {
+        val repository: IBackupRepositoryImpl = exportBackup(storedDisplayName = INPUT_REQUESTED_FILE_NAME)
+
+        repository.reportShareFailure()
+
+        assertEquals(BackupState.ShareFailed, repository.state.value)
     }
 
     @Test
@@ -690,14 +747,50 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         every { mockContentResolver.openInputStream(inputBackupUri) } returns ByteArrayInputStream(bytes)
     }
 
-    /** Writes a Backup file through [stubDownloadsEntry] under [storedDisplayName] and returns the repository that wrote it. */
-    private fun TestScope.exportBackup(storedDisplayName: String): IBackupRepositoryImpl {
+    /** A repository whose Downloads entry is stubbed for [storedDisplayName], prepared by [prepare]. */
+    private fun TestScope.prepareBackup(storedDisplayName: String, prepare: () -> Unit = {}): IBackupRepositoryImpl {
         stubDownloadsEntry()
         stubStoredDisplayName(name = storedDisplayName)
-        val repository: IBackupRepositoryImpl = createRepository()
-        repository.createBackup()
+        prepare()
+        return createRepository()
+    }
+
+    /** Writes a Backup file through [stubDownloadsEntry] under [storedDisplayName] and returns the repository that wrote it. */
+    private fun TestScope.exportBackup(storedDisplayName: String): IBackupRepositoryImpl =
+        writeBackup(storedDisplayName = storedDisplayName) { createBackup() }
+
+    /** Writes a Backup file through [stubDownloadsEntry] under [storedDisplayName] by [write], after [prepare]. */
+    private fun TestScope.writeBackup(
+        storedDisplayName: String,
+        prepare: () -> Unit = {},
+        write: IBackupRepositoryImpl.() -> Unit
+    ): IBackupRepositoryImpl {
+        val repository: IBackupRepositoryImpl = prepareBackup(storedDisplayName = storedDisplayName, prepare = prepare)
+        repository.write()
         finishPendingWork()
         return repository
+    }
+
+    /** Asserts [write] sends no share request to a listening UI. */
+    private suspend fun TestScope.assertNoShareRequest(
+        storedDisplayName: String,
+        prepare: () -> Unit = {},
+        write: IBackupRepositoryImpl.() -> Unit
+    ): IBackupRepositoryImpl {
+        val repository: IBackupRepositoryImpl = prepareBackup(storedDisplayName = storedDisplayName, prepare = prepare)
+        repository.shareRequests.test {
+            repository.write()
+            finishPendingWork()
+            expectNoEvents()
+        }
+        return repository
+    }
+
+    /** Asserts the already-written [repository] holds no share request to replay. */
+    private suspend fun TestScope.assertNoBufferedShareRequest(repository: IBackupRepositoryImpl) {
+        repository.shareRequests.test {
+            expectNoEvents()
+        }
     }
 
     private suspend fun TestScope.assertPreviewRejected(

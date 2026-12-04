@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-04
-- Ticket: rail-quf.2, rail-quf.5
+- Ticket: rail-quf.2, rail-quf.3, rail-quf.5
 
 ## Context
 
@@ -25,6 +25,14 @@ The Downloads entry stays `IS_PENDING` while Rail writes it and is deleted if
 writing fails, so a failed backup leaves no partial file. The write runs on
 Rail's application scope, so closing Settings does not cancel it, and the
 result names the file Downloads stored after resolving any name collision.
+
+**Sharing a Backup file.** Settings > Advanced also has a Share backup row. It
+writes the same archive as Create backup and opens the system share sheet for
+the Downloads entry, granting the chosen app read access to the entry's content
+URI. Rail opens the sheet only while Settings is resumed; a request that
+arrives when it is not is dropped and logged, so a share never opens later for
+an earlier tap. A share sheet that does not open shows a share failure in the
+same status row as a failed Create backup.
 
 **Archive layout.** A Backup file is a zip holding:
 

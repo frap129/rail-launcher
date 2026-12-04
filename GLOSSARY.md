@@ -717,6 +717,10 @@ _Avoid_: Export, backup archive
 What Rail shows after the user picks a Backup file and before anything is restored: the Manifest's creation time, Rail version code and counts of Favorites, Folders and widgets, with a warning that restoring replaces the current setup.
 _Avoid_: Restore details, backup info
 
+**Share backup**:
+The Advanced action that writes a Backup file to Downloads and opens the system share sheet for it, so the user can send it to another app. The sheet opens only while Settings is resumed; a request that arrives when it is not is dropped and leaves the Backup file in Downloads.
+_Avoid_: Send backup, share archive
+
 **Restore**:
 Replacing Rail's setup with a Backup file's contents after the user confirms its Backup preview: the archived database is migrated in a staged copy, its App Widget ids are dropped, onboarding is marked complete, and the live database, icons and fonts are swapped in before Rail restarts.
 _Avoid_: Import, backup import, load backup

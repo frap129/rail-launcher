@@ -112,6 +112,8 @@ import core.data.widgets.WidgetAreaHeightLimit
 import core.data.widgets.WidgetAreaSettings
 import core.data.widgets.WidgetSpacing
 import core.ui.R as CoreUiR
+import core.ui.backup.ShareBackupRequests
+import core.ui.backup.shareBackup
 import core.ui.composables.CalendarPermissionResumeRefresh
 import core.ui.composables.NotificationAccessRow
 import core.ui.composables.OnResume
@@ -266,6 +268,12 @@ fun SettingsScreen(
     }
     val section: String? = backStackEntry.arguments?.getString(SECTION_ARGUMENT)
 
+    ShareBackupRequests(
+        requests = viewModel.backupShareRequests,
+        onShare = { request -> context.shareBackup(contentUri = request.contentUri) },
+        onShareFailed = viewModel::reportShareFailure
+    )
+
     SettingsBackground {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -325,6 +333,7 @@ fun SettingsScreen(
                         advancedActions = SettingsAdvancedActions(
                             onDefaultLauncherPromptChange = viewModel::setDefaultLauncherPromptEnabled,
                             onCreateBackup = viewModel::createBackup,
+                            onShareBackup = viewModel::shareBackup,
                             onRestoreBackup = { restoreBackupPicker.launch(BackupArchive.MIME_TYPES.toTypedArray()) },
                             onConfirmRestoreBackup = viewModel::restoreBackup,
                             onDismissBackupPreview = viewModel::dismissBackupPreview,
@@ -515,6 +524,7 @@ fun SettingsMainScreen(
 data class SettingsAdvancedActions(
     val onDefaultLauncherPromptChange: (Boolean) -> Unit,
     val onCreateBackup: () -> Unit,
+    val onShareBackup: () -> Unit,
     val onRestoreBackup: () -> Unit,
     val onConfirmRestoreBackup: () -> Unit,
     val onDismissBackupPreview: () -> Unit,
@@ -542,6 +552,12 @@ private fun SettingsAdvancedRows(
             supportingText = stringResource(R.string.create_backup_summary),
             enabled = !isBackupBusy,
             onClick = actions.onCreateBackup
+        )
+        SettingsActionRow(
+            title = stringResource(R.string.share_backup),
+            supportingText = stringResource(R.string.share_backup_summary),
+            enabled = !isBackupBusy,
+            onClick = actions.onShareBackup
         )
         BackupStatusRow(state = backupState)
         if (isReadingBackupPreview) {
@@ -591,7 +607,7 @@ private fun SettingsAdvancedRows(
     }
 }
 
-/** The progress, success or failure of the last Backup file, announced to accessibility services as it changes. */
+/** The progress, success or failure of the last Backup file write or share, announced to accessibility services as it changes. */
 @Composable
 private fun BackupStatusRow(state: BackupState) {
     StatusRow(
@@ -600,8 +616,9 @@ private fun BackupStatusRow(state: BackupState) {
             BackupState.Running -> stringResource(R.string.backup_creating)
             is BackupState.Written -> stringResource(R.string.backup_saved, state.displayName)
             BackupState.Failed -> stringResource(R.string.backup_failed)
+            BackupState.ShareFailed -> stringResource(R.string.backup_share_failed)
         },
-        isFailed = state == BackupState.Failed,
+        isFailed = state == BackupState.Failed || state == BackupState.ShareFailed,
         isRunning = state == BackupState.Running,
         progressTestTag = BACKUP_PROGRESS_TEST_TAG
     )

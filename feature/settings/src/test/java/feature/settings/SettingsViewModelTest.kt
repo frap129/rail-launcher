@@ -15,6 +15,7 @@ import core.data.apps.model.App
 import core.data.backup.BackupPreviewResult
 import core.data.backup.BackupRejection
 import core.data.backup.BackupRestoreState
+import core.data.backup.BackupShareRequest
 import core.data.backup.BackupState
 import core.data.backup.IBackupRepository
 import core.data.fonts.FontImportResult
@@ -59,6 +60,7 @@ import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -1361,6 +1363,43 @@ class SettingsViewModelTest {
             viewModel.createBackup()
 
             verify(exactly = 1) { mockBackupRepository.createBackup() }
+        }
+    }
+
+    @Test
+    fun `asks the repository to share a backup`() {
+        runTest {
+            val mockBackupRepository: IBackupRepository = createBackupRepositoryMock()
+            val viewModel: SettingsViewModel = createSettingsViewModel(mockBackupRepository = mockBackupRepository)
+
+            viewModel.shareBackup()
+
+            verify(exactly = 1) { mockBackupRepository.shareBackup() }
+        }
+    }
+
+    @Test
+    fun `reports a Backup file that could not be shared`() {
+        runTest {
+            val mockBackupRepository: IBackupRepository = createBackupRepositoryMock()
+            val viewModel: SettingsViewModel = createSettingsViewModel(mockBackupRepository = mockBackupRepository)
+
+            viewModel.reportShareFailure()
+
+            verify(exactly = 1) { mockBackupRepository.reportShareFailure() }
+        }
+    }
+
+    @Test
+    fun `exposes the repository's share requests`() = runTest {
+        val actualRequests: MutableSharedFlow<BackupShareRequest> = MutableSharedFlow()
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockBackupRepository = createBackupRepositoryMock(shareRequests = actualRequests)
+        )
+
+        viewModel.backupShareRequests.test {
+            actualRequests.emit(BackupShareRequest(contentUri = inputBackupUri))
+            assertEquals(BackupShareRequest(contentUri = inputBackupUri), awaitItem())
         }
     }
 
