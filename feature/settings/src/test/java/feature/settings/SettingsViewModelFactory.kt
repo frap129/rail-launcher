@@ -1,6 +1,7 @@
 package feature.settings
 
 import core.data.appearance.IAppearanceSettingsRepository
+import core.data.backup.IBackupRepository
 import core.data.fonts.IImportedFontImporter
 import core.data.fonts.IImportedFontStore
 import core.data.icons.model.Icon
@@ -11,6 +12,7 @@ import core.data.search.IContactSearchSource
 import core.data.search.IStoppedSuggestionRepository
 import core.data.testing.TEST_RAIL_ICON_RES_ID
 import core.data.testing.createAppearanceSettingsRepositoryMock
+import core.data.testing.createBackupRepositoryMock
 import core.data.testing.createContactSearchSourceMock
 import core.data.testing.createIconRepositoryMock
 import core.data.testing.createImportedFontImporterMock
@@ -30,7 +32,8 @@ fun createSettingsViewModel(
     mockStoppedSuggestionRepository: IStoppedSuggestionRepository = createStoppedSuggestionRepositoryMock(),
     mockAppearanceSettingsRepository: IAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock(),
     mockImportedFontStore: IImportedFontStore = createImportedFontStoreMock(),
-    mockImportedFontImporter: IImportedFontImporter = createImportedFontImporterMock()
+    mockImportedFontImporter: IImportedFontImporter = createImportedFontImporterMock(),
+    mockBackupRepository: IBackupRepository = createBackupRepositoryMock()
 ): SettingsViewModel = SettingsViewModel(
     prefsRepo = mockPreferencesRepository,
     iconRepo = createIconRepositoryMock(inputIcon = Icon.RailIcon(resId = TEST_RAIL_ICON_RES_ID)),
@@ -43,5 +46,6 @@ fun createSettingsViewModel(
     stoppedSuggestionRepo = mockStoppedSuggestionRepository,
     appearanceSettingsRepository = mockAppearanceSettingsRepository,
     importedFontStore = mockImportedFontStore,
-    importedFontImporter = mockImportedFontImporter
+    importedFontImporter = mockImportedFontImporter,
+    backupRepository = mockBackupRepository
 )

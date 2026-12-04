@@ -37,6 +37,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -62,10 +63,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -85,6 +90,7 @@ import compose.icons.fontawesomeicons.solid.HandPointer
 import compose.icons.fontawesomeicons.solid.Palette
 import compose.icons.fontawesomeicons.solid.Search
 import compose.icons.fontawesomeicons.solid.Th
+import core.data.backup.BackupState
 import core.data.calendar.CalendarInfo
 import core.data.calendar.ICalendarPermissionGate
 import core.data.prefs.BatteryVisibility
@@ -156,10 +162,13 @@ private const val HEADER_SECTION_ROWS = 5
 private const val EVENTS_SECTION_ROWS = 2
 private const val APP_WIDGET_HEADER_ROWS = 2
 private const val STACKS_SECTION_ROWS = 3
+internal const val BACKUP_PROGRESS_TEST_TAG: String = "backup-progress"
 
 private val exclusionsHeaderStartPadding: Dp = 4.dp
 private val exclusionsHeaderPadding: Dp = 8.dp
 private val exclusionsAppIconSize: Dp = 40.dp
+private val backupStatusVerticalPadding: Dp = 8.dp
+private val backupProgressTopPadding: Dp = 8.dp
 
 private fun mediaSectionIndex(appWidgetCount: Int): Int = WIDGET_AREA_SECTION_ROWS +
     HEADER_SECTION_ROWS +
@@ -228,6 +237,7 @@ fun SettingsScreen(
     railProcess: IRailProcess = koinInject()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val backupState: BackupState by viewModel.backupState.collectAsState()
     val hasStoppedSuggestions: Boolean by viewModel.hasStoppedSuggestions.collectAsState()
     val context: Context = LocalContext.current
     val theme = MaterialTheme.colorScheme
@@ -288,8 +298,10 @@ fun SettingsScreen(
                         onHidePrivateSpaceWhenLockedChange = viewModel::setHidePrivateSpaceWhenLocked,
                         defaultLauncherPromptEnabled = uiState.defaultLauncherPromptEnabled,
                         versionName = readSettingsVersionName(),
+                        backupState = backupState,
                         advancedActions = SettingsAdvancedActions(
                             onDefaultLauncherPromptChange = viewModel::setDefaultLauncherPromptEnabled,
+                            onCreateBackup = viewModel::createBackup,
                             onReplayOnboarding = { navController.navigate(ONBOARDING_ROUTE) },
                             onRestartRail = railProcess::restartToHome,
                             onChangeDefaultLauncher = context::openDefaultHomeSettings,
@@ -380,6 +392,7 @@ fun SettingsMainScreen(
     onHidePrivateSpaceWhenLockedChange: (Boolean) -> Unit,
     defaultLauncherPromptEnabled: Boolean,
     versionName: String,
+    backupState: BackupState,
     advancedActions: SettingsAdvancedActions
 ) {
     LazyColumn {
@@ -446,6 +459,7 @@ fun SettingsMainScreen(
             SettingsAdvancedRows(
                 defaultLauncherPromptEnabled = defaultLauncherPromptEnabled,
                 versionName = versionName,
+                backupState = backupState,
                 actions = advancedActions
             )
         }
@@ -455,6 +469,7 @@ fun SettingsMainScreen(
 /** What the Advanced section asks its host to change, open or restart. */
 data class SettingsAdvancedActions(
     val onDefaultLauncherPromptChange: (Boolean) -> Unit,
+    val onCreateBackup: () -> Unit,
     val onReplayOnboarding: () -> Unit,
     val onRestartRail: () -> Unit,
     val onChangeDefaultLauncher: () -> Unit,
@@ -463,8 +478,20 @@ data class SettingsAdvancedActions(
 )
 
 @Composable
-private fun SettingsAdvancedRows(defaultLauncherPromptEnabled: Boolean, versionName: String, actions: SettingsAdvancedActions) {
+private fun SettingsAdvancedRows(
+    defaultLauncherPromptEnabled: Boolean,
+    versionName: String,
+    backupState: BackupState,
+    actions: SettingsAdvancedActions
+) {
     Column {
+        SettingsActionRow(
+            title = stringResource(R.string.create_backup),
+            supportingText = stringResource(R.string.create_backup_summary),
+            enabled = backupState != BackupState.Running,
+            onClick = actions.onCreateBackup
+        )
+        BackupStatusRow(state = backupState)
         SettingsSwitchRow(
             title = stringResource(R.string.default_launcher_prompt),
             supportingText = stringResource(R.string.default_launcher_prompt_summary),
@@ -492,6 +519,40 @@ private fun SettingsAdvancedRows(defaultLauncherPromptEnabled: Boolean, versionN
             value = versionName,
             onClick = actions.onOpenAppInfo
         )
+    }
+}
+
+/** The progress, success or failure of the last Backup file, announced to accessibility services as it changes. */
+@Composable
+private fun BackupStatusRow(state: BackupState) {
+    val text: String? = when (state) {
+        BackupState.Idle -> null
+        BackupState.Running -> stringResource(R.string.backup_creating)
+        is BackupState.Written -> stringResource(R.string.backup_saved, state.displayName)
+        BackupState.Failed -> stringResource(R.string.backup_failed)
+    }
+    text ?: return
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = settingsContentPadding, vertical = backupStatusVerticalPadding)
+    ) {
+        Text(
+            text = text,
+            color = if (state == BackupState.Failed) MaterialTheme.colorScheme.error else Color.Unspecified,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { liveRegion = LiveRegionMode.Polite }
+        )
+        if (state == BackupState.Running) {
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = backupProgressTopPadding)
+                    .testTag(BACKUP_PROGRESS_TEST_TAG)
+            )
+        }
     }
 }
 

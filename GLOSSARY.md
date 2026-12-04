@@ -708,3 +708,11 @@ _Avoid_: Widget padding, top margin
 **Widget spacing**:
 The gap between Widget Area places, chosen from None, Small, Default, Large and Extra large.
 _Avoid_: Widget padding, place margin
+
+**Backup file**:
+The timestamped `.rlb` archive a user creates from Rail Settings > Advanced: a Manifest, a `VACUUM INTO` copy of the `AppDatabase`, the Gallery Custom icons and the Imported fonts, never the Last-known App list.
+_Avoid_: Export, backup archive
+
+**Manifest**:
+The JSON entry that begins a Backup file, recording its format version, Rail version code, `AppDatabase` schema version, creation time and counts of Favorites, Folders and widgets.
+_Avoid_: Metadata, index

@@ -1,15 +1,22 @@
 package feature.settings
 
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import core.data.backup.BackupState
 import core.data.testing.TEST_SDK
 import core.ui.R as CoreUiR
 import core.ui.composables.getString
@@ -21,6 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 private const val INPUT_VERSION_NAME: String = "9.8.7"
+private const val INPUT_BACKUP_FILE_NAME: String = "rail-backup-2026-12-04-164712.rlb"
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [TEST_SDK])
@@ -112,11 +120,49 @@ class SettingsAdvancedSectionTest {
     }
 
     @Test
+    fun `given Advanced settings, when Create backup is tapped, then a backup is requested`() {
+        var actualRequests: Int = 0
+        setMainContent(advancedActions = createAdvancedActions(onCreateBackup = { actualRequests++ }))
+        showAdvancedRow(getString(R.string.create_backup)).performClick()
+        composeRule.runOnIdle { assertEquals(1, actualRequests) }
+    }
+
+    @Test
+    fun `given a running backup, when Advanced settings load, then progress is shown and announced`() {
+        setMainContent(backupState = BackupState.Running)
+        assertAnnouncedAsLiveRegion(text = getString(R.string.backup_creating))
+        composeRule.onNodeWithTag(BACKUP_PROGRESS_TEST_TAG).assertExists()
+    }
+
+    @Test
+    fun `given a saved backup, when Advanced settings load, then its file name is shown and announced`() {
+        setMainContent(backupState = BackupState.Written(displayName = INPUT_BACKUP_FILE_NAME))
+        assertAnnouncedAsLiveRegion(text = getString(R.string.backup_saved, INPUT_BACKUP_FILE_NAME))
+    }
+
+    @Test
+    fun `given a failed backup, when Advanced settings load, then the failure is shown and announced`() {
+        setMainContent(backupState = BackupState.Failed)
+        assertAnnouncedAsLiveRegion(text = getString(R.string.backup_failed))
+    }
+
+    @Test
+    fun `given a running backup, when Advanced settings load, then Create backup is disabled`() {
+        setMainContent(backupState = BackupState.Running)
+        composeRule.showSettingsLabel(getString(R.string.create_backup)).assertIsNotEnabled()
+    }
+
+    @Test
     fun `given Advanced settings, when App info is tapped, then Rail's App info is requested`() {
         var actualRequests: Int = 0
         setMainContent(advancedActions = createAdvancedActions(onOpenAppInfo = { actualRequests++ }))
         showAdvancedRow(getString(CoreUiR.string.app_info)).performClick()
         composeRule.runOnIdle { assertEquals(1, actualRequests) }
+    }
+
+    private fun assertAnnouncedAsLiveRegion(text: String) {
+        composeRule.showSettingsLabel(label = text)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
     }
 
     private fun showAdvancedRow(label: String): SemanticsNodeInteraction {
@@ -125,6 +171,7 @@ class SettingsAdvancedSectionTest {
     }
 
     private fun createAdvancedActions(
+        onCreateBackup: () -> Unit = {},
         onRestartRail: () -> Unit = {},
         onDefaultLauncherPromptChange: (Boolean) -> Unit = {},
         onReplayOnboarding: () -> Unit = {},
@@ -133,6 +180,7 @@ class SettingsAdvancedSectionTest {
         onOpenAppInfo: () -> Unit = {}
     ): SettingsAdvancedActions = SettingsAdvancedActions(
         onDefaultLauncherPromptChange = onDefaultLauncherPromptChange,
+        onCreateBackup = onCreateBackup,
         onReplayOnboarding = onReplayOnboarding,
         onRestartRail = onRestartRail,
         onChangeDefaultLauncher = onChangeDefaultLauncher,
@@ -143,6 +191,7 @@ class SettingsAdvancedSectionTest {
     private fun setMainContent(
         versionName: String = INPUT_VERSION_NAME,
         defaultLauncherPromptEnabled: Boolean = true,
+        backupState: BackupState = BackupState.Idle,
         advancedActions: SettingsAdvancedActions = createAdvancedActions(),
         toLicences: () -> Unit = {}
     ) {
@@ -159,6 +208,7 @@ class SettingsAdvancedSectionTest {
                 onHidePrivateSpaceWhenLockedChange = {},
                 defaultLauncherPromptEnabled = defaultLauncherPromptEnabled,
                 versionName = versionName,
+                backupState = backupState,
                 advancedActions = advancedActions
             )
         }

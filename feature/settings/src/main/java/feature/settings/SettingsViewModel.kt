@@ -12,6 +12,8 @@ import core.data.appearance.IconSize
 import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
+import core.data.backup.BackupState
+import core.data.backup.IBackupRepository
 import core.data.fonts.FontImportResult
 import core.data.fonts.IImportedFontImporter
 import core.data.fonts.IImportedFontStore
@@ -183,7 +185,8 @@ class SettingsViewModel(
     private val stoppedSuggestionRepo: IStoppedSuggestionRepository,
     private val appearanceSettingsRepository: IAppearanceSettingsRepository,
     private val importedFontStore: IImportedFontStore,
-    private val importedFontImporter: IImportedFontImporter
+    private val importedFontImporter: IImportedFontImporter,
+    private val backupRepository: IBackupRepository
 ) : ViewModel() {
     private val searchContactsUiEvents: SearchContactsUiEvents = SearchContactsUiEvents()
 
@@ -191,6 +194,9 @@ class SettingsViewModel(
     val events: Flow<SearchContactsUiEvent> = searchContactsUiEvents.events
 
     private val fontImportFailure: MutableStateFlow<FontImportFailure?> = MutableStateFlow(null)
+
+    /** Whether a Backup file is being written, and the last one Advanced created or the failure. */
+    val backupState: StateFlow<BackupState> = backupRepository.state
 
     init {
         viewModelScope.launchLogged(message = "Failed to load the Imported fonts") {
@@ -413,6 +419,9 @@ class SettingsViewModel(
     fun resetStoppedSuggestions() {
         viewModelScope.launchLogged(message = "Failed to reset the stopped suggestions") { stoppedSuggestionRepo.reset() }
     }
+
+    /** Writes a Backup file of the stored setup to Downloads, unless one is already being written. */
+    fun createBackup() = backupRepository.createBackup()
 
     /** Persists whether swiping down on Home expands the notification shade. */
     fun setExpandNotificationsOnSwipeDown(enabled: Boolean) = prefsRepo.setExpandNotificationsOnSwipeDown(enabled)

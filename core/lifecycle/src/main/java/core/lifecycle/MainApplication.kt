@@ -19,6 +19,8 @@ import core.data.apps.IAppRepository
 import core.data.apps.IAppRepositoryImpl
 import core.data.apps.ILastKnownAppStore
 import core.data.apps.ILastKnownAppStoreImpl
+import core.data.backup.IBackupRepository
+import core.data.backup.IBackupRepositoryImpl
 import core.data.battery.IBatterySource
 import core.data.battery.IBatterySourceImpl
 import core.data.calendar.ICalendarEventSource
@@ -196,6 +198,7 @@ import core.ui.widgets.IWidgetResizeController
 import core.ui.widgets.IWidgetResizeControllerImpl
 import core.util.IRailProcess
 import core.util.IRailProcessImpl
+import core.util.readAppVersionCode
 import core.util.screenHeightPx
 import feature.launcher.DefaultLauncherPromptState
 import feature.launcher.LauncherViewModel
@@ -323,6 +326,15 @@ class MainApplication :
         single<ILastKnownAppStore> { ILastKnownAppStoreImpl(lastKnownAppDao = get()) }
         single<IAppRepository> {
             IAppRepositoryImpl(androidContext(), get(), get(), get(), get(named(APP_SCOPE_QUALIFIER)))
+        }
+        single<IBackupRepository> {
+            IBackupRepositoryImpl(
+                context = androidContext(),
+                database = database,
+                clockSource = get(),
+                railVersionCode = androidContext().readAppVersionCode(),
+                scope = get(named(APP_SCOPE_QUALIFIER))
+            )
         }
         single<IIconPackSource> { IIconPackSourceImpl(context = androidContext()) }
         single<IIconImageStore> { IIconImageStoreImpl(context = androidContext()) }
@@ -652,7 +664,8 @@ class MainApplication :
                 stoppedSuggestionRepo = get(),
                 appearanceSettingsRepository = get(),
                 importedFontStore = get(),
-                importedFontImporter = get()
+                importedFontImporter = get(),
+                backupRepository = get()
             )
         }
         viewModel { (session: IPopupSession) ->

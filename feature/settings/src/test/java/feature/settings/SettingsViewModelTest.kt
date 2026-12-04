@@ -12,6 +12,8 @@ import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
 import core.data.apps.model.App
+import core.data.backup.BackupState
+import core.data.backup.IBackupRepository
 import core.data.fonts.FontImportResult
 import core.data.fonts.IImportedFontStore
 import core.data.fonts.ImportedFont
@@ -29,6 +31,7 @@ import core.data.search.IStoppedSuggestionRepository
 import core.data.testing.MainDispatcherRule
 import core.data.testing.PRIVATE_USER_ID
 import core.data.testing.TEST_ACCENT_COLOR
+import core.data.testing.TEST_BACKUP_FILE_NAME
 import core.data.testing.TEST_CUSTOM_SEARCH_ENGINE_TEMPLATE
 import core.data.testing.TEST_IMPORTED_FONT
 import core.data.testing.TEST_IMPORTED_FONT_ID
@@ -36,6 +39,7 @@ import core.data.testing.TEST_SDK
 import core.data.testing.TimberLogRecorder
 import core.data.testing.createApp
 import core.data.testing.createAppearanceSettingsRepositoryMock
+import core.data.testing.createBackupRepositoryMock
 import core.data.testing.createContactSearchSourceMock
 import core.data.testing.createImportedFontImporterMock
 import core.data.testing.createImportedFontStoreMock
@@ -1321,6 +1325,32 @@ class SettingsViewModelTest {
 
         viewModel.uiState.test {
             assertEquals(expected, expectMostRecentItem().read())
+        }
+    }
+
+    @Test
+    fun `exposes the repository's backup state`() = runTest {
+        val actualState: MutableStateFlow<BackupState> = MutableStateFlow(BackupState.Idle)
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockBackupRepository = createBackupRepositoryMock(state = actualState)
+        )
+
+        viewModel.backupState.test {
+            assertEquals(BackupState.Idle, awaitItem())
+            actualState.value = BackupState.Written(displayName = TEST_BACKUP_FILE_NAME)
+            assertEquals(BackupState.Written(displayName = TEST_BACKUP_FILE_NAME), awaitItem())
+        }
+    }
+
+    @Test
+    fun `asks the repository for a backup`() {
+        runTest {
+            val mockBackupRepository: IBackupRepository = createBackupRepositoryMock()
+            val viewModel: SettingsViewModel = createSettingsViewModel(mockBackupRepository = mockBackupRepository)
+
+            viewModel.createBackup()
+
+            verify(exactly = 1) { mockBackupRepository.createBackup() }
         }
     }
 
