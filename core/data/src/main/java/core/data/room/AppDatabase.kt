@@ -67,7 +67,7 @@ import core.data.widgets.WidgetRecord
         LaunchCountRecord::class,
         StoppedSuggestionRecord::class
     ],
-    version = 43
+    version = 44
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {

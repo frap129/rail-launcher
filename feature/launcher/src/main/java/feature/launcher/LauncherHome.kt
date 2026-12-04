@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -54,10 +53,13 @@ import core.ui.layout.dragHandlePlacement
 import core.ui.layout.favoritesContentPadding
 import core.ui.layout.homeContentPaddingValues
 import core.ui.layout.homeEdgePadding
+import core.ui.layout.homeSafeDrawingPadding
 import core.ui.layout.resolveHomeReorder
 import core.ui.model.data.FAVORITES_EMPTY_HINT_KEY
 import core.ui.model.data.favoriteKey
 import core.ui.model.data.suggestionKey
+import core.ui.theme.LocalResolvedAppearance
+import core.ui.theme.ResolvedAppearance
 import core.ui.util.consumeTouches
 import core.ui.util.performLongPressHaptic
 import core.ui.widgets.CappedWidgetArea
@@ -117,6 +119,7 @@ fun LauncherHome(
     val layout: WidgetAreaLayout = widgetArea.state.layout
     val layoutMode: Boolean = layout is WidgetAreaLayout.Capped
     val menuEnabled: Boolean = widgetArea.actions.menuEnabled
+    val resolvedAppearance: ResolvedAppearance = LocalResolvedAppearance.current
     val interaction: HomeInteraction = HomeInteraction(
         menuEnabled = menuEnabled,
         isResizing = isResizing,
@@ -126,7 +129,7 @@ fun LauncherHome(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .safeDrawingPadding()
+            .homeSafeDrawingPadding(hideStatusBar = resolvedAppearance.hideStatusBar)
             .homeSwipes(
                 isSwipeUpEnabled = isSwipeUpEnabled,
                 isSwipeDownEnabled = isSwipeDownEnabled,

@@ -9,12 +9,14 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.core.app.TaskStackBuilder
 import androidx.lifecycle.lifecycleScope
+import core.data.appearance.IAppearanceSettingsRepository
 import core.data.homerole.IHomeRoleSource
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.Settings
 import core.data.profiles.IProfileSource
 import core.ui.layout.resolveRequestedOrientation
 import core.ui.model.data.LAUNCHER_SCHEME
+import core.ui.model.data.LauncherSystemBars
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -27,7 +29,19 @@ open class TemplateActivity : ComponentActivity() {
     private val homeRoleSource: IHomeRoleSource by inject()
     private val profileSource: IProfileSource by inject()
     private val preferencesRepository: IPreferencesRepository by inject()
+    private val appearanceSettingsRepository: IAppearanceSettingsRepository by inject()
+    private val launcherSystemBars: LauncherSystemBars by inject()
     private var rotateHome: Boolean? = null
+
+    /** Owns the status bar visibility and follows the settings the window depends on. */
+    protected val statusBarController: IStatusBarController by lazy {
+        IStatusBarControllerImpl(
+            windowStatusBar = IWindowStatusBarImpl(window = window),
+            appearanceSettingsRepository = appearanceSettingsRepository,
+            launcherSystemBars = launcherSystemBars,
+            coroutineScope = lifecycleScope
+        )
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         if (savedInstanceState != null && savedInstanceState.containsKey(ROTATE_HOME_STATE_KEY)) {
@@ -36,6 +50,7 @@ open class TemplateActivity : ComponentActivity() {
         updateRequestedOrientation(smallestScreenWidthDp = resources.configuration.smallestScreenWidthDp)
         super.onCreate(savedInstanceState)
         observeRotateHome()
+        statusBarController.start()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -48,6 +63,7 @@ open class TemplateActivity : ComponentActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         updateRequestedOrientation(smallestScreenWidthDp = newConfig.smallestScreenWidthDp)
+        statusBarController.applyVisibility()
     }
 
     override fun onResume() {
@@ -55,6 +71,14 @@ open class TemplateActivity : ComponentActivity() {
         lifecycleScope.launch {
             homeRoleSource.refreshHomeRole()
             profileSource.refreshProfiles()
+        }
+        statusBarController.applyVisibility()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            statusBarController.applyVisibility()
         }
     }
 

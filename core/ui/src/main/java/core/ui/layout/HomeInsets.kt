@@ -1,7 +1,13 @@
 package core.ui.layout
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -54,3 +60,12 @@ fun Modifier.favoritesContentPadding(railSide: RailSide): Modifier = padding(fav
 /** The content width an inset Widget occupies on a screen [screenWidth] wide. */
 fun insetWidgetContentWidth(screenWidth: Dp, railSide: RailSide): Dp =
     screenWidth - homeRailStartInset(railSide = railSide) - homeRailEndInset(railSide = railSide)
+
+/**
+ * The safe drawing padding for Home, leaving out the status bar while [hideStatusBar] so a
+ * transient status bar or an open Pop-up never moves Home.
+ */
+@Composable
+fun Modifier.homeSafeDrawingPadding(hideStatusBar: Boolean): Modifier = windowInsetsPadding(
+    if (hideStatusBar) WindowInsets.safeDrawing.exclude(WindowInsets.statusBars) else WindowInsets.safeDrawing
+)
