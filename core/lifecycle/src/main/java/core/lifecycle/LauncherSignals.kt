@@ -1,6 +1,7 @@
 package core.lifecycle
 
 import core.ui.model.data.LauncherSignal
+import core.util.ConflatedEventChannel
 import core.util.EventChannel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -24,17 +25,16 @@ import kotlinx.coroutines.flow.merge
  *
  * Signals sent before a collector attaches stay queued until one does, and each
  * signal is consumed exactly once. Every signal but a Typed character uses a conflated
- * [EventChannel] instead of a replaying flow so an already consumed signal is never
- * re-delivered to a later collector (e.g. a composition that re-collects after
- * recreation), which would wrongly reset the UI to Home. Conflation is safe because
- * only the latest pending signal matters. Typed characters use a buffered channel
- * instead, so fast typing never loses a character.
+ * [ConflatedEventChannel] so an already consumed signal is never re-delivered to a later
+ * collector (e.g. a composition that re-collects after recreation), which would wrongly reset
+ * the UI to Home. Conflation is safe because only the latest pending signal matters. Typed
+ * characters use a buffered channel instead, so fast typing never loses a character.
  *
  * [events] has a single consumer: a second concurrent collector would steal
  * signals from the first.
  */
 class LauncherSignals {
-    private val signalChannel: EventChannel<LauncherSignal> = EventChannel(capacity = Channel.CONFLATED)
+    private val signalChannel: ConflatedEventChannel<LauncherSignal> = ConflatedEventChannel()
     private val typedCharacterChannel: EventChannel<String> = EventChannel(capacity = Channel.UNLIMITED)
 
     val events: Flow<LauncherSignal> = merge(
@@ -45,7 +45,7 @@ class LauncherSignals {
     fun signal(signal: LauncherSignal) {
         when (signal) {
             is LauncherSignal.TypedCharacter -> typedCharacterChannel.trySend(signal.character)
-            else -> signalChannel.trySend(signal)
+            else -> signalChannel.send(event = signal)
         }
     }
 }

@@ -1,5 +1,6 @@
 package core.data.testing
 
+import core.data.backup.BackupArchive
 import core.data.backup.BackupCounts
 import core.data.backup.BackupPreview
 import core.data.backup.BackupPreviewResult
@@ -16,7 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 
 /** The display name the Backup repository mocks report, for tests that assert the saved file. */
-const val TEST_BACKUP_FILE_NAME: String = "rail-backup-test.rlb"
+const val TEST_BACKUP_FILE_NAME: String = "rail-backup-test" + BackupArchive.FILE_EXTENSION
 
 /** The Backup preview the Backup repository mocks report, for tests that assert the Backup preview. */
 val TEST_BACKUP_PREVIEW: BackupPreview = BackupPreview(

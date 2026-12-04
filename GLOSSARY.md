@@ -714,7 +714,7 @@ The timestamped `.rlb` archive a user creates from Rail Settings > Advanced: a M
 _Avoid_: Export, backup archive
 
 **Backup preview**:
-What Rail shows after the user picks a Backup file and before anything is restored: the Manifest's creation time, Rail version code and counts of Favorites, Folders and widgets, with a warning that restoring replaces the current setup.
+What Rail shows after the user picks a Backup file or opens one from another app, and before anything is restored: the Manifest's creation time, Rail version code and counts of Favorites, Folders and widgets, with a warning that restoring replaces the current setup.
 _Avoid_: Restore details, backup info
 
 **Share backup**:

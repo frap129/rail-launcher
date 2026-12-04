@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import core.data.backup.BackupArchive
 import core.data.backup.BackupPreviewResult
 import core.data.backup.BackupRejection
 import core.data.backup.BackupRestoreState
@@ -30,7 +31,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 private const val INPUT_VERSION_NAME: String = "9.8.7"
-private const val INPUT_BACKUP_FILE_NAME: String = "rail-backup-2026-12-04-164712.rlb"
+private const val INPUT_BACKUP_FILE_NAME: String = "rail-backup-2026-12-04-164712" + BackupArchive.FILE_EXTENSION
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [TEST_SDK])

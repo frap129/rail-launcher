@@ -9,7 +9,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import core.data.backup.BackupShareRequest
-import kotlinx.coroutines.CancellationException
+import core.data.runContained
 import kotlinx.coroutines.flow.Flow
 import timber.log.Timber
 
@@ -25,13 +25,9 @@ fun ShareBackupRequests(requests: Flow<BackupShareRequest>, onShare: (BackupShar
     LaunchedEffect(requests, lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             requests.collect { request: BackupShareRequest ->
-                val isShared: Boolean = try {
-                    currentOnShare(request)
-                } catch (exception: CancellationException) {
-                    throw exception
-                } catch (exception: Exception) {
-                    Timber.e(exception, "Could not open the system share sheet for the Backup file")
-                    false
+                var isShared: Boolean = false
+                runContained(message = "Could not open the system share sheet for the Backup file") {
+                    isShared = currentOnShare(request)
                 }
                 if (!isShared) {
                     Timber.w("The system share sheet did not open for the Backup file")

@@ -1,6 +1,7 @@
 package core.ui
 
 import android.annotation.SuppressLint
+import android.net.Uri
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -28,13 +29,17 @@ import core.data.appearance.TextColor
 import core.data.icons.IHomeIconCache
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.Settings
+import core.data.runContained
 import core.ui.composables.LocalHomeIconCache
 import core.ui.composables.LocalLauncherInputState
 import core.ui.composables.synchronizeRowAccessibilityFocus
+import core.ui.model.data.BACKUP_OPEN_REQUEST_KEY
 import core.ui.model.data.Destination
 import core.ui.model.data.LauncherInputState
 import core.ui.model.data.LauncherSignal
 import core.ui.model.data.LauncherSignalRequest
+import core.ui.model.data.OneShotValueRequest
+import core.ui.model.data.SETTINGS_MAIN_ROUTE
 import core.ui.model.data.narrowSearchToHome
 import core.ui.theme.AppTheme
 import core.ui.theme.LocalResolvedAppearance
@@ -46,6 +51,7 @@ import kotlinx.coroutines.flow.map
 import org.koin.androidx.compose.KoinAndroidContext
 import org.koin.compose.koinInject
 import org.koin.core.annotation.KoinExperimentalAPI
+import timber.log.Timber
 
 /** Resolves Home or onboarding from the stored completion preference. */
 internal fun resolveStartDestination(isOnboardingCompleted: Boolean, onboardingRoute: String, homeRoute: String): String =
@@ -85,6 +91,7 @@ fun App(
     homeRoute: String,
     onboardingRoute: String,
     launcherSignals: Flow<LauncherSignal>,
+    backupOpenRequests: Flow<Uri>,
     wallpaperColorHints: Int?,
     onDestinationChanged: (route: String?, isWallpaperBacked: Boolean, isSurfaceDark: Boolean, textColor: TextColor) -> Unit
 ) {
@@ -130,7 +137,8 @@ fun App(
                     onboardingRoute = onboardingRoute,
                     preferencesRepository = preferencesRepository,
                     latestBackStackEntry = latestBackStackEntry,
-                    launcherSignals = launcherSignals
+                    launcherSignals = launcherSignals,
+                    backupOpenRequests = backupOpenRequests
                 )
             }
         }
@@ -147,7 +155,8 @@ private fun AppNavHost(
     onboardingRoute: String,
     preferencesRepository: IPreferencesRepository,
     latestBackStackEntry: State<NavBackStackEntry?>,
-    launcherSignals: Flow<LauncherSignal>
+    launcherSignals: Flow<LauncherSignal>,
+    backupOpenRequests: Flow<Uri>
 ) {
     val homeIconCache: IHomeIconCache = koinInject()
     val launcherInputState: LauncherInputState = koinInject()
@@ -182,6 +191,10 @@ private fun AppNavHost(
                 latestBackStackEntry = latestBackStackEntry,
                 launcherSignals = launcherSignals
             )
+            BackupOpenEffect(
+                navController = navController,
+                backupOpenRequests = backupOpenRequests
+            )
         }
     }
 }
@@ -189,6 +202,31 @@ private fun AppNavHost(
 /** Incomplete onboarding stays ahead of launcher signals until Skip or Finish persists completion. */
 internal fun shouldKeepOnboarding(currentRoute: String?, onboardingRoute: String, isOnboardingCompleted: Boolean?): Boolean =
     currentRoute == onboardingRoute && isOnboardingCompleted != true
+
+/**
+ * Shows the Backup preview for each Backup file another app opened, in Settings. The file is read
+ * with the read grant the sending app attached to the activity's intent, so the preview starts while
+ * that grant lasts and only the URI travels through the one-shot Settings request.
+ */
+@Composable
+internal fun BackupOpenEffect(navController: NavHostController, backupOpenRequests: Flow<Uri>) {
+    LaunchedEffect(navController, backupOpenRequests) {
+        backupOpenRequests.collect { backupUri: Uri ->
+            runContained(message = "Could not open the Backup preview in Settings") {
+                showDestination(navController = navController, route = SETTINGS_MAIN_ROUTE)
+                val settingsEntry: NavBackStackEntry? = navController.currentBackStackEntry
+                if (settingsEntry == null) {
+                    Timber.w("Could not open the Backup preview because Settings did not open")
+                } else {
+                    OneShotValueRequest<Uri>(
+                        savedStateHandle = settingsEntry.savedStateHandle,
+                        key = BACKUP_OPEN_REQUEST_KEY
+                    ).request(value = backupUri)
+                }
+            }
+        }
+    }
+}
 
 @Composable
 internal fun LauncherSignalEffect(

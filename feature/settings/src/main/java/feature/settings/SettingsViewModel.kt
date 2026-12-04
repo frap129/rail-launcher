@@ -44,6 +44,7 @@ import core.ui.theme.canDrawFont
 import core.util.IRailProcess
 import core.util.WHILE_SUBSCRIBED_TIMEOUT_MS
 import core.util.launchLogged
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -207,6 +208,7 @@ class SettingsViewModel(
     private val backupPreviewResult: MutableStateFlow<BackupPreviewResult?> = MutableStateFlow(null)
     private val isReadingBackupPreviewState: MutableStateFlow<Boolean> = MutableStateFlow(false)
     private var pickedBackupUri: Uri? = null
+    private var backupPreviewJob: Job? = null
     private var isRestartRequested: Boolean = false
 
     /** Whether a Backup file is being written, and the last one Advanced created, shared or failed. */
@@ -490,14 +492,20 @@ class SettingsViewModel(
 
     /** Reads the Backup file [uri] the user picked, showing its preview or why Rail rejected it. */
     fun previewBackup(uri: Uri) {
+        backupPreviewJob?.cancel()
         pickedBackupUri = uri
         backupPreviewResult.value = null
         isReadingBackupPreviewState.value = true
-        viewModelScope.launchLogged(message = "Failed to read the Backup file") {
+        backupPreviewJob = viewModelScope.launchLogged(message = "Failed to read the Backup file") {
             try {
-                backupPreviewResult.value = backupRepository.previewBackup(uri = uri)
+                val result: BackupPreviewResult = backupRepository.previewBackup(uri = uri)
+                if (pickedBackupUri == uri) {
+                    backupPreviewResult.value = result
+                }
             } finally {
-                isReadingBackupPreviewState.value = false
+                if (pickedBackupUri == uri) {
+                    isReadingBackupPreviewState.value = false
+                }
             }
         }
     }
@@ -508,12 +516,16 @@ class SettingsViewModel(
             Timber.w("No Backup file was picked to restore")
             return
         }
+        backupPreviewJob?.cancel()
+        backupPreviewJob = null
         backupPreviewResult.value = null
         backupRepository.restoreBackup(uri = uri)
     }
 
     /** Closes the Backup preview. */
     fun dismissBackupPreview() {
+        backupPreviewJob?.cancel()
+        backupPreviewJob = null
         pickedBackupUri = null
         backupPreviewResult.value = null
         isReadingBackupPreviewState.value = false

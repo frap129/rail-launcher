@@ -12,6 +12,7 @@ import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
 import core.data.apps.model.App
+import core.data.backup.BackupArchive
 import core.data.backup.BackupPreviewResult
 import core.data.backup.BackupRejection
 import core.data.backup.BackupRestoreState
@@ -37,6 +38,7 @@ import core.data.testing.PRIVATE_USER_ID
 import core.data.testing.TEST_ACCENT_COLOR
 import core.data.testing.TEST_BACKUP_FILE_NAME
 import core.data.testing.TEST_BACKUP_PREVIEW
+import core.data.testing.TEST_BACKUP_URI
 import core.data.testing.TEST_CUSTOM_SEARCH_ENGINE_TEMPLATE
 import core.data.testing.TEST_IMPORTED_FONT
 import core.data.testing.TEST_IMPORTED_FONT_ID
@@ -84,7 +86,6 @@ class SettingsViewModelTest {
     val mainDispatcherRule: MainDispatcherRule = MainDispatcherRule()
 
     private val inputFontUri: Uri = Uri.parse("content://rail.test/font")
-    private val inputBackupUri: Uri = Uri.parse("content://rail.test/backup")
 
     @Test
     fun `offers the Private Space switch when a Private profile exists`() = runTest {
@@ -1398,8 +1399,8 @@ class SettingsViewModelTest {
         )
 
         viewModel.backupShareRequests.test {
-            actualRequests.emit(BackupShareRequest(contentUri = inputBackupUri))
-            assertEquals(BackupShareRequest(contentUri = inputBackupUri), awaitItem())
+            actualRequests.emit(BackupShareRequest(contentUri = TEST_BACKUP_URI))
+            assertEquals(BackupShareRequest(contentUri = TEST_BACKUP_URI), awaitItem())
         }
     }
 
@@ -1411,7 +1412,7 @@ class SettingsViewModelTest {
             )
         )
 
-        viewModel.previewBackup(uri = inputBackupUri)
+        viewModel.previewBackup(uri = TEST_BACKUP_URI)
 
         viewModel.backupPreview.test {
             assertEquals(BackupPreviewResult.Ready(preview = TEST_BACKUP_PREVIEW), awaitItem())
@@ -1425,7 +1426,7 @@ class SettingsViewModelTest {
         coEvery { mockBackupRepository.previewBackup(any()) } coAnswers { deferredResult.await() }
         val viewModel: SettingsViewModel = createSettingsViewModel(mockBackupRepository = mockBackupRepository)
 
-        viewModel.previewBackup(uri = inputBackupUri)
+        viewModel.previewBackup(uri = TEST_BACKUP_URI)
         assertTrue(viewModel.isReadingBackupPreview.value)
 
         deferredResult.complete(BackupPreviewResult.Ready(preview = TEST_BACKUP_PREVIEW))
@@ -1440,9 +1441,9 @@ class SettingsViewModelTest {
             val mockBackupRepository: IBackupRepository = createBackupRepositoryMock()
             val viewModel: SettingsViewModel = createSettingsViewModel(mockBackupRepository = mockBackupRepository)
 
-            viewModel.previewBackup(uri = inputBackupUri)
+            viewModel.previewBackup(uri = TEST_BACKUP_URI)
 
-            coVerify(exactly = 1) { mockBackupRepository.previewBackup(uri = inputBackupUri) }
+            coVerify(exactly = 1) { mockBackupRepository.previewBackup(uri = TEST_BACKUP_URI) }
         }
     }
 
@@ -1454,7 +1455,7 @@ class SettingsViewModelTest {
             )
         )
 
-        viewModel.previewBackup(uri = inputBackupUri)
+        viewModel.previewBackup(uri = TEST_BACKUP_URI)
 
         viewModel.backupPreview.test {
             assertEquals(BackupPreviewResult.Rejected(rejection = BackupRejection.MADE_BY_NEWER_RAIL), awaitItem())
@@ -1465,7 +1466,7 @@ class SettingsViewModelTest {
     fun `closes the Backup preview`() = runTest {
         val viewModel: SettingsViewModel = createSettingsViewModel()
 
-        viewModel.previewBackup(uri = inputBackupUri)
+        viewModel.previewBackup(uri = TEST_BACKUP_URI)
         viewModel.dismissBackupPreview()
 
         assertNull(viewModel.backupPreview.value)
@@ -1478,11 +1479,38 @@ class SettingsViewModelTest {
             val mockBackupRepository: IBackupRepository = createBackupRepositoryMock()
             val viewModel: SettingsViewModel = createSettingsViewModel(mockBackupRepository = mockBackupRepository)
 
-            viewModel.previewBackup(uri = inputBackupUri)
+            viewModel.previewBackup(uri = TEST_BACKUP_URI)
             viewModel.restoreBackup()
 
-            verify(exactly = 1) { mockBackupRepository.restoreBackup(uri = inputBackupUri) }
+            verify(exactly = 1) { mockBackupRepository.restoreBackup(uri = TEST_BACKUP_URI) }
         }
+    }
+
+    @Test
+    fun `the later of two overlapping previews wins and Confirm restores its URI`() = runTest {
+        val inputOlderUri: Uri = Uri.parse("content://rail.test/older-backup${BackupArchive.FILE_EXTENSION}")
+        val inputOlderPreview: BackupPreviewResult = BackupPreviewResult.Ready(preview = TEST_BACKUP_PREVIEW)
+        val inputNewerPreview: BackupPreviewResult = BackupPreviewResult.Ready(
+            preview = TEST_BACKUP_PREVIEW.copy(railVersionCode = TEST_BACKUP_PREVIEW.railVersionCode + 1)
+        )
+        val olderPreview: CompletableDeferred<BackupPreviewResult> = CompletableDeferred()
+        val mockBackupRepository: IBackupRepository = createBackupRepositoryMock()
+        coEvery { mockBackupRepository.previewBackup(uri = inputOlderUri) } coAnswers { olderPreview.await() }
+        coEvery { mockBackupRepository.previewBackup(uri = TEST_BACKUP_URI) } returns inputNewerPreview
+        val viewModel: SettingsViewModel = createSettingsViewModel(mockBackupRepository = mockBackupRepository)
+
+        viewModel.previewBackup(uri = inputOlderUri)
+        runCurrent()
+        viewModel.previewBackup(uri = TEST_BACKUP_URI)
+        runCurrent()
+        olderPreview.complete(inputOlderPreview)
+        runCurrent()
+
+        assertEquals(inputNewerPreview, viewModel.backupPreview.value)
+        assertFalse(viewModel.isReadingBackupPreview.value)
+        viewModel.restoreBackup()
+        verify(exactly = 1) { mockBackupRepository.restoreBackup(uri = TEST_BACKUP_URI) }
+        verify(exactly = 0) { mockBackupRepository.restoreBackup(uri = inputOlderUri) }
     }
 
     @Test
