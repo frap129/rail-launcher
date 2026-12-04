@@ -272,6 +272,31 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `selects no Hide status bar setting before the stored one loads`() = runTest {
+        assertLeavesAppearanceSettingUnset(
+            inputSettings = AppearanceSettings(hideStatusBar = true),
+            read = { hideStatusBar }
+        )
+    }
+
+    @Test
+    fun `exposes the stored Hide status bar setting`() = runTest {
+        assertAppearanceExposesSetting(
+            expected = true,
+            inputSettings = AppearanceSettings(hideStatusBar = true),
+            read = { hideStatusBar }
+        )
+    }
+
+    @Test
+    fun `persists the Hide status bar setting`() = runTest {
+        assertPersistsAppearanceSetting(
+            persist = { setHideStatusBar(true) },
+            verifyCall = { setHideStatusBar(true) }
+        )
+    }
+
+    @Test
     fun `shows no Font until the Imported fonts load`() = runTest {
         assertFontWaitsForImportedFonts(
             settings = AppearanceSettings(fontId = FontId.SPACE_GROTESK),
@@ -599,13 +624,23 @@ class SettingsViewModelTest {
     @Test
     fun `resets every Appearance setting`() = runTest {
         val mockAppearanceSettingsRepository: IAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock(
-            settings = AppearanceSettings(themeMode = ThemeMode.LIGHT)
+            settings = AppearanceSettings(themeMode = ThemeMode.LIGHT, hideStatusBar = true)
         )
         val viewModel: SettingsViewModel = createSettingsViewModel(
             mockAppearanceSettingsRepository = mockAppearanceSettingsRepository
         )
 
-        viewModel.resetAppearance()
+        viewModel.uiState.test {
+            val storedState: SettingsUiState = expectMostRecentItem()
+            assertEquals(ThemeMode.LIGHT, storedState.themeMode)
+            assertEquals(true, storedState.hideStatusBar)
+
+            viewModel.resetAppearance()
+
+            val actualState: SettingsUiState = awaitItem()
+            assertEquals(ThemeMode.DARK, actualState.themeMode)
+            assertEquals(false, actualState.hideStatusBar)
+        }
 
         coVerify(exactly = 1) { mockAppearanceSettingsRepository.reset() }
     }

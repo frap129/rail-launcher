@@ -17,7 +17,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import core.data.appearance.TextColor
 import core.lifecycle.HomePressState
@@ -119,6 +118,7 @@ class MainActivity : TemplateActivity() {
         launcherIntentHandler.handle(intent = intent, isNewIntent = false)
 
         observeWallpaperColors()
+        statusBarController.setLauncherShown(isLauncherShown = isLauncherShown)
         setContent {
             App(
                 destinations = destinations,
@@ -227,6 +227,7 @@ class MainActivity : TemplateActivity() {
         this.isSurfaceDark = isSurfaceDark
         this.textColor = textColor
         updateSystemBarIconAppearance()
+        statusBarController.setLauncherShown(isLauncherShown = isLauncherShown)
     }
 
     private fun shouldUseDarkSystemBarIconsForCurrentDestination(resources: Resources): Boolean = shouldUseDarkSystemBarIcons(
@@ -238,14 +239,9 @@ class MainActivity : TemplateActivity() {
     )
 
     private fun updateSystemBarIconAppearance() {
-        // SystemBarStyle.auto turns the navigation bar contrast scrim back on whenever
-        // edge-to-edge setup re-runs; the launcher must keep showing the wallpaper.
-        window.isNavigationBarContrastEnforced = false
-        val useDarkIcons: Boolean = shouldUseDarkSystemBarIconsForCurrentDestination(resources)
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = useDarkIcons
-            isAppearanceLightNavigationBars = useDarkIcons
-        }
+        statusBarController.setDarkIcons(
+            useDarkIcons = shouldUseDarkSystemBarIconsForCurrentDestination(resources)
+        )
     }
 
     private fun wallpaperFollowingSystemBarStyle(): SystemBarStyle =

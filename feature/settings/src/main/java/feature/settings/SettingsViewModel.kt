@@ -70,6 +70,7 @@ data class SettingsUiState(
     val textColor: TextColor?,
     val textSize: TextSize?,
     val iconSize: IconSize?,
+    val hideStatusBar: Boolean?,
     val font: ChosenFont?,
     val twoFontMode: Boolean?,
     val decorativeFontId: FontId?,
@@ -137,6 +138,7 @@ private fun Settings.toSettingsUiState(
         textColor = appearanceSettings?.textColor,
         textSize = appearanceSettings?.textSize,
         iconSize = appearanceSettings?.iconSize,
+        hideStatusBar = appearanceSettings?.hideStatusBar,
         font = chosenFont,
         twoFontMode = appearanceSettings?.twoFontMode,
         decorativeFontId = appearanceSettings?.decorativeFontId,
@@ -300,6 +302,13 @@ class SettingsViewModel(
     fun setIconSize(iconSize: IconSize) {
         viewModelScope.launchLogged(message = "Failed to store the Icon size") {
             appearanceSettingsRepository.setIconSize(iconSize)
+        }
+    }
+
+    /** Persists whether Rail hides the status bar on Home and the App List. */
+    fun setHideStatusBar(hideStatusBar: Boolean) {
+        viewModelScope.launchLogged(message = "Failed to store the Hide status bar setting") {
+            appearanceSettingsRepository.setHideStatusBar(hideStatusBar = hideStatusBar)
         }
     }
 

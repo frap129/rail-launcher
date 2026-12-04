@@ -368,6 +368,7 @@ fun SettingsScreen(
                     textColor = uiState.textColor,
                     textSize = uiState.textSize,
                     iconSize = uiState.iconSize,
+                    hideStatusBar = uiState.hideStatusBar,
                     font = uiState.font,
                     twoFontMode = uiState.twoFontMode,
                     decorativeFont = uiState.decorativeFont,
@@ -391,6 +392,7 @@ fun SettingsScreen(
                         onTextColorSelected = viewModel::setTextColor,
                         onTextSizeChange = viewModel::setTextSize,
                         onIconSizeSelected = viewModel::setIconSize,
+                        onHideStatusBarChange = viewModel::setHideStatusBar,
                         onFontSelected = viewModel::setFont,
                         onTwoFontModeChange = viewModel::setTwoFontMode,
                         onDecorativeFontSelected = viewModel::setDecorativeFont,
@@ -1684,6 +1686,7 @@ class SettingsAppearanceActions(
     val onTextColorSelected: (TextColor) -> Unit,
     val onTextSizeChange: (TextSize) -> Unit,
     val onIconSizeSelected: (IconSize) -> Unit,
+    val onHideStatusBarChange: (Boolean) -> Unit,
     val onFontSelected: (FontId) -> Unit,
     val onTwoFontModeChange: (Boolean) -> Unit,
     val onDecorativeFontSelected: (FontId) -> Unit,
@@ -1712,6 +1715,7 @@ fun SettingsAppearanceScreen(
     textColor: TextColor?,
     textSize: TextSize?,
     iconSize: IconSize?,
+    hideStatusBar: Boolean?,
     font: ChosenFont?,
     twoFontMode: Boolean?,
     decorativeFont: ChosenFont?,
@@ -1778,6 +1782,16 @@ fun SettingsAppearanceScreen(
                     IconSizeRow(
                         iconSize = iconSize,
                         onIconSizeSelected = actions.onIconSizeSelected
+                    )
+                }
+            }
+            if (hideStatusBar != null) {
+                item {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.hide_status_bar),
+                        checked = hideStatusBar,
+                        supportingText = stringResource(R.string.hide_status_bar_summary),
+                        onCheckedChange = actions.onHideStatusBarChange
                     )
                 }
             }

@@ -16,6 +16,8 @@ data class AppearanceSettings(
     val textSize: TextSize = TextSize.DEFAULT,
     @ColumnInfo(name = AppearanceSettings.COLUMN_ICON_SIZE, defaultValue = IconSize.DEFAULT_NAME)
     val iconSize: IconSize = IconSize.DEFAULT,
+    @ColumnInfo(name = AppearanceSettings.COLUMN_HIDE_STATUS_BAR, defaultValue = AppearanceSettings.BOOLEAN_FALSE_DEFAULT_NAME)
+    val hideStatusBar: Boolean = false,
     @ColumnInfo(name = AppearanceSettings.COLUMN_FONT_ID, defaultValue = FontId.DEFAULT_NAME)
     val fontId: FontId = FontId.SYSTEM,
     @ColumnInfo(name = AppearanceSettings.COLUMN_TWO_FONT_MODE, defaultValue = AppearanceSettings.BOOLEAN_FALSE_DEFAULT_NAME)
@@ -43,6 +45,7 @@ data class AppearanceSettings(
         const val COLUMN_TEXT_COLOR: String = "text_color"
         const val COLUMN_TEXT_SIZE: String = "text_size"
         const val COLUMN_ICON_SIZE: String = "icon_size"
+        const val COLUMN_HIDE_STATUS_BAR: String = "hide_status_bar"
         const val COLUMN_FONT_ID: String = "font_id"
         const val COLUMN_TWO_FONT_MODE: String = "two_font_mode"
         const val COLUMN_DECORATIVE_FONT_ID: String = "decorative_font_id"

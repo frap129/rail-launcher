@@ -15,6 +15,7 @@ import core.data.launchables.model.RecentlyInstalledSection
 import core.data.notifications.NotificationIdentity
 import core.data.notifications.NotificationPreview
 import core.data.prefs.RailSide
+import core.data.prefs.SearchEngine
 import core.data.search.SearchResult
 import core.ui.IHomeIconsDrawn
 import core.ui.composables.AppListRowState
@@ -26,6 +27,7 @@ import core.ui.layout.HomeEditMode
 import core.ui.notifications.NotificationPreviews
 import core.ui.popups.PopupAnchor
 import core.ui.search.ContactRowAction
+import core.ui.search.SearchOptions
 import core.ui.testing.createAppListRowState
 import core.ui.testing.createLauncherItemActions
 import core.ui.testing.createResolvedAppearance
@@ -180,6 +182,49 @@ fun createHomeState(
         nowMillis = nowMillis
     ),
     folderSummaryLines = folderSummaryLines
+)
+
+/** An App List state browsing [groups], as App List tests compose it. */
+fun createAppListBrowsingState(
+    groups: List<LaunchableGroup.Listed> = emptyList(),
+    recentlyInstalled: RecentlyInstalledSection? = null,
+    lazyListState: LazyListState = LazyListState(),
+    isEditingFavorites: Boolean = false,
+    notifications: NotificationPreviews = NotificationPreviews(),
+    folderSummaryLines: Map<String, String> = emptyMap()
+): LauncherUiState.AppList.Browsing = LauncherUiState.AppList.Browsing(
+    groups = groups,
+    recentlyInstalled = recentlyInstalled,
+    lazyListState = lazyListState,
+    isEditingFavorites = isEditingFavorites,
+    notifications = notifications,
+    folderSummaryLines = folderSummaryLines
+)
+
+/** A Search state showing [results], as Search tests compose it. */
+fun createSearchState(
+    query: String = "",
+    results: List<SearchResult> = emptyList(),
+    topResult: SearchResult? = results.firstOrNull(),
+    isShowingSuggestions: Boolean = false,
+    isBottomAnchored: Boolean = false,
+    autoLaunchResult: SearchResult.LaunchableResult? = null,
+    options: SearchOptions = SearchOptions(
+        openSearchOnSwipeUp = true,
+        searchSuggestions = true,
+        searchWebSuggestions = false,
+        searchContacts = false,
+        searchCalculatorRow = true,
+        searchEngine = SearchEngine.None
+    )
+): LauncherUiState.Search = LauncherUiState.Search(
+    query = query,
+    results = results,
+    topResult = topResult,
+    isShowingSuggestions = isShowingSuggestions,
+    isBottomAnchored = isBottomAnchored,
+    autoLaunchResult = autoLaunchResult,
+    options = options
 )
 
 /** A loaded, uncapped Widget Area with no widgets, unless a test supplies other state or callbacks. */

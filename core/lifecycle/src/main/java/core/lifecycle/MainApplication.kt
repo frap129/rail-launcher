@@ -170,6 +170,7 @@ import core.ui.layout.HomeEditState
 import core.ui.layout.HomeHeightState
 import core.ui.layout.ListOffsets
 import core.ui.model.data.LauncherInputState
+import core.ui.model.data.LauncherSystemBars
 import core.ui.popups.IIconPicker
 import core.ui.popups.IIconPickerImpl
 import core.ui.popups.IPopupCollaborators
@@ -266,6 +267,7 @@ class MainApplication :
         single<IRailProcess> { IRailProcessImpl(context = androidContext()) }
         single<CoroutineScope>(named(APP_SCOPE_QUALIFIER)) { appScope }
         single { LauncherInputState() }
+        single { LauncherSystemBars() }
     }
 
     /**

@@ -30,9 +30,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -405,6 +407,7 @@ internal fun BoxScope.LauncherRail(
     onRailTouched: () -> Unit,
     onRailPreview: (Int) -> Unit,
     onRailReleased: (Int) -> Unit,
+    onRailScrubChanged: (Boolean) -> Unit,
     homeEditMode: HomeEditMode = HomeEditMode.None
 ) {
     val railGesture: RailGesture = remember { RailGesture() }
@@ -461,6 +464,14 @@ internal fun BoxScope.LauncherRail(
             maxRailHeight = (maxHeight - bottomInset * 2).coerceAtLeast(0.dp),
             enabled = isEnabled
         )
+        val isScrubbing: Boolean by remember(railScrubState) { derivedStateOf { railScrubState.selectedMarkIndex >= 0 } }
+        val currentOnRailScrubChanged: (Boolean) -> Unit by rememberUpdatedState(onRailScrubChanged)
+        LaunchedEffect(isScrubbing) {
+            currentOnRailScrubChanged(isScrubbing)
+        }
+        DisposableEffect(Unit) {
+            onDispose { currentOnRailScrubChanged(false) }
+        }
         if (showRail) {
             val drawnRailInput: Modifier = if (scrubEdges.includes(railSide)) {
                 Modifier.railScrubInput(state = railScrubState)

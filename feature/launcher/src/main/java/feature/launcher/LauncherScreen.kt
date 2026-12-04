@@ -71,6 +71,7 @@ import core.ui.composables.PermissionRequestState
 import core.ui.composables.RuntimePermission
 import core.ui.composables.rememberPermissionRequestState
 import core.ui.composables.scrollrail.RailBounds
+import core.ui.gestures.revealStatusBarOnHold
 import core.ui.homerole.rememberHomeRoleRequest
 import core.ui.layout.HomeEditMode
 import core.ui.model.data.Destination
@@ -79,11 +80,13 @@ import core.ui.model.data.LAUNCHER_ROUTE
 import core.ui.model.data.LauncherInputState
 import core.ui.model.data.LauncherSignal
 import core.ui.model.data.LauncherSignalRequest
+import core.ui.model.data.LauncherSystemBars
 import core.ui.model.data.OneShotRequest
 import core.ui.model.data.SEARCH_SETTINGS_ROUTE
 import core.ui.model.data.SETTINGS_MAIN_ROUTE
 import core.ui.model.data.WIDGETS_MEDIA_SETTINGS_ROUTE
 import core.ui.model.data.WIDGETS_SETTINGS_ROUTE
+import core.ui.model.data.isStatusBarRevealEnabled
 import core.ui.popups.AddToFolderHost
 import core.ui.popups.FolderDeleteHost
 import core.ui.popups.IIconPicker
@@ -98,7 +101,9 @@ import core.ui.popups.showFolderSnackbars
 import core.ui.search.ContactRowAction
 import core.ui.search.openContactRow
 import core.ui.search.openSearchResultRow
+import core.ui.theme.LocalResolvedAppearance
 import core.ui.theme.ProvideLauncherTextColor
+import core.ui.theme.ResolvedAppearance
 import core.ui.util.consumeTouches
 import core.ui.widgets.AddPlacementSheet
 import core.ui.widgets.AddWidgetFlowState
@@ -168,7 +173,9 @@ fun LauncherScreen(
     val finishEditingHomeMessage: String = stringResource(R.string.finish_editing_home)
     var showNotificationAccessDialog: Boolean by remember { mutableStateOf(false) }
     var isKeyboardShortcutsHelpOpen: Boolean by rememberSaveable { mutableStateOf(false) }
+    var isRailScrubbing: Boolean by remember { mutableStateOf(false) }
     val appWidgetResults: AppWidgetResults = koinInject()
+    val launcherSystemBars: LauncherSystemBars = koinInject()
     val appWidgetHostSource: IAppWidgetHostSource = koinInject()
     val appWidgetViewCache: IAppWidgetViewCache = koinInject()
     val calendarPermissionGate: ICalendarPermissionGate = koinInject()
@@ -181,6 +188,15 @@ fun LauncherScreen(
     val uiState: LauncherUiState by viewModel.uiState.collectAsState()
     val agendaState: AgendaUiState by agendaViewModel.uiState.collectAsState()
     val isPopupOpen: Boolean by popupCardViewModel.isCardOpen.collectAsState()
+    val resolvedAppearance: ResolvedAppearance = LocalResolvedAppearance.current
+    val hideStatusBar: Boolean = resolvedAppearance.hideStatusBar
+    val isHomeOrAppListShown: Boolean = isHomeOrAppListShown(uiState = uiState, isPopupOpen = isPopupOpen)
+    LaunchedEffect(launcherSystemBars, isHomeOrAppListShown) {
+        launcherSystemBars.setHomeOrAppListShown(isHomeOrAppListShown = isHomeOrAppListShown)
+    }
+    DisposableEffect(launcherSystemBars) {
+        onDispose { launcherSystemBars.setHomeOrAppListShown(isHomeOrAppListShown = false) }
+    }
     val pausedLaunchable: Launchable? by viewModel.pausedPrompt.collectAsState()
     val railItems: List<GroupMark> by viewModel.railItems.collectAsState()
     val railSide: RailSide by viewModel.railSide.collectAsState()
@@ -445,7 +461,19 @@ fun LauncherScreen(
             viewModel.onBack()
         }
     }
-    Box(Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .revealStatusBarOnHold(
+                enabled = isStatusBarRevealEnabled(
+                    hideStatusBar = hideStatusBar,
+                    isHomeOrAppListShown = isHomeOrAppListShown,
+                    isAgendaOpen = agendaState.isOpen,
+                    isRailScrubbing = isRailScrubbing
+                ),
+                onReveal = launcherSystemBars::revealStatusBar
+            )
+    ) {
         ProvideLauncherTextColor {
             LauncherContent(
                 modifier = Modifier.fillMaxSize(),
@@ -514,6 +542,7 @@ fun LauncherScreen(
                 onRailTouched = popupCardViewModel::close,
                 onRailPreview = viewModel::onRailPreview,
                 onRailReleased = viewModel::onRailReleased,
+                onRailScrubChanged = { isScrubbing -> isRailScrubbing = isScrubbing },
                 homeEditMode = homeEditMode
             )
         }

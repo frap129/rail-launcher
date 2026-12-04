@@ -8,6 +8,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import core.data.appearance.AppearanceSettings
+import core.data.appearance.IconSize
 import core.data.appearance.TextColor
 import core.data.appearance.ThemeMode
 import core.data.favorites.FavoriteRecord
@@ -945,8 +946,7 @@ class AppDatabaseMigrationTest {
                 db.tableColumns(table = AppearanceSettings.TABLE_NAME).last()
             )
             assertEquals("AUTOMATIC", db.textColor())
-            assertEquals(ThemeMode.LIGHT.name, db.themeMode())
-            assertEquals(TEST_ACCENT_COLOR.argb, db.accentColor())
+            assertAppearanceSettingsKept(db = db)
         }
     }
 
@@ -997,9 +997,7 @@ class AppDatabaseMigrationTest {
                 db.tableColumns(table = AppearanceSettings.TABLE_NAME).last()
             )
             assertEquals(100, db.textSize())
-            assertEquals(ThemeMode.LIGHT.name, db.themeMode())
-            assertEquals(TextColor.WHITE.name, db.textColor())
-            assertEquals(TEST_ACCENT_COLOR.argb, db.accentColor())
+            assertAppearanceSettingsKept(db = db, expectedTextColor = "WHITE")
         }
     }
 
@@ -1035,10 +1033,7 @@ class AppDatabaseMigrationTest {
                 db.tableColumns(table = AppearanceSettings.TABLE_NAME).last()
             )
             assertEquals("SYSTEM", db.fontId())
-            assertEquals(ThemeMode.LIGHT.name, db.themeMode())
-            assertEquals(TextColor.WHITE.name, db.textColor())
-            assertEquals(115, db.textSize())
-            assertEquals(TEST_ACCENT_COLOR.argb, db.accentColor())
+            assertAppearanceSettingsKept(db = db, expectedTextColor = "WHITE", expectedTextSize = 115)
         }
     }
 
@@ -1079,11 +1074,12 @@ class AppDatabaseMigrationTest {
             )
             assertEquals(false, db.twoFontMode())
             assertNull(db.decorativeFontId())
-            assertEquals(ThemeMode.LIGHT.name, db.themeMode())
-            assertEquals(TextColor.WHITE.name, db.textColor())
-            assertEquals(115, db.textSize())
-            assertEquals("SPACE_GROTESK", db.fontId())
-            assertEquals(TEST_ACCENT_COLOR.argb, db.accentColor())
+            assertAppearanceSettingsKept(
+                db = db,
+                expectedTextColor = "WHITE",
+                expectedTextSize = 115,
+                expectedFontId = "SPACE_GROTESK"
+            )
         }
     }
 
@@ -1120,19 +1116,68 @@ class AppDatabaseMigrationTest {
                 db.tableColumn(table = AppearanceSettings.TABLE_NAME, name = AppearanceSettings.COLUMN_ICON_SIZE)
             )
             assertEquals("DEFAULT", db.iconSize())
-            assertEquals(ThemeMode.LIGHT.name, db.themeMode())
-            assertEquals(TextColor.WHITE.name, db.textColor())
-            assertEquals(115, db.textSize())
-            assertEquals("SPACE_GROTESK", db.fontId())
-            assertEquals(true, db.twoFontMode())
-            assertEquals("FRAUNCES", db.decorativeFontId())
-            assertEquals(TEST_ACCENT_COLOR.argb, db.accentColor())
+            assertAppearanceSettingsKept(
+                db = db,
+                expectedTextColor = "WHITE",
+                expectedTextSize = 115,
+                expectedFontId = "SPACE_GROTESK",
+                expectedTwoFontMode = true,
+                expectedDecorativeFontId = "FRAUNCES",
+                expectedIconSize = "DEFAULT"
+            )
         }
     }
 
     @Test
     fun `opens a version 42 database with Room after adding the Icon size`() {
         assertOpensAfterMigration(version = 42)
+    }
+
+    @Test
+    fun `adds the Hide status bar setting defaulting to off and keeps the Appearance settings`() {
+        withDatabase(
+            name = "migration-43-44-test",
+            version = 43,
+            createTables = { db -> db.createVersion43AppearanceSettingsRow() }
+        ) { db ->
+            MIGRATION_43_44.migrate(db)
+
+            assertEquals(
+                listOf(
+                    "id",
+                    AppearanceSettings.COLUMN_THEME_MODE,
+                    AppearanceSettings.COLUMN_TEXT_COLOR,
+                    AppearanceSettings.COLUMN_TEXT_SIZE,
+                    AppearanceSettings.COLUMN_ACCENT_COLOR,
+                    AppearanceSettings.COLUMN_FONT_ID,
+                    "two_font_mode",
+                    "decorative_font_id",
+                    AppearanceSettings.COLUMN_ICON_SIZE,
+                    AppearanceSettings.COLUMN_HIDE_STATUS_BAR
+                ),
+                db.columnNames(table = AppearanceSettings.TABLE_NAME)
+            )
+            assertEquals(
+                TableColumn(AppearanceSettings.COLUMN_HIDE_STATUS_BAR, "INTEGER", true, false),
+                db.tableColumn(table = AppearanceSettings.TABLE_NAME, name = AppearanceSettings.COLUMN_HIDE_STATUS_BAR)
+            )
+            assertEquals(false, db.hideStatusBar())
+            assertEquals("LARGE", db.iconSize())
+            assertAppearanceSettingsKept(
+                db = db,
+                expectedTextColor = "WHITE",
+                expectedTextSize = 115,
+                expectedFontId = "SPACE_GROTESK",
+                expectedTwoFontMode = true,
+                expectedDecorativeFontId = "FRAUNCES",
+                expectedIconSize = "LARGE"
+            )
+        }
+    }
+
+    @Test
+    fun `opens a version 43 database with Room after adding the Hide status bar setting`() {
+        assertOpensAfterMigration(version = 43)
     }
 
     @Test
@@ -1392,21 +1437,56 @@ private fun SupportSQLiteDatabase.createVersion41AppearanceSettingsRow() {
     createAppearanceSettingsRow(*appearanceSettingsColumnsBeforeTwoFont().toTypedArray())
 }
 
+/** The Appearance settings columns versions 42 and 43 share, filled with the migration-test values. */
+private fun appearanceSettingsColumnsBeforeIconSize(): List<AppearanceSettingsColumn> = appearanceSettingsColumnsBeforeTwoFont() + listOf(
+    AppearanceSettingsColumn(
+        name = AppearanceSettings.COLUMN_TWO_FONT_MODE,
+        definition = "INTEGER NOT NULL DEFAULT ${AppearanceSettings.BOOLEAN_FALSE_DEFAULT_NAME}",
+        value = "1"
+    ),
+    AppearanceSettingsColumn(
+        name = AppearanceSettings.COLUMN_DECORATIVE_FONT_ID,
+        definition = "TEXT",
+        value = "'FRAUNCES'"
+    )
+)
+
 /** Creates the Appearance settings table as version 42 stores it, with the settings the Icon size migration keeps. */
 private fun SupportSQLiteDatabase.createVersion42AppearanceSettingsRow() {
-    val columns: List<AppearanceSettingsColumn> = appearanceSettingsColumnsBeforeTwoFont() + listOf(
-        AppearanceSettingsColumn(
-            name = AppearanceSettings.COLUMN_TWO_FONT_MODE,
-            definition = "INTEGER NOT NULL DEFAULT 0",
-            value = "1"
-        ),
-        AppearanceSettingsColumn(
-            name = AppearanceSettings.COLUMN_DECORATIVE_FONT_ID,
-            definition = "TEXT",
-            value = "'FRAUNCES'"
-        )
+    createAppearanceSettingsRow(*appearanceSettingsColumnsBeforeIconSize().toTypedArray())
+}
+
+/** Creates the Appearance settings table as version 43 stores it, with the Icon size the Hide status bar migration keeps. */
+private fun SupportSQLiteDatabase.createVersion43AppearanceSettingsRow() {
+    val columns: List<AppearanceSettingsColumn> = appearanceSettingsColumnsBeforeIconSize() + AppearanceSettingsColumn(
+        name = AppearanceSettings.COLUMN_ICON_SIZE,
+        definition = "TEXT NOT NULL DEFAULT '${IconSize.DEFAULT_NAME}'",
+        value = "'${IconSize.LARGE.name}'"
     )
     createAppearanceSettingsRow(*columns.toTypedArray())
+}
+
+/**
+ * Asserts the Appearance settings an Appearance migration keeps: the Theme mode and Accent
+ * colour, plus each other setting whose expected value a test supplies.
+ */
+private fun assertAppearanceSettingsKept(
+    db: SupportSQLiteDatabase,
+    expectedTextColor: String? = null,
+    expectedTextSize: Int? = null,
+    expectedFontId: String? = null,
+    expectedTwoFontMode: Boolean? = null,
+    expectedDecorativeFontId: String? = null,
+    expectedIconSize: String? = null
+) {
+    assertEquals("LIGHT", db.themeMode())
+    assertEquals(TEST_ACCENT_COLOR.argb, db.accentColor())
+    expectedTextColor?.let { expected -> assertEquals(expected, db.textColor()) }
+    expectedTextSize?.let { expected -> assertEquals(expected, db.textSize()) }
+    expectedFontId?.let { expected -> assertEquals(expected, db.fontId()) }
+    expectedTwoFontMode?.let { expected -> assertEquals(expected, db.twoFontMode()) }
+    expectedDecorativeFontId?.let { expected -> assertEquals(expected, db.decorativeFontId()) }
+    expectedIconSize?.let { expected -> assertEquals(expected, db.iconSize()) }
 }
 
 /** A table column a migration test reads, with the shape SQLite reports for it. */
@@ -1493,6 +1573,9 @@ private fun SupportSQLiteDatabase.textColor(): String =
 private fun SupportSQLiteDatabase.textSize(): Int = appearanceColumnValue(column = AppearanceSettings.COLUMN_TEXT_SIZE) { getInt(0) }
 
 private fun SupportSQLiteDatabase.iconSize(): String = appearanceColumnValue(column = AppearanceSettings.COLUMN_ICON_SIZE) { getString(0) }
+
+private fun SupportSQLiteDatabase.hideStatusBar(): Boolean =
+    appearanceColumnValue(column = AppearanceSettings.COLUMN_HIDE_STATUS_BAR) { getInt(0) != 0 }
 
 private fun SupportSQLiteDatabase.fontId(): String = appearanceColumnValue(column = AppearanceSettings.COLUMN_FONT_ID) { getString(0) }
 

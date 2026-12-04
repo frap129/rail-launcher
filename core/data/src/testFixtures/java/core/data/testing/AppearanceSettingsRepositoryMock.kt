@@ -37,6 +37,10 @@ fun createAppearanceSettingsRepositoryMock(
         val iconSize: IconSize = firstArg()
         settingsFlow.value = settingsFlow.value.copy(iconSize = iconSize)
     }
+    coEvery { mockAppearanceSettingsRepository.setHideStatusBar(any()) } coAnswers {
+        val hideStatusBar: Boolean = firstArg()
+        settingsFlow.value = settingsFlow.value.copy(hideStatusBar = hideStatusBar)
+    }
     coEvery { mockAppearanceSettingsRepository.setFont(any()) } coAnswers {
         val fontId: FontId = firstArg()
         settingsFlow.value = settingsFlow.value.copy(fontId = fontId)

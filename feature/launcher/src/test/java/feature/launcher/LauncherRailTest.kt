@@ -462,11 +462,9 @@ class LauncherRailTest {
         assertEquals(expectedReleaseIndices, actualRail.releaseIndices)
     }
 
-    private fun createAppListUiState(firstVisibleItemIndex: Int): LauncherUiState.AppList.Browsing = LauncherUiState.AppList.Browsing(
+    private fun createAppListUiState(firstVisibleItemIndex: Int): LauncherUiState.AppList.Browsing = createAppListBrowsingState(
         groups = WHEEL_GROUPS,
-        recentlyInstalled = null,
-        lazyListState = LazyListState(firstVisibleItemIndex = firstVisibleItemIndex),
-        isEditingFavorites = false
+        lazyListState = LazyListState(firstVisibleItemIndex = firstVisibleItemIndex)
     )
 
     private fun createAppListAfterOpeningRow(inputMetaState: Int): LauncherUiState.AppList.Browsing {
@@ -590,6 +588,21 @@ class LauncherRailTest {
     }
 
     @Test
+    fun `reports a Rail scrub from touch down to release`() {
+        val actualScrubs: MutableList<Boolean> = mutableListOf()
+        setRailContent(
+            scrubEdges = ScrubEdges.END,
+            onRailScrubChanged = { isScrubbing -> actualScrubs += isScrubbing }
+        )
+        composeRule.onNodeWithTag(SCROLL_RAIL_TEST_TAG).performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        assertEquals(true, actualScrubs.lastOrNull())
+        composeRule.onNodeWithTag(SCROLL_RAIL_TEST_TAG).performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertEquals(false, actualScrubs.lastOrNull())
+    }
+
+    @Test
     fun `aligns the scrub strip with the drawn Rail`() {
         setRailContent(scrubEdges = ScrubEdges.BOTH)
         composeRule.waitForIdle()
@@ -695,6 +708,7 @@ class LauncherRailTest {
         onRailPreview: (Int) -> Unit = {},
         onRailReleased: (Int) -> Unit = {},
         onHapticTick: () -> Unit = {},
+        onRailScrubChanged: (Boolean) -> Unit = {},
         rowContent: @Composable BoxScope.(RailBounds) -> Unit = {}
     ): RailBounds {
         val railBounds: RailBounds = RailBounds()
@@ -725,6 +739,7 @@ class LauncherRailTest {
                         onRailTouched = onRailTouched,
                         onRailPreview = onRailPreview,
                         onRailReleased = onRailReleased,
+                        onRailScrubChanged = onRailScrubChanged,
                         homeEditMode = homeEditMode()
                     )
                 }

@@ -63,6 +63,15 @@ class IAppearanceSettingsRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
+    fun `defaults the Hide status bar setting to off`() = databaseTest {
+        val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
+
+        val actualSettings: AppearanceSettings = repository.appearanceSettings.first()
+
+        assertEquals(false, actualSettings.hideStatusBar)
+    }
+
+    @Test
     fun `defaults the Font to the system font`() = databaseTest {
         val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
 
@@ -150,6 +159,16 @@ class IAppearanceSettingsRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
+    fun `stores the Hide status bar setting`() = databaseTest {
+        val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
+
+        repository.setHideStatusBar(true)
+
+        val actualSettings: AppearanceSettings = awaitAppearanceSettings { settings -> settings.hideStatusBar }
+        assertEquals(true, actualSettings.hideStatusBar)
+    }
+
+    @Test
     fun `stores the chosen Font`() = databaseTest {
         val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
 
@@ -225,6 +244,7 @@ class IAppearanceSettingsRepositoryImplTest : InMemoryDatabaseTest() {
                 textColor = TextColor.BLACK,
                 textSize = TextSize(115),
                 iconSize = IconSize.EXTRA_LARGE,
+                hideStatusBar = true,
                 fontId = FontId.SPACE_GROTESK,
                 twoFontMode = true,
                 decorativeFontId = FontId.SPACE_GROTESK

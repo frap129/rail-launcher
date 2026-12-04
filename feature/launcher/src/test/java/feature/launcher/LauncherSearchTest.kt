@@ -787,11 +787,10 @@ class LauncherSearchTest {
                 LocalResolvedAppearance provides createResolvedAppearance()
             ) {
                 LauncherSearch(
-                    search = LauncherUiState.Search(
+                    search = createSearchState(
                         query = query.value,
                         results = inputResults,
                         topResult = inputResults.firstOrNull(),
-                        isShowingSuggestions = false,
                         isBottomAnchored = isBottomAnchored,
                         autoLaunchResult = autoLaunchResult,
                         options = options

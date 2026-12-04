@@ -415,6 +415,25 @@ class SettingsSheetRowsTest {
     }
 
     @Test
+    fun `shows Hide status bar with its summary and reports turning it on`() {
+        assertSwitchRow(
+            title = getString(R.string.hide_status_bar),
+            summary = getString(R.string.hide_status_bar_summary),
+            checked = false,
+            setContent = { onCheckedChange ->
+                setAppearanceContent(hideStatusBar = false, onHideStatusBarChange = onCheckedChange)
+            }
+        )
+    }
+
+    @Test
+    fun `hides Hide status bar until the stored settings load`() {
+        setAppearanceContent(hideStatusBar = null)
+
+        composeRule.onNodeWithText(getString(R.string.hide_status_bar)).assertDoesNotExist()
+    }
+
+    @Test
     fun `shows Material You as the default Accent colour`() {
         setAppearanceContent(accentColor = AccentColor.MaterialYou)
 
@@ -792,6 +811,7 @@ class SettingsSheetRowsTest {
         textColor: TextColor? = TextColor.DEFAULT,
         textSize: TextSize? = TextSize.DEFAULT,
         iconSize: IconSize? = IconSize.DEFAULT,
+        hideStatusBar: Boolean? = false,
         font: ChosenFont? = ChosenFont(fontId = FontId.SYSTEM, isUnavailable = false),
         twoFontMode: Boolean? = false,
         decorativeFont: ChosenFont? = ChosenFont(fontId = FontId.SYSTEM, isUnavailable = false),
@@ -811,6 +831,7 @@ class SettingsSheetRowsTest {
         onTextColorSelected: (TextColor) -> Unit = {},
         onTextSizeChange: (TextSize) -> Unit = {},
         onIconSizeSelected: (IconSize) -> Unit = {},
+        onHideStatusBarChange: (Boolean) -> Unit = {},
         onFontSelected: (FontId) -> Unit = {},
         onTwoFontModeChange: (Boolean) -> Unit = {},
         onDecorativeFontSelected: (FontId) -> Unit = {},
@@ -835,6 +856,7 @@ class SettingsSheetRowsTest {
                 textColor = textColor,
                 textSize = textSize,
                 iconSize = iconSize,
+                hideStatusBar = hideStatusBar,
                 font = font,
                 twoFontMode = twoFontMode,
                 decorativeFont = decorativeFont,
@@ -858,6 +880,7 @@ class SettingsSheetRowsTest {
                     onTextColorSelected = onTextColorSelected,
                     onTextSizeChange = onTextSizeChange,
                     onIconSizeSelected = onIconSizeSelected,
+                    onHideStatusBarChange = onHideStatusBarChange,
                     onFontSelected = onFontSelected,
                     onTwoFontModeChange = onTwoFontModeChange,
                     onDecorativeFontSelected = onDecorativeFontSelected,

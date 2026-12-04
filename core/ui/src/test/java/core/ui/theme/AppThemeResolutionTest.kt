@@ -216,6 +216,20 @@ class AppThemeResolutionTest {
     }
 
     @Test
+    fun `carries the Hide status bar setting`() {
+        val actualAppearance: ResolvedAppearance = resolve(themeMode = ThemeMode.DARK, isSystemDark = false, hideStatusBar = true)
+
+        assertEquals(true, actualAppearance.hideStatusBar)
+    }
+
+    @Test
+    fun `defaults the Hide status bar setting to off`() {
+        val actualAppearance: ResolvedAppearance = resolve(themeMode = ThemeMode.DARK, isSystemDark = false)
+
+        assertEquals(false, actualAppearance.hideStatusBar)
+    }
+
+    @Test
     fun `picks black launcher text for a light wallpaper scheme when hints are unknown`() {
         val actualAppearance: ResolvedAppearance = resolve(themeMode = ThemeMode.SYSTEM, isSystemDark = false)
 
@@ -284,13 +298,15 @@ class AppThemeResolutionTest {
         textColor: TextColor = TextColor.AUTOMATIC,
         textSize: TextSize = TextSize.DEFAULT,
         iconSize: IconSize = IconSize.DEFAULT,
+        hideStatusBar: Boolean = false,
         wallpaperColorHints: Int? = null
     ): ResolvedAppearance = resolveAppearance(
         appearanceSettings = AppearanceSettings(
             themeMode = themeMode,
             textColor = textColor,
             textSize = textSize,
-            iconSize = iconSize
+            iconSize = iconSize,
+            hideStatusBar = hideStatusBar
         ).withAccentColor(accentColor),
         isSystemDark = isSystemDark,
         wallpaperColorHints = wallpaperColorHints,

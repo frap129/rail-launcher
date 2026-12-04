@@ -284,6 +284,10 @@ _Avoid_: Font size, font scale, text scale
 The Appearance setting that chooses how large a Launchable's icon draws: small, default, large or extra large. It scales the icons, row heights and label spacing on Home, in the App List and Search, and in launcher action rows, the Private Space row and its glyph, and sheet titles. Settings lists and the rename preview keep the default Icon size; it defaults to the default size, applies live, and Reset appearance restores it.
 _Avoid_: App icon size, icon scale, icon dimensions
 
+**Hide status bar**:
+The Appearance setting that hides the status bar on Home and the App List, while Search, a Pop-up, a sheet, a picker and Rail Settings keep it. Swiping down from the top edge reveals it briefly through the system transient bars, holding a scroll shows it for two seconds (ADR 0008), and Swipe down still expands the notification shade. It is off by default and Reset appearance turns it off.
+_Avoid_: Immersive mode, fullscreen
+
 **Font**:
 The Appearance setting that chooses the typeface Rail draws its text in: the system font, a Bundled font, or an Imported font. It defaults to the system font and applies live.
 _Avoid_: Typeface, font family (when meaning the setting)
@@ -329,7 +333,7 @@ The wallpaper-derived colour scheme Rail uses while the Accent colour is Materia
 _Avoid_: Dynamic colour, Monet
 
 **Reset appearance**:
-The Appearance settings action that restores the Theme mode, Accent colour, Text colour, Text size, Font, Two-font mode, Decorative font and Icon size to their defaults, while keeping the Icon pack, Custom icons, names, Imported fonts and every other setting on the Appearance screen.
+The Appearance settings action that restores the Theme mode, Accent colour, Text colour, Text size, Font, Two-font mode, Decorative font, Icon size and Hide status bar to their defaults, while keeping the Icon pack, Custom icons, names, Imported fonts and every other setting on the Appearance screen.
 _Avoid_: Reset theme, restore look
 
 **Rotate Home**:

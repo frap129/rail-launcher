@@ -59,11 +59,9 @@ class LauncherContentFocusTest {
         composeRule.row(name = "Alpha").requestFocus()
         composeRule.waitForIdle()
         composeRule.runOnIdle {
-            inputUiState.value = LauncherUiState.AppList.Browsing(
+            inputUiState.value = createAppListBrowsingState(
                 groups = listOf(LaunchableGroup.InitialGroup(label = "B", items = listOf(testSecondApp))),
-                recentlyInstalled = null,
-                lazyListState = LazyListState(firstVisibleItemIndex = 1),
-                isEditingFavorites = false
+                lazyListState = LazyListState(firstVisibleItemIndex = 1)
             )
         }
         composeRule.waitForIdle()

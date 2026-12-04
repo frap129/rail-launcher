@@ -24,6 +24,9 @@ interface IAppearanceSettingsRepository {
     /** Stores the Icon size that scales a Launchable's icon and its row. */
     suspend fun setIconSize(iconSize: IconSize)
 
+    /** Stores whether Rail hides the status bar on Home and the App List. */
+    suspend fun setHideStatusBar(hideStatusBar: Boolean)
+
     /** Stores the Font Rail draws its text in, or the system font. */
     suspend fun setFont(fontId: FontId)
 

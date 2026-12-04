@@ -367,6 +367,20 @@ val MIGRATION_42_43: Migration = object : Migration(42, 43) {
     }
 }
 
+/**
+ * Adds the Hide status bar setting to the Appearance settings, defaulting to off and keeping the
+ * other Appearance settings.
+ */
+val MIGRATION_43_44: Migration = object : Migration(43, 44) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.addColumn(
+            table = AppearanceSettings.TABLE_NAME,
+            column = AppearanceSettings.COLUMN_HIDE_STATUS_BAR,
+            definition = "INTEGER NOT NULL DEFAULT ${AppearanceSettings.BOOLEAN_FALSE_DEFAULT_NAME}"
+        )
+    }
+}
+
 /** Every migration Rail applies, so [core.data.room.AppDatabase] can open any database Rail shipped. */
 val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_11_12,
@@ -400,7 +414,8 @@ val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_39_40,
     MIGRATION_40_41,
     MIGRATION_41_42,
-    MIGRATION_42_43
+    MIGRATION_42_43,
+    MIGRATION_43_44
 )
 
 /** Adds [column] to [table] with [definition], keeping every other column. */

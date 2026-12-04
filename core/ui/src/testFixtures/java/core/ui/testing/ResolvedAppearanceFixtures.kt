@@ -16,12 +16,14 @@ fun createResolvedAppearance(
     decorativeTypography: Typography = typography,
     textColor: TextColor = TextColor.AUTOMATIC,
     launcherTextColor: Color = Color.White,
-    iconMetrics: LaunchableIconMetrics = defaultLaunchableIconMetrics
+    iconMetrics: LaunchableIconMetrics = defaultLaunchableIconMetrics,
+    hideStatusBar: Boolean = false
 ): ResolvedAppearance = ResolvedAppearance(
     colorScheme = colorScheme,
     typography = typography,
     decorativeTypography = decorativeTypography,
     textColor = textColor,
     launcherTextColor = launcherTextColor,
-    iconMetrics = iconMetrics
+    iconMetrics = iconMetrics,
+    hideStatusBar = hideStatusBar
 )

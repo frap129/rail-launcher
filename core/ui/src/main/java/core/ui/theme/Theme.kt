@@ -41,7 +41,8 @@ private const val CONTRAST_BLEND_STEP: Float = 0.1f
 /**
  * What AppTheme provides for one [AppearanceSettings]: the colour scheme, typography, the
  * Header and group marks' typography, the Text colour setting, the launcher text colour it
- * resolves to and the launcher row icon metrics.
+ * resolves to, the launcher row icon metrics and whether Rail hides the status bar on Home and
+ * the App List.
  */
 data class ResolvedAppearance(
     val colorScheme: ColorScheme,
@@ -49,7 +50,8 @@ data class ResolvedAppearance(
     val decorativeTypography: Typography,
     val textColor: TextColor,
     val launcherTextColor: Color,
-    val iconMetrics: LaunchableIconMetrics
+    val iconMetrics: LaunchableIconMetrics,
+    val hideStatusBar: Boolean
 )
 
 /** The resolved appearance AppTheme provides to its content. */
@@ -67,7 +69,8 @@ val LocalResolvedAppearance: ProvidableCompositionLocal<ResolvedAppearance> = st
  * Automatic follows the live wallpaper hints, or the wallpaper scheme's contrast when they are
  * unknown. The Text size scales [typography] and [decorativeTypography] over the system font
  * size; the caller chooses [decorativeTypography] from the resolved Font ids. The Icon size sets
- * the launcher row icon metrics.
+ * the launcher row icon metrics, and the Hide status bar setting carries through so the launcher
+ * can stay clear of the transient bars.
  */
 fun resolveAppearance(
     appearanceSettings: AppearanceSettings,
@@ -105,7 +108,8 @@ fun resolveAppearance(
         decorativeTypography = decorativeTypography.withTextSize(textSize = appearanceSettings.textSize),
         textColor = appearanceSettings.textColor,
         launcherTextColor = launcherTextColor,
-        iconMetrics = resolveLaunchableIconMetrics(iconSize = appearanceSettings.iconSize)
+        iconMetrics = resolveLaunchableIconMetrics(iconSize = appearanceSettings.iconSize),
+        hideStatusBar = appearanceSettings.hideStatusBar
     )
 }
 
