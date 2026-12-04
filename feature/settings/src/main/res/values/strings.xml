@@ -186,6 +186,35 @@
     <string name="backup_creating">Creating backup…</string>
     <string name="backup_saved">Saved %1$s to Downloads</string>
     <string name="backup_failed">Could not create backup</string>
+    <string name="restore_backup">Restore backup</string>
+    <string name="restore_backup_summary">Pick a Backup file to see what it holds</string>
+    <string name="backup_checking">Checking backup…</string>
+    <string name="backup_preview_title">Backup preview</string>
+    <string name="backup_preview_created">Created %1$s</string>
+    <string name="backup_preview_rail_version">Rail version %1$d</string>
+    <string name="backup_preview_counts">%1$s · %2$s · %3$s</string>
+    <string name="backup_preview_warning">Restoring replaces your current setup.</string>
+    <plurals name="backup_preview_favorites">
+        <item quantity="one">%1$d Favorite</item>
+        <item quantity="other">%1$d Favorites</item>
+    </plurals>
+    <plurals name="backup_preview_folders">
+        <item quantity="one">%1$d Folder</item>
+        <item quantity="other">%1$d Folders</item>
+    </plurals>
+    <plurals name="backup_preview_widgets">
+        <item quantity="one">%1$d widget</item>
+        <item quantity="other">%1$d widgets</item>
+    </plurals>
+    <string name="backup_rejected_title">Cannot restore this file</string>
+    <string name="backup_rejected_not_a_backup">This file is not a Rail backup.</string>
+    <string name="backup_rejected_malformed_manifest">This backup is damaged: its Manifest is missing or unreadable.</string>
+    <string name="backup_rejected_made_by_newer_rail">This backup was made by a newer Rail.</string>
+    <string name="backup_rejected_too_old">This backup was made by a Rail version too old to restore.</string>
+    <string name="backup_rejected_unsafe_path">This backup contains an unsafe file path.</string>
+    <string name="backup_rejected_entry_too_large">This backup contains a file that is too large.</string>
+    <string name="backup_rejected_too_large">This backup is too large to restore.</string>
+    <string name="backup_rejected_truncated">This backup is incomplete or damaged.</string>
     <string name="default_launcher_prompt">Default launcher prompt</string>
     <string name="default_launcher_prompt_summary">Ask to make Rail the default Home app</string>
     <string name="replay_onboarding">Replay onboarding</string>

@@ -14,9 +14,12 @@ import core.data.icons.ICON_IMAGES_DIRECTORY
 import core.data.room.AppDatabase
 import core.data.time.IClockSource
 import core.data.widgets.WidgetRecord
+import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import java.time.Instant
 import java.time.ZoneId
@@ -24,6 +27,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -33,13 +37,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 private const val BACKUP_FILE_NAME_PREFIX: String = "rail-backup-"
 private const val BACKUP_FILE_EXTENSION: String = ".rlb"
-private const val BACKUP_MIME_TYPE: String = "application/zip"
 private const val SNAPSHOT_FILE_PREFIX: String = "rail-backup-snapshot-"
 private const val SNAPSHOT_FILE_SUFFIX: String = ".db"
+private const val ENTRY_BUFFER_SIZE: Int = 8 * 1024
+private const val MAX_MANIFEST_SIZE_BYTES: Long = 1024L * 1024L
+private val WINDOWS_DRIVE_PREFIX: Regex = Regex("^[A-Za-z]:")
 private val BACKUP_FILE_NAME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmmss", Locale.ROOT)
 
 class IBackupRepositoryImpl(
@@ -49,7 +56,10 @@ class IBackupRepositoryImpl(
     private val railVersionCode: Long,
     private val scope: CoroutineScope,
     private val dateTimeZone: ZoneId = ZoneId.systemDefault(),
-    private val dispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val maxEntrySizeBytes: Long = BackupArchive.MAX_ENTRY_SIZE_BYTES,
+    private val maxEntryCount: Int = BackupArchive.MAX_ENTRY_COUNT,
+    private val maxTotalSizeBytes: Long = BackupArchive.MAX_TOTAL_SIZE_BYTES
 ) : IBackupRepository {
     private val backupState: MutableStateFlow<BackupState> = MutableStateFlow(BackupState.Idle)
     private val isWriting: AtomicBoolean = AtomicBoolean(false)
@@ -72,6 +82,115 @@ class IBackupRepositoryImpl(
                 isWriting.set(false)
             }
         }
+    }
+
+    override suspend fun previewBackup(uri: Uri): BackupPreviewResult = withContext(dispatcher) {
+        try {
+            context.contentResolver.openInputStream(uri)?.use { input -> readBackupPreview(input = input) }
+                ?: BackupPreviewResult.Rejected(rejection = BackupRejection.NOT_A_BACKUP)
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            Timber.w(exception, "Could not read the Backup file")
+            BackupPreviewResult.Rejected(rejection = BackupRejection.NOT_A_BACKUP)
+        }
+    }
+
+    /** Reads and validates every entry of the archive in [input], without writing anything. */
+    private fun readBackupPreview(input: InputStream): BackupPreviewResult {
+        var hasReadEntry: Boolean = false
+        var manifest: BackupManifest? = null
+        var hasDatabaseEntry: Boolean = false
+        var hasIconsEntry: Boolean = false
+        var hasFontsEntry: Boolean = false
+        var entryCount: Int = 0
+        var totalEntryBytes: Long = 0L
+        try {
+            ZipInputStream(BufferedInputStream(input)).use { zip ->
+                while (true) {
+                    val entry: ZipEntry = zip.nextEntry ?: break
+                    hasReadEntry = true
+                    entryCount++
+                    if (entryCount > maxEntryCount) {
+                        return BackupPreviewResult.Rejected(rejection = BackupRejection.TOO_LARGE)
+                    }
+                    val name: String = entry.name
+                    if (!name.isSafeArchiveEntryName()) {
+                        return BackupPreviewResult.Rejected(rejection = BackupRejection.UNSAFE_PATH)
+                    }
+                    if (!name.isBackupEntry()) {
+                        return BackupPreviewResult.Rejected(rejection = BackupRejection.NOT_A_BACKUP)
+                    }
+                    val entrySizeLimit: Long = if (name == BackupArchive.MANIFEST_ENTRY) {
+                        MAX_MANIFEST_SIZE_BYTES
+                    } else {
+                        maxEntrySizeBytes
+                    }
+                    val remainingTotalSize: Long = maxTotalSizeBytes - totalEntryBytes
+                    val effectiveLimit: Long = minOf(entrySizeLimit, remainingTotalSize)
+                    val rejectedSize: BackupRejection = if (entrySizeLimit <= remainingTotalSize) {
+                        BackupRejection.ENTRY_TOO_LARGE
+                    } else {
+                        BackupRejection.TOO_LARGE
+                    }
+                    if (entry.size > effectiveLimit) {
+                        return BackupPreviewResult.Rejected(rejection = rejectedSize)
+                    }
+                    val content: ByteArrayOutputStream? = if (name == BackupArchive.MANIFEST_ENTRY) {
+                        ByteArrayOutputStream()
+                    } else {
+                        null
+                    }
+                    val bytesRead: Long = zip.copyEntry(output = content, limit = effectiveLimit)
+                        ?: return BackupPreviewResult.Rejected(rejection = rejectedSize)
+                    totalEntryBytes += bytesRead
+                    zip.closeEntry()
+                    if (content != null) {
+                        val parsedManifest: BackupManifest? = content.toByteArray().toString(Charsets.UTF_8)
+                            .let(BackupManifest::fromJson)
+                        if (parsedManifest == null) {
+                            return BackupPreviewResult.Rejected(rejection = BackupRejection.MALFORMED_MANIFEST)
+                        }
+                        if (parsedManifest.formatVersion > BackupManifest.CURRENT_FORMAT_VERSION) {
+                            return BackupPreviewResult.Rejected(rejection = BackupRejection.MADE_BY_NEWER_RAIL)
+                        }
+                        manifest = parsedManifest
+                    }
+                    when (name) {
+                        BackupArchive.DATABASE_ENTRY -> hasDatabaseEntry = true
+                        BackupArchive.ICONS_ENTRY_PREFIX -> hasIconsEntry = true
+                        BackupArchive.FONTS_ENTRY_PREFIX -> hasFontsEntry = true
+                    }
+                }
+            }
+        } catch (exception: IOException) {
+            Timber.w(exception, "Could not read the Backup file's archive")
+            return BackupPreviewResult.Rejected(
+                rejection = if (hasReadEntry) BackupRejection.TRUNCATED else BackupRejection.NOT_A_BACKUP
+            )
+        }
+        return validateBackup(
+            manifest = manifest,
+            hasRequiredEntries = hasDatabaseEntry && hasIconsEntry && hasFontsEntry
+        )
+    }
+
+    /** Validates the archive's Manifest against this Rail and reports what the Backup file holds. */
+    private fun validateBackup(manifest: BackupManifest?, hasRequiredEntries: Boolean): BackupPreviewResult {
+        val backupManifest: BackupManifest = manifest
+            ?: return BackupPreviewResult.Rejected(rejection = BackupRejection.NOT_A_BACKUP)
+        if (!hasRequiredEntries) return BackupPreviewResult.Rejected(rejection = BackupRejection.TRUNCATED)
+        val currentSchemaVersion: Int = database.openHelper.readableDatabase.version
+        if (backupManifest.databaseSchemaVersion > currentSchemaVersion) {
+            return BackupPreviewResult.Rejected(rejection = BackupRejection.MADE_BY_NEWER_RAIL)
+        }
+        if (backupManifest.databaseSchemaVersion < oldestRestorableSchemaVersion(currentSchemaVersion)) {
+            return BackupPreviewResult.Rejected(rejection = BackupRejection.TOO_OLD_TO_RESTORE)
+        }
+        if (backupManifest.formatVersion != BackupManifest.CURRENT_FORMAT_VERSION) {
+            return BackupPreviewResult.Rejected(rejection = BackupRejection.MALFORMED_MANIFEST)
+        }
+        return BackupPreviewResult.Ready(preview = backupManifest.toPreview())
     }
 
     private fun writeBackupFile(): BackupState {
@@ -138,9 +257,11 @@ class IBackupRepositoryImpl(
                 railVersionCode = railVersionCode,
                 databaseSchemaVersion = snapshotDatabase.version,
                 createdAt = createdAt,
-                favoritesCount = snapshotDatabase.countRows(tableName = FavoriteRecord.TABLE_NAME),
-                foldersCount = snapshotDatabase.countRows(tableName = FolderRecord.TABLE_NAME),
-                widgetsCount = snapshotDatabase.countRows(tableName = WidgetRecord.TABLE_NAME)
+                counts = BackupCounts(
+                    favorites = snapshotDatabase.countRows(tableName = FavoriteRecord.TABLE_NAME),
+                    folders = snapshotDatabase.countRows(tableName = FolderRecord.TABLE_NAME),
+                    widgets = snapshotDatabase.countRows(tableName = WidgetRecord.TABLE_NAME)
+                )
             )
         } finally {
             snapshotDatabase.close()
@@ -175,7 +296,7 @@ class IBackupRepositoryImpl(
 
     private fun pendingDownloadValues(displayName: String): ContentValues = ContentValues().apply {
         put(MediaStore.Downloads.DISPLAY_NAME, displayName)
-        put(MediaStore.Downloads.MIME_TYPE, BACKUP_MIME_TYPE)
+        put(MediaStore.Downloads.MIME_TYPE, BackupArchive.MIME_TYPE)
         put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
         put(MediaStore.Downloads.IS_PENDING, 1)
     }
@@ -193,6 +314,35 @@ internal fun SQLiteDatabase.countRows(tableName: String): Int = rawQuery("SELECT
 /** The Downloads name of a Backup file created at [createdAt], including its extension. */
 private fun backupFileName(createdAt: Instant, zoneId: ZoneId): String =
     BACKUP_FILE_NAME_PREFIX + BACKUP_FILE_NAME_FORMATTER.withZone(zoneId).format(createdAt) + BACKUP_FILE_EXTENSION
+
+/** Whether this entry name stays inside the archive instead of escaping it. */
+private fun String.isSafeArchiveEntryName(): Boolean {
+    if (isEmpty() || startsWith('/') || contains('\\')) return false
+    val withoutTrailingSlash: String = removeSuffix("/")
+    if (withoutTrailingSlash.isEmpty()) return false
+    val segments: List<String> = withoutTrailingSlash.split('/')
+    if (segments.any { segment -> segment.isEmpty() || segment == ".." }) return false
+    return !WINDOWS_DRIVE_PREFIX.matches(segments.first())
+}
+
+/** Whether this entry name is a part a Backup file may hold. */
+private fun String.isBackupEntry(): Boolean = this == BackupArchive.MANIFEST_ENTRY ||
+    this == BackupArchive.DATABASE_ENTRY ||
+    startsWith(BackupArchive.ICONS_ENTRY_PREFIX) ||
+    startsWith(BackupArchive.FONTS_ENTRY_PREFIX)
+
+/** Reads this entry to its end, writing at most [limit] bytes to [output]; null once the entry grows past [limit]. */
+private fun ZipInputStream.copyEntry(output: OutputStream?, limit: Long): Long? {
+    val buffer: ByteArray = ByteArray(ENTRY_BUFFER_SIZE)
+    var total: Long = 0L
+    while (true) {
+        val count: Int = read(buffer)
+        if (count < 0) return total
+        total += count
+        if (total > limit) return null
+        output?.write(buffer, 0, count)
+    }
+}
 
 private fun ZipOutputStream.writeEntry(name: String, content: ByteArray) {
     putNextEntry(ZipEntry(name))

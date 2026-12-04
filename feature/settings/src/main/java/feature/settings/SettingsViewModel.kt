@@ -12,6 +12,7 @@ import core.data.appearance.IconSize
 import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
+import core.data.backup.BackupPreviewResult
 import core.data.backup.BackupState
 import core.data.backup.IBackupRepository
 import core.data.fonts.FontImportResult
@@ -44,6 +45,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -194,9 +196,17 @@ class SettingsViewModel(
     val events: Flow<SearchContactsUiEvent> = searchContactsUiEvents.events
 
     private val fontImportFailure: MutableStateFlow<FontImportFailure?> = MutableStateFlow(null)
+    private val backupPreviewResult: MutableStateFlow<BackupPreviewResult?> = MutableStateFlow(null)
+    private val isReadingBackupPreviewState: MutableStateFlow<Boolean> = MutableStateFlow(false)
 
     /** Whether a Backup file is being written, and the last one Advanced created or the failure. */
     val backupState: StateFlow<BackupState> = backupRepository.state
+
+    /** The picked Backup file's preview or rejection, or null before one is picked. */
+    val backupPreview: StateFlow<BackupPreviewResult?> = backupPreviewResult.asStateFlow()
+
+    /** Whether Rail is reading the picked Backup file. */
+    val isReadingBackupPreview: StateFlow<Boolean> = isReadingBackupPreviewState.asStateFlow()
 
     init {
         viewModelScope.launchLogged(message = "Failed to load the Imported fonts") {
@@ -422,6 +432,25 @@ class SettingsViewModel(
 
     /** Writes a Backup file of the stored setup to Downloads, unless one is already being written. */
     fun createBackup() = backupRepository.createBackup()
+
+    /** Reads the Backup file [uri] the user picked, showing its preview or why Rail rejected it. */
+    fun previewBackup(uri: Uri) {
+        backupPreviewResult.value = null
+        isReadingBackupPreviewState.value = true
+        viewModelScope.launchLogged(message = "Failed to read the Backup file") {
+            try {
+                backupPreviewResult.value = backupRepository.previewBackup(uri = uri)
+            } finally {
+                isReadingBackupPreviewState.value = false
+            }
+        }
+    }
+
+    /** Closes the Backup preview. */
+    fun dismissBackupPreview() {
+        backupPreviewResult.value = null
+        isReadingBackupPreviewState.value = false
+    }
 
     /** Persists whether swiping down on Home expands the notification shade. */
     fun setExpandNotificationsOnSwipeDown(enabled: Boolean) = prefsRepo.setExpandNotificationsOnSwipeDown(enabled)

@@ -9,19 +9,23 @@ internal data class BackupManifest(
     val railVersionCode: Long,
     val databaseSchemaVersion: Int,
     val createdAt: Instant,
-    val favoritesCount: Int,
-    val foldersCount: Int,
-    val widgetsCount: Int
+    val counts: BackupCounts
 ) {
     fun toJson(): String = JSONObject()
         .put(KEY_FORMAT_VERSION, formatVersion)
         .put(KEY_RAIL_VERSION_CODE, railVersionCode)
         .put(KEY_DATABASE_SCHEMA_VERSION, databaseSchemaVersion)
         .put(KEY_CREATED_AT, createdAt.toString())
-        .put(KEY_FAVORITES_COUNT, favoritesCount)
-        .put(KEY_FOLDERS_COUNT, foldersCount)
-        .put(KEY_WIDGETS_COUNT, widgetsCount)
+        .put(KEY_FAVORITES_COUNT, counts.favorites)
+        .put(KEY_FOLDERS_COUNT, counts.folders)
+        .put(KEY_WIDGETS_COUNT, counts.widgets)
         .toString()
+
+    fun toPreview(): BackupPreview = BackupPreview(
+        createdAt = createdAt,
+        railVersionCode = railVersionCode,
+        counts = counts
+    )
 
     companion object {
         /** Bump when the archive layout or the Manifest changes in a way an older Rail cannot read. */
@@ -33,5 +37,28 @@ internal data class BackupManifest(
         const val KEY_FAVORITES_COUNT: String = "favorites_count"
         const val KEY_FOLDERS_COUNT: String = "folders_count"
         const val KEY_WIDGETS_COUNT: String = "widgets_count"
+
+        /** Reads a Manifest from [json], or null when it lacks a value or is not valid JSON. */
+        fun fromJson(json: String): BackupManifest? = runCatching {
+            val data: JSONObject = JSONObject(json)
+            BackupManifest(
+                formatVersion = data.getInt(KEY_FORMAT_VERSION),
+                railVersionCode = data.getLong(KEY_RAIL_VERSION_CODE),
+                databaseSchemaVersion = data.getInt(KEY_DATABASE_SCHEMA_VERSION),
+                createdAt = Instant.parse(data.getString(KEY_CREATED_AT)),
+                counts = BackupCounts(
+                    favorites = data.getInt(KEY_FAVORITES_COUNT),
+                    folders = data.getInt(KEY_FOLDERS_COUNT),
+                    widgets = data.getInt(KEY_WIDGETS_COUNT)
+                )
+            ).takeIf { manifest -> manifest.hasValidValues() }
+        }.getOrNull()
     }
 }
+
+/** Whether every value this Manifest reads from a Backup file is one Rail can use. */
+private fun BackupManifest.hasValidValues(): Boolean = formatVersion > 0 &&
+    databaseSchemaVersion > 0 &&
+    counts.favorites >= 0 &&
+    counts.folders >= 0 &&
+    counts.widgets >= 0
