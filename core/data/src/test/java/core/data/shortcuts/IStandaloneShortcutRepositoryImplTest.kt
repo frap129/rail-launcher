@@ -13,9 +13,11 @@ import core.data.popups.IPopupRepository
 import core.data.prefs.HeaderSettings
 import core.data.prefs.HeaderTapSetting
 import core.data.prefs.IPreferencesRepository
+import core.data.profiles.IProfileSource
 import core.data.profiles.ProfileKind
 import core.data.profiles.toProfileToken
 import core.data.room.dao.StandaloneShortcutDao
+import core.data.shortcuts.RestoredShortcutRecord
 import core.data.testing.FIRST_SHORTCUT_ID
 import core.data.testing.InMemoryDatabaseTest
 import core.data.testing.MISSING_WORK_USER_ID
@@ -34,6 +36,7 @@ import core.data.testing.createLoadedLaunchableState
 import core.data.testing.createPopupRepository
 import core.data.testing.createPrivateSpaceStatusMock
 import core.data.testing.createProfileInfo
+import core.data.testing.createProfileSourceMock
 import core.data.testing.createShortcut
 import core.data.testing.createShortcutPinCoordinator
 import core.data.testing.createShortcutSourceMock
@@ -83,6 +86,47 @@ class IStandaloneShortcutRepositoryImplTest : InMemoryDatabaseTest() {
         inputResolution.value = ShortcutResolution(shortcuts = mapOf(inputKey to inputShortcut))
 
         assertEquals(listOf(inputShortcut), repositories.standaloneShortcuts.shortcuts.first())
+    }
+
+    @Test
+    fun `clears the restored mark once the platform resolves the Shortcut`() = databaseTest {
+        val inputResolution: MutableStateFlow<ShortcutResolution> = MutableStateFlow(ShortcutResolution())
+        val mockShortcutSource: IShortcutSource = createShortcutSourceMock(resolution = inputResolution)
+        seedRestoredShortcut()
+        val repositories: StandaloneShortcutRepositories = createRepositories(mockShortcutSource = mockShortcutSource)
+        finishPendingWork()
+        assertEquals(listOf(inputKey.format()), database.getRestoredShortcutDao().observeKeys().first())
+
+        inputResolution.value = ShortcutResolution(
+            shortcuts = mapOf(
+                inputKey to createShortcut(packageName = APP_PACKAGE_NAME, profile = inputProfile, longLabel = "Example site")
+            )
+        )
+        finishPendingWork()
+
+        assertTrue(database.getRestoredShortcutDao().observeKeys().first().isEmpty())
+        assertEquals(listOf("Example site"), repositories.standaloneShortcuts.shortcuts.first().map { shortcut -> shortcut.name })
+    }
+
+    @Test
+    fun `keeps the restored mark while the Shortcut is unresolved or its Profile is Paused`() = databaseTest {
+        val inputResolution: MutableStateFlow<ShortcutResolution> = MutableStateFlow(ShortcutResolution())
+        val mockShortcutSource: IShortcutSource = createShortcutSourceMock(resolution = inputResolution)
+        seedRestoredShortcut()
+        createRepositories(
+            mockShortcutSource = mockShortcutSource,
+            profileSource = createProfileSourceMock(
+                profile = createProfileInfo(userId = PERSONAL_USER_ID, isQuiet = true)
+            )
+        )
+        finishPendingWork()
+
+        assertEquals(listOf(inputKey.format()), database.getRestoredShortcutDao().observeKeys().first())
+    }
+
+    private suspend fun seedRestoredShortcut() {
+        database.getStandaloneShortcutDao().insert(StandaloneShortcutRecord(key = inputKey.format(), addedAt = 1L))
+        database.getRestoredShortcutDao().insertAll(listOf(RestoredShortcutRecord(key = inputKey.format())))
     }
 
     @Test
@@ -454,7 +498,8 @@ class IStandaloneShortcutRepositoryImplTest : InMemoryDatabaseTest() {
         launchableState: MutableStateFlow<LaunchableState> =
             MutableStateFlow(createLoadedLaunchableState(launchables = listOf(inputOwner))),
         standaloneShortcutDao: StandaloneShortcutDao = database.getStandaloneShortcutDao(),
-        preferencesRepository: IPreferencesRepository = createPreferencesRepository()
+        preferencesRepository: IPreferencesRepository = createPreferencesRepository(),
+        profileSource: IProfileSource = createProfileSourceMock(profile = createProfileInfo(userId = PERSONAL_USER_ID))
     ): StandaloneShortcutRepositories {
         val mockLaunchableRepository: ILaunchableRepository = createLaunchableRepositoryMock(state = launchableState)
         val coordinator: IShortcutPinCoordinator = createShortcutPinCoordinator(
@@ -475,7 +520,10 @@ class IStandaloneShortcutRepositoryImplTest : InMemoryDatabaseTest() {
                 headerSettingsDao = database.getHeaderSettingsDao(),
                 preferencesRepository = preferencesRepository,
                 shortcutSource = mockShortcutSource,
-                shortcutPinCoordinator = coordinator
+                shortcutPinCoordinator = coordinator,
+                scope = backgroundScope,
+                restoredShortcutDao = database.getRestoredShortcutDao(),
+                profileSource = profileSource
             ),
             popups = createPopupRepository(
                 popupDao = database.getPopupDao(),

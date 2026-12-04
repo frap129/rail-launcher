@@ -41,6 +41,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -78,7 +79,9 @@ import core.data.shortcuts.ShortcutLaunchable
 import core.ui.R as CoreUiR
 import core.ui.composables.SheetDragHandle
 import core.ui.composables.iconColorFilter
+import core.ui.composables.isUnavailable
 import core.ui.composables.suspendedIconColorFilter
+import core.ui.layout.UNAVAILABLE_ALPHA
 import core.ui.layout.compactIconSize
 import core.ui.layout.minTouchTargetSize
 import core.ui.notifications.NotificationReplyField
@@ -702,10 +705,12 @@ private fun PopupShortcutRow(shortcut: ShortcutLaunchable, onClick: () -> Unit, 
 @Composable
 internal fun PopupItemRow(item: PopupItem, onClick: () -> Unit, onLongClick: () -> Unit) {
     val shortcut: ShortcutLaunchable? = (item as? PopupItem.Shortcut)?.launchable
+    val isUnavailable: Boolean = item.launchable.isUnavailable()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(itemRowHeight)
+            .alpha(if (isUnavailable) UNAVAILABLE_ALPHA else 1f)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = shortcutHorizontalPadding),
         verticalAlignment = Alignment.CenterVertically

@@ -5,6 +5,7 @@ import app.cash.turbine.test
 import core.data.apps.model.App
 import core.data.apps.model.AppProfile
 import core.data.folders.Folder
+import core.data.folders.FolderRecord
 import core.data.icons.model.Icon
 import core.data.launchables.ILaunchableRepository
 import core.data.launchables.LaunchableReadiness
@@ -17,8 +18,10 @@ import core.data.profiles.ProfileKind
 import core.data.profiles.ProfileToken
 import core.data.profiles.toProfileToken
 import core.data.room.dao.PopupDao
+import core.data.room.dao.RestoredShortcutDao
 import core.data.shortcuts.IShortcutPinCoordinator
 import core.data.shortcuts.IShortcutSource
+import core.data.shortcuts.RestoredShortcutRecord
 import core.data.shortcuts.ShortcutKey
 import core.data.shortcuts.ShortcutLaunchable
 import core.data.shortcuts.ShortcutResolution
@@ -122,6 +125,40 @@ class IPopupRepositoryImplTest : InMemoryDatabaseTest() {
         finishPendingWork()
 
         assertEquals(listOf(PopupItemRecord(ownerKey = inputApp.key, itemKey = inputOther.key, position = 1)), allItems())
+    }
+
+    @Test
+    fun `shows a restored Pop-up Shortcut item as a placeholder in its Folder and Pop-up and keeps it`() = databaseTest {
+        val inputFolder: Folder = Folder(folderId = 1L)
+        val inputProfileInfo: ProfileInfo = createProfileInfo(userId = TEST_USER_ID)
+        val inputShortcutKey: ShortcutKey =
+            ShortcutKey(packageName = APP_PACKAGE_NAME, id = FIRST_SHORTCUT_ID, profile = inputProfileInfo.user)
+        database.getFolderDao().insert(FolderRecord(id = inputFolder.folderId))
+        database.getPopupDao().insertItems(
+            listOf(
+                PopupItemRecord(ownerKey = inputFolder.key, itemKey = inputShortcutKey.format(), position = 0),
+                PopupItemRecord(ownerKey = inputOwner.key, itemKey = inputShortcutKey.format(), position = 0)
+            )
+        )
+        database.getRestoredShortcutDao().insertAll(listOf(RestoredShortcutRecord(key = inputShortcutKey.format())))
+        val inputState: LaunchableState = createLoadedLaunchableState(
+            launchables = listOf(inputOwner, inputOtherOwner),
+            folders = listOf(inputFolder),
+            profileUsers = setOf(inputProfileInfo.user)
+        )
+        val repository: IPopupRepositoryImpl = createRepository(
+            popupDao = database.getPopupDao(),
+            mockLaunchableRepository = createLaunchableRepositoryMock(state = MutableStateFlow(inputState)),
+            mockShortcutSource = createShortcutSourceMock(resolution = MutableStateFlow(ShortcutResolution()))
+        )
+        finishPendingWork()
+
+        val actualFolderItem: PopupItem = repository.items(inputFolder.key).first().single()
+        val actualPopupItem: PopupItem = repository.items(inputOwner.key).first().single()
+
+        assertTrue((actualFolderItem as PopupItem.Shortcut).launchable.isPlaceholder)
+        assertTrue((actualPopupItem as PopupItem.Shortcut).launchable.isPlaceholder)
+        assertEquals(2, database.getPopupDao().getAllItems().size)
     }
 
     @Test
@@ -1138,7 +1175,8 @@ class IPopupRepositoryImplTest : InMemoryDatabaseTest() {
         mockShortcutSource: IShortcutSource = createShortcutSourceMock(),
         mockWidgetAreaRepository: IWidgetAreaRepository = createWidgetAreaRepositoryMock(),
         mockAppWidgetHost: IAppWidgetHostSource = createAppWidgetHostMock(),
-        mockShortcutPinCoordinator: IShortcutPinCoordinator = createShortcutPinCoordinatorMock()
+        mockShortcutPinCoordinator: IShortcutPinCoordinator = createShortcutPinCoordinatorMock(),
+        restoredShortcutDao: RestoredShortcutDao = database.getRestoredShortcutDao()
     ): IPopupRepositoryImpl = createPopupRepository(
         popupDao = popupDao,
         launchableRepository = mockLaunchableRepository,
@@ -1146,7 +1184,8 @@ class IPopupRepositoryImplTest : InMemoryDatabaseTest() {
         shortcutSource = mockShortcutSource,
         widgetAreaRepository = mockWidgetAreaRepository,
         appWidgetHost = mockAppWidgetHost,
-        shortcutPinCoordinator = mockShortcutPinCoordinator
+        shortcutPinCoordinator = mockShortcutPinCoordinator,
+        restoredShortcutDao = restoredShortcutDao
     )
 }
 

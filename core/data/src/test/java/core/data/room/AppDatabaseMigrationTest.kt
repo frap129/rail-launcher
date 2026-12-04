@@ -20,6 +20,7 @@ import core.data.prefs.SearchEngine
 import core.data.prefs.Settings
 import core.data.search.SearchHistoryRecord
 import core.data.search.StoppedSuggestionRecord
+import core.data.shortcuts.RestoredShortcutRecord
 import core.data.shortcuts.StandaloneShortcutRecord
 import core.data.testing.TEST_ACCENT_COLOR
 import core.data.testing.TEST_CUSTOM_SEARCH_ENGINE_TEMPLATE
@@ -33,6 +34,7 @@ import core.data.widgets.WidgetRecord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -71,9 +73,12 @@ private const val MIGRATION_25_26_DATABASE_NAME: String = "migration-25-26-test"
 private const val MIGRATION_25_26_DATABASE_VERSION: Int = 25
 private const val ROOM_OPEN_DATABASE_NAME: String = "room-open-migration-test"
 private const val NEEDS_CONFIGURATION_DATABASE_NAME: String = "needs-configuration-migration-test"
+private const val RESTORED_DATABASE_NAME: String = "restored-migration-test"
+private const val RESTORED_DATABASE_VERSION: Int = 46
 private const val FIRST_FOLDER_ID: Long = 1L
 private const val SECOND_FOLDER_ID: Long = 2L
 private const val FAVORITE_KEY: String = "com.example.app/.MainActivity_UserHandle{0}"
+private const val STANDALONE_SHORTCUT_KEY: String = "shortcut:com.example.app:action:UserHandle{0}"
 
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [TEST_SDK])
@@ -1278,6 +1283,37 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
+    fun `adds the restored Shortcut mark table and keeps the Standalone shortcuts`() {
+        withDatabase(
+            name = RESTORED_DATABASE_NAME,
+            version = RESTORED_DATABASE_VERSION,
+            createTables = { db ->
+                db.execSQL(
+                    "CREATE TABLE ${StandaloneShortcutRecord.TABLE_NAME} " +
+                        "(key TEXT NOT NULL, added_at INTEGER NOT NULL, PRIMARY KEY(key))"
+                )
+                db.execSQL(
+                    "INSERT INTO ${StandaloneShortcutRecord.TABLE_NAME} (key, added_at) VALUES ('$STANDALONE_SHORTCUT_KEY', 1)"
+                )
+            }
+        ) { db ->
+            MIGRATION_46_47.migrate(db)
+
+            assertEquals(
+                listOf("key"),
+                db.columnNames(table = RestoredShortcutRecord.TABLE_NAME)
+            )
+            assertTrue(db.keys(table = RestoredShortcutRecord.TABLE_NAME).isEmpty())
+            assertEquals(listOf(STANDALONE_SHORTCUT_KEY), db.keys(table = StandaloneShortcutRecord.TABLE_NAME))
+        }
+    }
+
+    @Test
+    fun `opens a version 46 database with Room after adding the restored Shortcut mark table`() {
+        assertOpensAfterMigration(version = 46)
+    }
+
+    @Test
     fun `opens a main database with Room after migrating it to the current version`() {
         assertOpensAfterMigration(version = SEARCH_ENTRIES_DATABASE_VERSION)
     }
@@ -1593,8 +1629,11 @@ private fun SupportSQLiteDatabase.columnNames(table: String): List<String> = tab
 private fun SupportSQLiteDatabase.tableColumn(table: String, name: String): TableColumn =
     tableColumns(table = table).single { column -> column.name == name }
 
-private fun SupportSQLiteDatabase.favoriteKeys(): List<String> =
-    query("SELECT key FROM ${FavoriteRecord.TABLE_NAME} ORDER BY position").use { cursor ->
+private fun SupportSQLiteDatabase.favoriteKeys(): List<String> = keys(table = FavoriteRecord.TABLE_NAME, orderBy = "position")
+
+private fun SupportSQLiteDatabase.keys(table: String, orderBy: String? = null): List<String> {
+    val orderClause: String = orderBy?.let { column -> " ORDER BY $column" }.orEmpty()
+    return query("SELECT key FROM $table$orderClause").use { cursor ->
         cursor.moveToFirst()
         buildList {
             while (!cursor.isAfterLast) {
@@ -1603,6 +1642,7 @@ private fun SupportSQLiteDatabase.favoriteKeys(): List<String> =
             }
         }
     }
+}
 
 private fun SupportSQLiteDatabase.folderIds(): List<Long> = query("SELECT id FROM ${FolderRecord.TABLE_NAME} ORDER BY id").use { cursor ->
     cursor.moveToFirst()

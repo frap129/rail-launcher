@@ -19,8 +19,8 @@ data class ShortcutLaunchable(
     val shortLabel: String,
     val longLabel: String,
     val isEnabled: Boolean = true,
-    /** Whether this is a placeholder for a stored Shortcut a Paused Profile cannot resolve yet. */
-    val isPlaceholder: Boolean = false,
+    /** Whether this is a placeholder for a stored Shortcut the platform cannot resolve yet. */
+    override val isPlaceholder: Boolean = false,
     val profileInfo: ProfileInfo? = null,
     override val defaultName: String = longLabel.ifBlank { shortLabel },
     override val name: String = defaultName,
@@ -71,3 +71,13 @@ fun ShortcutInfo.toShortcutLaunchable(owner: AppProfile): ShortcutLaunchable {
         isEnabled = isEnabled
     )
 }
+
+/** The placeholder Rail keeps for this stored Shortcut until the platform resolves it. */
+fun ShortcutKey.toPlaceholderShortcut(): ShortcutLaunchable = ShortcutLaunchable(
+    packageName = packageName,
+    shortcutId = id,
+    profile = profile,
+    shortLabel = packageName,
+    longLabel = packageName,
+    isPlaceholder = true
+)

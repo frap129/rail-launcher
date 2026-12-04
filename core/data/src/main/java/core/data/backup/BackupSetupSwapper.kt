@@ -7,6 +7,7 @@ import androidx.room.RoomDatabase
 import core.data.fonts.FONT_TEMP_FILE_SUFFIX
 import core.data.room.APP_DATABASE_MIGRATIONS
 import core.data.room.AppDatabase
+import core.data.shortcuts.markAllRestored
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -60,6 +61,11 @@ internal class BackupSetupSwapper(
             // App Widget ids are the backup host's and never valid here; rebinding hands out new ones.
             stagedDatabase.getWidgetAreaDao().clearAppWidgetIds()
             stagedDatabase.getPendingAppWidgetDao().deleteAll()
+            // A restored Shortcut this device cannot resolve shows as a Shortcut placeholder.
+            stagedDatabase.getRestoredShortcutDao().markAllRestored(
+                standaloneShortcutDao = stagedDatabase.getStandaloneShortcutDao(),
+                popupDao = stagedDatabase.getPopupDao()
+            )
         } finally {
             stagedDatabase.close()
         }

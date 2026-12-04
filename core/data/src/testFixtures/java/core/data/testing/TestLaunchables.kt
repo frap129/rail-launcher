@@ -1,6 +1,7 @@
 package core.data.testing
 
 import android.content.ComponentName
+import android.os.UserHandle
 import core.data.apps.model.App
 import core.data.icons.model.Icon
 import core.data.launchables.LaunchableReadiness
@@ -99,14 +100,16 @@ fun createLaunchableState(
     readiness: LaunchableReadiness = LaunchableReadiness.AppListReady,
     keptKeys: Set<ProfileToken> = emptySet(),
     retainedKeys: Set<String> = emptySet(),
-    hiddenKeys: Set<String> = emptySet()
+    hiddenKeys: Set<String> = emptySet(),
+    profileUsers: Set<UserHandle> = emptySet()
 ): LaunchableState = LaunchableState(
     groups = groups,
     launchables = groups.filterIsInstance<LaunchableGroup.Listed>().flatMap { group -> group.items } + folders,
     readiness = readiness,
     keptKeys = keptKeys,
     retainedKeys = retainedKeys,
-    hiddenKeys = hiddenKeys
+    hiddenKeys = hiddenKeys,
+    profileUsers = profileUsers
 )
 
 /** A Launchable State holding [launchables] in one Initial group, plus [folders]. */
@@ -117,12 +120,14 @@ fun createLoadedLaunchableState(
     readiness: LaunchableReadiness = LaunchableReadiness.AppListReady,
     keptKeys: Set<ProfileToken> = emptySet(),
     retainedKeys: Set<String> = emptySet(),
-    hiddenKeys: Set<String> = emptySet()
+    hiddenKeys: Set<String> = emptySet(),
+    profileUsers: Set<UserHandle> = emptySet()
 ): LaunchableState = createLaunchableState(
     groups = listOf(LaunchableGroup.InitialGroup(label = label, items = launchables)),
     folders = folders,
     readiness = readiness,
     keptKeys = keptKeys,
     retainedKeys = retainedKeys,
-    hiddenKeys = hiddenKeys
+    hiddenKeys = hiddenKeys,
+    profileUsers = profileUsers
 )

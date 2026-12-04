@@ -6,6 +6,7 @@ import core.data.launchables.ILaunchableRepository
 import core.data.popups.IPopupRepositoryImpl
 import core.data.profiles.IPrivateSpaceStatus
 import core.data.room.dao.PopupDao
+import core.data.room.dao.RestoredShortcutDao
 import core.data.shortcuts.IPopupShortcutPinSourceImpl
 import core.data.shortcuts.IShortcutPinCoordinator
 import core.data.shortcuts.IShortcutSource
@@ -29,9 +30,14 @@ fun createPopupRepository(
         scope = scope,
         shortcutSource = shortcutSource,
         pinSources = listOf(IPopupShortcutPinSourceImpl(popupDao = popupDao))
-    )
+    ),
+    restoredShortcutDao: RestoredShortcutDao = createRestoredShortcutDaoMock()
 ): IPopupRepositoryImpl {
-    val storedKeyClassifier = createStoredKeyClassifier(launchableRepository = launchableRepository, shortcutSource = shortcutSource)
+    val storedKeyClassifier = createStoredKeyClassifier(
+        launchableRepository = launchableRepository,
+        shortcutSource = shortcutSource,
+        restoredShortcutDao = restoredShortcutDao
+    )
     val popupRepository: IPopupRepositoryImpl = IPopupRepositoryImpl(
         popupDao = popupDao,
         launchableRepository = launchableRepository,

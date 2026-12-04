@@ -86,6 +86,18 @@ confirming the preview replaces the current setup:
   existing Reconfigure action. Widgets whose Profile or provider is missing are
   removed by the existing gone-provider cleanup, the same rule as a bound
   Widget; Profile serials are never remapped.
+- Every Shortcut key stored by a Standalone shortcut or a Pop-up item is
+  recorded as restored in one `restored_shortcuts` table. After the swap a marked Shortcut whose
+  Profile Rail still sees shows normally when the platform resolves it and loses
+  the mark. One it cannot resolve shows as a Shortcut placeholder in its
+  Favorite, Folder and Pop-up places, under its Package representative's name
+  or its package name when the package has no representative. A Standalone
+  shortcut placeholder is removed with Remove shortcut in the App List or its
+  Favorite; a placeholder in a Folder or Pop-up is removed with Remove from
+  Pop-up. Pinning or adding the Shortcut again replaces it. A marked key whose
+  Profile is gone is removed by the existing stale-key cleanup, as any restored
+  key is. Clearing the mark as soon as the Shortcut resolves keeps a later
+  uninstall an ordinary stale key.
 - Only then does the swap run. Rail writes a journal in its no-backup storage
   recording that the swap is prepared. The live icons and fonts directories are
   moved aside, into no-backup storage, and the staged ones moved in; then the
@@ -126,6 +138,10 @@ fonts exclusion continues to protect Auto Backup's per-app quota.
   completed and its restored App Widgets rebound at startup. A Widget whose
   provider cannot be bound stays a Needs binding placeholder until the user
   allows widgets.
+- A restored Shortcut in a Profile Rail still sees stays a Shortcut
+  placeholder in every place its key is used until it resolves, or the user
+  removes it with Remove shortcut or Remove from Pop-up. One whose Profile is
+  gone is removed by stale-key cleanup.
 - The swap is crash-safe: the journal and startup recovery leave the database,
   icons and fonts all from the old setup or all from the Backup file.
 - Android Auto Backup remains the automatic path, and ADR 0005's Last-known App

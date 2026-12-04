@@ -108,6 +108,7 @@ import core.data.room.dao.MediaPlayerSettingsDao
 import core.data.room.dao.PackIconDao
 import core.data.room.dao.PendingAppWidgetDao
 import core.data.room.dao.PopupDao
+import core.data.room.dao.RestoredShortcutDao
 import core.data.room.dao.SearchHistoryDao
 import core.data.room.dao.SettingsDao
 import core.data.room.dao.StandaloneShortcutDao
@@ -290,6 +291,7 @@ class MainApplication :
      * @property daoModule Koin Module for the Application object
      */
     private val daoModule = module {
+        single<RestoredShortcutDao> { database.getRestoredShortcutDao() }
         single<CustomIconPackDao> { database.getCachedIconPackDao() }
         single<PackIconDao> { database.getPackIconDao() }
         single<LaunchableCustomizationDao> { database.getLaunchableCustomizationDao() }
@@ -371,10 +373,19 @@ class MainApplication :
             IShortcutSourceImpl(context = androidContext(), shortcutListener = get(), homeRoleSource = get())
         }
         single<IStoredKeyClassifier> {
-            IStoredKeyClassifierImpl(launchableRepository = get(), shortcutSource = get())
+            IStoredKeyClassifierImpl(
+                launchableRepository = get(),
+                shortcutSource = get(),
+                restoredShortcutDao = get()
+            )
         }
         single<IStandaloneShortcutSource> {
-            IStandaloneShortcutSourceImpl(standaloneShortcutDao = get(), shortcutSource = get(), profileSource = get())
+            IStandaloneShortcutSourceImpl(
+                standaloneShortcutDao = get(),
+                restoredShortcutDao = get(),
+                shortcutSource = get(),
+                profileSource = get()
+            )
         }
         single<ILaunchableRepository> {
             ILaunchableRepositoryImpl(
@@ -429,10 +440,14 @@ class MainApplication :
             IStandaloneShortcutRepositoryImpl(
                 source = get(),
                 standaloneShortcutDao = get(),
+                restoredShortcutDao = get(),
                 favoriteDao = get(),
                 headerSettingsDao = get(),
                 preferencesRepository = get(),
-                shortcutPinCoordinator = get()
+                shortcutSource = get(),
+                profileSource = get(),
+                shortcutPinCoordinator = get(),
+                scope = get(named(APP_SCOPE_QUALIFIER))
             )
         }
         single<IPinShortcutNotifier> { IPinShortcutNotifierImpl(androidContext()) }
