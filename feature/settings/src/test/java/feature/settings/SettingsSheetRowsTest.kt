@@ -1,6 +1,7 @@
 package feature.settings
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import core.data.appearance.AccentColor
+import core.data.appearance.DimLevel
 import core.data.appearance.FontId
 import core.data.appearance.IconSize
 import core.data.appearance.TextColor
@@ -51,6 +53,8 @@ import core.ui.composables.SHEET_TITLE_ICON_TEST_TAG
 import core.ui.composables.assertSheetRowsPaintSheetColor
 import core.ui.composables.assertSheetTitleMatchesRowContent
 import core.ui.composables.getString
+import core.ui.testing.createResolvedAppearance
+import core.ui.theme.LocalResolvedAppearance
 import core.util.RECENT_INSTALL_WINDOW_DAYS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -353,7 +357,7 @@ class SettingsSheetRowsTest {
     @Test
     fun `shows the stored Text size with its percentage and announces it`() {
         setAppearanceContent(textSize = TextSize(130))
-        val expectedValue: String = getString(R.string.text_size_value, 130)
+        val expectedValue: String = getString(R.string.percent_value, 130)
 
         composeRule.showSettingsLabel(getString(R.string.text_size))
         composeRule.onNodeWithText(expectedValue).assertIsDisplayed()
@@ -431,6 +435,40 @@ class SettingsSheetRowsTest {
         setAppearanceContent(hideStatusBar = null)
 
         composeRule.onNodeWithText(getString(R.string.hide_status_bar)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `shows the stored Dim level with its percentage and announces it`() {
+        setAppearanceContent(dimLevel = DimLevel(60))
+        val expectedValue: String = getString(R.string.percent_value, 60)
+
+        composeRule.showSettingsLabel(getString(R.string.dim_wallpaper))
+        composeRule.onNodeWithText(expectedValue).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(getString(R.string.dim_wallpaper))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expectedValue))
+    }
+
+    @Test
+    fun `reports the chosen Dim level`() {
+        val expectedDimLevel: DimLevel = DimLevel(60)
+        var actualDimLevel: DimLevel? = null
+        setAppearanceContent(
+            dimLevel = DimLevel.DEFAULT,
+            onDimLevelChange = { dimLevel -> actualDimLevel = dimLevel }
+        )
+
+        composeRule.showSettingsLabel(getString(R.string.dim_wallpaper))
+        composeRule.onNodeWithContentDescription(getString(R.string.dim_wallpaper))
+            .performSemanticsAction(SemanticsActions.SetProgress) { setProgress -> setProgress(60f) }
+
+        composeRule.runOnIdle { assertEquals(expectedDimLevel, actualDimLevel) }
+    }
+
+    @Test
+    fun `hides the Dim level until the stored settings load`() {
+        setAppearanceContent(dimLevel = null)
+
+        composeRule.onNodeWithText(getString(R.string.dim_wallpaper)).assertDoesNotExist()
     }
 
     @Test
@@ -812,6 +850,7 @@ class SettingsSheetRowsTest {
         textSize: TextSize? = TextSize.DEFAULT,
         iconSize: IconSize? = IconSize.DEFAULT,
         hideStatusBar: Boolean? = false,
+        dimLevel: DimLevel? = DimLevel.DEFAULT,
         font: ChosenFont? = ChosenFont(fontId = FontId.SYSTEM, isUnavailable = false),
         twoFontMode: Boolean? = false,
         decorativeFont: ChosenFont? = ChosenFont(fontId = FontId.SYSTEM, isUnavailable = false),
@@ -832,6 +871,7 @@ class SettingsSheetRowsTest {
         onTextSizeChange: (TextSize) -> Unit = {},
         onIconSizeSelected: (IconSize) -> Unit = {},
         onHideStatusBarChange: (Boolean) -> Unit = {},
+        onDimLevelChange: (DimLevel) -> Unit = {},
         onFontSelected: (FontId) -> Unit = {},
         onTwoFontModeChange: (Boolean) -> Unit = {},
         onDecorativeFontSelected: (FontId) -> Unit = {},
@@ -849,58 +889,62 @@ class SettingsSheetRowsTest {
         onResetStoppedSuggestions: () -> Unit = {}
     ) {
         composeRule.setContent {
-            SettingsAppearanceScreen(
-                iconPacks = setOf(IconPack.SystemIconPack),
-                selectedIconPack = IconPack.SystemIconPack,
-                themeMode = themeMode,
-                textColor = textColor,
-                textSize = textSize,
-                iconSize = iconSize,
-                hideStatusBar = hideStatusBar,
-                font = font,
-                twoFontMode = twoFontMode,
-                decorativeFont = decorativeFont,
-                importedFonts = importedFonts,
-                fontImportFailure = fontImportFailure,
-                accentColor = accentColor,
-                railSide = RailSide.DEFAULT,
-                scrubEdges = ScrubEdges.DEFAULT,
-                appListOrder = appListOrder,
-                rankFoldersByUse = rankFoldersByUse,
-                showRecentlyInstalled = showRecentlyInstalled,
-                railHaptics = railHaptics,
-                showRail = showRail,
-                suggestOftenUsedApps = suggestOftenUsedApps,
-                rotateHome = rotateHome,
-                smallestScreenWidthDp = smallestScreenWidthDp,
-                hasStoppedSuggestions = hasStoppedSuggestions,
-                actions = SettingsAppearanceActions(
-                    onIconPackSelected = {},
-                    onThemeModeSelected = onThemeModeSelected,
-                    onTextColorSelected = onTextColorSelected,
-                    onTextSizeChange = onTextSizeChange,
-                    onIconSizeSelected = onIconSizeSelected,
-                    onHideStatusBarChange = onHideStatusBarChange,
-                    onFontSelected = onFontSelected,
-                    onTwoFontModeChange = onTwoFontModeChange,
-                    onDecorativeFontSelected = onDecorativeFontSelected,
-                    onImportFont = {},
-                    onRemoveImportedFont = onRemoveImportedFont,
-                    onAccentColorSelected = onAccentColorSelected,
-                    onResetAppearance = onResetAppearance,
-                    onResetCustomIcons = onResetCustomIcons,
-                    onAppListOrderSelected = onAppListOrderSelected,
-                    onRankFoldersByUseChange = onRankFoldersByUseChange,
-                    onShowRecentlyInstalledChange = onShowRecentlyInstalledChange,
-                    onRailHapticsChange = onRailHapticsChange,
-                    onShowRailChange = onShowRailChange,
-                    onSuggestOftenUsedAppsChange = onSuggestOftenUsedAppsChange,
-                    onRotateHomeChange = onRotateHomeChange,
-                    onResetStoppedSuggestions = onResetStoppedSuggestions,
-                    onRailSideSelected = {},
-                    onScrubEdgesSelected = {}
+            CompositionLocalProvider(LocalResolvedAppearance provides createResolvedAppearance()) {
+                SettingsAppearanceScreen(
+                    iconPacks = setOf(IconPack.SystemIconPack),
+                    selectedIconPack = IconPack.SystemIconPack,
+                    themeMode = themeMode,
+                    textColor = textColor,
+                    textSize = textSize,
+                    iconSize = iconSize,
+                    hideStatusBar = hideStatusBar,
+                    dimLevel = dimLevel,
+                    font = font,
+                    twoFontMode = twoFontMode,
+                    decorativeFont = decorativeFont,
+                    importedFonts = importedFonts,
+                    fontImportFailure = fontImportFailure,
+                    accentColor = accentColor,
+                    railSide = RailSide.DEFAULT,
+                    scrubEdges = ScrubEdges.DEFAULT,
+                    appListOrder = appListOrder,
+                    rankFoldersByUse = rankFoldersByUse,
+                    showRecentlyInstalled = showRecentlyInstalled,
+                    railHaptics = railHaptics,
+                    showRail = showRail,
+                    suggestOftenUsedApps = suggestOftenUsedApps,
+                    rotateHome = rotateHome,
+                    smallestScreenWidthDp = smallestScreenWidthDp,
+                    hasStoppedSuggestions = hasStoppedSuggestions,
+                    actions = SettingsAppearanceActions(
+                        onIconPackSelected = {},
+                        onThemeModeSelected = onThemeModeSelected,
+                        onTextColorSelected = onTextColorSelected,
+                        onTextSizeChange = onTextSizeChange,
+                        onIconSizeSelected = onIconSizeSelected,
+                        onHideStatusBarChange = onHideStatusBarChange,
+                        onDimLevelChange = onDimLevelChange,
+                        onFontSelected = onFontSelected,
+                        onTwoFontModeChange = onTwoFontModeChange,
+                        onDecorativeFontSelected = onDecorativeFontSelected,
+                        onImportFont = {},
+                        onRemoveImportedFont = onRemoveImportedFont,
+                        onAccentColorSelected = onAccentColorSelected,
+                        onResetAppearance = onResetAppearance,
+                        onResetCustomIcons = onResetCustomIcons,
+                        onAppListOrderSelected = onAppListOrderSelected,
+                        onRankFoldersByUseChange = onRankFoldersByUseChange,
+                        onShowRecentlyInstalledChange = onShowRecentlyInstalledChange,
+                        onRailHapticsChange = onRailHapticsChange,
+                        onShowRailChange = onShowRailChange,
+                        onSuggestOftenUsedAppsChange = onSuggestOftenUsedAppsChange,
+                        onRotateHomeChange = onRotateHomeChange,
+                        onResetStoppedSuggestions = onResetStoppedSuggestions,
+                        onRailSideSelected = {},
+                        onScrubEdgesSelected = {}
+                    )
                 )
-            )
+            }
         }
     }
 

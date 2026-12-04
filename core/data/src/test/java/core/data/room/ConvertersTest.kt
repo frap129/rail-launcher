@@ -2,6 +2,7 @@ package core.data.room
 
 import core.data.appearance.AccentColor
 import core.data.appearance.AccentColorPalette
+import core.data.appearance.DimLevel
 import core.data.appearance.IconSize
 import core.data.appearance.TextColor
 import core.data.appearance.TextSize
@@ -162,6 +163,15 @@ class ConvertersTest {
         assertEquals(inputTextSize, converters.fromIntToTextSize(converters.fromTextSizeToInt(inputTextSize)))
         assertEquals(TextSize(85), converters.fromIntToTextSize(50))
         assertEquals(TextSize(130), converters.fromIntToTextSize(200))
+    }
+
+    @Test
+    fun `round trips Dim levels and coerces a corrupt stored percentage`() {
+        val inputDimLevel: DimLevel = DimLevel(40)
+
+        assertEquals(inputDimLevel, converters.fromIntToDimLevel(converters.fromDimLevelToInt(inputDimLevel)))
+        assertEquals(DimLevel(0), converters.fromIntToDimLevel(-20))
+        assertEquals(DimLevel(60), converters.fromIntToDimLevel(200))
     }
 
     @Test

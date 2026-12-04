@@ -9,18 +9,18 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.core.app.TaskStackBuilder
 import androidx.lifecycle.lifecycleScope
-import core.data.appearance.IAppearanceSettingsRepository
 import core.data.homerole.IHomeRoleSource
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.Settings
 import core.data.profiles.IProfileSource
+import core.data.runContained
 import core.ui.layout.resolveRequestedOrientation
 import core.ui.model.data.LAUNCHER_SCHEME
-import core.ui.model.data.LauncherSystemBars
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
+import org.koin.core.parameter.parametersOf
 
 /** The saved-state key of the latest stored Rotate Home choice. */
 private const val ROTATE_HOME_STATE_KEY: String = "rotateHome"
@@ -29,19 +29,13 @@ open class TemplateActivity : ComponentActivity() {
     private val homeRoleSource: IHomeRoleSource by inject()
     private val profileSource: IProfileSource by inject()
     private val preferencesRepository: IPreferencesRepository by inject()
-    private val appearanceSettingsRepository: IAppearanceSettingsRepository by inject()
-    private val launcherSystemBars: LauncherSystemBars by inject()
     private var rotateHome: Boolean? = null
 
     /** Owns the status bar visibility and follows the settings the window depends on. */
-    protected val statusBarController: IStatusBarController by lazy {
-        IStatusBarControllerImpl(
-            windowStatusBar = IWindowStatusBarImpl(window = window),
-            appearanceSettingsRepository = appearanceSettingsRepository,
-            launcherSystemBars = launcherSystemBars,
-            coroutineScope = lifecycleScope
-        )
-    }
+    protected val statusBarController: IStatusBarController by inject { parametersOf(window, lifecycleScope) }
+
+    /** The Dim wallpaper state the system bar icon tone follows. */
+    protected val dimWallpaperState: IDimWallpaperState by inject()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         if (savedInstanceState != null && savedInstanceState.containsKey(ROTATE_HOME_STATE_KEY)) {
@@ -51,7 +45,11 @@ open class TemplateActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         observeRotateHome()
         statusBarController.start()
+        observeDimWallpaper()
     }
+
+    /** Called when the system bar icon tone may need recomputing, as the Dim wallpaper state changes. */
+    protected open fun onSystemBarIconToneChange() = Unit
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
@@ -79,6 +77,16 @@ open class TemplateActivity : ComponentActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             statusBarController.applyVisibility()
+        }
+    }
+
+    private fun observeDimWallpaper() {
+        lifecycleScope.launch {
+            dimWallpaperState.dimWallpaper.collect {
+                runContained(message = "Failed to follow the Dim wallpaper state for the system bar icons") {
+                    onSystemBarIconToneChange()
+                }
+            }
         }
     }
 

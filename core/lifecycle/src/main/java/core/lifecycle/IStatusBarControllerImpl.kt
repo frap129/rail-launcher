@@ -1,5 +1,6 @@
 package core.lifecycle
 
+import core.data.appearance.AppearanceSettings
 import core.data.appearance.IAppearanceSettingsRepository
 import core.data.runContained
 import core.ui.model.data.LauncherSystemBars
@@ -25,12 +26,12 @@ class IStatusBarControllerImpl(
     private var revealJob: Job? = null
 
     override fun start() {
-        coroutineScope.launchLogged(message = "Failed to follow the Hide status bar setting") {
+        coroutineScope.launchLogged(message = "Failed to follow the Appearance settings for the status bar") {
             appearanceSettingsRepository.appearanceSettings
-                .map { settings -> settings.hideStatusBar }
+                .map { settings: AppearanceSettings -> settings.hideStatusBar }
                 .distinctUntilChanged()
                 .collect { storedHideStatusBar: Boolean ->
-                    runContained(message = "Failed to apply the Hide status bar setting to the status bar") {
+                    runContained(message = "Failed to apply the Hide status bar setting") {
                         hideStatusBar = storedHideStatusBar
                         applyVisibility()
                     }

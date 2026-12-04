@@ -191,11 +191,18 @@ fun LauncherScreen(
     val resolvedAppearance: ResolvedAppearance = LocalResolvedAppearance.current
     val hideStatusBar: Boolean = resolvedAppearance.hideStatusBar
     val isHomeOrAppListShown: Boolean = isHomeOrAppListShown(uiState = uiState, isPopupOpen = isPopupOpen)
+    val isDimmedSurfaceShown: Boolean = uiState.drawsWallpaperScrim()
     LaunchedEffect(launcherSystemBars, isHomeOrAppListShown) {
         launcherSystemBars.setHomeOrAppListShown(isHomeOrAppListShown = isHomeOrAppListShown)
     }
+    LaunchedEffect(launcherSystemBars, isDimmedSurfaceShown) {
+        launcherSystemBars.setDimmedSurfaceShown(isDimmedSurfaceShown = isDimmedSurfaceShown)
+    }
     DisposableEffect(launcherSystemBars) {
-        onDispose { launcherSystemBars.setHomeOrAppListShown(isHomeOrAppListShown = false) }
+        onDispose {
+            launcherSystemBars.setHomeOrAppListShown(isHomeOrAppListShown = false)
+            launcherSystemBars.setDimmedSurfaceShown(isDimmedSurfaceShown = false)
+        }
     }
     val pausedLaunchable: Launchable? by viewModel.pausedPrompt.collectAsState()
     val railItems: List<GroupMark> by viewModel.railItems.collectAsState()
@@ -529,7 +536,7 @@ fun LauncherScreen(
             onRequestHomeRole = onRequestHomeRole,
             modifier = Modifier.fillMaxSize()
         )
-        ProvideLauncherTextColor {
+        ProvideLauncherTextColor(isDimmed = isDimmedSurfaceShown) {
             LauncherRail(
                 railItems = railItems,
                 uiState = { viewModel.uiState.value },

@@ -1,7 +1,9 @@
 package dev.maples.rail
 
 import android.app.WallpaperColors
+import core.data.appearance.DimLevel
 import core.data.appearance.TextColor
+import core.lifecycle.DimWallpaper
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,10 +21,87 @@ class SystemBarIconContrastTest {
             isSurfaceDark = inputIsSurfaceDark,
             textColor = TextColor.AUTOMATIC,
             wallpaperColorHints = inputColorHints,
-            isNightMode = inputIsNightMode
+            isNightMode = inputIsNightMode,
+            dimWallpaper = DimWallpaper(dimLevel = DimLevel.DEFAULT, isDimmedSurfaceShown = false)
         )
 
         assertTrue(actualUseDarkIcons)
+    }
+
+    @Test
+    fun `uses light icons over a light wallpaper while the App List is dimmed`() {
+        val inputIsWallpaperBacked: Boolean = true
+        val inputIsSurfaceDark: Boolean = false
+        val inputColorHints: Int = WallpaperColors.HINT_SUPPORTS_DARK_TEXT
+        val inputIsNightMode: Boolean = true
+
+        val actualUseDarkIcons: Boolean = shouldUseDarkSystemBarIcons(
+            isWallpaperBacked = inputIsWallpaperBacked,
+            isSurfaceDark = inputIsSurfaceDark,
+            textColor = TextColor.AUTOMATIC,
+            wallpaperColorHints = inputColorHints,
+            isNightMode = inputIsNightMode,
+            dimWallpaper = DimWallpaper(dimLevel = DimLevel(60), isDimmedSurfaceShown = true)
+        )
+
+        assertFalse(actualUseDarkIcons)
+    }
+
+    @Test
+    fun `uses dark icons over a light wallpaper on Home under a strong Dim level`() {
+        val inputIsWallpaperBacked: Boolean = true
+        val inputIsSurfaceDark: Boolean = false
+        val inputColorHints: Int = WallpaperColors.HINT_SUPPORTS_DARK_TEXT
+        val inputIsNightMode: Boolean = true
+
+        val actualUseDarkIcons: Boolean = shouldUseDarkSystemBarIcons(
+            isWallpaperBacked = inputIsWallpaperBacked,
+            isSurfaceDark = inputIsSurfaceDark,
+            textColor = TextColor.AUTOMATIC,
+            wallpaperColorHints = inputColorHints,
+            isNightMode = inputIsNightMode,
+            dimWallpaper = DimWallpaper(dimLevel = DimLevel(60), isDimmedSurfaceShown = false)
+        )
+
+        assertTrue(actualUseDarkIcons)
+    }
+
+    @Test
+    fun `uses dark icons over a light wallpaper under a weak Dim level`() {
+        val inputIsWallpaperBacked: Boolean = true
+        val inputIsSurfaceDark: Boolean = false
+        val inputColorHints: Int = WallpaperColors.HINT_SUPPORTS_DARK_TEXT
+        val inputIsNightMode: Boolean = true
+
+        val actualUseDarkIcons: Boolean = shouldUseDarkSystemBarIcons(
+            isWallpaperBacked = inputIsWallpaperBacked,
+            isSurfaceDark = inputIsSurfaceDark,
+            textColor = TextColor.AUTOMATIC,
+            wallpaperColorHints = inputColorHints,
+            isNightMode = inputIsNightMode,
+            dimWallpaper = DimWallpaper(dimLevel = DimLevel(30), isDimmedSurfaceShown = true)
+        )
+
+        assertTrue(actualUseDarkIcons)
+    }
+
+    @Test
+    fun `uses light icons over a dark wallpaper while dimmed`() {
+        val inputIsWallpaperBacked: Boolean = true
+        val inputIsSurfaceDark: Boolean = false
+        val inputColorHints: Int = WallpaperColors.HINT_SUPPORTS_DARK_THEME
+        val inputIsNightMode: Boolean = false
+
+        val actualUseDarkIcons: Boolean = shouldUseDarkSystemBarIcons(
+            isWallpaperBacked = inputIsWallpaperBacked,
+            isSurfaceDark = inputIsSurfaceDark,
+            textColor = TextColor.AUTOMATIC,
+            wallpaperColorHints = inputColorHints,
+            isNightMode = inputIsNightMode,
+            dimWallpaper = DimWallpaper(dimLevel = DimLevel(60), isDimmedSurfaceShown = true)
+        )
+
+        assertFalse(actualUseDarkIcons)
     }
 
     @Test
@@ -37,7 +116,8 @@ class SystemBarIconContrastTest {
             isSurfaceDark = inputIsSurfaceDark,
             textColor = TextColor.AUTOMATIC,
             wallpaperColorHints = inputColorHints,
-            isNightMode = inputIsNightMode
+            isNightMode = inputIsNightMode,
+            dimWallpaper = DimWallpaper(dimLevel = DimLevel.DEFAULT, isDimmedSurfaceShown = false)
         )
 
         assertFalse(actualUseDarkIcons)
@@ -56,7 +136,8 @@ class SystemBarIconContrastTest {
             isSurfaceDark = inputIsSurfaceDark,
             textColor = TextColor.AUTOMATIC,
             wallpaperColorHints = inputColorHints,
-            isNightMode = inputIsNightMode
+            isNightMode = inputIsNightMode,
+            dimWallpaper = DimWallpaper(dimLevel = DimLevel.DEFAULT, isDimmedSurfaceShown = false)
         )
 
         assertTrue(actualUseDarkIcons)
@@ -74,7 +155,8 @@ class SystemBarIconContrastTest {
             isSurfaceDark = inputIsSurfaceDark,
             textColor = TextColor.AUTOMATIC,
             wallpaperColorHints = inputColorHints,
-            isNightMode = inputIsNightMode
+            isNightMode = inputIsNightMode,
+            dimWallpaper = DimWallpaper(dimLevel = DimLevel.DEFAULT, isDimmedSurfaceShown = false)
         )
 
         assertFalse(actualUseDarkIcons)
@@ -92,7 +174,8 @@ class SystemBarIconContrastTest {
             isSurfaceDark = inputIsSurfaceDark,
             textColor = TextColor.AUTOMATIC,
             wallpaperColorHints = inputColorHints,
-            isNightMode = inputIsNightMode
+            isNightMode = inputIsNightMode,
+            dimWallpaper = DimWallpaper(dimLevel = DimLevel.DEFAULT, isDimmedSurfaceShown = false)
         )
 
         assertTrue(actualUseDarkIcons)
@@ -110,7 +193,8 @@ class SystemBarIconContrastTest {
             isSurfaceDark = inputIsSurfaceDark,
             textColor = TextColor.AUTOMATIC,
             wallpaperColorHints = inputColorHints,
-            isNightMode = inputIsNightMode
+            isNightMode = inputIsNightMode,
+            dimWallpaper = DimWallpaper(dimLevel = DimLevel.DEFAULT, isDimmedSurfaceShown = false)
         )
 
         assertFalse(actualUseDarkIcons)
@@ -128,7 +212,8 @@ class SystemBarIconContrastTest {
             isSurfaceDark = inputIsSurfaceDark,
             textColor = TextColor.AUTOMATIC,
             wallpaperColorHints = inputColorHints,
-            isNightMode = inputIsNightMode
+            isNightMode = inputIsNightMode,
+            dimWallpaper = DimWallpaper(dimLevel = DimLevel.DEFAULT, isDimmedSurfaceShown = false)
         )
 
         assertFalse(actualUseDarkIcons)
@@ -146,7 +231,8 @@ class SystemBarIconContrastTest {
             isSurfaceDark = inputIsSurfaceDark,
             textColor = TextColor.AUTOMATIC,
             wallpaperColorHints = inputColorHints,
-            isNightMode = inputIsNightMode
+            isNightMode = inputIsNightMode,
+            dimWallpaper = DimWallpaper(dimLevel = DimLevel.DEFAULT, isDimmedSurfaceShown = false)
         )
 
         assertTrue(actualUseDarkIcons)
@@ -165,7 +251,8 @@ class SystemBarIconContrastTest {
             isSurfaceDark = inputIsSurfaceDark,
             textColor = inputTextColor,
             wallpaperColorHints = inputColorHints,
-            isNightMode = inputIsNightMode
+            isNightMode = inputIsNightMode,
+            dimWallpaper = DimWallpaper(dimLevel = DimLevel.DEFAULT, isDimmedSurfaceShown = false)
         )
 
         assertTrue(actualUseDarkIcons)
@@ -184,7 +271,8 @@ class SystemBarIconContrastTest {
             isSurfaceDark = inputIsSurfaceDark,
             textColor = inputTextColor,
             wallpaperColorHints = inputColorHints,
-            isNightMode = inputIsNightMode
+            isNightMode = inputIsNightMode,
+            dimWallpaper = DimWallpaper(dimLevel = DimLevel.DEFAULT, isDimmedSurfaceShown = false)
         )
 
         assertFalse(actualUseDarkIcons)
@@ -203,7 +291,8 @@ class SystemBarIconContrastTest {
             isSurfaceDark = inputIsSurfaceDark,
             textColor = inputTextColor,
             wallpaperColorHints = inputColorHints,
-            isNightMode = inputIsNightMode
+            isNightMode = inputIsNightMode,
+            dimWallpaper = DimWallpaper(dimLevel = DimLevel.DEFAULT, isDimmedSurfaceShown = false)
         )
 
         assertFalse(actualUseDarkIcons)
@@ -222,7 +311,8 @@ class SystemBarIconContrastTest {
             isSurfaceDark = inputIsSurfaceDark,
             textColor = inputTextColor,
             wallpaperColorHints = inputColorHints,
-            isNightMode = inputIsNightMode
+            isNightMode = inputIsNightMode,
+            dimWallpaper = DimWallpaper(dimLevel = DimLevel.DEFAULT, isDimmedSurfaceShown = false)
         )
 
         assertTrue(actualUseDarkIcons)
@@ -241,7 +331,8 @@ class SystemBarIconContrastTest {
             isSurfaceDark = inputIsSurfaceDark,
             textColor = inputTextColor,
             wallpaperColorHints = inputColorHints,
-            isNightMode = inputIsNightMode
+            isNightMode = inputIsNightMode,
+            dimWallpaper = DimWallpaper(dimLevel = DimLevel.DEFAULT, isDimmedSurfaceShown = false)
         )
 
         assertFalse(actualUseDarkIcons)

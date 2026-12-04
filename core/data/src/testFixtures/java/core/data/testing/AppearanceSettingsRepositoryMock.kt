@@ -2,6 +2,7 @@ package core.data.testing
 
 import core.data.appearance.AccentColor
 import core.data.appearance.AppearanceSettings
+import core.data.appearance.DimLevel
 import core.data.appearance.FontId
 import core.data.appearance.IAppearanceSettingsRepository
 import core.data.appearance.IconSize
@@ -40,6 +41,10 @@ fun createAppearanceSettingsRepositoryMock(
     coEvery { mockAppearanceSettingsRepository.setHideStatusBar(any()) } coAnswers {
         val hideStatusBar: Boolean = firstArg()
         settingsFlow.value = settingsFlow.value.copy(hideStatusBar = hideStatusBar)
+    }
+    coEvery { mockAppearanceSettingsRepository.setDimLevel(any()) } coAnswers {
+        val dimLevel: DimLevel = firstArg()
+        settingsFlow.value = settingsFlow.value.copy(dimLevel = dimLevel)
     }
     coEvery { mockAppearanceSettingsRepository.setFont(any()) } coAnswers {
         val fontId: FontId = firstArg()

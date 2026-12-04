@@ -6,6 +6,8 @@ import android.appwidget.AppWidgetHost
 import android.content.Context
 import android.os.Bundle
 import android.util.Log
+import android.view.Window
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.SavedStateHandle
 import androidx.room.Room
 import coil3.ImageLoader
@@ -483,6 +485,24 @@ class MainApplication :
                 appWidgetHost = get(),
                 settingsRepository = get(),
                 homeEditState = get()
+            )
+        }
+        single<IDimWallpaperState> {
+            IDimWallpaperStateImpl(
+                appearanceSettingsRepository = get(),
+                launcherSystemBars = get(),
+                coroutineScope = get(named(APP_SCOPE_QUALIFIER))
+            )
+        }
+        factory<IWindowStatusBar> { (window: Window) ->
+            IWindowStatusBarImpl(window = window, insetsController = WindowInsetsControllerCompat(window, window.decorView))
+        }
+        factory<IStatusBarController> { (window: Window, activityScope: CoroutineScope) ->
+            IStatusBarControllerImpl(
+                windowStatusBar = get { parametersOf(window) },
+                appearanceSettingsRepository = get(),
+                launcherSystemBars = get(),
+                coroutineScope = activityScope
             )
         }
         factory<IPopupSession> { IPopupSessionImpl() }

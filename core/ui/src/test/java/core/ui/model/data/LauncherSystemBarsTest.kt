@@ -23,6 +23,21 @@ class LauncherSystemBarsTest {
     }
 
     @Test
+    fun `reports whether the App List or Search is dimmed`() {
+        val launcherSystemBars: LauncherSystemBars = LauncherSystemBars()
+        val actualInitial: Boolean = launcherSystemBars.isDimmedSurfaceShown.value
+
+        launcherSystemBars.setDimmedSurfaceShown(isDimmedSurfaceShown = true)
+        val actualShown: Boolean = launcherSystemBars.isDimmedSurfaceShown.value
+        launcherSystemBars.setDimmedSurfaceShown(isDimmedSurfaceShown = false)
+        val actualHidden: Boolean = launcherSystemBars.isDimmedSurfaceShown.value
+
+        assertFalse(actualInitial)
+        assertTrue(actualShown)
+        assertFalse(actualHidden)
+    }
+
+    @Test
     fun `reveals the status bar when asked`() = runTest {
         val launcherSystemBars: LauncherSystemBars = LauncherSystemBars()
 

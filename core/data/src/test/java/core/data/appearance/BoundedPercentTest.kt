@@ -1,15 +1,18 @@
 package core.data.appearance
 
-import org.junit.Assert.assertThrows
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class BoundedPercentTest {
     @Test
-    fun `rejects a percentage range that does not divide into whole steps`() {
-        assertThrows(IllegalArgumentException::class.java) {
-            object : BoundedPercent(percent = 10, minPercent = 10, maxPercent = 12) {
-                override val percent: Int = 10
-            }
+    fun `divides every bounded percentage range into whole steps`() {
+        val inputSettings: List<BoundedPercent> = listOf(TextSize.DEFAULT, DimLevel.DEFAULT)
+
+        val actualRemainders: List<Int> = inputSettings.map { setting ->
+            (setting.maxPercent - setting.minPercent) %
+                BoundedPercent.STEP_PERCENT
         }
+
+        assertEquals(listOf(0, 0), actualRemainders)
     }
 }

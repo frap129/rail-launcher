@@ -27,6 +27,9 @@ interface IAppearanceSettingsRepository {
     /** Stores whether Rail hides the status bar on Home and the App List. */
     suspend fun setHideStatusBar(hideStatusBar: Boolean)
 
+    /** Stores the Dim level of the scrim behind the App List and Search. */
+    suspend fun setDimLevel(dimLevel: DimLevel)
+
     /** Stores the Font Rail draws its text in, or the system font. */
     suspend fun setFont(fontId: FontId)
 

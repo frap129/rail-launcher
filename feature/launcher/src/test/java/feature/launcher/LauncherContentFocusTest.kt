@@ -19,10 +19,7 @@ import core.ui.composables.row
 import core.ui.testing.createLauncherItemActions
 import core.ui.testing.testFirstApp
 import core.ui.testing.testSecondApp
-import io.mockk.every
-import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -97,16 +94,6 @@ class LauncherContentFocusTest {
             onItemLaunch = { launchable: Launchable -> actualOpened += launchable },
             onRowTap = { launchable: Launchable, _ -> actualOpened += launchable }
         )
-    }
-
-    private fun createLauncherViewModelMock(inputUiState: MutableStateFlow<LauncherUiState>): LauncherViewModel {
-        val mockLauncherViewModel: LauncherViewModel = mockk(relaxed = true)
-        every { mockLauncherViewModel.uiState } returns inputUiState
-        every { mockLauncherViewModel.privateSpaceSettingsIntent } returns MutableStateFlow(null)
-        every { mockLauncherViewModel.favorites } returns flowOf(emptyList())
-        every { mockLauncherViewModel.listStartOffsetPx } returns 0
-        every { mockLauncherViewModel.listEndOffsetPx } returns 0
-        return mockLauncherViewModel
     }
 
     private fun assertHomeRowsAreNotFocusable(isResizing: Boolean = false, isEditingWidgets: Boolean = false) {

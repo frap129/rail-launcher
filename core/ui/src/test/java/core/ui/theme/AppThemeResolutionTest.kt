@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.sp
 import core.data.appearance.AccentColor
 import core.data.appearance.AccentColorPalette
 import core.data.appearance.AppearanceSettings
+import core.data.appearance.DimLevel
 import core.data.appearance.IconSize
 import core.data.appearance.TextColor
 import core.data.appearance.TextSize
@@ -230,6 +231,17 @@ class AppThemeResolutionTest {
     }
 
     @Test
+    fun `maps the Dim level to the Wallpaper scrim alpha`() {
+        val actualNone: ResolvedAppearance = resolve(themeMode = ThemeMode.DARK, isSystemDark = false, dimLevel = DimLevel.DEFAULT)
+        val actualWeak: ResolvedAppearance = resolve(themeMode = ThemeMode.DARK, isSystemDark = false, dimLevel = DimLevel(40))
+        val actualStrong: ResolvedAppearance = resolve(themeMode = ThemeMode.DARK, isSystemDark = false, dimLevel = DimLevel(60))
+
+        assertEquals(0f, actualNone.wallpaperScrimAlpha)
+        assertEquals(0.4f, actualWeak.wallpaperScrimAlpha)
+        assertEquals(0.6f, actualStrong.wallpaperScrimAlpha)
+    }
+
+    @Test
     fun `picks black launcher text for a light wallpaper scheme when hints are unknown`() {
         val actualAppearance: ResolvedAppearance = resolve(themeMode = ThemeMode.SYSTEM, isSystemDark = false)
 
@@ -291,6 +303,72 @@ class AppThemeResolutionTest {
         assertEquals(Color.Black, actualAppearance.launcherTextColor)
     }
 
+    @Test
+    fun `turns dimmed launcher text light as the Dim level crosses the contrast crossover`() {
+        val actualWeak: ResolvedAppearance = resolve(
+            themeMode = ThemeMode.DARK,
+            isSystemDark = true,
+            dimLevel = DimLevel(30),
+            wallpaperColorHints = WallpaperColors.HINT_SUPPORTS_DARK_TEXT
+        )
+        val actualStrong: ResolvedAppearance = resolve(
+            themeMode = ThemeMode.DARK,
+            isSystemDark = true,
+            dimLevel = DimLevel(40),
+            wallpaperColorHints = WallpaperColors.HINT_SUPPORTS_DARK_TEXT
+        )
+
+        assertEquals(Color.Black, actualWeak.dimmedLauncherTextColor)
+        assertEquals(Color.White, actualStrong.dimmedLauncherTextColor)
+    }
+
+    @Test
+    fun `keeps Home launcher text black under a strong Dim level`() {
+        val actualAppearance: ResolvedAppearance = resolve(
+            themeMode = ThemeMode.DARK,
+            isSystemDark = true,
+            dimLevel = DimLevel(60),
+            wallpaperColorHints = WallpaperColors.HINT_SUPPORTS_DARK_TEXT
+        )
+
+        assertEquals(Color.Black, actualAppearance.launcherTextColor)
+        assertEquals(Color.White, actualAppearance.dimmedLauncherTextColor)
+    }
+
+    @Test
+    fun `keeps white dimmed launcher text over a dark wallpaper`() {
+        val actualAppearance: ResolvedAppearance = resolve(
+            themeMode = ThemeMode.LIGHT,
+            isSystemDark = false,
+            dimLevel = DimLevel(60),
+            wallpaperColorHints = WallpaperColors.HINT_SUPPORTS_DARK_THEME
+        )
+
+        assertEquals(Color.White, actualAppearance.launcherTextColor)
+        assertEquals(Color.White, actualAppearance.dimmedLauncherTextColor)
+    }
+
+    @Test
+    fun `keeps a chosen Text colour on the dimmed surfaces`() {
+        val actualBlack: ResolvedAppearance = resolve(
+            themeMode = ThemeMode.DARK,
+            isSystemDark = true,
+            textColor = TextColor.BLACK,
+            dimLevel = DimLevel(60),
+            wallpaperColorHints = WallpaperColors.HINT_SUPPORTS_DARK_TEXT
+        )
+        val actualWhite: ResolvedAppearance = resolve(
+            themeMode = ThemeMode.DARK,
+            isSystemDark = true,
+            textColor = TextColor.WHITE,
+            dimLevel = DimLevel(60),
+            wallpaperColorHints = WallpaperColors.HINT_SUPPORTS_DARK_TEXT
+        )
+
+        assertEquals(Color.Black, actualBlack.dimmedLauncherTextColor)
+        assertEquals(Color.White, actualWhite.dimmedLauncherTextColor)
+    }
+
     private fun resolve(
         themeMode: ThemeMode,
         isSystemDark: Boolean,
@@ -299,6 +377,7 @@ class AppThemeResolutionTest {
         textSize: TextSize = TextSize.DEFAULT,
         iconSize: IconSize = IconSize.DEFAULT,
         hideStatusBar: Boolean = false,
+        dimLevel: DimLevel = DimLevel.DEFAULT,
         wallpaperColorHints: Int? = null
     ): ResolvedAppearance = resolveAppearance(
         appearanceSettings = AppearanceSettings(
@@ -306,7 +385,8 @@ class AppThemeResolutionTest {
             textColor = textColor,
             textSize = textSize,
             iconSize = iconSize,
-            hideStatusBar = hideStatusBar
+            hideStatusBar = hideStatusBar,
+            dimLevel = dimLevel
         ).withAccentColor(accentColor),
         isSystemDark = isSystemDark,
         wallpaperColorHints = wallpaperColorHints,

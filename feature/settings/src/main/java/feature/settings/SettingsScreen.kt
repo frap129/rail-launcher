@@ -78,13 +78,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -118,6 +122,7 @@ import compose.icons.fontawesomeicons.solid.Search
 import compose.icons.fontawesomeicons.solid.Th
 import core.data.appearance.AccentColor
 import core.data.appearance.AccentColorPalette
+import core.data.appearance.DimLevel
 import core.data.appearance.FontId
 import core.data.appearance.IconSize
 import core.data.appearance.TextColor
@@ -144,9 +149,10 @@ import core.data.widgets.WidgetAreaSettings
 import core.data.widgets.WidgetSpacing
 import core.ui.R as CoreUiR
 import core.ui.composables.CalendarPermissionResumeRefresh
-import core.ui.composables.LabelledSlider
 import core.ui.composables.NotificationAccessRow
 import core.ui.composables.OnResume
+import core.ui.composables.OutlinedText
+import core.ui.composables.PercentSettingsRow
 import core.ui.composables.PermissionDeniedDialog
 import core.ui.composables.PermissionRequestState
 import core.ui.composables.RowRemoveButton
@@ -163,6 +169,7 @@ import core.ui.composables.SingleChoiceDialog
 import core.ui.composables.SingleChoiceOption
 import core.ui.composables.SingleChoiceRow
 import core.ui.composables.SingleChoiceSettingsRow
+import core.ui.composables.WallpaperScrim
 import core.ui.composables.WarningRow
 import core.ui.composables.dialogListMaxHeight
 import core.ui.composables.rememberPermissionRequestState
@@ -179,6 +186,7 @@ import core.ui.model.data.OneShotRequest
 import core.ui.model.data.POPUPS_SETTINGS_ROUTE
 import core.ui.model.data.SEARCH_SETTINGS_ROUTE
 import core.ui.model.data.SETTINGS_ROUTE
+import core.ui.theme.ProvideLauncherTextColor
 import core.ui.util.formatDpLabel
 import core.ui.widgets.HeaderClockStyleChooser
 import core.ui.widgets.HeaderTapTargetPart
@@ -196,7 +204,6 @@ import core.util.openApplicationDetailsSettings
 import core.util.openDefaultHomeSettings
 import core.util.readAppVersionName
 import core.util.requestUninstall
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
@@ -216,9 +223,11 @@ private val exclusionsAppIconSize: Dp = 40.dp
 private val accentColorSwatchPadding: Dp = 4.dp
 private val accentColorSwatchGap: Dp = 8.dp
 private val accentColorSwatchBorderWidth: Dp = 2.dp
-private val textSizeRowVerticalPadding: Dp = 8.dp
+private val dimWallpaperPreviewMinHeight: Dp = 72.dp
+private val dimWallpaperPreviewVerticalPadding: Dp = 8.dp
+private val dimWallpaperPreviewLabelStartPadding: Dp = 20.dp
 private const val ACCENT_COLOR_SWATCHES_PER_ROW: Int = 4
-private const val TEXT_SIZE_STEP_PERCENT: Int = 5
+internal const val DIM_WALLPAPER_PREVIEW_TEST_TAG: String = "dimWallpaperPreview"
 
 private data class AccentColorSwatch(val color: AccentColor.Custom, @StringRes val label: Int)
 
@@ -283,6 +292,14 @@ private fun NavController.startAddWidgetOnHome() {
     ).request()
 }
 
+/** The opaque surface Rail Settings paints behind every screen, through which a preview can punch a hole. */
+@Composable
+internal fun SettingsBackground(content: @Composable () -> Unit) {
+    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+        content()
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
@@ -300,132 +317,136 @@ fun SettingsScreen(
     }
     val section: String? = backStackEntry.arguments?.getString(SECTION_ARGUMENT)
 
-    Scaffold(
-        modifier = Modifier.background(theme.surface),
-        topBar = {
-            TopAppBar(
-                title = {
-                    val title = when (screen) {
-                        SettingsScreen.Main -> stringResource(CoreUiR.string.settings)
-                        SettingsScreen.Appearance -> stringResource(R.string.appearance)
-                        SettingsScreen.Widgets -> stringResource(R.string.widgets)
-                        SettingsScreen.Popups -> stringResource(R.string.gestures_and_popups)
-                        SettingsScreen.Search -> stringResource(CoreUiR.string.search)
-                        SettingsScreen.HiddenApps -> stringResource(R.string.hidden_apps)
-                        SettingsScreen.Licences -> stringResource(R.string.licences)
-                    }
+    SettingsBackground {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            topBar = {
+                TopAppBar(
+                    title = {
+                        val title = when (screen) {
+                            SettingsScreen.Main -> stringResource(CoreUiR.string.settings)
+                            SettingsScreen.Appearance -> stringResource(R.string.appearance)
+                            SettingsScreen.Widgets -> stringResource(R.string.widgets)
+                            SettingsScreen.Popups -> stringResource(R.string.gestures_and_popups)
+                            SettingsScreen.Search -> stringResource(CoreUiR.string.search)
+                            SettingsScreen.HiddenApps -> stringResource(R.string.hidden_apps)
+                            SettingsScreen.Licences -> stringResource(R.string.licences)
+                        }
 
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = { navController.navigateUp() }
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Default.ArrowBack,
-                            contentDescription = stringResource(CoreUiR.string.back)
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleLarge
                         )
+                    },
+                    navigationIcon = {
+                        IconButton(
+                            onClick = { navController.navigateUp() }
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Default.ArrowBack,
+                                contentDescription = stringResource(CoreUiR.string.back)
+                            )
+                        }
                     }
+                )
+            }
+        ) { padding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+            ) {
+                when (screen) {
+                    SettingsScreen.Main -> SettingsMainScreen(
+                        hidePrivateSpaceWhenLocked = uiState.hidePrivateSpaceWhenLocked,
+                        isPrivateSpaceAvailable = uiState.isPrivateSpaceAvailable,
+                        toAppearance = { navController.navigate(route = "$SETTINGS_ROUTE/${SettingsScreen.Appearance.key}") },
+                        toWidgets = { navController.navigate(route = "$SETTINGS_ROUTE/${SettingsScreen.Widgets.key}") },
+                        toPopups = { navController.navigate(route = POPUPS_SETTINGS_ROUTE) },
+                        toSearch = { navController.navigate(route = SEARCH_SETTINGS_ROUTE) },
+                        toHiddenApps = { navController.navigate(route = "$SETTINGS_ROUTE/${SettingsScreen.HiddenApps.key}") },
+                        toLicences = { navController.navigate(route = "$SETTINGS_ROUTE/${SettingsScreen.Licences.key}") },
+                        onHidePrivateSpaceWhenLockedChange = viewModel::setHidePrivateSpaceWhenLocked,
+                        defaultLauncherPromptEnabled = uiState.defaultLauncherPromptEnabled,
+                        versionName = readSettingsVersionName(),
+                        advancedActions = SettingsAdvancedActions(
+                            onDefaultLauncherPromptChange = viewModel::setDefaultLauncherPromptEnabled,
+                            onReplayOnboarding = { navController.navigate(ONBOARDING_ROUTE) },
+                            onRestartRail = railProcess::restartToHome,
+                            onChangeDefaultLauncher = context::openDefaultHomeSettings,
+                            onUninstallRail = { context.requestUninstall(context.packageName, Process.myUserHandle()) },
+                            onOpenAppInfo = context::openApplicationDetailsSettings
+                        )
+                    )
+
+                    SettingsScreen.Appearance -> SettingsAppearanceScreen(
+                        iconPacks = uiState.iconPacks,
+                        selectedIconPack = uiState.selectedIconPack,
+                        themeMode = uiState.themeMode,
+                        textColor = uiState.textColor,
+                        textSize = uiState.textSize,
+                        iconSize = uiState.iconSize,
+                        hideStatusBar = uiState.hideStatusBar,
+                        dimLevel = uiState.dimLevel,
+                        font = uiState.font,
+                        twoFontMode = uiState.twoFontMode,
+                        decorativeFont = uiState.decorativeFont,
+                        importedFonts = uiState.importedFonts,
+                        fontImportFailure = uiState.fontImportFailure,
+                        accentColor = uiState.accentColor,
+                        railSide = uiState.railSide,
+                        scrubEdges = uiState.scrubEdges,
+                        appListOrder = uiState.appListOrder,
+                        rankFoldersByUse = uiState.rankFoldersByUse,
+                        showRecentlyInstalled = uiState.showRecentlyInstalled,
+                        railHaptics = uiState.railHaptics,
+                        showRail = uiState.showRail,
+                        suggestOftenUsedApps = uiState.suggestOftenUsedApps,
+                        rotateHome = uiState.rotateHome,
+                        smallestScreenWidthDp = LocalConfiguration.current.smallestScreenWidthDp,
+                        hasStoppedSuggestions = hasStoppedSuggestions,
+                        actions = SettingsAppearanceActions(
+                            onIconPackSelected = { iconPack -> viewModel.setIconPack(iconPack) },
+                            onThemeModeSelected = viewModel::setThemeMode,
+                            onTextColorSelected = viewModel::setTextColor,
+                            onTextSizeChange = viewModel::setTextSize,
+                            onIconSizeSelected = viewModel::setIconSize,
+                            onHideStatusBarChange = viewModel::setHideStatusBar,
+                            onDimLevelChange = viewModel::setDimLevel,
+                            onFontSelected = viewModel::setFont,
+                            onTwoFontModeChange = viewModel::setTwoFontMode,
+                            onDecorativeFontSelected = viewModel::setDecorativeFont,
+                            onImportFont = viewModel::importFont,
+                            onRemoveImportedFont = viewModel::removeImportedFont,
+                            onAccentColorSelected = viewModel::setAccentColor,
+                            onResetAppearance = viewModel::resetAppearance,
+                            onResetCustomIcons = viewModel::resetCustomIcons,
+                            onAppListOrderSelected = viewModel::setAppListOrder,
+                            onRankFoldersByUseChange = viewModel::setRankFoldersByUse,
+                            onShowRecentlyInstalledChange = viewModel::setShowRecentlyInstalled,
+                            onRailHapticsChange = viewModel::setRailHaptics,
+                            onShowRailChange = viewModel::setShowRail,
+                            onSuggestOftenUsedAppsChange = viewModel::setSuggestOftenUsedApps,
+                            onRotateHomeChange = viewModel::setRotateHome,
+                            onResetStoppedSuggestions = viewModel::resetStoppedSuggestions,
+                            onRailSideSelected = viewModel::setRailSide,
+                            onScrubEdgesSelected = viewModel::setScrubEdges
+                        )
+                    )
+
+                    SettingsScreen.Widgets -> SettingsWidgetsScreen(
+                        section = section,
+                        onAddWidget = { navController.startAddWidgetOnHome() }
+                    )
+
+                    SettingsScreen.Popups -> SettingsPopupsScreen()
+
+                    SettingsScreen.Search -> SearchSettingsScreen()
+
+                    SettingsScreen.HiddenApps -> HiddenAppsScreen(viewModel = viewModel)
+
+                    SettingsScreen.Licences -> LicencesScreen()
                 }
-            )
-        }
-    ) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-        ) {
-            when (screen) {
-                SettingsScreen.Main -> SettingsMainScreen(
-                    hidePrivateSpaceWhenLocked = uiState.hidePrivateSpaceWhenLocked,
-                    isPrivateSpaceAvailable = uiState.isPrivateSpaceAvailable,
-                    toAppearance = { navController.navigate(route = "$SETTINGS_ROUTE/${SettingsScreen.Appearance.key}") },
-                    toWidgets = { navController.navigate(route = "$SETTINGS_ROUTE/${SettingsScreen.Widgets.key}") },
-                    toPopups = { navController.navigate(route = POPUPS_SETTINGS_ROUTE) },
-                    toSearch = { navController.navigate(route = SEARCH_SETTINGS_ROUTE) },
-                    toHiddenApps = { navController.navigate(route = "$SETTINGS_ROUTE/${SettingsScreen.HiddenApps.key}") },
-                    toLicences = { navController.navigate(route = "$SETTINGS_ROUTE/${SettingsScreen.Licences.key}") },
-                    onHidePrivateSpaceWhenLockedChange = viewModel::setHidePrivateSpaceWhenLocked,
-                    defaultLauncherPromptEnabled = uiState.defaultLauncherPromptEnabled,
-                    versionName = readSettingsVersionName(),
-                    advancedActions = SettingsAdvancedActions(
-                        onDefaultLauncherPromptChange = viewModel::setDefaultLauncherPromptEnabled,
-                        onReplayOnboarding = { navController.navigate(ONBOARDING_ROUTE) },
-                        onRestartRail = railProcess::restartToHome,
-                        onChangeDefaultLauncher = context::openDefaultHomeSettings,
-                        onUninstallRail = { context.requestUninstall(context.packageName, Process.myUserHandle()) },
-                        onOpenAppInfo = context::openApplicationDetailsSettings
-                    )
-                )
-
-                SettingsScreen.Appearance -> SettingsAppearanceScreen(
-                    iconPacks = uiState.iconPacks,
-                    selectedIconPack = uiState.selectedIconPack,
-                    themeMode = uiState.themeMode,
-                    textColor = uiState.textColor,
-                    textSize = uiState.textSize,
-                    iconSize = uiState.iconSize,
-                    hideStatusBar = uiState.hideStatusBar,
-                    font = uiState.font,
-                    twoFontMode = uiState.twoFontMode,
-                    decorativeFont = uiState.decorativeFont,
-                    importedFonts = uiState.importedFonts,
-                    fontImportFailure = uiState.fontImportFailure,
-                    accentColor = uiState.accentColor,
-                    railSide = uiState.railSide,
-                    scrubEdges = uiState.scrubEdges,
-                    appListOrder = uiState.appListOrder,
-                    rankFoldersByUse = uiState.rankFoldersByUse,
-                    showRecentlyInstalled = uiState.showRecentlyInstalled,
-                    railHaptics = uiState.railHaptics,
-                    showRail = uiState.showRail,
-                    suggestOftenUsedApps = uiState.suggestOftenUsedApps,
-                    rotateHome = uiState.rotateHome,
-                    smallestScreenWidthDp = LocalConfiguration.current.smallestScreenWidthDp,
-                    hasStoppedSuggestions = hasStoppedSuggestions,
-                    actions = SettingsAppearanceActions(
-                        onIconPackSelected = { iconPack -> viewModel.setIconPack(iconPack) },
-                        onThemeModeSelected = viewModel::setThemeMode,
-                        onTextColorSelected = viewModel::setTextColor,
-                        onTextSizeChange = viewModel::setTextSize,
-                        onIconSizeSelected = viewModel::setIconSize,
-                        onHideStatusBarChange = viewModel::setHideStatusBar,
-                        onFontSelected = viewModel::setFont,
-                        onTwoFontModeChange = viewModel::setTwoFontMode,
-                        onDecorativeFontSelected = viewModel::setDecorativeFont,
-                        onImportFont = viewModel::importFont,
-                        onRemoveImportedFont = viewModel::removeImportedFont,
-                        onAccentColorSelected = viewModel::setAccentColor,
-                        onResetAppearance = viewModel::resetAppearance,
-                        onResetCustomIcons = viewModel::resetCustomIcons,
-                        onAppListOrderSelected = viewModel::setAppListOrder,
-                        onRankFoldersByUseChange = viewModel::setRankFoldersByUse,
-                        onShowRecentlyInstalledChange = viewModel::setShowRecentlyInstalled,
-                        onRailHapticsChange = viewModel::setRailHaptics,
-                        onShowRailChange = viewModel::setShowRail,
-                        onSuggestOftenUsedAppsChange = viewModel::setSuggestOftenUsedApps,
-                        onRotateHomeChange = viewModel::setRotateHome,
-                        onResetStoppedSuggestions = viewModel::resetStoppedSuggestions,
-                        onRailSideSelected = viewModel::setRailSide,
-                        onScrubEdgesSelected = viewModel::setScrubEdges
-                    )
-                )
-
-                SettingsScreen.Widgets -> SettingsWidgetsScreen(
-                    section = section,
-                    onAddWidget = { navController.startAddWidgetOnHome() }
-                )
-
-                SettingsScreen.Popups -> SettingsPopupsScreen()
-
-                SettingsScreen.Search -> SearchSettingsScreen()
-
-                SettingsScreen.HiddenApps -> HiddenAppsScreen(viewModel = viewModel)
-
-                SettingsScreen.Licences -> LicencesScreen()
             }
         }
     }
@@ -1540,29 +1561,32 @@ private fun IconSizeRow(iconSize: IconSize, onIconSizeSelected: (IconSize) -> Un
     )
 }
 
-/** The Text size slider, labelled with its current percentage for TalkBack. */
+/**
+ * The Dim wallpaper preview: a hole in the Settings surface that shows the real wallpaper, under
+ * the Wallpaper scrim at [dimLevel], with a sample App List row label in the dimmed launcher text
+ * colour. It is decorative, so TalkBack reaches the slider instead of the preview.
+ */
 @Composable
-private fun TextSizeRow(textSize: TextSize, onTextSizeChange: (TextSize) -> Unit) {
-    val label: String = stringResource(R.string.text_size)
-    val valueLabel: String = stringResource(R.string.text_size_value, textSize.percent)
-    Column(modifier = Modifier.padding(horizontal = settingsContentPadding, vertical = textSizeRowVerticalPadding)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(text = label, style = MaterialTheme.typography.bodyLarge)
-            Spacer(modifier = Modifier.weight(1f))
-            Text(text = valueLabel, style = MaterialTheme.typography.bodyLarge)
-        }
-        LabelledSlider(
-            value = textSize.percent.toFloat(),
-            onValueChange = { percent -> onTextSizeChange(TextSize(percent.roundToInt())) },
-            modifier = Modifier.fillMaxWidth(),
-            valueRange = TextSize.MIN_PERCENT.toFloat()..TextSize.MAX_PERCENT.toFloat(),
-            steps = (TextSize.MAX_PERCENT - TextSize.MIN_PERCENT) / TEXT_SIZE_STEP_PERCENT - 1,
-            valueLabel = valueLabel,
-            label = label
+internal fun DimWallpaperPreview(dimLevel: DimLevel, modifier: Modifier = Modifier) {
+    Box(modifier = modifier.testTag(DIM_WALLPAPER_PREVIEW_TEST_TAG)) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .drawBehind { drawRect(color = Color.Transparent, blendMode = BlendMode.Clear) }
         )
+        Box(
+            modifier = Modifier.matchParentSize().clearAndSetSemantics {},
+            contentAlignment = Alignment.CenterStart
+        ) {
+            WallpaperScrim(alpha = dimLevel.fraction)
+            ProvideLauncherTextColor(isDimmed = true) {
+                OutlinedText(
+                    text = stringResource(R.string.dim_wallpaper_preview),
+                    modifier = Modifier.padding(start = dimWallpaperPreviewLabelStartPadding),
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+        }
     }
 }
 
@@ -1687,6 +1711,7 @@ class SettingsAppearanceActions(
     val onTextSizeChange: (TextSize) -> Unit,
     val onIconSizeSelected: (IconSize) -> Unit,
     val onHideStatusBarChange: (Boolean) -> Unit,
+    val onDimLevelChange: (DimLevel) -> Unit,
     val onFontSelected: (FontId) -> Unit,
     val onTwoFontModeChange: (Boolean) -> Unit,
     val onDecorativeFontSelected: (FontId) -> Unit,
@@ -1716,6 +1741,7 @@ fun SettingsAppearanceScreen(
     textSize: TextSize?,
     iconSize: IconSize?,
     hideStatusBar: Boolean?,
+    dimLevel: DimLevel?,
     font: ChosenFont?,
     twoFontMode: Boolean?,
     decorativeFont: ChosenFont?,
@@ -1771,9 +1797,12 @@ fun SettingsAppearanceScreen(
             }
             if (textSize != null) {
                 item {
-                    TextSizeRow(
-                        textSize = textSize,
-                        onTextSizeChange = actions.onTextSizeChange
+                    PercentSettingsRow(
+                        title = stringResource(R.string.text_size),
+                        valueLabel = stringResource(R.string.percent_value, textSize.percent),
+                        setting = textSize,
+                        onSettingChange = actions.onTextSizeChange,
+                        settingFromPercent = ::TextSize
                     )
                 }
             }
@@ -1792,6 +1821,26 @@ fun SettingsAppearanceScreen(
                         checked = hideStatusBar,
                         supportingText = stringResource(R.string.hide_status_bar_summary),
                         onCheckedChange = actions.onHideStatusBarChange
+                    )
+                }
+            }
+            if (dimLevel != null) {
+                item {
+                    PercentSettingsRow(
+                        title = stringResource(R.string.dim_wallpaper),
+                        valueLabel = stringResource(R.string.percent_value, dimLevel.percent),
+                        setting = dimLevel,
+                        onSettingChange = actions.onDimLevelChange,
+                        settingFromPercent = ::DimLevel
+                    )
+                }
+                item {
+                    DimWallpaperPreview(
+                        dimLevel = dimLevel,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = settingsContentPadding, vertical = dimWallpaperPreviewVerticalPadding)
+                            .heightIn(min = dimWallpaperPreviewMinHeight)
                     )
                 }
             }

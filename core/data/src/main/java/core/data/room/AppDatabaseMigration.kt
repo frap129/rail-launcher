@@ -3,6 +3,7 @@ package core.data.room
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import core.data.appearance.AppearanceSettings
+import core.data.appearance.DimLevel
 import core.data.appearance.FontId
 import core.data.appearance.IconSize
 import core.data.appearance.TextColor
@@ -340,10 +341,10 @@ val MIGRATION_40_41: Migration = object : Migration(40, 41) {
  */
 val MIGRATION_41_42: Migration = object : Migration(41, 42) {
     override fun migrate(db: SupportSQLiteDatabase) {
-        db.addColumn(
+        db.addBooleanColumn(
             table = AppearanceSettings.TABLE_NAME,
             column = AppearanceSettings.COLUMN_TWO_FONT_MODE,
-            definition = "INTEGER NOT NULL DEFAULT ${AppearanceSettings.BOOLEAN_FALSE_DEFAULT_NAME}"
+            isEnabledByDefault = false
         )
         db.addColumn(
             table = AppearanceSettings.TABLE_NAME,
@@ -373,10 +374,24 @@ val MIGRATION_42_43: Migration = object : Migration(42, 43) {
  */
 val MIGRATION_43_44: Migration = object : Migration(43, 44) {
     override fun migrate(db: SupportSQLiteDatabase) {
-        db.addColumn(
+        db.addBooleanColumn(
             table = AppearanceSettings.TABLE_NAME,
             column = AppearanceSettings.COLUMN_HIDE_STATUS_BAR,
-            definition = "INTEGER NOT NULL DEFAULT ${AppearanceSettings.BOOLEAN_FALSE_DEFAULT_NAME}"
+            isEnabledByDefault = false
+        )
+    }
+}
+
+/**
+ * Adds the Dim level to the Appearance settings, defaulting to none and keeping the other
+ * Appearance settings.
+ */
+val MIGRATION_44_45: Migration = object : Migration(44, 45) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.addColumn(
+            table = AppearanceSettings.TABLE_NAME,
+            column = AppearanceSettings.COLUMN_DIM_LEVEL,
+            definition = "INTEGER NOT NULL DEFAULT ${DimLevel.DEFAULT_PERCENT_NAME}"
         )
     }
 }
@@ -415,7 +430,8 @@ val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_40_41,
     MIGRATION_41_42,
     MIGRATION_42_43,
-    MIGRATION_43_44
+    MIGRATION_43_44,
+    MIGRATION_44_45
 )
 
 /** Adds [column] to [table] with [definition], keeping every other column. */
@@ -425,6 +441,11 @@ private fun SupportSQLiteDatabase.addColumn(table: String, column: String, defin
 
 /** Adds the Boolean settings [column], defaulting to [isEnabledByDefault], keeping every other setting. */
 private fun SupportSQLiteDatabase.addBooleanSetting(column: String, isEnabledByDefault: Boolean) {
-    val defaultValue: Int = if (isEnabledByDefault) 1 else 0
-    addColumn(table = Settings.TABLE_NAME, column = column, definition = "INTEGER NOT NULL DEFAULT $defaultValue")
+    addBooleanColumn(table = Settings.TABLE_NAME, column = column, isEnabledByDefault = isEnabledByDefault)
+}
+
+/** Adds the Boolean [column] to [table], defaulting to [isEnabledByDefault], keeping every other column. */
+private fun SupportSQLiteDatabase.addBooleanColumn(table: String, column: String, isEnabledByDefault: Boolean) {
+    val defaultValue: String = if (isEnabledByDefault) BooleanColumnDefault.TRUE else BooleanColumnDefault.FALSE
+    addColumn(table = table, column = column, definition = "INTEGER NOT NULL DEFAULT $defaultValue")
 }

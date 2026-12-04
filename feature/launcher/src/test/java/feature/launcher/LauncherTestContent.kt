@@ -1,5 +1,7 @@
 package feature.launcher
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
@@ -21,6 +23,7 @@ import core.ui.IHomeIconsDrawn
 import core.ui.composables.AppListRowState
 import core.ui.composables.LAUNCHER_ROW_TEST_MODIFIER
 import core.ui.composables.LauncherItemActions
+import core.ui.composables.rowTestBackgroundColor
 import core.ui.composables.scrollrail.RailBounds
 import core.ui.composables.setLauncherRowTestContent
 import core.ui.layout.HomeEditMode
@@ -41,12 +44,18 @@ import core.ui.widgets.WidgetAreaUi
 import core.ui.widgets.widgetAreaActions
 import feature.launcher.widgets.WidgetAreaViewModel
 import feature.launcher.widgets.createWidgetAreaViewModelMock
+import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 
 /** Composes [content] with the Appearance AppTheme provides, for launcher content tests. */
 @Composable
-internal fun ProvideLauncherTestAppearance(content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalResolvedAppearance provides createResolvedAppearance(), content = content)
+internal fun ProvideLauncherTestAppearance(wallpaperScrimAlpha: Float = 0f, content: @Composable () -> Unit) {
+    CompositionLocalProvider(
+        LocalResolvedAppearance provides createResolvedAppearance(wallpaperScrimAlpha = wallpaperScrimAlpha),
+        content = content
+    )
 }
 
 /** Sets the whole launcher content for [viewModel], wiring the callbacks a test does not exercise. */
@@ -64,37 +73,51 @@ fun ComposeContentTestRule.setLauncherContent(
     onOpenSearchSettings: () -> Unit = {},
     isResizing: Boolean = false,
     isEditingWidgets: Boolean = false,
-    homeEditMode: HomeEditMode = HomeEditMode.None
+    homeEditMode: HomeEditMode = HomeEditMode.None,
+    wallpaperScrimAlpha: Float = 0f
 ) {
     val mockWidgetAreaViewModel: WidgetAreaViewModel = createWidgetAreaViewModelMock()
     val mockHomeIconsDrawn: IHomeIconsDrawn = mockk(relaxed = true)
     setContent {
-        ProvideLauncherTestAppearance {
-            val railBounds: RailBounds = remember { RailBounds() }
-            LauncherContent(
-                modifier = Modifier.fillMaxSize(),
-                viewModel = viewModel,
-                widgetViewModel = mockWidgetAreaViewModel,
-                railBounds = railBounds,
-                railSide = RailSide.DEFAULT,
-                showRail = false,
-                onItemLaunch = onItemLaunch,
-                onRowTap = onRowTap,
-                onOpenAgenda = onOpenAgenda,
-                onRequestHomeRole = onRequestHomeRole,
-                onItemOpenPopup = onItemOpenPopup,
-                onItemAnchorChanged = onItemAnchorChanged,
-                onCopyCalculatorRow = onCopyCalculatorRow,
-                onOpenSearchRow = onOpenSearchRow,
-                onContactRowAction = onContactRowAction,
-                onOpenSearchSettings = onOpenSearchSettings,
-                homeIconsDrawn = mockHomeIconsDrawn,
-                isResizing = isResizing,
-                isEditingWidgets = isEditingWidgets,
-                homeEditMode = homeEditMode
-            )
+        ProvideLauncherTestAppearance(wallpaperScrimAlpha = wallpaperScrimAlpha) {
+            Box(modifier = Modifier.fillMaxSize().background(rowTestBackgroundColor)) {
+                val railBounds: RailBounds = remember { RailBounds() }
+                LauncherContent(
+                    modifier = Modifier.fillMaxSize(),
+                    viewModel = viewModel,
+                    widgetViewModel = mockWidgetAreaViewModel,
+                    railBounds = railBounds,
+                    railSide = RailSide.DEFAULT,
+                    showRail = false,
+                    onItemLaunch = onItemLaunch,
+                    onRowTap = onRowTap,
+                    onOpenAgenda = onOpenAgenda,
+                    onRequestHomeRole = onRequestHomeRole,
+                    onItemOpenPopup = onItemOpenPopup,
+                    onItemAnchorChanged = onItemAnchorChanged,
+                    onCopyCalculatorRow = onCopyCalculatorRow,
+                    onOpenSearchRow = onOpenSearchRow,
+                    onContactRowAction = onContactRowAction,
+                    onOpenSearchSettings = onOpenSearchSettings,
+                    homeIconsDrawn = mockHomeIconsDrawn,
+                    isResizing = isResizing,
+                    isEditingWidgets = isEditingWidgets,
+                    homeEditMode = homeEditMode
+                )
+            }
         }
     }
+}
+
+/** A relaxed [LauncherViewModel] exposing [inputUiState] and empty Favorites, as launcher-content tests compose it. */
+fun createLauncherViewModelMock(inputUiState: MutableStateFlow<LauncherUiState>): LauncherViewModel {
+    val mockLauncherViewModel: LauncherViewModel = mockk(relaxed = true)
+    every { mockLauncherViewModel.uiState } returns inputUiState
+    every { mockLauncherViewModel.privateSpaceSettingsIntent } returns MutableStateFlow(null)
+    every { mockLauncherViewModel.favorites } returns flowOf(emptyList())
+    every { mockLauncherViewModel.listStartOffsetPx } returns 0
+    every { mockLauncherViewModel.listEndOffsetPx } returns 0
+    return mockLauncherViewModel
 }
 
 /** Sets the launcher App List content in a lazy list over the contrasting test background. */

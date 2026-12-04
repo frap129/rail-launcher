@@ -40,6 +40,10 @@ class IAppearanceSettingsRepositoryImpl(private val appearanceSettingsDao: Appea
         appearanceSettingsDao.update { settings -> settings.copy(hideStatusBar = hideStatusBar) }
     }
 
+    override suspend fun setDimLevel(dimLevel: DimLevel) {
+        appearanceSettingsDao.update { settings -> settings.copy(dimLevel = dimLevel) }
+    }
+
     override suspend fun setFont(fontId: FontId) {
         appearanceSettingsDao.update { settings -> settings.copy(fontId = fontId) }
     }

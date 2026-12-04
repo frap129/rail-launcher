@@ -4,6 +4,7 @@ import android.net.Uri
 import app.cash.turbine.test
 import core.data.appearance.AccentColor
 import core.data.appearance.AppearanceSettings
+import core.data.appearance.DimLevel
 import core.data.appearance.FontId
 import core.data.appearance.IAppearanceSettingsRepository
 import core.data.appearance.IconSize
@@ -293,6 +294,31 @@ class SettingsViewModelTest {
         assertPersistsAppearanceSetting(
             persist = { setHideStatusBar(true) },
             verifyCall = { setHideStatusBar(true) }
+        )
+    }
+
+    @Test
+    fun `selects no Dim level before the stored one loads`() = runTest {
+        assertLeavesAppearanceSettingUnset(
+            inputSettings = AppearanceSettings(dimLevel = DimLevel(40)),
+            read = { dimLevel }
+        )
+    }
+
+    @Test
+    fun `exposes the stored Dim level`() = runTest {
+        assertAppearanceExposesSetting(
+            expected = DimLevel(40),
+            inputSettings = AppearanceSettings(dimLevel = DimLevel(40)),
+            read = { dimLevel }
+        )
+    }
+
+    @Test
+    fun `persists the chosen Dim level`() = runTest {
+        assertPersistsAppearanceSetting(
+            persist = { setDimLevel(DimLevel(40)) },
+            verifyCall = { setDimLevel(DimLevel(40)) }
         )
     }
 
@@ -624,7 +650,7 @@ class SettingsViewModelTest {
     @Test
     fun `resets every Appearance setting`() = runTest {
         val mockAppearanceSettingsRepository: IAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock(
-            settings = AppearanceSettings(themeMode = ThemeMode.LIGHT, hideStatusBar = true)
+            settings = AppearanceSettings(themeMode = ThemeMode.LIGHT, hideStatusBar = true, dimLevel = DimLevel(40))
         )
         val viewModel: SettingsViewModel = createSettingsViewModel(
             mockAppearanceSettingsRepository = mockAppearanceSettingsRepository
@@ -634,12 +660,14 @@ class SettingsViewModelTest {
             val storedState: SettingsUiState = expectMostRecentItem()
             assertEquals(ThemeMode.LIGHT, storedState.themeMode)
             assertEquals(true, storedState.hideStatusBar)
+            assertEquals(40, storedState.dimLevel?.percent)
 
             viewModel.resetAppearance()
 
             val actualState: SettingsUiState = awaitItem()
             assertEquals(ThemeMode.DARK, actualState.themeMode)
             assertEquals(false, actualState.hideStatusBar)
+            assertEquals(0, actualState.dimLevel?.percent)
         }
 
         coVerify(exactly = 1) { mockAppearanceSettingsRepository.reset() }
