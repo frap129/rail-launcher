@@ -70,6 +70,7 @@ import core.ui.widgets.AppWidgetMenuCapabilities
 import core.ui.widgets.HeaderFormatter
 import core.ui.widgets.IHeaderTapTargetResolver
 import core.ui.widgets.IWidgetAddController
+import core.ui.widgets.IWidgetReconfigure
 import core.ui.widgets.IWidgetResizeController
 import core.ui.widgets.MediaPlayerUiState
 import core.ui.widgets.MoveWidgetAreaState
@@ -171,6 +172,7 @@ class WidgetAreaViewModel(
     batterySource: IBatterySource,
     private val removeAppWidget: IRemoveAppWidget,
     private val addFlowController: IWidgetAddController,
+    private val widgetReconfigure: IWidgetReconfigure,
     private val widgetLifecycleReconciler: IWidgetLifecycleReconciler,
     private val homeHeightState: HomeHeightState,
     private val mediaSessionSource: IMediaSessionSource,
@@ -1074,7 +1076,8 @@ class WidgetAreaViewModel(
     fun reconfigure(widgetId: Long) {
         viewModelScope.launch {
             val widget: PlacedWidget.AppWidget = findAppWidget(widgetId = widgetId) ?: return@launch
-            if (widget.availability != WidgetAvailability.Available) {
+            val info: WidgetProviderInfo? = appWidgetHost.providerInfoFor(widget = widget)
+            if (!widgetReconfigure.start(widget = widget, info = info, events = eventChannel)) {
                 return@launch
             }
             menuTarget.value = null
@@ -1082,11 +1085,17 @@ class WidgetAreaViewModel(
         }
     }
 
-    fun onReconfigureResult(ok: Boolean) {
-        if (!ok) {
-            viewModelScope.launch {
-                eventChannel.send(WidgetEvent.ShowMessage(message = CoreUiR.string.couldnt_open_widget_settings))
+    fun onReconfigureResult(ok: Boolean) = widgetReconfigure.onResult(ok = ok, scope = viewModelScope, events = eventChannel)
+
+    /** Starts allowing bind consent for a restored Widget that could not bind at startup. */
+    fun bindRestoredWidget(widgetId: Long) {
+        viewModelScope.launch {
+            val widget: PlacedWidget.AppWidget = findAppWidget(widgetId = widgetId) ?: return@launch
+            if (widget.availability != WidgetAvailability.NeedsBinding) {
+                return@launch
             }
+            menuTarget.value = null
+            addFlowController.rebind(widget = widget)
         }
     }
 

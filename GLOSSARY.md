@@ -725,6 +725,18 @@ _Avoid_: Send backup, share archive
 Replacing Rail's setup with a Backup file's contents after the user confirms its Backup preview: the archived database is migrated in a staged copy, its App Widget ids are dropped, onboarding is marked complete, and the live database, icons and fonts are swapped in before Rail restarts.
 _Avoid_: Import, backup import, load backup
 
+**Rebind**:
+Giving a restored App Widget a fresh App Widget id from this device and binding it to its stored provider, because the Backup file's ids are invalid here. A Widget whose provider requires configuration stays marked as needing configuration until the user runs its configuration activity, and one the system refuses to bind stays marked as needing binding until the user allows it.
+_Avoid_: Recreate, re-add
+
+**Needs binding**:
+The state of a restored App Widget whose fresh id is allocated but not bound because the system has not granted Rail permission to bind it: it shows a placeholder whose tap opens the system bind consent, then configuration if the provider needs it.
+_Avoid_: Unbound, permission needed
+
+**Needs configuration**:
+The state of a restored App Widget that was rebound but must still run its provider's configuration activity before it can render: it shows a placeholder and offers the existing Reconfigure action.
+_Avoid_: Unconfigured, pending setup
+
 **Manifest**:
 The JSON entry that begins a Backup file, recording its format version, Rail version code, `AppDatabase` schema version, creation time and counts of Favorites, Folders and widgets.
 _Avoid_: Metadata, index

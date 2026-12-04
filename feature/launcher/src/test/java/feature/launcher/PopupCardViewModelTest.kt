@@ -76,7 +76,9 @@ import core.ui.popups.PopupRow
 import core.ui.popups.PopupWidgetState
 import core.ui.popups.TEST_INPUT_ANCHOR
 import core.ui.widgets.AddWidgetFlowState
+import core.ui.widgets.IWidgetReconfigure
 import core.ui.widgets.WidgetEvent
+import core.ui.widgets.createWidgetReconfigureMock
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.verify
@@ -1010,6 +1012,42 @@ class PopupCardViewModelTest : PopupSessionTestBase() {
             actualMenu.items
         )
         assertEquals(6L, actualMenu.widgetPage?.widgetId)
+    }
+
+    @Test
+    fun `reports a reconfigure result to the collaborator`() = runTest {
+        val inputPlace: WidgetPlace = appWidgetPlace(
+            placeId = 5L,
+            widgetId = 6L,
+            appWidgetId = 9,
+            ownerKey = inputApp.key,
+            availability = WidgetAvailability.NeedsConfiguration
+        )
+        val mockRepository: IWidgetAreaRepository = createWidgetAreaRepositoryMock(places = listOf(inputPlace))
+        val mockHost: IAppWidgetHostSource = createAppWidgetHostMock(
+            providers = emptyList(),
+            providerInfos = mapOf(9 to appWidgetProviderInfo(hasConfigureActivity = true))
+        )
+        val mockWidgetReconfigure: IWidgetReconfigure = createWidgetReconfigureMock()
+        val viewModel: PopupCardViewModel = createCard(
+            mockWidgetRepository = mockRepository,
+            mockAppWidgetHost = mockHost,
+            mockWidgetReconfigure = mockWidgetReconfigure
+        )
+        openPopup(card = viewModel, owner = inputApp, flows = listOf(viewModel.menuState))
+        viewModel.openWidgetMenu(widgetId = 6L)
+        runCurrent()
+
+        viewModel.events.test {
+            viewModel.reconfigureWidget()
+            assertEquals(WidgetEvent.LaunchReconfigure(AppWidgetId(9)), awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+        verify(exactly = 1) { mockWidgetReconfigure.start(widget = any(), info = any(), events = any()) }
+
+        viewModel.widgetFlow.onReconfigureResult(ok = true)
+
+        verify(exactly = 1) { mockWidgetReconfigure.onResult(ok = true, scope = any(), events = any()) }
     }
 
     @Test

@@ -195,6 +195,8 @@ import core.ui.widgets.IHeaderTapTargetResolver
 import core.ui.widgets.IHeaderTapTargetResolverImpl
 import core.ui.widgets.IWidgetAddController
 import core.ui.widgets.IWidgetAddControllerImpl
+import core.ui.widgets.IWidgetReconfigure
+import core.ui.widgets.IWidgetReconfigureImpl
 import core.ui.widgets.IWidgetResizeController
 import core.ui.widgets.IWidgetResizeControllerImpl
 import core.util.IRailProcess
@@ -476,8 +478,9 @@ class MainApplication :
         single<AppWidgetResults> { AppWidgetResults() }
         single<IAddFlowPendingIds> { IAddFlowPendingIdsImpl(get()) }
         single<IWidgetLifecycleReconciler> {
-            IWidgetLifecycleReconcilerImpl(dao = get(), host = get(), profileSource = get())
+            IWidgetLifecycleReconcilerImpl(dao = get(), host = get(), profileSource = get(), pendingIdStore = get())
         }
+        single<IWidgetReconfigure> { IWidgetReconfigureImpl(repository = get()) }
         single<IAppWidgetHostSource> { IAppWidgetHostSourceImpl(androidContext(), get(), get(), get(), get(), get(), get()) }
         single<IAppWidgetViewCache> { IAppWidgetViewCacheImpl(androidContext(), get()) }
         single<IRemoveAppWidget> { IRemoveAppWidgetImpl(get(), get()) }
@@ -649,6 +652,7 @@ class MainApplication :
                 homeEditState = get(),
                 widgetRepository = get(),
                 addFlowController = get { parametersOf(savedStateHandle) },
+                widgetReconfigure = get(),
                 resizeController = get(),
                 appWidgetHost = get(),
                 removeAppWidget = get(),
@@ -714,6 +718,7 @@ class MainApplication :
                 batterySource = get(),
                 removeAppWidget = get(),
                 addFlowController = get { parametersOf(savedStateHandle) },
+                widgetReconfigure = get(),
                 widgetLifecycleReconciler = get(),
                 homeHeightState = get(),
                 mediaSessionSource = get(),

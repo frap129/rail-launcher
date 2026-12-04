@@ -42,6 +42,7 @@ import core.data.widgets.IWidgetSettingsRepository
 import core.data.widgets.InsertPosition
 import core.data.widgets.PlacedWidget
 import core.data.widgets.ResizeBounds
+import core.data.widgets.WidgetAvailability
 import core.data.widgets.WidgetPageSettler
 import core.data.widgets.WidgetPlace
 import core.data.widgets.WidgetProviderInfo
@@ -68,6 +69,7 @@ import core.ui.popups.popupWidgetMaxHeightDp
 import core.ui.widgets.AddWidgetFlowState
 import core.ui.widgets.AddWidgetOrigin
 import core.ui.widgets.IWidgetAddController
+import core.ui.widgets.IWidgetReconfigure
 import core.ui.widgets.IWidgetResizeController
 import core.ui.widgets.ResizeState
 import core.ui.widgets.WidgetEvent
@@ -140,6 +142,7 @@ class PopupCardViewModel(
     private val homeEditState: HomeEditState,
     private val widgetRepository: IWidgetAreaRepository,
     private val addFlowController: IWidgetAddController,
+    private val widgetReconfigure: IWidgetReconfigure,
     private val resizeController: IWidgetResizeController,
     private val appWidgetHost: IAppWidgetHostSource,
     private val removeAppWidget: IRemoveAppWidget,
@@ -667,7 +670,9 @@ class PopupCardViewModel(
     /** Opens the menu page's provider configuration activity. */
     internal fun reconfigureWidget() {
         val page: PopupWidgetPage = widgetPageForMenu() ?: return
-        if (!page.isReconfigurable) {
+        val widget: PlacedWidget.AppWidget = findAppWidget(widgetId = page.widgetId) ?: return
+        val info: WidgetProviderInfo? = appWidgetHost.providerInfoFor(widget = widget)
+        if (!widgetReconfigure.start(widget = widget, info = info, events = widgetEvents)) {
             return
         }
         menuTarget.value = null
@@ -676,13 +681,24 @@ class PopupCardViewModel(
         }
     }
 
-    private fun onReconfigureResult(ok: Boolean) {
-        if (!ok) {
-            viewModelScope.launch {
-                widgetEvents.send(WidgetEvent.ShowMessage(message = CoreUiR.string.couldnt_open_widget_settings))
-            }
+    private fun onReconfigureResult(ok: Boolean) = widgetReconfigure.onResult(ok = ok, scope = viewModelScope, events = widgetEvents)
+
+    /** Starts allowing bind consent for a restored Widget that could not bind at startup. */
+    internal fun bindRestoredWidget(widgetId: Long) {
+        val widget: PlacedWidget.AppWidget = findAppWidget(widgetId = widgetId) ?: return
+        if (widget.availability != WidgetAvailability.NeedsBinding) {
+            return
+        }
+        menuTarget.value = null
+        viewModelScope.launch {
+            addFlowController.rebind(widget = widget)
         }
     }
+
+    private fun findAppWidget(widgetId: Long): PlacedWidget.AppWidget? = widgetPlace.value
+        ?.widgets
+        ?.filterIsInstance<PlacedWidget.AppWidget>()
+        ?.firstOrNull { widget -> widget.id == widgetId }
 
     /** Asks the system to leave quiet mode for the widget page's work profile. */
     internal fun unpauseWorkProfile(widgetId: Long) {

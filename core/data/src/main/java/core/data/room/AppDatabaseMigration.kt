@@ -20,6 +20,8 @@ import core.data.prefs.Settings
 import core.data.search.SearchHistoryRecord
 import core.data.search.StoppedSuggestionRecord
 import core.data.shortcuts.StandaloneShortcutRecord
+import core.data.widgets.PendingAppWidgetRecord
+import core.data.widgets.WidgetRecord
 
 private const val REBUILT_FOLDERS_TABLE: String = "folders_rebuilt"
 
@@ -396,6 +398,30 @@ val MIGRATION_44_45: Migration = object : Migration(44, 45) {
     }
 }
 
+/**
+ * Adds the needs-configuration and needs-binding marks to every stored Widget and the
+ * rebind mark to every pending App Widget id, all defaulting to off and keeping the rows.
+ */
+val MIGRATION_45_46: Migration = object : Migration(45, 46) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.addBooleanColumn(
+            table = WidgetRecord.TABLE_NAME,
+            column = WidgetRecord.COLUMN_NEEDS_CONFIGURATION,
+            isEnabledByDefault = false
+        )
+        db.addBooleanColumn(
+            table = WidgetRecord.TABLE_NAME,
+            column = WidgetRecord.COLUMN_NEEDS_BINDING,
+            isEnabledByDefault = false
+        )
+        db.addBooleanColumn(
+            table = PendingAppWidgetRecord.TABLE_NAME,
+            column = PendingAppWidgetRecord.COLUMN_IS_REBIND,
+            isEnabledByDefault = false
+        )
+    }
+}
+
 /** Every migration Rail applies, so [core.data.room.AppDatabase] can open any database Rail shipped. */
 val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_11_12,
@@ -431,7 +457,8 @@ val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_41_42,
     MIGRATION_42_43,
     MIGRATION_43_44,
-    MIGRATION_44_45
+    MIGRATION_44_45,
+    MIGRATION_45_46
 )
 
 /** Adds [column] to [table] with [definition], keeping every other column. */

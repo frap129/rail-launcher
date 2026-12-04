@@ -310,6 +310,19 @@ class IWidgetAreaRepositoryImpl(
         }
     }
 
+    override suspend fun setNeedsConfiguration(widgetId: Long, needsConfiguration: Boolean) {
+        widgetAreaDao.setNeedsConfiguration(widgetId = widgetId, needsConfiguration = needsConfiguration)
+    }
+
+    override suspend fun bindRestoredWidget(widgetId: Long, appWidgetId: Int, needsConfiguration: Boolean) {
+        widgetAreaDao.setAppWidgetId(
+            widgetId = widgetId,
+            appWidgetId = appWidgetId,
+            needsBinding = false,
+            needsConfiguration = needsConfiguration
+        )
+    }
+
     override suspend fun setCurrentPage(placeId: Long, page: Int) {
         widgetAreaDao.setCurrentPage(placeId = placeId, page = page)
     }

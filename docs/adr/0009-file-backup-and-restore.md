@@ -76,6 +76,16 @@ confirming the preview replaces the current setup:
   ids, because ids from the backup host are invalid here; Widget places keep
   their provider, Profile and size for the rebind flow to use. It marks
   onboarding completed so a Restore never returns to onboarding.
+- After the restart, startup reconciliation rebinds every restored App Widget
+  that has no id. It allocates an id, reserves it in `pending_app_widgets`
+  (ADR 0001) until it is stored on the row, and binds it when its provider is
+  Available. A refused bind keeps the id and shows a Needs binding placeholder
+  whose tap runs the system bind consent through the add flow's bind path, then
+  configuration if the provider needs it. A bound Widget whose provider
+  requires configuration is marked as needing configuration and offers the
+  existing Reconfigure action. Widgets whose Profile or provider is missing are
+  removed by the existing gone-provider cleanup, the same rule as a bound
+  Widget; Profile serials are never remapped.
 - Only then does the swap run. Rail writes a journal in its no-backup storage
   recording that the swap is prepared. The live icons and fonts directories are
   moved aside, into no-backup storage, and the staged ones moved in; then the
@@ -113,7 +123,9 @@ fonts exclusion continues to protect Auto Backup's per-app quota.
 - Restore compatibility is gated by the manifest's format and schema versions
   rather than by the Rail version alone.
 - After a Restore, Rail restarts with the backed-up setup, onboarding already
-  completed and no bound App Widgets until the rebind flow runs.
+  completed and its restored App Widgets rebound at startup. A Widget whose
+  provider cannot be bound stays a Needs binding placeholder until the user
+  allows widgets.
 - The swap is crash-safe: the journal and startup recovery leave the database,
   icons and fonts all from the old setup or all from the Backup file.
 - Android Auto Backup remains the automatic path, and ADR 0005's Last-known App

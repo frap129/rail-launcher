@@ -11,6 +11,7 @@ import core.data.testing.ProfileSourceState
 import core.data.testing.createAppWidgetHostMock
 import core.data.testing.createLaunchableState
 import core.data.testing.createProfileSourceMock
+import io.mockk.every
 import io.mockk.verify
 import io.mockk.verifyOrder
 import kotlinx.coroutines.Deferred
@@ -23,6 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -36,7 +38,7 @@ class IWidgetLifecycleReconcilerImplTest : InMemoryDatabaseTest() {
         val boundIds: MutableSet<AppWidgetId> = mutableSetOf(AppWidgetId(7), AppWidgetId(8))
         val mockHost: IAppWidgetHostSource = createAppWidgetHostMock(boundIdsProvider = { boundIds })
         val reconciler: IWidgetLifecycleReconcilerImpl =
-            IWidgetLifecycleReconcilerImpl(dao = dao, host = mockHost, profileSource = createProfileSourceMock())
+            createWidgetLifecycleReconciler(dao = dao, host = mockHost)
 
         reconciler.reconcileAtStartup(pendingIds = emptySet())
 
@@ -54,7 +56,7 @@ class IWidgetLifecycleReconcilerImplTest : InMemoryDatabaseTest() {
         val boundIds: MutableSet<AppWidgetId> = mutableSetOf(AppWidgetId(7))
         val mockHost: IAppWidgetHostSource = createAppWidgetHostMock(boundIdsProvider = { boundIds })
         val reconciler: IWidgetLifecycleReconcilerImpl =
-            IWidgetLifecycleReconcilerImpl(dao = dao, host = mockHost, profileSource = createProfileSourceMock())
+            createWidgetLifecycleReconciler(dao = dao, host = mockHost)
 
         reconciler.reconcileAtStartup(pendingIds = setOf(AppWidgetId(7)))
 
@@ -70,7 +72,7 @@ class IWidgetLifecycleReconcilerImplTest : InMemoryDatabaseTest() {
         )
         val mockHost: IAppWidgetHostSource = createAppWidgetHostMock()
         val reconciler: IWidgetLifecycleReconcilerImpl =
-            IWidgetLifecycleReconcilerImpl(dao = dao, host = mockHost, profileSource = createProfileSourceMock())
+            createWidgetLifecycleReconciler(dao = dao, host = mockHost)
 
         reconciler.removedIds.test {
             reconciler.reconcileAtStartup(pendingIds = emptySet())
@@ -91,7 +93,7 @@ class IWidgetLifecycleReconcilerImplTest : InMemoryDatabaseTest() {
         )
         val mockHost: IAppWidgetHostSource = createAppWidgetHostMock()
         val reconciler: IWidgetLifecycleReconcilerImpl =
-            IWidgetLifecycleReconcilerImpl(dao = dao, host = mockHost, profileSource = createProfileSourceMock())
+            createWidgetLifecycleReconciler(dao = dao, host = mockHost)
 
         reconciler.reconcileAtStartup(pendingIds = setOf(AppWidgetId(42)))
 
@@ -109,7 +111,7 @@ class IWidgetLifecycleReconcilerImplTest : InMemoryDatabaseTest() {
             availabilityProvider = { WidgetAvailability.Gone }
         )
         val reconciler: IWidgetLifecycleReconcilerImpl =
-            IWidgetLifecycleReconcilerImpl(dao = dao, host = mockHost, profileSource = createProfileSourceMock())
+            createWidgetLifecycleReconciler(dao = dao, host = mockHost)
 
         reconciler.removedIds.test {
             reconciler.removeGoneProviders()
@@ -133,7 +135,7 @@ class IWidgetLifecycleReconcilerImplTest : InMemoryDatabaseTest() {
             availabilityProvider = { WidgetAvailability.Gone }
         )
         val reconciler: IWidgetLifecycleReconcilerImpl =
-            IWidgetLifecycleReconcilerImpl(dao = dao, host = mockHost, profileSource = createProfileSourceMock())
+            createWidgetLifecycleReconciler(dao = dao, host = mockHost)
         val inputNotReadyStages: List<LaunchableReadiness> = listOf(
             LaunchableReadiness.Loading,
             LaunchableReadiness.LastKnownHomeReady,
@@ -179,7 +181,7 @@ class IWidgetLifecycleReconcilerImplTest : InMemoryDatabaseTest() {
         )
         val mockHost: IAppWidgetHostSource = createAppWidgetHostMock()
         val reconciler: IWidgetLifecycleReconcilerImpl =
-            IWidgetLifecycleReconcilerImpl(dao = widgetAreaDao(), host = mockHost, profileSource = createProfileSourceMock())
+            createWidgetLifecycleReconciler(dao = widgetAreaDao(), host = mockHost)
         val inputLaunchableState: MutableStateFlow<LaunchableState> = MutableStateFlow(createLaunchableState(groups = emptyList()))
         val inputProviderChanges: MutableSharedFlow<Unit> = MutableSharedFlow()
         val collection = backgroundScope.launch {
@@ -215,7 +217,7 @@ class IWidgetLifecycleReconcilerImplTest : InMemoryDatabaseTest() {
             availabilityProvider = { WidgetAvailability.Updating }
         )
         val reconciler: IWidgetLifecycleReconcilerImpl =
-            IWidgetLifecycleReconcilerImpl(dao = dao, host = mockHost, profileSource = createProfileSourceMock())
+            createWidgetLifecycleReconciler(dao = dao, host = mockHost)
 
         reconciler.removeGoneProviders()
 
@@ -233,7 +235,7 @@ class IWidgetLifecycleReconcilerImplTest : InMemoryDatabaseTest() {
         val boundIds: MutableSet<AppWidgetId> = mutableSetOf(AppWidgetId(42))
         val mockHost: IAppWidgetHostSource = createAppWidgetHostMock(boundIdsProvider = { boundIds })
         val reconciler: IWidgetLifecycleReconcilerImpl =
-            IWidgetLifecycleReconcilerImpl(dao = dao, host = mockHost, profileSource = createProfileSourceMock())
+            createWidgetLifecycleReconciler(dao = dao, host = mockHost)
 
         reconciler.reconcileAtStartup(pendingIds = emptySet())
 
@@ -252,7 +254,7 @@ class IWidgetLifecycleReconcilerImplTest : InMemoryDatabaseTest() {
             availabilityProvider = { WidgetAvailability.Gone }
         )
         val reconciler: IWidgetLifecycleReconcilerImpl =
-            IWidgetLifecycleReconcilerImpl(dao = dao, host = mockHost, profileSource = createProfileSourceMock())
+            createWidgetLifecycleReconciler(dao = dao, host = mockHost)
 
         reconciler.removeGoneProviders()
 
@@ -276,7 +278,7 @@ class IWidgetLifecycleReconcilerImplTest : InMemoryDatabaseTest() {
             state = inputHostState,
             boundIdsProvider = { setOf(AppWidgetId(43)) }
         )
-        val reconciler: IWidgetLifecycleReconcilerImpl = IWidgetLifecycleReconcilerImpl(
+        val reconciler: IWidgetLifecycleReconcilerImpl = createWidgetLifecycleReconciler(
             dao = dao,
             host = mockHost,
             profileSource = createProfileSourceMock(state = inputProfileState)
@@ -299,12 +301,275 @@ class IWidgetLifecycleReconcilerImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
+    fun `rebinds a restored widget to a fresh system id`() = databaseTest {
+        val dao: WidgetAreaDao = widgetAreaDao()
+        seedWidgetArea(
+            places = listOf(WidgetPlaceRecord(id = 1L, position = 0)),
+            widgets = listOf(restoredAppWidget())
+        )
+        val state: AppWidgetHostState = AppWidgetHostState(providers = listOf(providerInfo()))
+        val mockHost: IAppWidgetHostSource = createAppWidgetHostMock(
+            state = state,
+            boundIdsProvider = { state.allocatedIds.toSet() }
+        )
+        val reconciler: IWidgetLifecycleReconcilerImpl =
+            createWidgetLifecycleReconciler(dao = dao, host = mockHost)
+
+        reconciler.reconcileAtStartup(pendingIds = emptySet())
+
+        assertEquals(listOf(AppWidgetId(1)), state.allocatedIds)
+        verify(exactly = 1) {
+            mockHost.bindIfAllowed(
+                BindRequest(id = AppWidgetId(1), provider = TEST_PROVIDER, profileSerial = 0L)
+            )
+        }
+        val actualWidget: WidgetRecord = dao.getAppWidgets().single()
+        assertEquals(1, actualWidget.appWidgetId)
+        assertFalse(actualWidget.needsBinding)
+        assertFalse(actualWidget.needsConfiguration)
+        assertTrue(database.getPendingAppWidgetDao().getRebindIds().isEmpty())
+        assertTrue(reconciler.isStartupReconciled.value)
+    }
+
+    @Test
+    fun `keeps a refused bind as a needs-binding placeholder with its id`() = databaseTest {
+        val dao: WidgetAreaDao = widgetAreaDao()
+        seedWidgetArea(
+            places = listOf(WidgetPlaceRecord(id = 1L, position = 0)),
+            widgets = listOf(restoredAppWidget())
+        )
+        val state: AppWidgetHostState = AppWidgetHostState(
+            providers = listOf(providerInfo()),
+            bindResults = listOf(false)
+        )
+        val mockHost: IAppWidgetHostSource = createAppWidgetHostMock(
+            state = state,
+            boundIdsProvider = { state.allocatedIds.toSet() }
+        )
+        val reconciler: IWidgetLifecycleReconcilerImpl =
+            createWidgetLifecycleReconciler(dao = dao, host = mockHost)
+
+        reconciler.reconcileAtStartup(pendingIds = emptySet())
+
+        val actualWidget: WidgetRecord = dao.getAppWidgets().single()
+        assertEquals(1, actualWidget.appWidgetId)
+        assertTrue(actualWidget.needsBinding)
+        assertEquals(WidgetAvailability.NeedsBinding, actualWidget.availability(host = mockHost))
+        assertTrue(state.deletedIds.isEmpty())
+        assertTrue(database.getPendingAppWidgetDao().getRebindIds().isEmpty())
+    }
+
+    @Test
+    fun `marks a rebound widget that needs configuring`() = databaseTest {
+        val dao: WidgetAreaDao = widgetAreaDao()
+        seedWidgetArea(
+            places = listOf(WidgetPlaceRecord(id = 1L, position = 0)),
+            widgets = listOf(restoredAppWidget())
+        )
+        val state: AppWidgetHostState = AppWidgetHostState(
+            providers = listOf(providerInfo(needsConfiguration = true))
+        )
+        val mockHost: IAppWidgetHostSource = createAppWidgetHostMock(
+            state = state,
+            boundIdsProvider = { state.allocatedIds.toSet() }
+        )
+        val reconciler: IWidgetLifecycleReconcilerImpl =
+            createWidgetLifecycleReconciler(dao = dao, host = mockHost)
+
+        reconciler.reconcileAtStartup(pendingIds = emptySet())
+
+        val actualWidget: WidgetRecord = dao.getAppWidgets().single()
+        assertEquals(1, actualWidget.appWidgetId)
+        assertTrue(actualWidget.needsConfiguration)
+        assertEquals(WidgetAvailability.NeedsConfiguration, actualWidget.availability(host = mockHost))
+    }
+
+    @Test
+    fun `treats a restored widget with no provider info as needing configuring`() = databaseTest {
+        val dao: WidgetAreaDao = widgetAreaDao()
+        seedWidgetArea(
+            places = listOf(WidgetPlaceRecord(id = 1L, position = 0)),
+            widgets = listOf(restoredAppWidget())
+        )
+        val state: AppWidgetHostState = AppWidgetHostState(providers = emptyList())
+        val mockHost: IAppWidgetHostSource = createAppWidgetHostMock(
+            state = state,
+            boundIdsProvider = { state.allocatedIds.toSet() }
+        )
+        val reconciler: IWidgetLifecycleReconcilerImpl =
+            createWidgetLifecycleReconciler(dao = dao, host = mockHost)
+
+        reconciler.reconcileAtStartup(pendingIds = emptySet())
+
+        val actualWidget: WidgetRecord = dao.getAppWidgets().single()
+        assertEquals(1, actualWidget.appWidgetId)
+        assertTrue(actualWidget.needsConfiguration)
+    }
+
+    @Test
+    fun `leaves a restored widget whose provider is gone to the existing cleanup`() = databaseTest {
+        val dao: WidgetAreaDao = widgetAreaDao()
+        seedWidgetArea(
+            places = listOf(WidgetPlaceRecord(id = 1L, position = 0)),
+            widgets = listOf(restoredAppWidget())
+        )
+        val state: AppWidgetHostState = AppWidgetHostState().apply {
+            providerAvailability = { _, _ -> WidgetAvailability.Gone }
+        }
+        val mockHost: IAppWidgetHostSource = createAppWidgetHostMock(state = state)
+        val reconciler: IWidgetLifecycleReconcilerImpl =
+            createWidgetLifecycleReconciler(dao = dao, host = mockHost)
+
+        reconciler.reconcileAtStartup(pendingIds = emptySet())
+
+        assertTrue(state.allocatedIds.isEmpty())
+        assertEquals(1, dao.getAppWidgets().size)
+
+        reconciler.removeGoneProviders()
+
+        assertTrue(dao.getAppWidgets().isEmpty())
+        assertTrue(dao.observePlaces().first().isEmpty())
+    }
+
+    @Test
+    fun `leaves a restored widget until its provider is available`() = databaseTest {
+        val dao: WidgetAreaDao = widgetAreaDao()
+        seedWidgetArea(
+            places = listOf(WidgetPlaceRecord(id = 1L, position = 0)),
+            widgets = listOf(restoredAppWidget())
+        )
+        val state: AppWidgetHostState = AppWidgetHostState(providers = listOf(providerInfo())).apply {
+            providerAvailability = { _, _ -> WidgetAvailability.Updating }
+        }
+        val mockHost: IAppWidgetHostSource = createAppWidgetHostMock(state = state)
+        val reconciler: IWidgetLifecycleReconcilerImpl =
+            createWidgetLifecycleReconciler(dao = dao, host = mockHost)
+
+        reconciler.reconcileAtStartup(pendingIds = emptySet())
+
+        assertTrue(state.allocatedIds.isEmpty())
+        assertNull(dao.getAppWidgets().single().appWidgetId)
+        assertTrue(reconciler.isStartupReconciled.value)
+    }
+
+    @Test
+    fun `finishes reconciliation when one restored widget throws`() = databaseTest {
+        val dao: WidgetAreaDao = widgetAreaDao()
+        seedWidgetArea(
+            places = listOf(WidgetPlaceRecord(id = 1L, position = 0)),
+            widgets = listOf(
+                restoredAppWidget(widgetId = 1L),
+                restoredAppWidget(widgetId = 2L)
+            )
+        )
+        val state: AppWidgetHostState = AppWidgetHostState(providers = listOf(providerInfo()))
+        val mockHost: IAppWidgetHostSource = createAppWidgetHostMock(
+            state = state,
+            boundIdsProvider = { setOf(AppWidgetId(1)) }
+        )
+        every { mockHost.allocateId() } throws IllegalStateException("The host is unavailable") andThen AppWidgetId(1)
+        val reconciler: IWidgetLifecycleReconcilerImpl =
+            createWidgetLifecycleReconciler(dao = dao, host = mockHost)
+
+        reconciler.reconcileAtStartup(pendingIds = emptySet())
+
+        val actualWidgets: List<WidgetRecord> = dao.getAppWidgets()
+        assertNull(actualWidgets.first().appWidgetId)
+        assertEquals(1, actualWidgets.last().appWidgetId)
+        assertTrue(reconciler.isStartupReconciled.value)
+    }
+
+    @Test
+    fun `rebinds every page of a restored stack`() = databaseTest {
+        val dao: WidgetAreaDao = widgetAreaDao()
+        seedWidgetArea(
+            places = listOf(WidgetPlaceRecord(id = 1L, position = 0)),
+            widgets = listOf(
+                restoredAppWidget(widgetId = 1L, pagePosition = 0),
+                restoredAppWidget(widgetId = 2L, pagePosition = 1)
+            )
+        )
+        val state: AppWidgetHostState = AppWidgetHostState(providers = listOf(providerInfo()))
+        val mockHost: IAppWidgetHostSource = createAppWidgetHostMock(
+            state = state,
+            boundIdsProvider = { state.allocatedIds.toSet() }
+        )
+        val reconciler: IWidgetLifecycleReconcilerImpl =
+            createWidgetLifecycleReconciler(dao = dao, host = mockHost)
+
+        reconciler.reconcileAtStartup(pendingIds = emptySet())
+
+        assertEquals(listOf(1, 2), dao.getAppWidgets().map { widget -> widget.appWidgetId })
+        assertEquals(listOf(AppWidgetId(1), AppWidgetId(2)), state.allocatedIds)
+    }
+
+    @Test
+    fun `leaves a stored widget with an id alone`() = databaseTest {
+        val dao: WidgetAreaDao = widgetAreaDao()
+        seedWidgetArea(
+            places = listOf(WidgetPlaceRecord(id = 1L, position = 0)),
+            widgets = listOf(appWidget(appWidgetId = 42))
+        )
+        val state: AppWidgetHostState = AppWidgetHostState(providers = listOf(providerInfo()))
+        val mockHost: IAppWidgetHostSource = createAppWidgetHostMock(
+            state = state,
+            boundIdsProvider = { setOf(AppWidgetId(42)) }
+        )
+        val reconciler: IWidgetLifecycleReconcilerImpl =
+            createWidgetLifecycleReconciler(dao = dao, host = mockHost)
+
+        reconciler.reconcileAtStartup(pendingIds = emptySet())
+
+        assertTrue(state.allocatedIds.isEmpty())
+        assertEquals(42, dao.getAppWidgets().single().appWidgetId)
+    }
+
+    @Test
+    fun `frees a rebind id that was never stored on its row`() = databaseTest {
+        val dao: WidgetAreaDao = widgetAreaDao()
+        val pendingId: IAddFlowPendingIds = IAddFlowPendingIdsImpl(database.getPendingAppWidgetDao())
+        pendingId.addRebind(AppWidgetId(7))
+        val state: AppWidgetHostState = AppWidgetHostState()
+        val mockHost: IAppWidgetHostSource = createAppWidgetHostMock(
+            state = state,
+            boundIdsProvider = { setOf(AppWidgetId(7)) }
+        )
+        val reconciler: IWidgetLifecycleReconcilerImpl =
+            createWidgetLifecycleReconciler(dao = dao, host = mockHost, pendingIdStore = pendingId)
+
+        reconciler.reconcileAtStartup(pendingIds = emptySet())
+
+        verify(exactly = 1) { mockHost.deleteId(id = AppWidgetId(7)) }
+        assertTrue(pendingId.getRebind().isEmpty())
+    }
+
+    @Test
+    fun `keeps a rebind id that is stored on its row`() = databaseTest {
+        val dao: WidgetAreaDao = widgetAreaDao()
+        seedWidgetArea(
+            places = listOf(WidgetPlaceRecord(id = 1L, position = 0)),
+            widgets = listOf(restoredAppWidget().copy(appWidgetId = 7, needsBinding = true))
+        )
+        val pendingId: IAddFlowPendingIds = IAddFlowPendingIdsImpl(database.getPendingAppWidgetDao())
+        pendingId.addRebind(AppWidgetId(7))
+        val mockHost: IAppWidgetHostSource = createAppWidgetHostMock()
+        val reconciler: IWidgetLifecycleReconcilerImpl =
+            createWidgetLifecycleReconciler(dao = dao, host = mockHost, pendingIdStore = pendingId)
+
+        reconciler.reconcileAtStartup(pendingIds = emptySet())
+
+        verify(exactly = 0) { mockHost.deleteId(any()) }
+        assertEquals(7, dao.getAppWidgets().single().appWidgetId)
+        assertTrue(pendingId.getRebind().isEmpty())
+    }
+
+    @Test
     fun `reconciles at startup only once`() = databaseTest {
         val dao: WidgetAreaDao = widgetAreaDao()
         val boundIds: MutableSet<AppWidgetId> = mutableSetOf()
         val mockHost: IAppWidgetHostSource = createAppWidgetHostMock(boundIdsProvider = { boundIds })
         val reconciler: IWidgetLifecycleReconcilerImpl =
-            IWidgetLifecycleReconcilerImpl(dao = dao, host = mockHost, profileSource = createProfileSourceMock())
+            createWidgetLifecycleReconciler(dao = dao, host = mockHost)
 
         reconciler.reconcileAtStartup(pendingIds = emptySet())
         boundIds += AppWidgetId(9)
@@ -323,8 +588,17 @@ class IWidgetLifecycleReconcilerImplTest : InMemoryDatabaseTest() {
         profileSerial = 0L
     )
 
-    private fun providerInfo(minHeightDp: Int): WidgetProviderInfo = WidgetProviderInfo(
-        provider = WidgetProvider(packageName = "com.example", className = "ExampleWidget"),
+    private fun restoredAppWidget(widgetId: Long = 0L, pagePosition: Int = 0): WidgetRecord = WidgetRecord(
+        id = widgetId,
+        placeId = 1L,
+        pagePosition = pagePosition,
+        kind = WidgetKind.APP_WIDGET,
+        provider = TEST_PROVIDER.key,
+        profileSerial = 0L
+    )
+
+    private fun providerInfo(minHeightDp: Int = 80, needsConfiguration: Boolean = false): WidgetProviderInfo = WidgetProviderInfo(
+        provider = TEST_PROVIDER,
         profileSerial = 0L,
         appPackageName = "com.example",
         appLabel = "Example",
@@ -336,9 +610,13 @@ class IWidgetLifecycleReconcilerImplTest : InMemoryDatabaseTest() {
         minHeightDp = minHeightDp,
         minResizeHeightDp = 0,
         maxResizeHeightDp = null,
-        needsConfiguration = false,
+        needsConfiguration = needsConfiguration,
         isReconfigurable = false,
-        hasConfigureActivity = false,
+        hasConfigureActivity = needsConfiguration,
         isWorkProfile = false
     )
+
+    private companion object {
+        val TEST_PROVIDER: WidgetProvider = WidgetProvider(packageName = "com.example", className = "ExampleWidget")
+    }
 }

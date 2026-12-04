@@ -31,7 +31,6 @@ import core.data.testing.createLoadedLaunchableState
 import core.data.testing.createPopupRepository
 import core.data.testing.createPopupRepositoryMock
 import core.data.testing.createPreferencesRepositoryMock
-import core.data.testing.createProfileSourceMock
 import core.data.testing.createRailLaunchable
 import core.data.testing.createShortcutSourceMock
 import core.data.testing.createWidgetAreaRepositoryMock
@@ -40,7 +39,6 @@ import core.data.widgets.AppWidgetId
 import core.data.widgets.IAppWidgetHostSource
 import core.data.widgets.IWidgetAreaRepository
 import core.data.widgets.IWidgetAreaRepositoryImpl
-import core.data.widgets.IWidgetLifecycleReconcilerImpl
 import core.data.widgets.WidgetKind
 import core.data.widgets.WidgetPlaceRecord
 import core.data.widgets.WidgetRecord
@@ -450,10 +448,9 @@ class IFolderRepositoryImplAtomicityTest : InMemoryDatabaseTest() {
         return IWidgetAreaRepositoryImpl(
             widgetAreaDao = database.getWidgetAreaDao(),
             appWidgetHost = mockAppWidgetHost,
-            lifecycleReconciler = IWidgetLifecycleReconcilerImpl(
+            lifecycleReconciler = createWidgetLifecycleReconciler(
                 dao = database.getWidgetAreaDao(),
-                host = mockAppWidgetHost,
-                profileSource = createProfileSourceMock()
+                host = mockAppWidgetHost
             ),
             settingsRepository = createWidgetSettingsRepositoryMock()
         )

@@ -124,6 +124,12 @@ interface IWidgetAreaRepository {
     /** Stores the place height, or null to fall back to the provider default. */
     suspend fun setPlaceHeight(placeId: Long, heightDp: Int?)
 
+    /** Stores whether a restored Widget still has to run its configuration activity. */
+    suspend fun setNeedsConfiguration(widgetId: Long, needsConfiguration: Boolean)
+
+    /** Stores the id a restored Widget was bound to and clears its needs-binding mark. */
+    suspend fun bindRestoredWidget(widgetId: Long, appWidgetId: Int, needsConfiguration: Boolean)
+
     /** Stores the stack's current page. */
     suspend fun setCurrentPage(placeId: Long, page: Int)
 

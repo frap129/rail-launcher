@@ -297,7 +297,8 @@ private fun WidgetRecord.toPlacedWidget(availability: (WidgetRecord) -> WidgetAv
                 profileSerial = storedProfileSerial,
                 extendsUnderRail = extendsUnderRail,
                 availability = availability(this),
-                defaultHeightDp = defaultHeightDp
+                defaultHeightDp = defaultHeightDp,
+                needsConfiguration = needsConfiguration
             )
         }
     }

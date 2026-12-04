@@ -27,6 +27,9 @@ import core.data.testing.TEST_ICON_PACK_PACKAGE
 import core.data.testing.TEST_SDK
 import core.data.testing.createAppDatabaseFromSchema
 import core.data.testing.createVersionedDatabase
+import core.data.testing.withAppDatabaseFromSchema
+import core.data.widgets.PendingAppWidgetRecord
+import core.data.widgets.WidgetRecord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -67,6 +70,7 @@ private const val MIGRATION_24_25_DATABASE_VERSION: Int = 24
 private const val MIGRATION_25_26_DATABASE_NAME: String = "migration-25-26-test"
 private const val MIGRATION_25_26_DATABASE_VERSION: Int = 25
 private const val ROOM_OPEN_DATABASE_NAME: String = "room-open-migration-test"
+private const val NEEDS_CONFIGURATION_DATABASE_NAME: String = "needs-configuration-migration-test"
 private const val FIRST_FOLDER_ID: Long = 1L
 private const val SECOND_FOLDER_ID: Long = 2L
 private const val FAVORITE_KEY: String = "com.example.app/.MainActivity_UserHandle{0}"
@@ -1225,6 +1229,55 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
+    fun `adds the rebind marks defaulting to off and keeps the rows`() {
+        val context: Context = RuntimeEnvironment.getApplication()
+        try {
+            withAppDatabaseFromSchema(
+                context = context,
+                name = NEEDS_CONFIGURATION_DATABASE_NAME,
+                version = 45,
+                insertRows = { db ->
+                    db.execSQL("INSERT INTO widget_places (id, position) VALUES (1, 0)")
+                    db.execSQL(
+                        "INSERT INTO widgets (id, place_id, page_position, kind, app_widget_id, provider, profile_serial) " +
+                            "VALUES (1, 1, 0, 'APP_WIDGET', 7, 'com.example/Provider', 0)"
+                    )
+                    db.execSQL("INSERT INTO ${PendingAppWidgetRecord.TABLE_NAME} (app_widget_id) VALUES (9)")
+                }
+            ) { db ->
+                MIGRATION_45_46.migrate(db)
+
+                assertEquals(
+                    TableColumn(WidgetRecord.COLUMN_NEEDS_CONFIGURATION, "INTEGER", true, false),
+                    db.tableColumn(table = WidgetRecord.TABLE_NAME, name = WidgetRecord.COLUMN_NEEDS_CONFIGURATION)
+                )
+                assertEquals(
+                    TableColumn(WidgetRecord.COLUMN_NEEDS_BINDING, "INTEGER", true, false),
+                    db.tableColumn(table = WidgetRecord.TABLE_NAME, name = WidgetRecord.COLUMN_NEEDS_BINDING)
+                )
+                assertEquals(
+                    TableColumn(PendingAppWidgetRecord.COLUMN_IS_REBIND, "INTEGER", true, false),
+                    db.tableColumn(table = PendingAppWidgetRecord.TABLE_NAME, name = PendingAppWidgetRecord.COLUMN_IS_REBIND)
+                )
+                assertFalse(db.booleanColumn(columnName = WidgetRecord.COLUMN_NEEDS_CONFIGURATION, table = WidgetRecord.TABLE_NAME))
+                assertFalse(db.booleanColumn(columnName = WidgetRecord.COLUMN_NEEDS_BINDING, table = WidgetRecord.TABLE_NAME))
+                assertFalse(
+                    db.booleanColumn(columnName = PendingAppWidgetRecord.COLUMN_IS_REBIND, table = PendingAppWidgetRecord.TABLE_NAME)
+                )
+                assertEquals(7, db.appWidgetId(id = 1L))
+                assertEquals(9, db.pendingAppWidgetId())
+            }
+        } finally {
+            context.deleteDatabase(NEEDS_CONFIGURATION_DATABASE_NAME)
+        }
+    }
+
+    @Test
+    fun `opens a version 45 database with Room after adding the needs-configuration mark`() {
+        assertOpensAfterMigration(version = 45)
+    }
+
+    @Test
     fun `opens a main database with Room after migrating it to the current version`() {
         assertOpensAfterMigration(version = SEARCH_ENTRIES_DATABASE_VERSION)
     }
@@ -1568,6 +1621,18 @@ private fun SupportSQLiteDatabase.nullableBooleanColumn(columnName: String, tabl
     query("SELECT $columnName FROM $table").use { cursor ->
         cursor.moveToFirst()
         if (cursor.isNull(0)) null else cursor.getInt(0) != 0
+    }
+
+private fun SupportSQLiteDatabase.appWidgetId(id: Long): Int? =
+    query("SELECT app_widget_id FROM ${WidgetRecord.TABLE_NAME} WHERE id = $id").use { cursor ->
+        cursor.moveToFirst()
+        if (cursor.isNull(0)) null else cursor.getInt(0)
+    }
+
+private fun SupportSQLiteDatabase.pendingAppWidgetId(): Int =
+    query("SELECT app_widget_id FROM ${PendingAppWidgetRecord.TABLE_NAME}").use { cursor ->
+        cursor.moveToFirst()
+        cursor.getInt(0)
     }
 
 private fun SupportSQLiteDatabase.hidePrivateSpaceWhenLocked(): Boolean = booleanColumn(Settings.COLUMN_HIDE_PRIVATE_SPACE_WHEN_LOCKED)

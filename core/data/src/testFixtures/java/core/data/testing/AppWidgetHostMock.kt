@@ -4,6 +4,7 @@ import android.os.UserHandle
 import core.data.widgets.AppWidgetId
 import core.data.widgets.IAppWidgetHostSource
 import core.data.widgets.WidgetAvailability
+import core.data.widgets.WidgetProvider
 import core.data.widgets.WidgetProviderInfo
 import io.mockk.every
 import io.mockk.mockk
@@ -28,6 +29,9 @@ class AppWidgetHostState(providers: List<WidgetProviderInfo> = emptyList(), bind
     }
 
     fun bindIfAllowed(): Boolean = scriptedBindResults.removeFirstOrNull() ?: true
+
+    /** The availability of a stored provider with no bound id; available unless a test replaces it. */
+    var providerAvailability: (WidgetProvider, Long) -> WidgetAvailability = { _, _ -> WidgetAvailability.Available }
 }
 
 /** A MockK [IAppWidgetHostSource] over [state] and [providerChangesFlow]. */
@@ -48,7 +52,15 @@ fun createAppWidgetHostMock(
         // MockK passes this value class argument as its underlying Int.
         availabilityProvider(AppWidgetId(firstArg<Int>()))
     }
+    every { mockAppWidgetHost.providerAvailability(any(), any()) } answers {
+        state.providerAvailability(firstArg<WidgetProvider>(), secondArg<Long>())
+    }
     every { mockAppWidgetHost.providerInfo(any()) } answers { state.providerInfoById[AppWidgetId(firstArg<Int>())] }
+    every { mockAppWidgetHost.providerInfo(any<WidgetProvider>(), any()) } answers {
+        state.providers.value.firstOrNull { info ->
+            info.provider == firstArg<WidgetProvider>() && info.profileSerial == secondArg<Long>()
+        }
+    }
     every { mockAppWidgetHost.profileSerial(any()) } answers { state.profileSerials[firstArg()] }
     return mockAppWidgetHost
 }

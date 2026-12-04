@@ -53,6 +53,7 @@ fun rememberWidgetAreaUi(
                 }
             },
             onAppWidgetUnpause = viewModel::unpauseWorkProfile,
+            onAppWidgetBind = viewModel::bindRestoredWidget,
             onPageSettled = viewModel::onPageSettled,
             onEmptyAreaLongPress = {
                 hapticFeedback.performLongPressHaptic(menuEnabled = menuEnabled) {

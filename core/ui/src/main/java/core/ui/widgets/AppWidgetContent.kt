@@ -39,6 +39,7 @@ fun AppWidgetContent(
     isResizing: Boolean = false,
     onLongPress: (Long) -> Unit,
     onUnpause: (Long) -> Unit,
+    onBind: (Long) -> Unit,
     modifier: Modifier = Modifier,
     cache: IAppWidgetViewCache = koinInject()
 ) {
@@ -64,6 +65,7 @@ fun AppWidgetContent(
             heightDp = height,
             onLongPress = onLongPress,
             onUnpause = onUnpause,
+            onBind = onBind,
             modifier = modifier
         )
         return
