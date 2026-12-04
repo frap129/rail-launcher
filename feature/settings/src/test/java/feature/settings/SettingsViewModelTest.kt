@@ -12,6 +12,8 @@ import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
 import core.data.apps.model.App
+import core.data.backup.BackupPreviewResult
+import core.data.backup.BackupRejection
 import core.data.backup.BackupState
 import core.data.backup.IBackupRepository
 import core.data.fonts.FontImportResult
@@ -32,6 +34,7 @@ import core.data.testing.MainDispatcherRule
 import core.data.testing.PRIVATE_USER_ID
 import core.data.testing.TEST_ACCENT_COLOR
 import core.data.testing.TEST_BACKUP_FILE_NAME
+import core.data.testing.TEST_BACKUP_PREVIEW
 import core.data.testing.TEST_CUSTOM_SEARCH_ENGINE_TEMPLATE
 import core.data.testing.TEST_IMPORTED_FONT
 import core.data.testing.TEST_IMPORTED_FONT_ID
@@ -51,6 +54,7 @@ import core.data.testing.createStoppedSuggestionRepositoryMock
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
@@ -73,6 +77,7 @@ class SettingsViewModelTest {
     val mainDispatcherRule: MainDispatcherRule = MainDispatcherRule()
 
     private val inputFontUri: Uri = Uri.parse("content://rail.test/font")
+    private val inputBackupUri: Uri = Uri.parse("content://rail.test/backup")
 
     @Test
     fun `offers the Private Space switch when a Private profile exists`() = runTest {
@@ -1352,6 +1357,75 @@ class SettingsViewModelTest {
 
             verify(exactly = 1) { mockBackupRepository.createBackup() }
         }
+    }
+
+    @Test
+    fun `previews the picked Backup file`() = runTest {
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockBackupRepository = createBackupRepositoryMock(
+                previewResult = BackupPreviewResult.Ready(preview = TEST_BACKUP_PREVIEW)
+            )
+        )
+
+        viewModel.previewBackup(uri = inputBackupUri)
+
+        viewModel.backupPreview.test {
+            assertEquals(BackupPreviewResult.Ready(preview = TEST_BACKUP_PREVIEW), awaitItem())
+        }
+    }
+
+    @Test
+    fun `reports while the picked Backup file is being read`() = runTest {
+        val deferredResult: CompletableDeferred<BackupPreviewResult> = CompletableDeferred()
+        val mockBackupRepository: IBackupRepository = createBackupRepositoryMock()
+        coEvery { mockBackupRepository.previewBackup(any()) } coAnswers { deferredResult.await() }
+        val viewModel: SettingsViewModel = createSettingsViewModel(mockBackupRepository = mockBackupRepository)
+
+        viewModel.previewBackup(uri = inputBackupUri)
+        assertTrue(viewModel.isReadingBackupPreview.value)
+
+        deferredResult.complete(BackupPreviewResult.Ready(preview = TEST_BACKUP_PREVIEW))
+
+        assertFalse(viewModel.isReadingBackupPreview.value)
+        assertEquals(BackupPreviewResult.Ready(preview = TEST_BACKUP_PREVIEW), viewModel.backupPreview.value)
+    }
+
+    @Test
+    fun `asks the repository to preview the picked Backup file`() {
+        runTest {
+            val mockBackupRepository: IBackupRepository = createBackupRepositoryMock()
+            val viewModel: SettingsViewModel = createSettingsViewModel(mockBackupRepository = mockBackupRepository)
+
+            viewModel.previewBackup(uri = inputBackupUri)
+
+            coVerify(exactly = 1) { mockBackupRepository.previewBackup(uri = inputBackupUri) }
+        }
+    }
+
+    @Test
+    fun `shows why a picked Backup file was rejected`() = runTest {
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockBackupRepository = createBackupRepositoryMock(
+                previewResult = BackupPreviewResult.Rejected(rejection = BackupRejection.MADE_BY_NEWER_RAIL)
+            )
+        )
+
+        viewModel.previewBackup(uri = inputBackupUri)
+
+        viewModel.backupPreview.test {
+            assertEquals(BackupPreviewResult.Rejected(rejection = BackupRejection.MADE_BY_NEWER_RAIL), awaitItem())
+        }
+    }
+
+    @Test
+    fun `closes the Backup preview`() = runTest {
+        val viewModel: SettingsViewModel = createSettingsViewModel()
+
+        viewModel.previewBackup(uri = inputBackupUri)
+        viewModel.dismissBackupPreview()
+
+        assertNull(viewModel.backupPreview.value)
+        assertFalse(viewModel.isReadingBackupPreview.value)
     }
 
     private fun TestScope.assertPersistsAppearanceSetting(
