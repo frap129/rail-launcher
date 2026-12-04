@@ -225,6 +225,19 @@ import timber.log.Timber
 private const val APP_SCOPE_QUALIFIER: String = "appScope"
 private const val RELEASE_LOG_TAG: String = "Rail"
 
+/**
+ * Builds the App Database with every migration Rail ships. It has no destructive fallback, so a
+ * database Rail cannot migrate fails to open instead of wiping the user's setup.
+ */
+internal fun createAppDatabase(context: Context): AppDatabase = Room.databaseBuilder(
+    context,
+    AppDatabase::class.java,
+    AppDatabase.DATABASE_NAME
+)
+    .addCallback(WidgetAreaSeedCallback())
+    .addMigrations(*APP_DATABASE_MIGRATIONS)
+    .build()
+
 class MainApplication :
     Application(),
     SingletonImageLoader.Factory,
@@ -235,18 +248,7 @@ class MainApplication :
         }
     )
 
-    private val database by lazy {
-        Room.databaseBuilder(
-            applicationContext,
-            AppDatabase::class.java,
-            "app-database"
-        )
-            .addCallback(WidgetAreaSeedCallback())
-            .addMigrations(*APP_DATABASE_MIGRATIONS)
-            // Pre-release only: replace with real migrations before the first public release.
-            .fallbackToDestructiveMigration(dropAllTables = false)
-            .build()
-    }
+    private val database by lazy { createAppDatabase(applicationContext) }
 
     private val lastKnownAppDatabase by lazy {
         Room.databaseBuilder(

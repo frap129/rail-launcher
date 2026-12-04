@@ -5,8 +5,6 @@ import android.database.Cursor
 import androidx.room.Room
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
-import androidx.sqlite.db.SupportSQLiteOpenHelper
-import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import core.data.appearance.AppearanceSettings
 import core.data.appearance.IconSize
 import core.data.appearance.TextColor
@@ -27,6 +25,7 @@ import core.data.testing.TEST_ACCENT_COLOR
 import core.data.testing.TEST_CUSTOM_SEARCH_ENGINE_TEMPLATE
 import core.data.testing.TEST_ICON_PACK_PACKAGE
 import core.data.testing.TEST_SDK
+import core.data.testing.createVersionedDatabase
 import java.net.URL
 import org.json.JSONArray
 import org.json.JSONObject
@@ -1246,24 +1245,10 @@ private fun withDatabase(
     createTables: (SupportSQLiteDatabase) -> Unit,
     testBody: (SupportSQLiteDatabase) -> Unit
 ) {
-    val context = RuntimeEnvironment.getApplication()
-    context.deleteDatabase(name)
-    val callback: SupportSQLiteOpenHelper.Callback = object : SupportSQLiteOpenHelper.Callback(version) {
-        override fun onCreate(db: SupportSQLiteDatabase) {
-            createTables(db)
-        }
-
-        override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
-    }
-    val configuration: SupportSQLiteOpenHelper.Configuration = SupportSQLiteOpenHelper.Configuration.builder(context)
-        .name(name)
-        .callback(callback)
-        .build()
-    val helper: SupportSQLiteOpenHelper = FrameworkSQLiteOpenHelperFactory().create(configuration)
+    val context: Context = RuntimeEnvironment.getApplication()
     try {
-        testBody(helper.writableDatabase)
+        createVersionedDatabase(context = context, name = name, version = version, createTables = createTables, testBody = testBody)
     } finally {
-        helper.close()
         context.deleteDatabase(name)
     }
 }
@@ -1280,14 +1265,16 @@ private data class AppearanceSettingsColumn(val name: String, val definition: St
  */
 private fun createSchemaDatabase(name: String, version: Int, insertRows: (SupportSQLiteDatabase) -> Unit = {}) {
     val context: Context = RuntimeEnvironment.getApplication()
-    context.deleteDatabase(name)
     val schemaResource: URL =
         checkNotNull(AppDatabaseMigrationTest::class.java.classLoader?.getResource("${AppDatabase::class.java.name}/$version.json")) {
             "Missing the exported Room schema for version $version"
         }
     val entities: JSONArray = JSONObject(schemaResource.readText()).getJSONObject("database").getJSONArray("entities")
-    val callback: SupportSQLiteOpenHelper.Callback = object : SupportSQLiteOpenHelper.Callback(version) {
-        override fun onCreate(db: SupportSQLiteDatabase) {
+    createVersionedDatabase(
+        context = context,
+        name = name,
+        version = version,
+        createTables = { db ->
             for (index in 0 until entities.length()) {
                 val entity: JSONObject = entities.getJSONObject(index)
                 val tableName: String = entity.getString("tableName")
@@ -1299,14 +1286,7 @@ private fun createSchemaDatabase(name: String, version: Int, insertRows: (Suppor
             }
             insertRows(db)
         }
-
-        override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
-    }
-    val configuration: SupportSQLiteOpenHelper.Configuration = SupportSQLiteOpenHelper.Configuration.builder(context)
-        .name(name)
-        .callback(callback)
-        .build()
-    FrameworkSQLiteOpenHelperFactory().create(configuration).use { helper -> helper.writableDatabase }
+    )
 }
 
 /** Creates [version]'s schema, opens it with Room and asserts the migration kept its settings and chose no engine. */

@@ -89,4 +89,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun getSearchHistoryDao(): SearchHistoryDao
     abstract fun getLaunchCountDao(): LaunchCountDao
     abstract fun getStoppedSuggestionDao(): StoppedSuggestionDao
+
+    companion object {
+        const val DATABASE_NAME: String = "app-database"
+    }
 }
