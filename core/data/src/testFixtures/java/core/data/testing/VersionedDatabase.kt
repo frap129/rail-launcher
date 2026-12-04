@@ -35,30 +35,50 @@ fun createVersionedDatabase(
 }
 
 /**
- * Creates [name] at [version] from its exported Room schema, runs [insertRows] on it and closes it,
- * so Room can migrate and validate it when the caller opens it.
+ * Creates [name] at [version] from its exported Room schema, runs [insertRows] and [testBody]
+ * against it, and closes it.
  */
-fun createAppDatabaseFromSchema(context: Context, name: String, version: Int, insertRows: (SupportSQLiteDatabase) -> Unit = {}) {
-    val schemaResource: URL =
-        checkNotNull(AppDatabase::class.java.classLoader?.getResource("${AppDatabase::class.java.name}/$version.json")) {
-            "Missing the exported Room schema for version $version"
-        }
-    val entities: JSONArray = JSONObject(schemaResource.readText()).getJSONObject("database").getJSONArray("entities")
+fun withAppDatabaseFromSchema(
+    context: Context,
+    name: String,
+    version: Int,
+    insertRows: (SupportSQLiteDatabase) -> Unit = {},
+    testBody: (SupportSQLiteDatabase) -> Unit
+) {
     createVersionedDatabase(
         context = context,
         name = name,
         version = version,
         createTables = { db ->
-            for (index in 0 until entities.length()) {
-                val entity: JSONObject = entities.getJSONObject(index)
-                val tableName: String = entity.getString("tableName")
-                db.execSQL(entity.getString("createSql").replace(TABLE_NAME_PLACEHOLDER, tableName))
-                val indices: JSONArray = entity.optJSONArray("indices") ?: JSONArray()
-                for (indexPosition in 0 until indices.length()) {
-                    db.execSQL(indices.getJSONObject(indexPosition).getString("createSql").replace(TABLE_NAME_PLACEHOLDER, tableName))
-                }
-            }
+            db.createSchemaTables(version = version)
             insertRows(db)
-        }
+        },
+        testBody = testBody
     )
+}
+
+/**
+ * Creates [name] at [version] from its exported Room schema, runs [insertRows] on it and closes it,
+ * so Room can migrate and validate it when the caller opens it.
+ */
+fun createAppDatabaseFromSchema(context: Context, name: String, version: Int, insertRows: (SupportSQLiteDatabase) -> Unit = {}) {
+    withAppDatabaseFromSchema(context = context, name = name, version = version, insertRows = insertRows, testBody = {})
+}
+
+/** Creates every table and index [version]'s exported Room schema records. */
+private fun SupportSQLiteDatabase.createSchemaTables(version: Int) {
+    val schemaResource: URL =
+        checkNotNull(AppDatabase::class.java.classLoader?.getResource("${AppDatabase::class.java.name}/$version.json")) {
+            "Missing the exported Room schema for version $version"
+        }
+    val entities: JSONArray = JSONObject(schemaResource.readText()).getJSONObject("database").getJSONArray("entities")
+    for (index in 0 until entities.length()) {
+        val entity: JSONObject = entities.getJSONObject(index)
+        val tableName: String = entity.getString("tableName")
+        execSQL(entity.getString("createSql").replace(TABLE_NAME_PLACEHOLDER, tableName))
+        val indices: JSONArray = entity.optJSONArray("indices") ?: JSONArray()
+        for (indexPosition in 0 until indices.length()) {
+            execSQL(indices.getJSONObject(indexPosition).getString("createSql").replace(TABLE_NAME_PLACEHOLDER, tableName))
+        }
+    }
 }

@@ -46,7 +46,9 @@ sealed interface PlacedWidget {
         val profileSerial: Long,
         val extendsUnderRail: Boolean,
         val availability: WidgetAvailability = WidgetAvailability.Available,
-        val defaultHeightDp: Int? = null
+        val defaultHeightDp: Int? = null,
+        /** Whether the Widget still has to run its configuration activity after a rebind. */
+        val needsConfiguration: Boolean = false
     ) : PlacedWidget
 }
 

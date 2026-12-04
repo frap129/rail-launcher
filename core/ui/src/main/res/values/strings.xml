@@ -75,6 +75,8 @@
     <string name="widget_work_profile_paused">Work apps are paused</string>
     <string name="widget_disabled">App is disabled</string>
     <string name="widget_unavailable">Widget unavailable</string>
+    <string name="widget_needs_configuration">Needs configuration</string>
+    <string name="widget_needs_binding">Tap to allow widgets</string>
     <string name="resize_widget">Resize</string>
     <string name="reconfigure_widget">Reconfigure</string>
     <string name="resize_handle">Resize widget</string>

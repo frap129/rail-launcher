@@ -40,8 +40,10 @@ import core.ui.popups.IPopupSession
 import core.ui.popups.IPopupSessionImpl
 import core.ui.popups.PopupTestBase
 import core.ui.popups.TEST_INPUT_ANCHOR
+import core.ui.widgets.IWidgetReconfigure
 import core.ui.widgets.IWidgetResizeControllerImpl
 import core.ui.widgets.createAddController
+import core.ui.widgets.createWidgetReconfigureMock
 import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -103,6 +105,7 @@ abstract class PopupSessionTestBase : PopupTestBase() {
         notificationSource: INotificationSource = createNotificationSource(),
         notificationActionHandler: INotificationActionHandler = INotificationActionHandlerImpl(notificationSource = notificationSource),
         mockClockSource: IClockSource = this@PopupSessionTestBase.mockClockSource,
+        mockWidgetReconfigure: IWidgetReconfigure = createWidgetReconfigureMock(),
         collaborators: IPopupCollaborators = createCollaborators(session = session, homeEditState = homeEditState)
     ): PopupCardViewModel = PopupCardViewModel(
         launchableRepository = mockLaunchableRepository,
@@ -119,6 +122,7 @@ abstract class PopupSessionTestBase : PopupTestBase() {
             homeEditState = homeEditState,
             savedStateHandle = savedStateHandle
         ),
+        widgetReconfigure = mockWidgetReconfigure,
         resizeController = IWidgetResizeControllerImpl(
             repository = mockWidgetRepository,
             appWidgetHost = mockAppWidgetHost,

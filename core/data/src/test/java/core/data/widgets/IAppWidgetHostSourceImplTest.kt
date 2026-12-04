@@ -190,6 +190,64 @@ class IAppWidgetHostSourceImplTest {
         )
     }
 
+    @Test
+    fun `reports a stored provider that is installed as available`() = runTest {
+        val inputState: ProfileSourceState = ProfileSourceState(profiles = listOf(personalProfile))
+        val source: IAppWidgetHostSourceImpl = createSourceWithAllProviders(state = inputState)
+
+        assertEquals(
+            WidgetAvailability.Available,
+            source.providerAvailability(provider(packageName = PERSONAL_PACKAGE).toProvider(), PERSONAL_USER_ID.toLong())
+        )
+    }
+
+    @Test
+    fun `reports a stored provider the App no longer offers as gone`() = runTest {
+        val inputState: ProfileSourceState = ProfileSourceState(profiles = listOf(personalProfile))
+        val source: IAppWidgetHostSourceImpl = createSource(state = inputState, applicationInfo = { _, _ -> enabledApplicationInfo() })
+
+        assertEquals(
+            WidgetAvailability.Gone,
+            source.providerAvailability(provider(packageName = PERSONAL_PACKAGE).toProvider(), PERSONAL_USER_ID.toLong())
+        )
+    }
+
+    @Test
+    fun `reports a stored provider in a paused Profile as paused`() = runTest {
+        val inputState: ProfileSourceState = ProfileSourceState(
+            profiles = listOf(workProfile.copy(isQuiet = true))
+        )
+        val source: IAppWidgetHostSourceImpl = createSource(state = inputState, applicationInfo = { _, _ -> enabledApplicationInfo() })
+
+        assertEquals(
+            WidgetAvailability.ProfilePaused,
+            source.providerAvailability(provider(packageName = WORK_PACKAGE).toProvider(), WORK_SERIAL)
+        )
+    }
+
+    @Test
+    fun `reports a stored provider whose Profile serial is gone as gone`() = runTest {
+        val inputState: ProfileSourceState = ProfileSourceState(profiles = listOf(personalProfile))
+        val source: IAppWidgetHostSourceImpl = createSource(state = inputState, applicationInfo = { _, _ -> enabledApplicationInfo() })
+
+        assertEquals(
+            WidgetAvailability.Gone,
+            source.providerAvailability(provider(packageName = PERSONAL_PACKAGE).toProvider(), profileSerial = 999L)
+        )
+    }
+
+    @Test
+    fun `resolves a stored provider's details by component and Profile`() = runTest {
+        val inputState: ProfileSourceState = ProfileSourceState(profiles = listOf(personalProfile))
+        val source: IAppWidgetHostSourceImpl = createSourceWithAllProviders(state = inputState)
+
+        val actualInfo: WidgetProviderInfo? =
+            source.providerInfo(provider(packageName = PERSONAL_PACKAGE).toProvider(), PERSONAL_USER_ID.toLong())
+
+        assertEquals(PERSONAL_PACKAGE, actualInfo?.provider?.packageName)
+        assertEquals(PERSONAL_USER_ID.toLong(), actualInfo?.profileSerial)
+    }
+
     @Suppress("DEPRECATION")
     private fun TestScope.createSource(
         state: ProfileSourceState,

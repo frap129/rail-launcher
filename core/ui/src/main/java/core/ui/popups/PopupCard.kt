@@ -161,6 +161,7 @@ fun PopupCard(
     onRequestQuietModeOff: () -> Unit,
     onWidgetLongPress: (Long) -> Unit,
     onWidgetUnpause: (Long) -> Unit,
+    onWidgetBind: (Long) -> Unit,
     onWidgetPageChanged: (Int) -> Unit,
     onResizeDrag: (Float) -> Unit,
     onResizeReset: () -> Unit,
@@ -220,6 +221,7 @@ fun PopupCard(
                     resize = resize,
                     onLongPress = onWidgetLongPress,
                     onUnpause = onWidgetUnpause,
+                    onBind = onWidgetBind,
                     onPageChanged = onWidgetPageChanged,
                     onDrag = onResizeDrag,
                     onReset = onResizeReset,
@@ -328,6 +330,7 @@ private fun PopupWidgetSection(
     resize: ResizeState?,
     onLongPress: (Long) -> Unit,
     onUnpause: (Long) -> Unit,
+    onBind: (Long) -> Unit,
     onPageChanged: (Int) -> Unit,
     onDrag: (Float) -> Unit,
     onReset: () -> Unit,
@@ -361,7 +364,8 @@ private fun PopupWidgetSection(
                     heightDp = pageHeightDp,
                     isResizing = isResizing,
                     onLongPress = guardedOnLongPress,
-                    onUnpause = onUnpause
+                    onUnpause = onUnpause,
+                    onBind = onBind
                 )
             }
         }

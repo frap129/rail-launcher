@@ -3,6 +3,7 @@ package core.ui.widgets
 import core.data.icons.model.Icon
 import core.data.widgets.AppWidgetId
 import core.data.widgets.InsertPosition
+import core.data.widgets.PlacedWidget
 import core.data.widgets.WidgetProvider
 import core.data.widgets.WidgetProviderInfo
 import kotlinx.coroutines.flow.Flow
@@ -40,7 +41,9 @@ data class PendingWidget(
     val profileSerial: Long,
     val needsConfiguration: Boolean,
     val defaultHeightDp: Int,
-    val origin: AddWidgetOrigin
+    val origin: AddWidgetOrigin,
+    /** The restored Widget row this flow rebinds, or null for a new App Widget. */
+    val rebindWidgetId: Long? = null
 )
 
 /** One app's App Widget providers in the picker. */
@@ -90,6 +93,12 @@ interface IWidgetAddController {
 
     /** Binds the picked provider; returns the stack that grew when it is placed immediately. */
     suspend fun pick(provider: WidgetProviderInfo): Long?
+
+    /**
+     * Binds the id stored on a restored [widget], asking the system for bind consent through
+     * the same flow as an add, then configuring it if it needs it. False when another flow runs.
+     */
+    suspend fun rebind(widget: PlacedWidget.AppWidget): Boolean
 
     suspend fun cancel()
 

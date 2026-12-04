@@ -1,8 +1,8 @@
 package core.ui.widgets
 
 import core.data.widgets.PlacedWidget
-import core.data.widgets.WidgetAvailability
 import core.data.widgets.WidgetProviderInfo
+import core.data.widgets.canReconfigure
 import core.data.widgets.iconOr
 import core.data.widgets.labelOr
 
@@ -10,13 +10,8 @@ import core.data.widgets.labelOr
 data class AppWidgetMenuCapabilities(val isReconfigurable: Boolean)
 
 /** The menu capabilities of [widget], whose provider info is [info]. */
-fun appWidgetMenuCapabilities(widget: PlacedWidget.AppWidget, info: WidgetProviderInfo?): AppWidgetMenuCapabilities {
-    val isReconfigurable: Boolean = widget.availability == WidgetAvailability.Available &&
-        info != null &&
-        info.isReconfigurable &&
-        info.hasConfigureActivity
-    return AppWidgetMenuCapabilities(isReconfigurable = isReconfigurable)
-}
+fun appWidgetMenuCapabilities(widget: PlacedWidget.AppWidget, info: WidgetProviderInfo?): AppWidgetMenuCapabilities =
+    AppWidgetMenuCapabilities(isReconfigurable = canReconfigure(widget = widget, info = info))
 
 /** The App Widget's display model, falling back to the stored provider data when [info] is gone. */
 fun PlacedWidget.AppWidget.toAppWidgetModel(info: WidgetProviderInfo?): AppWidgetModel = AppWidgetModel(

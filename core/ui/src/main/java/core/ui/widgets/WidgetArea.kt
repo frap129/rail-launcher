@@ -107,6 +107,7 @@ data class WidgetAreaActions(
     val onHeaderHeight: (Int) -> Unit,
     val onAppWidgetLongPress: (Long) -> Unit,
     val onAppWidgetUnpause: (Long) -> Unit,
+    val onAppWidgetBind: (Long) -> Unit,
     val onPageSettled: (Long, Int) -> Unit,
     val onEmptyAreaLongPress: () -> Unit,
     val onFinishResize: () -> Unit,
@@ -474,6 +475,7 @@ private fun placeContent(
         onHeaderHeight = ui.actions.onHeaderHeight,
         onAppWidgetLongPress = ui.actions.onAppWidgetLongPress,
         onAppWidgetUnpause = ui.actions.onAppWidgetUnpause,
+        onAppWidgetBind = ui.actions.onAppWidgetBind,
         onPageSettled = ui.actions.onPageSettled,
         userScrollEnabled = menuEnabled && !isResizing,
         railSide = railSide,
@@ -609,6 +611,7 @@ private fun WidgetPlaceContent(
     onHeaderHeight: (Int) -> Unit,
     onAppWidgetLongPress: (Long) -> Unit,
     onAppWidgetUnpause: (Long) -> Unit,
+    onAppWidgetBind: (Long) -> Unit,
     onPageSettled: (Long, Int) -> Unit,
     userScrollEnabled: Boolean,
     railSide: RailSide,
@@ -634,7 +637,8 @@ private fun WidgetPlaceContent(
                 onHeaderLongPress = onHeaderLongPress,
                 onHeaderHeight = onHeaderHeight,
                 onAppWidgetLongPress = onAppWidgetLongPress,
-                onAppWidgetUnpause = onAppWidgetUnpause
+                onAppWidgetUnpause = onAppWidgetUnpause,
+                onAppWidgetBind = onAppWidgetBind
             )
         }
     } else {
@@ -649,7 +653,8 @@ private fun WidgetPlaceContent(
                     onHeaderLongPress = onHeaderLongPress,
                     onHeaderHeight = onHeaderHeight,
                     onAppWidgetLongPress = onAppWidgetLongPress,
-                    onAppWidgetUnpause = onAppWidgetUnpause
+                    onAppWidgetUnpause = onAppWidgetUnpause,
+                    onAppWidgetBind = onAppWidgetBind
                 )
             }
         }
@@ -666,7 +671,8 @@ private fun WidgetPageContent(
     onHeaderLongPress: (Long) -> Unit,
     onHeaderHeight: (Int) -> Unit,
     onAppWidgetLongPress: (Long) -> Unit,
-    onAppWidgetUnpause: (Long) -> Unit
+    onAppWidgetUnpause: (Long) -> Unit,
+    onAppWidgetBind: (Long) -> Unit
 ) {
     when (widget) {
         is HeaderModel -> {
@@ -691,7 +697,8 @@ private fun WidgetPageContent(
             heightDp = heightDp,
             isResizing = isResizing,
             onLongPress = onAppWidgetLongPress,
-            onUnpause = onAppWidgetUnpause
+            onUnpause = onAppWidgetUnpause,
+            onBind = onAppWidgetBind
         )
     }
 }

@@ -29,5 +29,6 @@ dependencies {
     testFixturesImplementation(libs.compose.ui)
     testFixturesImplementation(libs.compose.ui.test.junit4)
     testFixturesImplementation(libs.icons.fontawesome)
+    testFixturesImplementation(project(":core:util"))
     testFixturesImplementation(testFixtures(project(":core:data")))
 }
