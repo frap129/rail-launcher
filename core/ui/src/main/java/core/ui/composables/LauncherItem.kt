@@ -174,7 +174,7 @@ fun LauncherItem(
     val canLongPressRow: Boolean = !isEditingFavorites
     val canOpenPopup: Boolean = canLongPressRow && (item is Folder || (isPopupSwipeEnabled && item is App))
     val canSwipePopup: Boolean = isPopupSwipeEnabled && canOpenPopup
-    val isUnavailable: Boolean = item.isPaused || item.isDisabled
+    val isUnavailable: Boolean = item.isUnavailable()
     val canFocusRow: Boolean = isRowFocusEnabled && canLongPressRow
     val notificationPreview: NotificationPreviewUi? = notifications.previews[item.key]?.let { preview ->
         notificationPreviewUi(

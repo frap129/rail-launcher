@@ -1,26 +1,79 @@
 package core.data.shortcuts
 
+import android.os.UserHandle
 import core.data.apps.model.AppProfile
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.withoutTapTargets
+import core.data.profiles.IProfileSource
+import core.data.profiles.awaitLoaded
 import core.data.room.TransactionEffects
 import core.data.room.dao.FavoriteDao
 import core.data.room.dao.HeaderSettingsDao
+import core.data.room.dao.RestoredShortcutDao
 import core.data.room.dao.StandaloneShortcutDao
+import core.data.runContained
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class IStandaloneShortcutRepositoryImpl(
     private val source: IStandaloneShortcutSource,
     private val standaloneShortcutDao: StandaloneShortcutDao,
+    private val restoredShortcutDao: RestoredShortcutDao,
     private val favoriteDao: FavoriteDao,
     private val headerSettingsDao: HeaderSettingsDao,
     private val preferencesRepository: IPreferencesRepository,
-    private val shortcutPinCoordinator: IShortcutPinCoordinator
+    private val shortcutSource: IShortcutSource,
+    private val profileSource: IProfileSource,
+    private val shortcutPinCoordinator: IShortcutPinCoordinator,
+    scope: CoroutineScope
 ) : IStandaloneShortcutRepository {
     override val shortcuts: Flow<List<ShortcutLaunchable>> = source.shortcuts.map { shortcuts -> shortcuts.launchables }
+
+    init {
+        scope.launch {
+            if (!restoredShortcutDao.hasMarks()) {
+                return@launch
+            }
+            profileSource.awaitLoaded()
+            combine(
+                restoredShortcutDao.observeKeys(),
+                profileSource.profiles
+            ) { markKeys, profiles -> markKeys.toSet() to profiles.mapTo(mutableSetOf()) { profile -> profile.user } }
+                .distinctUntilChanged()
+                .flatMapLatest { (markKeys, profileUsers) -> resolutionOfMarks(markKeys = markKeys, profileUsers = profileUsers) }
+                .collect { (droppedKeys, resolvedKeys) ->
+                    runContained(message = "Failed to clear restored Shortcut marks") {
+                        restoredShortcutDao.clearRestoredMarks(keys = (droppedKeys + resolvedKeys).toList())
+                    }
+                }
+        }
+    }
+
+    /**
+     * The marks this device can drop: a Shortcut the source resolved, or a key whose Profile is
+     * gone. A mark whose Shortcut is unresolved or gone stays until the user removes it.
+     */
+    private fun resolutionOfMarks(markKeys: Set<String>, profileUsers: Set<UserHandle>): Flow<Pair<Set<String>, Set<String>>> {
+        val knownKeys: Set<ShortcutKey> = markKeys
+            .mapNotNullTo(mutableSetOf()) { key -> ShortcutKey.parse(key)?.takeIf { shortcutKey -> shortcutKey.profile in profileUsers } }
+        val droppedKeys: Set<String> = markKeys - knownKeys.mapTo(mutableSetOf()) { key -> key.format() }
+        if (knownKeys.isEmpty()) {
+            return flowOf(droppedKeys to emptySet())
+        }
+        return shortcutSource.resolve(knownKeys).map { resolution ->
+            droppedKeys to resolution.shortcuts.keys.mapTo(mutableSetOf()) { key -> key.format() }
+        }
+    }
 
     override suspend fun add(key: ShortcutKey, accept: suspend () -> Boolean): Boolean =
         shortcutPinCoordinator.runUnderPinLock(affectedProfiles = setOf(key.toAppProfile())) {

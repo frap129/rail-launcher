@@ -6,10 +6,12 @@ import core.data.launchables.ILaunchableRepository
 import core.data.launchables.LaunchableState
 import core.data.launchables.isKeptKey
 import core.data.launchables.model.Launchable
+import core.data.room.dao.RestoredShortcutDao
 import core.data.shortcuts.IShortcutSource
 import core.data.shortcuts.ShortcutKey
 import core.data.shortcuts.ShortcutLaunchable
 import core.data.shortcuts.ShortcutResolution
+import core.data.shortcuts.toPlaceholderShortcut
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -46,8 +48,11 @@ interface IStoredKeyClassifier {
 
 /** Classifies stored keys with the Loaded Launchables and the platform's Shortcut resolution. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class IStoredKeyClassifierImpl(private val launchableRepository: ILaunchableRepository, private val shortcutSource: IShortcutSource) :
-    IStoredKeyClassifier {
+class IStoredKeyClassifierImpl(
+    private val launchableRepository: ILaunchableRepository,
+    private val shortcutSource: IShortcutSource,
+    private val restoredShortcutDao: RestoredShortcutDao
+) : IStoredKeyClassifier {
     // Resolves the Shortcut keys once and reclassifies with each Launchable change, so renames,
     // icon pack changes and Folder edits do not restart the platform query.
     override fun observe(keys: Flow<Set<String>>): Flow<Map<String, StoredKeyState>?> = flow {
@@ -63,9 +68,19 @@ class IStoredKeyClassifierImpl(private val launchableRepository: ILaunchableRepo
                         combine(
                             launchableRepository.launchableState,
                             requestedKeys,
-                            shortcutSource.resolve(shortcutKeys)
-                        ) { state, currentKeys, resolution ->
-                            if (state.isAppListReady) classify(state = state, keys = currentKeys, resolution = resolution) else null
+                            shortcutSource.resolve(shortcutKeys),
+                            restoredShortcutDao.observeKeys()
+                        ) { state, currentKeys, resolution, restoredKeys ->
+                            if (state.isAppListReady) {
+                                classify(
+                                    state = state,
+                                    keys = currentKeys,
+                                    resolution = resolution,
+                                    restoredKeys = restoredKeys.toSet()
+                                )
+                            } else {
+                                null
+                            }
                         }
                     }
                     .distinctUntilChanged()
@@ -73,12 +88,23 @@ class IStoredKeyClassifierImpl(private val launchableRepository: ILaunchableRepo
         }
     }
 
-    private fun classify(state: LaunchableState, keys: Set<String>, resolution: ShortcutResolution): Map<String, StoredKeyState> {
+    private fun classify(
+        state: LaunchableState,
+        keys: Set<String>,
+        resolution: ShortcutResolution,
+        restoredKeys: Set<String>
+    ): Map<String, StoredKeyState> {
         val installedApps: Set<AppProfile> = state.launchables
             .filterIsInstance<App>()
             .mapTo(mutableSetOf()) { app -> AppProfile(packageName = app.packageName, profile = app.profile) }
         return keys.associateWith { key ->
-            classifyKey(key = key, state = state, installedApps = installedApps, resolution = resolution)
+            classifyKey(
+                key = key,
+                state = state,
+                installedApps = installedApps,
+                resolution = resolution,
+                restoredKeys = restoredKeys
+            )
         }
     }
 
@@ -86,7 +112,8 @@ class IStoredKeyClassifierImpl(private val launchableRepository: ILaunchableRepo
         key: String,
         state: LaunchableState,
         installedApps: Set<AppProfile>,
-        resolution: ShortcutResolution
+        resolution: ShortcutResolution,
+        restoredKeys: Set<String>
     ): StoredKeyState {
         if (state.isKeptKey(key)) {
             return StoredKeyState.Kept
@@ -100,9 +127,16 @@ class IStoredKeyClassifierImpl(private val launchableRepository: ILaunchableRepo
             val shortcut: ShortcutLaunchable? = resolution.shortcuts[shortcutKey]
             return when {
                 launchable != null -> StoredKeyState.Present(launchable = launchable)
+
                 shortcut != null -> StoredKeyState.Present(launchable = shortcut)
+
+                key in restoredKeys && shortcutKey.profile in state.profileUsers ->
+                    StoredKeyState.Present(launchable = shortcutKey.toPlaceholderShortcut())
+
                 shortcutKey in resolution.goneKeys -> StoredKeyState.Stale
+
                 shortcutKey.toAppProfile() in installedApps -> StoredKeyState.Unresolved
+
                 else -> StoredKeyState.Stale
             }
         }

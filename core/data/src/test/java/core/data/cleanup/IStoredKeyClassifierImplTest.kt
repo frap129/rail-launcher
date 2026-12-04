@@ -6,8 +6,10 @@ import core.data.launchables.LaunchableReadiness
 import core.data.launchables.LaunchableState
 import core.data.profiles.ProfileKind
 import core.data.profiles.toProfileToken
+import core.data.room.dao.RestoredShortcutDao
 import core.data.shortcuts.IShortcutSource
 import core.data.shortcuts.ShortcutKey
+import core.data.shortcuts.ShortcutLaunchable
 import core.data.shortcuts.ShortcutResolution
 import core.data.testing.FIRST_SHORTCUT_ID
 import core.data.testing.PERSONAL_USER_ID
@@ -20,6 +22,7 @@ import core.data.testing.createLaunchableRepositoryMock
 import core.data.testing.createLaunchableState
 import core.data.testing.createLoadedLaunchableState
 import core.data.testing.createProfileInfo
+import core.data.testing.createRestoredShortcutDaoMock
 import core.data.testing.createShortcut
 import core.data.testing.createShortcutSourceMock
 import core.data.testing.createUserHandle
@@ -30,6 +33,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -175,6 +179,32 @@ class IStoredKeyClassifierImplTest {
     }
 
     @Test
+    fun `classifies a restored Shortcut by whether its Profile still exists`() = runTest {
+        val inputKey: ShortcutKey = ShortcutKey(packageName = APP_PACKAGE_NAME, id = FIRST_SHORTCUT_ID, profile = inputProfile)
+        val inputState: MutableStateFlow<LaunchableState> = MutableStateFlow(
+            createLoadedLaunchableState(launchables = emptyList(), profileUsers = setOf(inputProfile))
+        )
+        val classifier: IStoredKeyClassifier = createClassifier(
+            state = inputState,
+            restoredShortcutDao = createRestoredShortcutDaoMock(MutableStateFlow(setOf(inputKey.format())))
+        )
+
+        val actualPresentState: Map<String, StoredKeyState> = requireNotNull(
+            classifier.observe(flowOf(setOf(inputKey.format()))).first()
+        )
+        val actualLaunchable: ShortcutLaunchable =
+            (actualPresentState[inputKey.format()] as? StoredKeyState.Present)?.launchable as? ShortcutLaunchable
+                ?: throw AssertionError("Missing placeholder")
+        assertTrue(actualLaunchable.isPlaceholder)
+
+        inputState.value = createLoadedLaunchableState(launchables = emptyList(), profileUsers = emptySet())
+        val actualStaleState: Map<String, StoredKeyState> = requireNotNull(
+            classifier.observe(flowOf(setOf(inputKey.format()))).first()
+        )
+        assertEquals(StoredKeyState.Stale, actualStaleState[inputKey.format()])
+    }
+
+    @Test
     fun `classifies a restored key without a Launchable as stale`() = runTest {
         val classifier: IStoredKeyClassifier =
             createClassifier(state = MutableStateFlow(createLoadedLaunchableState(launchables = emptyList())))
@@ -189,9 +219,11 @@ class IStoredKeyClassifierImplTest {
     private fun createClassifier(
         state: MutableStateFlow<LaunchableState>,
         resolution: MutableStateFlow<ShortcutResolution> = MutableStateFlow(ShortcutResolution()),
-        shortcutSource: IShortcutSource = createShortcutSourceMock(resolution = resolution)
+        shortcutSource: IShortcutSource = createShortcutSourceMock(resolution = resolution),
+        restoredShortcutDao: RestoredShortcutDao = createRestoredShortcutDaoMock()
     ): IStoredKeyClassifier = IStoredKeyClassifierImpl(
         launchableRepository = createLaunchableRepositoryMock(state),
-        shortcutSource = shortcutSource
+        shortcutSource = shortcutSource,
+        restoredShortcutDao = restoredShortcutDao
     )
 }

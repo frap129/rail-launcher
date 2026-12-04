@@ -24,6 +24,7 @@ import core.data.prefs.Settings
 import core.data.room.APP_DATABASE_MIGRATIONS
 import core.data.room.AppDatabase
 import core.data.room.LastKnownAppDatabase
+import core.data.shortcuts.StandaloneShortcutRecord
 import core.data.testing.InMemoryDatabaseTest
 import core.data.testing.TEST_BACKUP_PREVIEW
 import core.data.testing.TEST_ICON_PACK_PACKAGE
@@ -78,6 +79,8 @@ private const val INPUT_EXTRA_FONT_FILE_NAME: String = "live-only.ttf"
 private const val INPUT_DATABASE_CONTENT: String = "database"
 private const val INPUT_LAST_KNOWN_CONTENT: String = "last known apps"
 private const val INPUT_POPUP_ITEM_KEY: String = "com.example.shortcut/.Action"
+private const val INPUT_STANDALONE_SHORTCUT_KEY: String = "shortcut:com.example.shortcut:action:UserHandle{0}"
+private const val INPUT_POPUP_SHORTCUT_KEY: String = "shortcut:com.example.popup:action:UserHandle{0}"
 private const val INPUT_HIDDEN_SHORTCUT_ID: String = "com.example.shortcut/.Action"
 private const val INPUT_WIDGET_PROVIDER: String = "com.example.widget/.Provider"
 private const val INPUT_SETTING_ICON_PACK: String = TEST_ICON_PACK_PACKAGE
@@ -490,7 +493,15 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
                 expectedSettings = INPUT_SETTINGS.copy(onboardingCompleted = true)
             )
             assertEquals(
-                listOf(PopupItemRecord(ownerKey = INPUT_FAVORITE_KEY, itemKey = INPUT_POPUP_ITEM_KEY, position = INPUT_FAVORITE_POSITION)),
+                listOf(
+                    PopupItemRecord(ownerKey = INPUT_FAVORITE_KEY, itemKey = INPUT_POPUP_ITEM_KEY, position = INPUT_FAVORITE_POSITION),
+                    PopupItemRecord(
+                        ownerKey = INPUT_FAVORITE_KEY,
+                        itemKey = INPUT_POPUP_SHORTCUT_KEY,
+                        position =
+                        INPUT_FAVORITE_POSITION + 1
+                    )
+                ),
                 actualRestoredDatabase.getPopupDao().getAllItems()
             )
             assertEquals(
@@ -501,6 +512,14 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             assertEquals(
                 listOf(LaunchableCustomization(key = INPUT_FAVORITE_KEY, name = INPUT_CUSTOM_NAME)),
                 actualRestoredDatabase.getLaunchableCustomizationDao().observeAll().first()
+            )
+            assertEquals(
+                listOf(StandaloneShortcutRecord(key = INPUT_STANDALONE_SHORTCUT_KEY, addedAt = 1L)),
+                actualRestoredDatabase.getStandaloneShortcutDao().getAll()
+            )
+            assertEquals(
+                listOf(INPUT_POPUP_SHORTCUT_KEY, INPUT_STANDALONE_SHORTCUT_KEY).sorted(),
+                actualRestoredDatabase.getRestoredShortcutDao().observeKeys().first()
             )
             assertTrue(actualRestoredDatabase.getPendingAppWidgetDao().getIds().isEmpty())
         } finally {
@@ -554,6 +573,13 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             db.execSQL(
                 "INSERT INTO ${FavoriteRecord.TABLE_NAME} (key, position) VALUES ('$INPUT_FAVORITE_KEY', $INPUT_FAVORITE_POSITION)"
             )
+            db.execSQL(
+                "INSERT INTO ${StandaloneShortcutRecord.TABLE_NAME} (key, added_at) VALUES ('$INPUT_STANDALONE_SHORTCUT_KEY', 1)"
+            )
+            db.execSQL(
+                "INSERT INTO ${PopupItemRecord.TABLE_NAME} (owner_key, item_key, position) " +
+                    "VALUES ('$INPUT_FAVORITE_KEY', '$INPUT_POPUP_SHORTCUT_KEY', $INPUT_FAVORITE_POSITION)"
+            )
         }
         val inputOlderDatabaseBytes: ByteArray = context.getDatabasePath(INPUT_OLD_SCHEMA_DATABASE_NAME).readBytes()
         context.deleteDatabase(INPUT_OLD_SCHEMA_DATABASE_NAME)
@@ -581,6 +607,10 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             assertEquals(
                 listOf(FavoriteRecord(key = INPUT_FAVORITE_KEY, position = INPUT_FAVORITE_POSITION)),
                 actualRestoredDatabase.favoriteRecords()
+            )
+            assertEquals(
+                listOf(INPUT_POPUP_SHORTCUT_KEY, INPUT_STANDALONE_SHORTCUT_KEY).sorted(),
+                actualRestoredDatabase.getRestoredShortcutDao().observeKeys().first()
             )
         } finally {
             actualRestoredDatabase.close()
@@ -835,7 +865,10 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     private suspend fun seedRestoredSetup() {
         seedFavorite(key = INPUT_FAVORITE_KEY, position = INPUT_FAVORITE_POSITION)
         database.getFolderDao().insert(FolderRecord(id = INPUT_FOLDER_ID))
-        database.getPopupDao().appendItems(ownerKey = INPUT_FAVORITE_KEY, itemKeys = listOf(INPUT_POPUP_ITEM_KEY))
+        database.getPopupDao().appendItems(
+            ownerKey = INPUT_FAVORITE_KEY,
+            itemKeys = listOf(INPUT_POPUP_ITEM_KEY, INPUT_POPUP_SHORTCUT_KEY)
+        )
         database.getPopupDao().setShortcutHidden(
             ownerKey = INPUT_FAVORITE_KEY,
             shortcutId = INPUT_HIDDEN_SHORTCUT_ID,
@@ -843,6 +876,9 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         )
         database.getPopupDao().upsertSettings(PopupSettingsRecord(notificationsEnabled = true))
         database.getLaunchableCustomizationDao().setName(key = INPUT_FAVORITE_KEY, name = INPUT_CUSTOM_NAME)
+        database.getStandaloneShortcutDao().insert(
+            StandaloneShortcutRecord(key = INPUT_STANDALONE_SHORTCUT_KEY, addedAt = 1L)
+        )
         database.getWidgetAreaDao().insertPlace(
             WidgetPlaceRecord(
                 id = INPUT_WIDGET_PLACE_ID,

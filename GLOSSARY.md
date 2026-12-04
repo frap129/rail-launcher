@@ -185,7 +185,7 @@ A Shortcut another app asked Rail to add through a Pin request. Rail lists it in
 _Avoid_: Pinned shortcut (when meaning a Standalone shortcut), home screen shortcut
 
 **Shortcut placeholder**:
-A Standalone shortcut whose Paused or Locked Profile cannot resolve it yet. Rail keeps its key and shows it under its Package representative's name until the Profile resumes.
+A stored Shortcut kept so its places are not lost while it cannot resolve: a Standalone shortcut whose Paused or Locked Profile, or a Restore in a Profile Rail still sees, cannot resolve it yet, or a Pop-up shortcut item a Restore in a Profile Rail still sees cannot resolve yet. A Standalone shortcut placeholder appears in the App List and its Favorite or Folder places; a Pop-up shortcut item placeholder appears in its Folder or Pop-up. Rail shows it under its Package representative's name, or its package name when no Package representative exists, until the Profile resumes or the Shortcut resolves. A restored placeholder stays until it resolves, or the user removes it with Remove shortcut in the App List or its Favorite or with Remove from Pop-up in a Folder or Pop-up and pins or adds the Shortcut again; a restored key whose Profile is gone is removed by stale-key cleanup.
 _Avoid_: Paused shortcut, empty shortcut
 
 **Pin request**:
