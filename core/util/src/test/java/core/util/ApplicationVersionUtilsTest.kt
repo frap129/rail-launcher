@@ -15,6 +15,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+private const val INPUT_VERSION_CODE: Long = 42L
+private const val NO_VERSION_CODE: Long = 0L
+
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [TEST_SDK])
 class ApplicationVersionUtilsTest {
@@ -26,6 +29,27 @@ class ApplicationVersionUtilsTest {
     fun setUp() {
         every { mockContext.packageName } returns RAIL_PACKAGE_NAME
         every { mockContext.packageManager } returns mockPackageManager
+    }
+
+    @Test
+    fun `reads Rail's package version code`() {
+        every { mockPackageManager.getPackageInfo(RAIL_PACKAGE_NAME, PACKAGE_INFO_FLAGS) } returns PackageInfo().apply {
+            longVersionCode = INPUT_VERSION_CODE
+        }
+        val actualVersionCode: Long = mockContext.readAppVersionCode()
+        assertEquals(INPUT_VERSION_CODE, actualVersionCode)
+    }
+
+    @Test
+    fun `reports and logs no version code when Rail's package cannot be read`() {
+        every { mockPackageManager.getPackageInfo(RAIL_PACKAGE_NAME, PACKAGE_INFO_FLAGS) } throws
+            PackageManager.NameNotFoundException()
+        val logRecorder: TimberLogRecorder = TimberLogRecorder()
+        logRecorder.record {
+            val actualVersionCode: Long = mockContext.readAppVersionCode()
+            assertEquals(NO_VERSION_CODE, actualVersionCode)
+        }
+        logRecorder.assertLogged("Could not read Rail's version code")
     }
 
     @Test

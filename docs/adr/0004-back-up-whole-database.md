@@ -78,3 +78,7 @@ ADR 0007 (2026-12-03) excludes the private `fonts` directory that holds
 Imported fonts, because large font files could exhaust Auto Backup's per-app
 quota and drop the whole backup. This record's default file include still
 covers Rail's other private files, such as Gallery Custom icons.
+
+ADR 0009 (2026-12-04) adds a user-initiated Backup file under Settings >
+Advanced. It complements this record's Android Auto Backup scope and does not
+change what Android backs up.

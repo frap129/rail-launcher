@@ -18,7 +18,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 
-private const val FONT_DIRECTORY: String = "fonts"
+internal const val FONT_DIRECTORY: String = "fonts"
 internal const val FONT_TEMP_FILE_SUFFIX: String = ".tmp"
 private const val FONT_COPY_BUFFER_SIZE: Int = 8 * 1024
 

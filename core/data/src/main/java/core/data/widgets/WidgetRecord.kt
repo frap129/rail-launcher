@@ -17,7 +17,7 @@ data class WidgetPlaceRecord(
 )
 
 @Entity(
-    tableName = "widgets",
+    tableName = WidgetRecord.TABLE_NAME,
     foreignKeys = [
         ForeignKey(
             entity = WidgetPlaceRecord::class,
@@ -38,7 +38,11 @@ data class WidgetRecord(
     @ColumnInfo(name = "profile_serial") val profileSerial: Long? = null,
     @ColumnInfo(name = "extends_under_rail", defaultValue = BooleanColumnDefault.FALSE) val extendsUnderRail: Boolean = false,
     @ColumnInfo(name = "default_height_dp") val defaultHeightDp: Int? = null
-)
+) {
+    companion object {
+        const val TABLE_NAME: String = "widgets"
+    }
+}
 
 enum class WidgetKind {
     HEADER,

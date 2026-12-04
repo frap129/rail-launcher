@@ -4,7 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import java.io.File
 
-private const val ICON_IMAGES_DIRECTORY: String = "icons"
+internal const val ICON_IMAGES_DIRECTORY: String = "icons"
 
 class IIconImageStoreImpl(context: Context) : IIconImageStore {
     private val directory: File = File(context.filesDir, ICON_IMAGES_DIRECTORY)

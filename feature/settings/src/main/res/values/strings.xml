@@ -181,6 +181,11 @@
     <string name="hide_private_space_when_locked">Hide Private Space when locked</string>
     <string name="hide_private_space_when_locked_summary">Unlocking Private Space shows it again</string>
     <string name="advanced">Advanced</string>
+    <string name="create_backup">Create backup</string>
+    <string name="create_backup_summary">Save your setup to Downloads</string>
+    <string name="backup_creating">Creating backup…</string>
+    <string name="backup_saved">Saved %1$s to Downloads</string>
+    <string name="backup_failed">Could not create backup</string>
     <string name="default_launcher_prompt">Default launcher prompt</string>
     <string name="default_launcher_prompt_summary">Ask to make Rail the default Home app</string>
     <string name="replay_onboarding">Replay onboarding</string>
