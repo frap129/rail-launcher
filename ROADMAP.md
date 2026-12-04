@@ -20,7 +20,7 @@ rough estimates.
 | # | Epic | Size | Notes |
 |---|---|---|---|
 | 7 | ~~Notifications on Home (`rail-vae`)~~ | M | **Done.** Previews on Home and App List rows with open, swipe to dismiss and inline reply; reuses the notification source, actions and inline reply. |
-| 8 | Appearance settings (`rail-v4e`) | M–L | Unblocks Themes and Large screens. |
+| 8 | ~~Appearance settings (`rail-v4e`)~~ | M–L | **Done.** Theme mode, accent and text colour, text size, bundled and imported fonts, two-font mode, icon size, hide status bar and dim wallpaper. Unblocks Themes and Large screens. |
 | 9 | Backup and restore (`rail-quf`) | M–L | Versioned format picks up themes later. |
 | 10 | Double-tap to sleep (`rail-t0v`) | S–M | Start the Play accessibility declaration early. |
 
