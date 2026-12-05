@@ -171,6 +171,7 @@ fun PopupHost(
                 onRequestQuietModeOff = { viewModel.unpauseOwnerProfile(owner = displayState.owner) },
                 onWidgetLongPress = viewModel::openWidgetMenu,
                 onWidgetUnpause = viewModel::unpauseWorkProfile,
+                onWidgetBind = viewModel::bindRestoredWidget,
                 onWidgetPageChanged = viewModel::onPageChanged,
                 onResizeDrag = viewModel::dragResize,
                 onResizeReset = viewModel::resetResize,

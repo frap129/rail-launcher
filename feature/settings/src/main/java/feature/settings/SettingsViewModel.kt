@@ -12,6 +12,11 @@ import core.data.appearance.IconSize
 import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
+import core.data.backup.BackupPreviewResult
+import core.data.backup.BackupRestoreState
+import core.data.backup.BackupShareRequest
+import core.data.backup.BackupState
+import core.data.backup.IBackupRepository
 import core.data.fonts.FontImportResult
 import core.data.fonts.IImportedFontImporter
 import core.data.fonts.IImportedFontStore
@@ -36,15 +41,22 @@ import core.ui.model.data.SETTINGS_MAIN_KEY
 import core.ui.search.SearchContactsUiEvent
 import core.ui.search.SearchContactsUiEvents
 import core.ui.theme.canDrawFont
+import core.util.IRailProcess
 import core.util.WHILE_SUBSCRIBED_TIMEOUT_MS
 import core.util.launchLogged
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import timber.log.Timber
+
+internal const val RESTORE_RESTART_DELAY_MS: Long = 500L
 
 private val defaultSettings: Settings = Settings()
 
@@ -183,7 +195,9 @@ class SettingsViewModel(
     private val stoppedSuggestionRepo: IStoppedSuggestionRepository,
     private val appearanceSettingsRepository: IAppearanceSettingsRepository,
     private val importedFontStore: IImportedFontStore,
-    private val importedFontImporter: IImportedFontImporter
+    private val importedFontImporter: IImportedFontImporter,
+    private val backupRepository: IBackupRepository,
+    private val railProcess: IRailProcess
 ) : ViewModel() {
     private val searchContactsUiEvents: SearchContactsUiEvents = SearchContactsUiEvents()
 
@@ -191,11 +205,64 @@ class SettingsViewModel(
     val events: Flow<SearchContactsUiEvent> = searchContactsUiEvents.events
 
     private val fontImportFailure: MutableStateFlow<FontImportFailure?> = MutableStateFlow(null)
+    private val backupPreviewResult: MutableStateFlow<BackupPreviewResult?> = MutableStateFlow(null)
+    private val isReadingBackupPreviewState: MutableStateFlow<Boolean> = MutableStateFlow(false)
+    private var pickedBackupUri: Uri? = null
+    private var backupPreviewJob: Job? = null
+    private var isRestartRequested: Boolean = false
+
+    /** Whether a Backup file is being written, and the last one Advanced created, shared or failed. */
+    val backupState: StateFlow<BackupState> = backupRepository.state
+
+    /** The Backup files Advanced must show in the system share sheet. */
+    val backupShareRequests: Flow<BackupShareRequest> = backupRepository.shareRequests
+
+    /** Whether a Backup file is being restored, and why the last Restore was refused or failed. */
+    val restoreState: StateFlow<BackupRestoreState> = backupRepository.restoreState
+
+    /** The picked Backup file's preview or rejection, or null before one is picked. */
+    val backupPreview: StateFlow<BackupPreviewResult?> = backupPreviewResult.asStateFlow()
+
+    /** Whether Rail is reading the picked Backup file. */
+    val isReadingBackupPreview: StateFlow<Boolean> = isReadingBackupPreviewState.asStateFlow()
 
     init {
         viewModelScope.launchLogged(message = "Failed to load the Imported fonts") {
             importedFontStore.refresh()
         }
+        viewModelScope.launchLogged(message = "Failed to follow the Restore result") {
+            backupRepository.restoreState.collect { state: BackupRestoreState ->
+                when (state) {
+                    is BackupRestoreState.Rejected -> backupPreviewResult.value = BackupPreviewResult.Rejected(rejection = state.rejection)
+
+                    BackupRestoreState.Restored -> {
+                        // Let the success live region be announced before the process restarts.
+                        delay(RESTORE_RESTART_DELAY_MS)
+                        restartRail()
+                    }
+
+                    BackupRestoreState.SwapFailed -> restartRail()
+
+                    BackupRestoreState.Idle, BackupRestoreState.Running, BackupRestoreState.Failed -> Unit
+                }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        // Leaving Settings during the announcement delay must not strand the closed database.
+        if (backupRepository.restoreState.value == BackupRestoreState.Restored ||
+            backupRepository.restoreState.value == BackupRestoreState.SwapFailed
+        ) {
+            restartRail()
+        }
+        super.onCleared()
+    }
+
+    private fun restartRail() {
+        if (isRestartRequested) return
+        isRestartRequested = true
+        railProcess.restartToHome()
     }
 
     /** The Hidden apps the Hidden apps screen lists, by resolved name, or null until the Launchable State loads. */
@@ -412,6 +479,56 @@ class SettingsViewModel(
     /** Lets Home suggest every Launchable the user stopped suggesting again. */
     fun resetStoppedSuggestions() {
         viewModelScope.launchLogged(message = "Failed to reset the stopped suggestions") { stoppedSuggestionRepo.reset() }
+    }
+
+    /** Writes a Backup file of the stored setup to Downloads, unless one is already being written. */
+    fun createBackup() = backupRepository.createBackup()
+
+    /** Writes a Backup file of the stored setup to Downloads and asks the screen to share it, unless one is already being written. */
+    fun shareBackup() = backupRepository.shareBackup()
+
+    /** Shows that the written Backup file could not be shared, keeping the file in Downloads. */
+    fun reportShareFailure() = backupRepository.reportShareFailure()
+
+    /** Reads the Backup file [uri] the user picked, showing its preview or why Rail rejected it. */
+    fun previewBackup(uri: Uri) {
+        backupPreviewJob?.cancel()
+        pickedBackupUri = uri
+        backupPreviewResult.value = null
+        isReadingBackupPreviewState.value = true
+        backupPreviewJob = viewModelScope.launchLogged(message = "Failed to read the Backup file") {
+            try {
+                val result: BackupPreviewResult = backupRepository.previewBackup(uri = uri)
+                if (pickedBackupUri == uri) {
+                    backupPreviewResult.value = result
+                }
+            } finally {
+                if (pickedBackupUri == uri) {
+                    isReadingBackupPreviewState.value = false
+                }
+            }
+        }
+    }
+
+    /** Restores the previewed Backup file, replacing the stored setup and restarting Rail. */
+    fun restoreBackup() {
+        val uri: Uri = pickedBackupUri ?: run {
+            Timber.w("No Backup file was picked to restore")
+            return
+        }
+        backupPreviewJob?.cancel()
+        backupPreviewJob = null
+        backupPreviewResult.value = null
+        backupRepository.restoreBackup(uri = uri)
+    }
+
+    /** Closes the Backup preview. */
+    fun dismissBackupPreview() {
+        backupPreviewJob?.cancel()
+        backupPreviewJob = null
+        pickedBackupUri = null
+        backupPreviewResult.value = null
+        isReadingBackupPreviewState.value = false
     }
 
     /** Persists whether swiping down on Home expands the notification shade. */

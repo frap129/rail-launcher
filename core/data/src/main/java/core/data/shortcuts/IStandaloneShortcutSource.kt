@@ -4,7 +4,7 @@ import kotlinx.coroutines.flow.Flow
 
 /** The stored Standalone shortcuts and the keys the platform could not currently resolve. */
 data class StandaloneShortcuts(
-    /** Every stored Standalone shortcut the platform still publishes, in the order it was added. */
+    /** Every stored Standalone shortcut the platform still publishes or shows as a placeholder, in the order it was added. */
     val launchables: List<ShortcutLaunchable>,
 
     /**

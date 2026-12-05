@@ -185,7 +185,7 @@ A Shortcut another app asked Rail to add through a Pin request. Rail lists it in
 _Avoid_: Pinned shortcut (when meaning a Standalone shortcut), home screen shortcut
 
 **Shortcut placeholder**:
-A Standalone shortcut whose Paused or Locked Profile cannot resolve it yet. Rail keeps its key and shows it under its Package representative's name until the Profile resumes.
+A stored Shortcut kept so its places are not lost while it cannot resolve: a Standalone shortcut whose Paused or Locked Profile, or a Restore in a Profile Rail still sees, cannot resolve it yet, or a Pop-up shortcut item a Restore in a Profile Rail still sees cannot resolve yet. A Standalone shortcut placeholder appears in the App List and its Favorite or Folder places; a Pop-up shortcut item placeholder appears in its Folder or Pop-up. Rail shows it under its Package representative's name, or its package name when no Package representative exists, until the Profile resumes or the Shortcut resolves. A restored placeholder stays until it resolves, or the user removes it with Remove shortcut in the App List or its Favorite or with Remove from Pop-up in a Folder or Pop-up and pins or adds the Shortcut again; a restored key whose Profile is gone is removed by stale-key cleanup.
 _Avoid_: Paused shortcut, empty shortcut
 
 **Pin request**:
@@ -708,3 +708,35 @@ _Avoid_: Widget padding, top margin
 **Widget spacing**:
 The gap between Widget Area places, chosen from None, Small, Default, Large and Extra large.
 _Avoid_: Widget padding, place margin
+
+**Backup file**:
+The timestamped `.rlb` archive a user creates from Rail Settings > Advanced: a Manifest, a `VACUUM INTO` copy of the `AppDatabase`, the Gallery Custom icons and the Imported fonts, never the Last-known App list.
+_Avoid_: Export, backup archive
+
+**Backup preview**:
+What Rail shows after the user picks a Backup file or opens one from another app, and before anything is restored: the Manifest's creation time, Rail version code and counts of Favorites, Folders and widgets, with a warning that restoring replaces the current setup.
+_Avoid_: Restore details, backup info
+
+**Share backup**:
+The Advanced action that writes a Backup file to Downloads and opens the system share sheet for it, so the user can send it to another app. The sheet opens only while Settings is resumed; a request that arrives when it is not is dropped and leaves the Backup file in Downloads.
+_Avoid_: Send backup, share archive
+
+**Restore**:
+Replacing Rail's setup with a Backup file's contents after the user confirms its Backup preview: the archived database is migrated in a staged copy, its App Widget ids are dropped, onboarding is marked complete, and the live database, icons and fonts are swapped in before Rail restarts.
+_Avoid_: Import, backup import, load backup
+
+**Rebind**:
+Giving a restored App Widget a fresh App Widget id from this device and binding it to its stored provider, because the Backup file's ids are invalid here. A Widget whose provider requires configuration stays marked as needing configuration until the user runs its configuration activity, and one the system refuses to bind stays marked as needing binding until the user allows it.
+_Avoid_: Recreate, re-add
+
+**Needs binding**:
+The state of a restored App Widget whose fresh id is allocated but not bound because the system has not granted Rail permission to bind it: it shows a placeholder whose tap opens the system bind consent, then configuration if the provider needs it.
+_Avoid_: Unbound, permission needed
+
+**Needs configuration**:
+The state of a restored App Widget that was rebound but must still run its provider's configuration activity before it can render: it shows a placeholder and offers the existing Reconfigure action.
+_Avoid_: Unconfigured, pending setup
+
+**Manifest**:
+The JSON entry that begins a Backup file, recording its format version, Rail version code, `AppDatabase` schema version, creation time and counts of Favorites, Folders and widgets.
+_Avoid_: Metadata, index

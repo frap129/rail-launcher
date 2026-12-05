@@ -15,6 +15,15 @@ data class WidgetSize(val widthDp: Int, val heightDp: Int)
 /** Whether a placed App Widget can currently be rendered. */
 enum class WidgetAvailability {
     Available,
+
+    /**
+     * A restored App Widget whose fresh id is allocated but not bound yet, because the
+     * system has not granted Rail permission to bind it.
+     */
+    NeedsBinding,
+
+    /** A bound App Widget that must run its configuration activity before it can render. */
+    NeedsConfiguration,
     Gone,
     Updating,
     Disabled,
@@ -69,8 +78,18 @@ interface IAppWidgetHostSource {
     /** The current availability of a placed App Widget. */
     fun availability(id: AppWidgetId, provider: WidgetProvider, profileSerial: Long): WidgetAvailability
 
+    /**
+     * The current availability of a stored App Widget that has no bound id yet,
+     * resolved from its provider. The provider is Gone when its Profile or App is
+     * missing or the App no longer offers it.
+     */
+    fun providerAvailability(provider: WidgetProvider, profileSerial: Long): WidgetAvailability
+
     /** Provider details looked up directly from the system for a bound App Widget. */
     fun providerInfo(id: AppWidgetId): WidgetProviderInfo?
+
+    /** Provider details looked up from the system for a stored provider, bound or not. */
+    fun providerInfo(provider: WidgetProvider, profileSerial: Long): WidgetProviderInfo?
 
     /** The serial number of [profile], or null when the system has no such profile. */
     fun profileSerial(profile: UserHandle): Long?

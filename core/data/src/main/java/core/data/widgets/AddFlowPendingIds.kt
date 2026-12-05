@@ -2,13 +2,22 @@ package core.data.widgets
 
 import core.data.room.dao.PendingAppWidgetDao
 
-/** The system ids allocated by an App Widget add flow that has not completed yet. */
+/** The system ids allocated by an App Widget add flow or a restored Widget rebind that has not completed yet. */
 interface IAddFlowPendingIds {
-    /** Every id reserved by an add flow that has not finished. */
+    /** Every id reserved by a flow that has not finished. */
     suspend fun get(): Set<AppWidgetId>
 
-    /** Replaces the reserved ids. */
+    /** Replaces the ids reserved by the add flow, keeping the restored Widget rebind ids. */
     suspend fun set(ids: Set<AppWidgetId>)
+
+    /** The ids reserved by a restored Widget rebind that are not stored on their row yet. */
+    suspend fun getRebind(): Set<AppWidgetId>
+
+    /** Reserves [id] before it is bound to a restored Widget. */
+    suspend fun addRebind(id: AppWidgetId)
+
+    /** Forgets a reserved rebind id once it is stored on its row or freed. */
+    suspend fun removeRebind(id: AppWidgetId)
 }
 
 /**
@@ -21,5 +30,16 @@ class IAddFlowPendingIdsImpl(private val dao: PendingAppWidgetDao) : IAddFlowPen
 
     override suspend fun set(ids: Set<AppWidgetId>) {
         dao.replace(ids.map { id -> id.value })
+    }
+
+    override suspend fun getRebind(): Set<AppWidgetId> = dao.getRebindIds()
+        .mapTo(mutableSetOf(), ::AppWidgetId)
+
+    override suspend fun addRebind(id: AppWidgetId) {
+        dao.insertAll(listOf(PendingAppWidgetRecord(appWidgetId = id.value, isRebind = true)))
+    }
+
+    override suspend fun removeRebind(id: AppWidgetId) {
+        dao.delete(appWidgetId = id.value)
     }
 }

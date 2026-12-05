@@ -75,6 +75,7 @@ import core.data.widgets.WidgetAreaSettings
 import core.data.widgets.WidgetAvailability
 import core.data.widgets.WidgetPlace
 import core.data.widgets.WidgetProvider
+import core.data.widgets.WidgetProviderInfo
 import core.data.widgets.WidgetSpacing
 import core.data.widgets.WidgetStackFullException
 import core.ui.R as CoreUiR
@@ -91,6 +92,7 @@ import core.ui.widgets.HeaderLineModel
 import core.ui.widgets.HeaderModel
 import core.ui.widgets.HeaderTapTarget
 import core.ui.widgets.IHeaderTapTargetResolverImpl
+import core.ui.widgets.IWidgetReconfigure
 import core.ui.widgets.IWidgetResizeController
 import core.ui.widgets.MediaPlayerUiState
 import core.ui.widgets.MoveWidgetAreaState
@@ -108,6 +110,7 @@ import core.ui.widgets.WidgetMenuState
 import core.ui.widgets.WidgetPlaceModel
 import core.ui.widgets.WidgetSizeReport
 import core.ui.widgets.createAddController
+import core.ui.widgets.createWidgetReconfigureMock
 import core.ui.widgets.settingsAddOrigin
 import feature.launcher.awaitFirstMatching
 import io.mockk.coEvery
@@ -1715,7 +1718,8 @@ class WidgetAreaViewModelTest {
         homeHeightState: HomeHeightState = HomeHeightState(),
         mockMediaSessionSource: IMediaSessionSource = createMediaSessionSourceMock(initialSessions = emptyList()),
         mockResizeController: IWidgetResizeController = createWidgetResizeControllerMock(),
-        mockRemoveAppWidget: IRemoveAppWidget = createRemoveAppWidgetMock()
+        mockRemoveAppWidget: IRemoveAppWidget = createRemoveAppWidgetMock(),
+        mockWidgetReconfigure: IWidgetReconfigure = createWidgetReconfigureMock()
     ): WidgetAreaViewModel = WidgetAreaViewModel(
         repository = mockRepository,
         clockSource = mockClockSource,
@@ -1732,6 +1736,7 @@ class WidgetAreaViewModelTest {
             mockAppWidgetHost = mockAppWidgetHost,
             homeEditState = inputHomeEditState
         ),
+        widgetReconfigure = mockWidgetReconfigure,
         widgetLifecycleReconciler = mockWidgetLifecycleReconciler,
         homeHeightState = homeHeightState,
         mediaSessionSource = mockMediaSessionSource,
@@ -1769,17 +1774,30 @@ class WidgetAreaViewModelTest {
     }
 
     @Test
-    fun `offers Reconfigure only for an available reconfigurable provider`() = runTest {
-        val mockRepository: IWidgetAreaRepository = createWidgetAreaRepositoryMock(
-            places = listOf(headerPlace, appWidgetPlace(placeId = 2L, widgetId = 2L))
+    fun `offers Reconfigure for an available reconfigurable provider or a restored widget that needs configuring`() = runTest {
+        val inputCases: List<Pair<WidgetAvailability, WidgetProviderInfo>> = listOf(
+            WidgetAvailability.Available to appWidgetProviderInfo(isReconfigurable = true),
+            WidgetAvailability.NeedsConfiguration to appWidgetProviderInfo(needsConfiguration = true, isReconfigurable = false)
         )
-        val mockHost: IAppWidgetHostSource = createAppWidgetHostMock(appWidgetProviderInfo(isReconfigurable = true))
-        val viewModel: WidgetAreaViewModel = createViewModel(mockRepository = mockRepository, mockAppWidgetHost = mockHost)
-        viewModel.menuState.test {
-            viewModel.openAppWidgetMenu(widgetId = 2L)
-            val actualMenu: WidgetMenuState.AppWidgetMenu = expectState()
-            assertEquals(expectedAppWidgetMenuOrder(reconfigure = true), actualMenu.items.map { item -> item.id })
-            cancelAndIgnoreRemainingEvents()
+        inputCases.forEach { (inputAvailability, inputProvider) ->
+            val mockRepository: IWidgetAreaRepository = createWidgetAreaRepositoryMock(
+                places = listOf(
+                    headerPlace,
+                    appWidgetPlace(placeId = 2L, widgetId = 2L, availability = inputAvailability)
+                )
+            )
+            val mockHost: IAppWidgetHostSource = createAppWidgetHostMock(inputProvider)
+            val viewModel: WidgetAreaViewModel = createViewModel(mockRepository = mockRepository, mockAppWidgetHost = mockHost)
+            viewModel.menuState.test {
+                viewModel.openAppWidgetMenu(widgetId = 2L)
+                val actualMenu: WidgetMenuState.AppWidgetMenu = expectState()
+                assertEquals(
+                    "at $inputAvailability",
+                    expectedAppWidgetMenuOrder(reconfigure = true),
+                    actualMenu.items.map { item -> item.id }
+                )
+                cancelAndIgnoreRemainingEvents()
+            }
         }
     }
 
@@ -1824,7 +1842,12 @@ class WidgetAreaViewModelTest {
             places = listOf(headerPlace, appWidgetPlace(placeId = 2L, widgetId = 2L))
         )
         val mockHost: IAppWidgetHostSource = createAppWidgetHostMock(appWidgetProviderInfo(isReconfigurable = true))
-        val viewModel: WidgetAreaViewModel = createViewModel(mockRepository = mockRepository, mockAppWidgetHost = mockHost)
+        val mockWidgetReconfigure: IWidgetReconfigure = createWidgetReconfigureMock()
+        val viewModel: WidgetAreaViewModel = createViewModel(
+            mockRepository = mockRepository,
+            mockAppWidgetHost = mockHost,
+            mockWidgetReconfigure = mockWidgetReconfigure
+        )
         viewModel.menuState.test {
             viewModel.openAppWidgetMenu(widgetId = 2L)
             val actualMenu: WidgetMenuState.AppWidgetMenu = expectState()
@@ -1838,36 +1861,76 @@ class WidgetAreaViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
         verify(exactly = 0) { mockHost.deleteId(any()) }
+        verify(exactly = 1) { mockWidgetReconfigure.start(widget = any(), info = any(), events = any()) }
     }
 
     @Test
-    fun `a failed reconfigure launch reports a message and keeps the widget`() = runTest {
+    fun `reports a failed reconfigure result to the collaborator and keeps the widget`() = runTest {
         val mockRepository: IWidgetAreaRepository = createWidgetAreaRepositoryMock(
             places = listOf(headerPlace, appWidgetPlace(placeId = 2L, widgetId = 2L))
         )
-        val viewModel: WidgetAreaViewModel = createViewModel(mockRepository = mockRepository)
+        val mockWidgetReconfigure: IWidgetReconfigure = createWidgetReconfigureMock()
+        val viewModel: WidgetAreaViewModel = createViewModel(
+            mockRepository = mockRepository,
+            mockWidgetReconfigure = mockWidgetReconfigure
+        )
+        viewModel.openAppWidgetMenu(widgetId = 2L)
+        viewModel.onMenuAction(WidgetMenuAction.Reconfigure)
         viewModel.events.test {
-            viewModel.onReconfigureResult(ok = false)
-            assertEquals(WidgetEvent.ShowMessage(CoreUiR.string.couldnt_open_widget_settings), awaitItem())
+            assertEquals(WidgetEvent.LaunchReconfigure(AppWidgetId(9)), awaitItem())
             cancelAndIgnoreRemainingEvents()
         }
+
+        viewModel.onReconfigureResult(ok = false)
+
+        verify(exactly = 1) { mockWidgetReconfigure.onResult(ok = false, scope = any(), events = any()) }
         assertEquals(2, mockRepository.places.first().size)
         coVerify(exactly = 0) { mockRepository.addAppWidget(any()) }
     }
 
     @Test
-    fun `a successful reconfigure keeps the widget without a message`() = runTest {
+    fun `reports a successful reconfigure result to the collaborator`() = runTest {
         val mockRepository: IWidgetAreaRepository = createWidgetAreaRepositoryMock(
             places = listOf(headerPlace, appWidgetPlace(placeId = 2L, widgetId = 2L))
         )
-        val viewModel: WidgetAreaViewModel = createViewModel(mockRepository = mockRepository)
+        val mockWidgetReconfigure: IWidgetReconfigure = createWidgetReconfigureMock()
+        val viewModel: WidgetAreaViewModel = createViewModel(
+            mockRepository = mockRepository,
+            mockWidgetReconfigure = mockWidgetReconfigure
+        )
+        viewModel.openAppWidgetMenu(widgetId = 2L)
+        viewModel.onMenuAction(WidgetMenuAction.Reconfigure)
         viewModel.events.test {
-            viewModel.onReconfigureResult(ok = true)
-            advanceUntilIdle()
-            expectNoEvents()
+            assertEquals(WidgetEvent.LaunchReconfigure(AppWidgetId(9)), awaitItem())
             cancelAndIgnoreRemainingEvents()
         }
-        assertEquals(2, mockRepository.places.first().size)
+
+        viewModel.onReconfigureResult(ok = true)
+
+        verify(exactly = 1) { mockWidgetReconfigure.onResult(ok = true, scope = any(), events = any()) }
+    }
+
+    @Test
+    fun `allows binding a restored widget through the add flow`() = runTest {
+        val mockRepository: IWidgetAreaRepository = createWidgetAreaRepositoryMock(
+            places = listOf(
+                headerPlace,
+                appWidgetPlace(placeId = 2L, widgetId = 2L, availability = WidgetAvailability.NeedsBinding)
+            )
+        )
+        val mockAppWidgetHostFixture: AppWidgetHostFixture = createAppWidgetHostFixture(
+            providers = listOf(appWidgetProviderInfo()),
+            bindResults = listOf(false)
+        )
+        val viewModel: WidgetAreaViewModel = createViewModel(
+            mockRepository = mockRepository,
+            mockAppWidgetHost = mockAppWidgetHostFixture.mockAppWidgetHost
+        )
+        viewModel.events.test {
+            viewModel.bindRestoredWidget(widgetId = 2L)
+            assertTrue(awaitItem() is WidgetEvent.LaunchBind)
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     @Test

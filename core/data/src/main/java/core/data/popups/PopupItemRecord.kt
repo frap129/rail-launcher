@@ -14,4 +14,8 @@ data class PopupItemRecord(
     @ColumnInfo(name = "owner_key") val ownerKey: String,
     @ColumnInfo(name = "item_key") val itemKey: String,
     val position: Int
-)
+) {
+    companion object {
+        const val TABLE_NAME: String = "popup_items"
+    }
+}

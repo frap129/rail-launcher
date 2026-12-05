@@ -264,7 +264,7 @@ class IWidgetAreaRepositoryImplTest : InMemoryDatabaseTest() {
         val boundIds: MutableSet<AppWidgetId> = mutableSetOf(AppWidgetId(42))
         val mockHost: IAppWidgetHostSource = createAppWidgetHostMock(boundIdsProvider = { boundIds })
         val reconciler: IWidgetLifecycleReconcilerImpl =
-            IWidgetLifecycleReconcilerImpl(dao = dao, host = mockHost, profileSource = createProfileSourceMock())
+            createWidgetLifecycleReconciler(dao = dao, host = mockHost)
         val repository: IWidgetAreaRepository = IWidgetAreaRepositoryImpl(
             widgetAreaDao = dao,
             appWidgetHost = mockHost,
@@ -293,7 +293,7 @@ class IWidgetAreaRepositoryImplTest : InMemoryDatabaseTest() {
                 if (inputProfileState.isLoaded.value) WidgetAvailability.Available else WidgetAvailability.Gone
             }
         )
-        val reconciler: IWidgetLifecycleReconcilerImpl = IWidgetLifecycleReconcilerImpl(
+        val reconciler: IWidgetLifecycleReconcilerImpl = createWidgetLifecycleReconciler(
             dao = dao,
             host = mockHost,
             profileSource = createProfileSourceMock(state = inputProfileState)
@@ -1019,6 +1019,39 @@ class IWidgetAreaRepositoryImplTest : InMemoryDatabaseTest() {
         assertEquals(listOf(1L, 2L, 2L), dao.observeWidgets().first().map { widget -> widget.placeId })
     }
 
+    @Test
+    fun `stores the id a restored widget was bound to`() = databaseTest {
+        val dao: WidgetAreaDao = widgetAreaDao()
+        seedWidgetArea(
+            places = listOf(place(id = 1L, position = 0)),
+            widgets = listOf(appWidget(id = 10L, placeId = 1L, needsConfiguration = true, needsBinding = true))
+        )
+        val repository: IWidgetAreaRepository = repository(dao)
+
+        repository.bindRestoredWidget(widgetId = 10L, appWidgetId = 42, needsConfiguration = false)
+
+        val actualWidget: WidgetRecord = dao.getWidget(widgetId = 10L) ?: error("The Widget row is missing")
+        assertEquals(42, actualWidget.appWidgetId)
+        assertFalse(actualWidget.needsBinding)
+        assertFalse(actualWidget.needsConfiguration)
+    }
+
+    @Test
+    fun `clears a restored widget's needs-configuration mark`() = databaseTest {
+        val dao: WidgetAreaDao = widgetAreaDao()
+        seedWidgetArea(
+            places = listOf(place(id = 1L, position = 0)),
+            widgets = listOf(appWidget(id = 10L, placeId = 1L, needsConfiguration = true))
+        )
+        val repository: IWidgetAreaRepository = repository(dao)
+        assertEquals(WidgetAvailability.NeedsConfiguration, model(repository.places.first()).availability)
+
+        repository.setNeedsConfiguration(widgetId = 10L, needsConfiguration = false)
+
+        assertFalse(dao.getWidget(widgetId = 10L)?.needsConfiguration ?: true)
+        assertEquals(WidgetAvailability.Available, model(repository.places.first()).availability)
+    }
+
     private suspend fun repository(
         dao: WidgetAreaDao,
         availabilityProvider: (AppWidgetId) -> WidgetAvailability = { WidgetAvailability.Available },
@@ -1032,7 +1065,7 @@ class IWidgetAreaRepositoryImplTest : InMemoryDatabaseTest() {
             providerChangesFlow = providerChangesFlow
         )
         val reconciler: IWidgetLifecycleReconcilerImpl =
-            IWidgetLifecycleReconcilerImpl(dao = dao, host = mockHost, profileSource = createProfileSourceMock())
+            createWidgetLifecycleReconciler(dao = dao, host = mockHost)
         reconciler.reconcileAtStartup(pendingIds = emptySet())
         return IWidgetAreaRepositoryImpl(
             widgetAreaDao = dao,
@@ -1069,13 +1102,22 @@ class IWidgetAreaRepositoryImplTest : InMemoryDatabaseTest() {
         kind = WidgetKind.HEADER
     )
 
-    private fun appWidget(id: Long, placeId: Long, pagePosition: Int = 0, appWidgetId: Int = 42): WidgetRecord = WidgetRecord(
+    private fun appWidget(
+        id: Long,
+        placeId: Long,
+        pagePosition: Int = 0,
+        appWidgetId: Int = 42,
+        needsConfiguration: Boolean = false,
+        needsBinding: Boolean = false
+    ): WidgetRecord = WidgetRecord(
         id = id,
         placeId = placeId,
         pagePosition = pagePosition,
         kind = WidgetKind.APP_WIDGET,
         appWidgetId = appWidgetId,
         provider = "com.example.widget/WidgetProvider",
-        profileSerial = 1L
+        profileSerial = 1L,
+        needsConfiguration = needsConfiguration,
+        needsBinding = needsBinding
     )
 }

@@ -3,10 +3,13 @@ package feature.settings
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Insets
+import android.net.Uri
 import android.os.Process
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.WindowMetrics
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -37,6 +40,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -62,10 +66,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -85,6 +93,12 @@ import compose.icons.fontawesomeicons.solid.HandPointer
 import compose.icons.fontawesomeicons.solid.Palette
 import compose.icons.fontawesomeicons.solid.Search
 import compose.icons.fontawesomeicons.solid.Th
+import core.data.backup.BackupArchive
+import core.data.backup.BackupPreview
+import core.data.backup.BackupPreviewResult
+import core.data.backup.BackupRejection
+import core.data.backup.BackupRestoreState
+import core.data.backup.BackupState
 import core.data.calendar.CalendarInfo
 import core.data.calendar.ICalendarPermissionGate
 import core.data.prefs.BatteryVisibility
@@ -98,6 +112,9 @@ import core.data.widgets.WidgetAreaHeightLimit
 import core.data.widgets.WidgetAreaSettings
 import core.data.widgets.WidgetSpacing
 import core.ui.R as CoreUiR
+import core.ui.backup.BackupOpenRequestEffect
+import core.ui.backup.ShareBackupRequests
+import core.ui.backup.shareBackup
 import core.ui.composables.CalendarPermissionResumeRefresh
 import core.ui.composables.NotificationAccessRow
 import core.ui.composables.OnResume
@@ -144,6 +161,11 @@ import core.util.openApplicationDetailsSettings
 import core.util.openDefaultHomeSettings
 import core.util.readAppVersionName
 import core.util.requestUninstall
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
@@ -156,10 +178,14 @@ private const val HEADER_SECTION_ROWS = 5
 private const val EVENTS_SECTION_ROWS = 2
 private const val APP_WIDGET_HEADER_ROWS = 2
 private const val STACKS_SECTION_ROWS = 3
+internal const val BACKUP_PROGRESS_TEST_TAG: String = "backup-progress"
+internal const val RESTORE_PROGRESS_TEST_TAG: String = "restore-progress"
 
 private val exclusionsHeaderStartPadding: Dp = 4.dp
 private val exclusionsHeaderPadding: Dp = 8.dp
 private val exclusionsAppIconSize: Dp = 40.dp
+private val backupStatusVerticalPadding: Dp = 8.dp
+private val backupProgressTopPadding: Dp = 8.dp
 
 private fun mediaSectionIndex(appWidgetCount: Int): Int = WIDGET_AREA_SECTION_ROWS +
     HEADER_SECTION_ROWS +
@@ -208,7 +234,7 @@ private fun NavController.startAddWidgetOnHome() {
     OneShotRequest(
         savedStateHandle = getBackStackEntry(LAUNCHER_ROUTE).savedStateHandle,
         key = HOME_ADD_WIDGET_REQUEST_KEY
-    ).request()
+    ).request(value = true)
 }
 
 /** The opaque surface Rail Settings paints behind every screen, through which a preview can punch a hole. */
@@ -228,6 +254,17 @@ fun SettingsScreen(
     railProcess: IRailProcess = koinInject()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val backupState: BackupState by viewModel.backupState.collectAsState()
+    val restoreState: BackupRestoreState by viewModel.restoreState.collectAsState()
+    val backupPreview: BackupPreviewResult? by viewModel.backupPreview.collectAsState()
+    val isReadingBackupPreview: Boolean by viewModel.isReadingBackupPreview.collectAsState()
+    val restoreBackupPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        uri?.let { picked -> viewModel.previewBackup(uri = picked) }
+    }
+    BackupOpenRequestEffect(
+        savedStateHandle = backStackEntry.savedStateHandle,
+        onPreviewBackup = viewModel::previewBackup
+    )
     val hasStoppedSuggestions: Boolean by viewModel.hasStoppedSuggestions.collectAsState()
     val context: Context = LocalContext.current
     val theme = MaterialTheme.colorScheme
@@ -235,6 +272,12 @@ fun SettingsScreen(
         SettingsScreen.entries.find { it.key == backStackEntry.arguments?.getString(SCREEN_ARGUMENT) } ?: SettingsScreen.Main
     }
     val section: String? = backStackEntry.arguments?.getString(SECTION_ARGUMENT)
+
+    ShareBackupRequests(
+        requests = viewModel.backupShareRequests,
+        onShare = { request -> context.shareBackup(contentUri = request.contentUri) },
+        onShareFailed = viewModel::reportShareFailure
+    )
 
     SettingsBackground {
         Scaffold(
@@ -288,8 +331,17 @@ fun SettingsScreen(
                         onHidePrivateSpaceWhenLockedChange = viewModel::setHidePrivateSpaceWhenLocked,
                         defaultLauncherPromptEnabled = uiState.defaultLauncherPromptEnabled,
                         versionName = readSettingsVersionName(),
+                        backupState = backupState,
+                        restoreState = restoreState,
+                        backupPreview = backupPreview,
+                        isReadingBackupPreview = isReadingBackupPreview,
                         advancedActions = SettingsAdvancedActions(
                             onDefaultLauncherPromptChange = viewModel::setDefaultLauncherPromptEnabled,
+                            onCreateBackup = viewModel::createBackup,
+                            onShareBackup = viewModel::shareBackup,
+                            onRestoreBackup = { restoreBackupPicker.launch(BackupArchive.MIME_TYPES.toTypedArray()) },
+                            onConfirmRestoreBackup = viewModel::restoreBackup,
+                            onDismissBackupPreview = viewModel::dismissBackupPreview,
                             onReplayOnboarding = { navController.navigate(ONBOARDING_ROUTE) },
                             onRestartRail = railProcess::restartToHome,
                             onChangeDefaultLauncher = context::openDefaultHomeSettings,
@@ -380,6 +432,10 @@ fun SettingsMainScreen(
     onHidePrivateSpaceWhenLockedChange: (Boolean) -> Unit,
     defaultLauncherPromptEnabled: Boolean,
     versionName: String,
+    backupState: BackupState,
+    restoreState: BackupRestoreState,
+    backupPreview: BackupPreviewResult?,
+    isReadingBackupPreview: Boolean,
     advancedActions: SettingsAdvancedActions
 ) {
     LazyColumn {
@@ -446,7 +502,24 @@ fun SettingsMainScreen(
             SettingsAdvancedRows(
                 defaultLauncherPromptEnabled = defaultLauncherPromptEnabled,
                 versionName = versionName,
+                backupState = backupState,
+                restoreState = restoreState,
+                isReadingBackupPreview = isReadingBackupPreview,
                 actions = advancedActions
+            )
+        }
+    }
+    if (backupPreview != null) {
+        when (backupPreview) {
+            is BackupPreviewResult.Ready -> BackupPreviewReadyDialog(
+                preview = backupPreview.preview,
+                onConfirm = advancedActions.onConfirmRestoreBackup,
+                onDismiss = advancedActions.onDismissBackupPreview
+            )
+
+            is BackupPreviewResult.Rejected -> BackupPreviewRejectedDialog(
+                rejection = backupPreview.rejection,
+                onDismiss = advancedActions.onDismissBackupPreview
             )
         }
     }
@@ -455,6 +528,11 @@ fun SettingsMainScreen(
 /** What the Advanced section asks its host to change, open or restart. */
 data class SettingsAdvancedActions(
     val onDefaultLauncherPromptChange: (Boolean) -> Unit,
+    val onCreateBackup: () -> Unit,
+    val onShareBackup: () -> Unit,
+    val onRestoreBackup: () -> Unit,
+    val onConfirmRestoreBackup: () -> Unit,
+    val onDismissBackupPreview: () -> Unit,
     val onReplayOnboarding: () -> Unit,
     val onRestartRail: () -> Unit,
     val onChangeDefaultLauncher: () -> Unit,
@@ -463,8 +541,47 @@ data class SettingsAdvancedActions(
 )
 
 @Composable
-private fun SettingsAdvancedRows(defaultLauncherPromptEnabled: Boolean, versionName: String, actions: SettingsAdvancedActions) {
+private fun SettingsAdvancedRows(
+    defaultLauncherPromptEnabled: Boolean,
+    versionName: String,
+    backupState: BackupState,
+    restoreState: BackupRestoreState,
+    isReadingBackupPreview: Boolean,
+    actions: SettingsAdvancedActions
+) {
+    val isRestoring: Boolean = restoreState == BackupRestoreState.Running
+    val isBackupBusy: Boolean = backupState == BackupState.Running || isRestoring
     Column {
+        SettingsActionRow(
+            title = stringResource(R.string.create_backup),
+            supportingText = stringResource(R.string.create_backup_summary),
+            enabled = !isBackupBusy,
+            onClick = actions.onCreateBackup
+        )
+        SettingsActionRow(
+            title = stringResource(R.string.share_backup),
+            supportingText = stringResource(R.string.share_backup_summary),
+            enabled = !isBackupBusy,
+            onClick = actions.onShareBackup
+        )
+        BackupStatusRow(state = backupState)
+        if (isReadingBackupPreview) {
+            Text(
+                text = stringResource(R.string.backup_checking),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = settingsContentPadding, vertical = backupStatusVerticalPadding)
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+            )
+        }
+        SettingsActionRow(
+            title = stringResource(R.string.restore_backup),
+            supportingText = stringResource(R.string.restore_backup_summary),
+            enabled = !isReadingBackupPreview && !isBackupBusy,
+            onClick = actions.onRestoreBackup
+        )
+        RestoreStatusRow(state = restoreState)
         SettingsSwitchRow(
             title = stringResource(R.string.default_launcher_prompt),
             supportingText = stringResource(R.string.default_launcher_prompt_summary),
@@ -493,6 +610,160 @@ private fun SettingsAdvancedRows(defaultLauncherPromptEnabled: Boolean, versionN
             onClick = actions.onOpenAppInfo
         )
     }
+}
+
+/** The progress, success or failure of the last Backup file write or share, announced to accessibility services as it changes. */
+@Composable
+private fun BackupStatusRow(state: BackupState) {
+    StatusRow(
+        text = when (state) {
+            BackupState.Idle -> null
+            BackupState.Running -> stringResource(R.string.backup_creating)
+            is BackupState.Written -> stringResource(R.string.backup_saved, state.displayName)
+            BackupState.Failed -> stringResource(R.string.backup_failed)
+            BackupState.ShareFailed -> stringResource(R.string.backup_share_failed)
+        },
+        isFailed = state == BackupState.Failed || state == BackupState.ShareFailed,
+        isRunning = state == BackupState.Running,
+        progressTestTag = BACKUP_PROGRESS_TEST_TAG
+    )
+}
+
+/** The progress, success or failure of the last Restore, announced to accessibility services as it changes. */
+@Composable
+private fun RestoreStatusRow(state: BackupRestoreState) {
+    StatusRow(
+        text = when (state) {
+            BackupRestoreState.Idle -> null
+            BackupRestoreState.Running -> stringResource(R.string.restore_running)
+            BackupRestoreState.Restored -> stringResource(R.string.restore_succeeded)
+            is BackupRestoreState.Rejected -> null
+            BackupRestoreState.Failed, BackupRestoreState.SwapFailed -> stringResource(R.string.restore_failed)
+        },
+        isFailed = state == BackupRestoreState.Failed || state == BackupRestoreState.SwapFailed,
+        isRunning = state == BackupRestoreState.Running,
+        progressTestTag = RESTORE_PROGRESS_TEST_TAG
+    )
+}
+
+/** The announced status line and optional progress bar a Backup or Restore reports through. */
+@Composable
+private fun StatusRow(text: String?, isFailed: Boolean, isRunning: Boolean, progressTestTag: String) {
+    text ?: return
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = settingsContentPadding, vertical = backupStatusVerticalPadding)
+    ) {
+        Text(
+            text = text,
+            color = if (isFailed) MaterialTheme.colorScheme.error else Color.Unspecified,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { liveRegion = LiveRegionMode.Polite }
+        )
+        if (isRunning) {
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = backupProgressTopPadding)
+                    .testTag(progressTestTag)
+            )
+        }
+    }
+}
+
+/** The one confirming action a Backup preview dialog offers, or null when it offers only Cancel. */
+private data class BackupPreviewConfirmAction(val label: String, val onClick: () -> Unit)
+
+/** The AlertDialog frame every Backup preview result uses, dismissed with Cancel. */
+@Composable
+private fun BackupPreviewDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    confirmAction: BackupPreviewConfirmAction? = null,
+    content: @Composable () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = content,
+        confirmButton = {
+            confirmAction?.let { action ->
+                TextButton(onClick = action.onClick) {
+                    Text(action.label)
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(CoreUiR.string.cancel))
+            }
+        }
+    )
+}
+
+@Composable
+private fun BackupPreviewReadyDialog(preview: BackupPreview, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    BackupPreviewDialog(
+        title = stringResource(R.string.backup_preview_title),
+        onDismiss = onDismiss,
+        confirmAction = BackupPreviewConfirmAction(
+            label = stringResource(R.string.restore_confirm),
+            onClick = onConfirm
+        )
+    ) {
+        Column(modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+            Text(stringResource(R.string.backup_preview_created, backupDateLabel(createdAt = preview.createdAt)))
+            Text(stringResource(R.string.backup_preview_rail_version, preview.railVersionCode))
+            Text(backupCountsLabel(preview = preview))
+            Text(
+                text = stringResource(R.string.backup_preview_warning),
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+    }
+}
+
+@Composable
+private fun BackupPreviewRejectedDialog(rejection: BackupRejection, onDismiss: () -> Unit) {
+    BackupPreviewDialog(title = stringResource(R.string.backup_rejected_title), onDismiss = onDismiss) {
+        Text(
+            text = stringResource(rejection.messageResource()),
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+        )
+    }
+}
+
+@Composable
+private fun backupCountsLabel(preview: BackupPreview): String = stringResource(
+    R.string.backup_preview_counts,
+    pluralStringResource(R.plurals.backup_preview_favorites, preview.counts.favorites, preview.counts.favorites),
+    pluralStringResource(R.plurals.backup_preview_folders, preview.counts.folders, preview.counts.folders),
+    pluralStringResource(R.plurals.backup_preview_widgets, preview.counts.widgets, preview.counts.widgets)
+)
+
+/** The Backup file's creation time in the device's locale and time zone. */
+@Composable
+private fun backupDateLabel(createdAt: Instant): String = remember(createdAt) {
+    DateTimeFormatter
+        .ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+        .withLocale(Locale.getDefault())
+        .withZone(ZoneId.systemDefault())
+        .format(createdAt)
+}
+
+@StringRes
+private fun BackupRejection.messageResource(): Int = when (this) {
+    BackupRejection.NOT_A_BACKUP -> R.string.backup_rejected_not_a_backup
+    BackupRejection.MALFORMED_MANIFEST -> R.string.backup_rejected_malformed_manifest
+    BackupRejection.MADE_BY_NEWER_RAIL -> R.string.backup_rejected_made_by_newer_rail
+    BackupRejection.TOO_OLD_TO_RESTORE -> R.string.backup_rejected_too_old
+    BackupRejection.UNSAFE_PATH -> R.string.backup_rejected_unsafe_path
+    BackupRejection.ENTRY_TOO_LARGE -> R.string.backup_rejected_entry_too_large
+    BackupRejection.TOO_LARGE -> R.string.backup_rejected_too_large
+    BackupRejection.TRUNCATED -> R.string.backup_rejected_truncated
 }
 
 @Composable

@@ -100,6 +100,7 @@ class HomeRoleEmptyStateTest : PopupTestBase() {
                 onRequestQuietModeOff = {},
                 onWidgetLongPress = {},
                 onWidgetUnpause = {},
+                onWidgetBind = {},
                 onWidgetPageChanged = {},
                 onResizeDrag = {},
                 onResizeReset = {},

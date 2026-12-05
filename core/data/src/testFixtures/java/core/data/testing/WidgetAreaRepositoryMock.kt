@@ -80,6 +80,8 @@ fun createWidgetAreaRepositoryMock(
     coEvery { mockWidgetAreaRepository.removeWidget(any()) } returns null
     coEvery { mockWidgetAreaRepository.removeOwnerPlaces(any()) } coAnswers { removeOwnerPlacesAnswer(firstArg()) }
     coEvery { mockWidgetAreaRepository.setPlaceHeight(any(), any()) } just Runs
+    coEvery { mockWidgetAreaRepository.setNeedsConfiguration(any(), any()) } just Runs
+    coEvery { mockWidgetAreaRepository.bindRestoredWidget(any(), any(), any()) } just Runs
     coEvery { mockWidgetAreaRepository.setCurrentPage(any(), any()) } just Runs
     coEvery { mockWidgetAreaRepository.canGrowStack(any<Long>(), any()) } returns true
     coEvery { mockWidgetAreaRepository.canGrowStack(any<Int>(), any()) } returns true

@@ -17,7 +17,7 @@ data class WidgetPlaceRecord(
 )
 
 @Entity(
-    tableName = "widgets",
+    tableName = WidgetRecord.TABLE_NAME,
     foreignKeys = [
         ForeignKey(
             entity = WidgetPlaceRecord::class,
@@ -36,9 +36,19 @@ data class WidgetRecord(
     @ColumnInfo(name = "app_widget_id") val appWidgetId: Int? = null,
     val provider: String? = null,
     @ColumnInfo(name = "profile_serial") val profileSerial: Long? = null,
+    /** Whether a restored App Widget still has to run its configuration activity before it can render. */
+    @ColumnInfo(name = COLUMN_NEEDS_CONFIGURATION, defaultValue = BooleanColumnDefault.FALSE) val needsConfiguration: Boolean = false,
+    /** Whether a restored App Widget's allocated system id is not bound until the user allows it. */
+    @ColumnInfo(name = COLUMN_NEEDS_BINDING, defaultValue = BooleanColumnDefault.FALSE) val needsBinding: Boolean = false,
     @ColumnInfo(name = "extends_under_rail", defaultValue = BooleanColumnDefault.FALSE) val extendsUnderRail: Boolean = false,
     @ColumnInfo(name = "default_height_dp") val defaultHeightDp: Int? = null
-)
+) {
+    companion object {
+        const val TABLE_NAME: String = "widgets"
+        const val COLUMN_NEEDS_CONFIGURATION: String = "needs_configuration"
+        const val COLUMN_NEEDS_BINDING: String = "needs_binding"
+    }
+}
 
 enum class WidgetKind {
     HEADER,

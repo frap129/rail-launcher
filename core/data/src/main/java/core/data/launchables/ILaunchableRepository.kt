@@ -1,5 +1,6 @@
 package core.data.launchables
 
+import android.os.UserHandle
 import core.data.apps.model.App
 import core.data.launchables.model.Launchable
 import core.data.launchables.model.LaunchableGroup
@@ -36,6 +37,8 @@ data class LaunchableState(
     val retainedKeys: Set<String> = emptySet(),
     /** The keys of the Hidden apps: Apps and Standalone shortcuts the user hid from the App List. */
     val hiddenKeys: Set<String> = emptySet(),
+    /** The Profiles Rail currently sees, so a restored Shortcut in a missing Profile stays stale. */
+    val profileUsers: Set<UserHandle> = emptySet(),
     /**
      * The Recently installed section the App List shows after the Private Space group: the Apps
      * first installed within the recent-install window, newest first, each also staying in its own

@@ -5,8 +5,6 @@ import android.database.Cursor
 import androidx.room.Room
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
-import androidx.sqlite.db.SupportSQLiteOpenHelper
-import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import core.data.appearance.AppearanceSettings
 import core.data.appearance.IconSize
 import core.data.appearance.TextColor
@@ -22,17 +20,21 @@ import core.data.prefs.SearchEngine
 import core.data.prefs.Settings
 import core.data.search.SearchHistoryRecord
 import core.data.search.StoppedSuggestionRecord
+import core.data.shortcuts.RestoredShortcutRecord
 import core.data.shortcuts.StandaloneShortcutRecord
 import core.data.testing.TEST_ACCENT_COLOR
 import core.data.testing.TEST_CUSTOM_SEARCH_ENGINE_TEMPLATE
 import core.data.testing.TEST_ICON_PACK_PACKAGE
 import core.data.testing.TEST_SDK
-import java.net.URL
-import org.json.JSONArray
-import org.json.JSONObject
+import core.data.testing.createAppDatabaseFromSchema
+import core.data.testing.createVersionedDatabase
+import core.data.testing.withAppDatabaseFromSchema
+import core.data.widgets.PendingAppWidgetRecord
+import core.data.widgets.WidgetRecord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -70,10 +72,13 @@ private const val MIGRATION_24_25_DATABASE_VERSION: Int = 24
 private const val MIGRATION_25_26_DATABASE_NAME: String = "migration-25-26-test"
 private const val MIGRATION_25_26_DATABASE_VERSION: Int = 25
 private const val ROOM_OPEN_DATABASE_NAME: String = "room-open-migration-test"
-private const val TABLE_NAME_PLACEHOLDER: String = "\${TABLE_NAME}"
+private const val NEEDS_CONFIGURATION_DATABASE_NAME: String = "needs-configuration-migration-test"
+private const val RESTORED_DATABASE_NAME: String = "restored-migration-test"
+private const val RESTORED_DATABASE_VERSION: Int = 46
 private const val FIRST_FOLDER_ID: Long = 1L
 private const val SECOND_FOLDER_ID: Long = 2L
 private const val FAVORITE_KEY: String = "com.example.app/.MainActivity_UserHandle{0}"
+private const val STANDALONE_SHORTCUT_KEY: String = "shortcut:com.example.app:action:UserHandle{0}"
 
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [TEST_SDK])
@@ -1229,6 +1234,86 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
+    fun `adds the rebind marks defaulting to off and keeps the rows`() {
+        val context: Context = RuntimeEnvironment.getApplication()
+        try {
+            withAppDatabaseFromSchema(
+                context = context,
+                name = NEEDS_CONFIGURATION_DATABASE_NAME,
+                version = 45,
+                insertRows = { db ->
+                    db.execSQL("INSERT INTO widget_places (id, position) VALUES (1, 0)")
+                    db.execSQL(
+                        "INSERT INTO widgets (id, place_id, page_position, kind, app_widget_id, provider, profile_serial) " +
+                            "VALUES (1, 1, 0, 'APP_WIDGET', 7, 'com.example/Provider', 0)"
+                    )
+                    db.execSQL("INSERT INTO ${PendingAppWidgetRecord.TABLE_NAME} (app_widget_id) VALUES (9)")
+                }
+            ) { db ->
+                MIGRATION_45_46.migrate(db)
+
+                assertEquals(
+                    TableColumn(WidgetRecord.COLUMN_NEEDS_CONFIGURATION, "INTEGER", true, false),
+                    db.tableColumn(table = WidgetRecord.TABLE_NAME, name = WidgetRecord.COLUMN_NEEDS_CONFIGURATION)
+                )
+                assertEquals(
+                    TableColumn(WidgetRecord.COLUMN_NEEDS_BINDING, "INTEGER", true, false),
+                    db.tableColumn(table = WidgetRecord.TABLE_NAME, name = WidgetRecord.COLUMN_NEEDS_BINDING)
+                )
+                assertEquals(
+                    TableColumn(PendingAppWidgetRecord.COLUMN_IS_REBIND, "INTEGER", true, false),
+                    db.tableColumn(table = PendingAppWidgetRecord.TABLE_NAME, name = PendingAppWidgetRecord.COLUMN_IS_REBIND)
+                )
+                assertFalse(db.booleanColumn(columnName = WidgetRecord.COLUMN_NEEDS_CONFIGURATION, table = WidgetRecord.TABLE_NAME))
+                assertFalse(db.booleanColumn(columnName = WidgetRecord.COLUMN_NEEDS_BINDING, table = WidgetRecord.TABLE_NAME))
+                assertFalse(
+                    db.booleanColumn(columnName = PendingAppWidgetRecord.COLUMN_IS_REBIND, table = PendingAppWidgetRecord.TABLE_NAME)
+                )
+                assertEquals(7, db.appWidgetId(id = 1L))
+                assertEquals(9, db.pendingAppWidgetId())
+            }
+        } finally {
+            context.deleteDatabase(NEEDS_CONFIGURATION_DATABASE_NAME)
+        }
+    }
+
+    @Test
+    fun `opens a version 45 database with Room after adding the needs-configuration mark`() {
+        assertOpensAfterMigration(version = 45)
+    }
+
+    @Test
+    fun `adds the restored Shortcut mark table and keeps the Standalone shortcuts`() {
+        withDatabase(
+            name = RESTORED_DATABASE_NAME,
+            version = RESTORED_DATABASE_VERSION,
+            createTables = { db ->
+                db.execSQL(
+                    "CREATE TABLE ${StandaloneShortcutRecord.TABLE_NAME} " +
+                        "(key TEXT NOT NULL, added_at INTEGER NOT NULL, PRIMARY KEY(key))"
+                )
+                db.execSQL(
+                    "INSERT INTO ${StandaloneShortcutRecord.TABLE_NAME} (key, added_at) VALUES ('$STANDALONE_SHORTCUT_KEY', 1)"
+                )
+            }
+        ) { db ->
+            MIGRATION_46_47.migrate(db)
+
+            assertEquals(
+                listOf("key"),
+                db.columnNames(table = RestoredShortcutRecord.TABLE_NAME)
+            )
+            assertTrue(db.keys(table = RestoredShortcutRecord.TABLE_NAME).isEmpty())
+            assertEquals(listOf(STANDALONE_SHORTCUT_KEY), db.keys(table = StandaloneShortcutRecord.TABLE_NAME))
+        }
+    }
+
+    @Test
+    fun `opens a version 46 database with Room after adding the restored Shortcut mark table`() {
+        assertOpensAfterMigration(version = 46)
+    }
+
+    @Test
     fun `opens a main database with Room after migrating it to the current version`() {
         assertOpensAfterMigration(version = SEARCH_ENTRIES_DATABASE_VERSION)
     }
@@ -1246,24 +1331,10 @@ private fun withDatabase(
     createTables: (SupportSQLiteDatabase) -> Unit,
     testBody: (SupportSQLiteDatabase) -> Unit
 ) {
-    val context = RuntimeEnvironment.getApplication()
-    context.deleteDatabase(name)
-    val callback: SupportSQLiteOpenHelper.Callback = object : SupportSQLiteOpenHelper.Callback(version) {
-        override fun onCreate(db: SupportSQLiteDatabase) {
-            createTables(db)
-        }
-
-        override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
-    }
-    val configuration: SupportSQLiteOpenHelper.Configuration = SupportSQLiteOpenHelper.Configuration.builder(context)
-        .name(name)
-        .callback(callback)
-        .build()
-    val helper: SupportSQLiteOpenHelper = FrameworkSQLiteOpenHelperFactory().create(configuration)
+    val context: Context = RuntimeEnvironment.getApplication()
     try {
-        testBody(helper.writableDatabase)
+        createVersionedDatabase(context = context, name = name, version = version, createTables = createTables, testBody = testBody)
     } finally {
-        helper.close()
         context.deleteDatabase(name)
     }
 }
@@ -1279,34 +1350,12 @@ private data class AppearanceSettingsColumn(val name: String, val definition: St
  * so Room can migrate and validate it when the test opens it.
  */
 private fun createSchemaDatabase(name: String, version: Int, insertRows: (SupportSQLiteDatabase) -> Unit = {}) {
-    val context: Context = RuntimeEnvironment.getApplication()
-    context.deleteDatabase(name)
-    val schemaResource: URL =
-        checkNotNull(AppDatabaseMigrationTest::class.java.classLoader?.getResource("${AppDatabase::class.java.name}/$version.json")) {
-            "Missing the exported Room schema for version $version"
-        }
-    val entities: JSONArray = JSONObject(schemaResource.readText()).getJSONObject("database").getJSONArray("entities")
-    val callback: SupportSQLiteOpenHelper.Callback = object : SupportSQLiteOpenHelper.Callback(version) {
-        override fun onCreate(db: SupportSQLiteDatabase) {
-            for (index in 0 until entities.length()) {
-                val entity: JSONObject = entities.getJSONObject(index)
-                val tableName: String = entity.getString("tableName")
-                db.execSQL(entity.getString("createSql").replace(TABLE_NAME_PLACEHOLDER, tableName))
-                val indices: JSONArray = entity.optJSONArray("indices") ?: JSONArray()
-                for (indexPosition in 0 until indices.length()) {
-                    db.execSQL(indices.getJSONObject(indexPosition).getString("createSql").replace(TABLE_NAME_PLACEHOLDER, tableName))
-                }
-            }
-            insertRows(db)
-        }
-
-        override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
-    }
-    val configuration: SupportSQLiteOpenHelper.Configuration = SupportSQLiteOpenHelper.Configuration.builder(context)
-        .name(name)
-        .callback(callback)
-        .build()
-    FrameworkSQLiteOpenHelperFactory().create(configuration).use { helper -> helper.writableDatabase }
+    createAppDatabaseFromSchema(
+        context = RuntimeEnvironment.getApplication(),
+        name = name,
+        version = version,
+        insertRows = insertRows
+    )
 }
 
 /** Creates [version]'s schema, opens it with Room and asserts the migration kept its settings and chose no engine. */
@@ -1580,8 +1629,11 @@ private fun SupportSQLiteDatabase.columnNames(table: String): List<String> = tab
 private fun SupportSQLiteDatabase.tableColumn(table: String, name: String): TableColumn =
     tableColumns(table = table).single { column -> column.name == name }
 
-private fun SupportSQLiteDatabase.favoriteKeys(): List<String> =
-    query("SELECT key FROM ${FavoriteRecord.TABLE_NAME} ORDER BY position").use { cursor ->
+private fun SupportSQLiteDatabase.favoriteKeys(): List<String> = keys(table = FavoriteRecord.TABLE_NAME, orderBy = "position")
+
+private fun SupportSQLiteDatabase.keys(table: String, orderBy: String? = null): List<String> {
+    val orderClause: String = orderBy?.let { column -> " ORDER BY $column" }.orEmpty()
+    return query("SELECT key FROM $table$orderClause").use { cursor ->
         cursor.moveToFirst()
         buildList {
             while (!cursor.isAfterLast) {
@@ -1590,6 +1642,7 @@ private fun SupportSQLiteDatabase.favoriteKeys(): List<String> =
             }
         }
     }
+}
 
 private fun SupportSQLiteDatabase.folderIds(): List<Long> = query("SELECT id FROM ${FolderRecord.TABLE_NAME} ORDER BY id").use { cursor ->
     cursor.moveToFirst()
@@ -1608,6 +1661,18 @@ private fun SupportSQLiteDatabase.nullableBooleanColumn(columnName: String, tabl
     query("SELECT $columnName FROM $table").use { cursor ->
         cursor.moveToFirst()
         if (cursor.isNull(0)) null else cursor.getInt(0) != 0
+    }
+
+private fun SupportSQLiteDatabase.appWidgetId(id: Long): Int? =
+    query("SELECT app_widget_id FROM ${WidgetRecord.TABLE_NAME} WHERE id = $id").use { cursor ->
+        cursor.moveToFirst()
+        if (cursor.isNull(0)) null else cursor.getInt(0)
+    }
+
+private fun SupportSQLiteDatabase.pendingAppWidgetId(): Int =
+    query("SELECT app_widget_id FROM ${PendingAppWidgetRecord.TABLE_NAME}").use { cursor ->
+        cursor.moveToFirst()
+        cursor.getInt(0)
     }
 
 private fun SupportSQLiteDatabase.hidePrivateSpaceWhenLocked(): Boolean = booleanColumn(Settings.COLUMN_HIDE_PRIVATE_SPACE_WHEN_LOCKED)

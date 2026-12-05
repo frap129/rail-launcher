@@ -2,25 +2,36 @@ package feature.settings
 
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import core.data.backup.BackupArchive
+import core.data.backup.BackupPreviewResult
+import core.data.backup.BackupRejection
+import core.data.backup.BackupRestoreState
+import core.data.backup.BackupState
+import core.data.testing.TEST_BACKUP_PREVIEW
 import core.data.testing.TEST_SDK
 import core.ui.R as CoreUiR
 import core.ui.composables.getString
+import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 private const val INPUT_VERSION_NAME: String = "9.8.7"
+private const val INPUT_BACKUP_FILE_NAME: String = "rail-backup-2026-12-04-164712" + BackupArchive.FILE_EXTENSION
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [TEST_SDK])
@@ -81,42 +92,175 @@ class SettingsAdvancedSectionTest {
 
     @Test
     fun `given Advanced settings, when Replay onboarding is tapped, then onboarding is requested`() {
-        var actualRequests: Int = 0
-        setMainContent(advancedActions = createAdvancedActions(onReplayOnboarding = { actualRequests++ }))
-        showAdvancedRow(getString(R.string.replay_onboarding)).performClick()
-        composeRule.runOnIdle { assertEquals(1, actualRequests) }
+        assertRowActionRequests(getString(R.string.replay_onboarding)) { onAction ->
+            createAdvancedActions(onReplayOnboarding = onAction)
+        }
     }
 
     @Test
     fun `given Advanced settings, when Restart Rail is tapped, then restart is requested`() {
-        var actualRestarts: Int = 0
-        setMainContent(advancedActions = createAdvancedActions(onRestartRail = { actualRestarts++ }))
-        showAdvancedRow(getString(R.string.restart_rail)).performClick()
-        composeRule.runOnIdle { assertEquals(1, actualRestarts) }
+        assertRowActionRequests(getString(R.string.restart_rail)) { onAction ->
+            createAdvancedActions(onRestartRail = onAction)
+        }
     }
 
     @Test
     fun `given Advanced settings, when Change default launcher is tapped, then the request is made`() {
-        var actualRequests: Int = 0
-        setMainContent(advancedActions = createAdvancedActions(onChangeDefaultLauncher = { actualRequests++ }))
-        showAdvancedRow(getString(R.string.change_default_launcher)).performClick()
-        composeRule.runOnIdle { assertEquals(1, actualRequests) }
+        assertRowActionRequests(getString(R.string.change_default_launcher)) { onAction ->
+            createAdvancedActions(onChangeDefaultLauncher = onAction)
+        }
     }
 
     @Test
     fun `given Advanced settings, when Uninstall Rail is tapped, then uninstall is requested`() {
+        assertRowActionRequests(getString(R.string.uninstall_rail)) { onAction ->
+            createAdvancedActions(onUninstallRail = onAction)
+        }
+    }
+
+    @Test
+    fun `given Advanced settings, when Create backup is tapped, then a backup is requested`() {
+        assertRowActionRequests(getString(R.string.create_backup)) { onAction ->
+            createAdvancedActions(onCreateBackup = onAction)
+        }
+    }
+
+    @Test
+    fun `given Advanced settings, when Share backup is tapped, then a share is requested`() {
+        assertRowActionRequests(getString(R.string.share_backup)) { onAction ->
+            createAdvancedActions(onShareBackup = onAction)
+        }
+    }
+
+    @Test
+    fun `given Advanced settings, when Restore backup is tapped, then the picker is requested`() {
+        assertRowActionRequests(getString(R.string.restore_backup)) { onAction ->
+            createAdvancedActions(onRestoreBackup = onAction)
+        }
+    }
+
+    @Test
+    fun `given a checked backup, when its preview loads, then its date, version, counts and warning are shown and announced`() {
+        val expectedYear: String = TEST_BACKUP_PREVIEW.createdAt.atOffset(ZoneOffset.UTC).year.toString()
+        setMainContent(backupPreview = BackupPreviewResult.Ready(preview = TEST_BACKUP_PREVIEW))
+        composeRule.onNodeWithText(getString(R.string.backup_preview_title)).assertIsDisplayed()
+        composeRule.onNode(hasText(expectedYear, substring = true)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.backup_preview_rail_version, TEST_BACKUP_PREVIEW.railVersionCode))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(expectedCounts()).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.backup_preview_warning)).assertPoliteLiveRegion()
+    }
+
+    @Test
+    fun `given a checked backup, when Restore is tapped, then the restore is requested`() {
         var actualRequests: Int = 0
-        setMainContent(advancedActions = createAdvancedActions(onUninstallRail = { actualRequests++ }))
-        showAdvancedRow(getString(R.string.uninstall_rail)).performClick()
+        setMainContent(
+            backupPreview = BackupPreviewResult.Ready(preview = TEST_BACKUP_PREVIEW),
+            advancedActions = createAdvancedActions(onConfirmRestoreBackup = { actualRequests++ })
+        )
+        composeRule.onNodeWithText(getString(R.string.restore_confirm)).performClick()
         composeRule.runOnIdle { assertEquals(1, actualRequests) }
     }
 
     @Test
+    fun `given a rejected backup, when its rejection loads, then the reason is shown and announced`() {
+        setMainContent(backupPreview = BackupPreviewResult.Rejected(rejection = BackupRejection.MADE_BY_NEWER_RAIL))
+        composeRule.onNodeWithText(getString(R.string.backup_rejected_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.backup_rejected_made_by_newer_rail)).assertPoliteLiveRegion()
+    }
+
+    @Test
+    fun `given a backup being checked, when Advanced settings load, then the check is announced`() {
+        setMainContent(isReadingBackupPreview = true)
+        assertAnnouncedAsLiveRegion(text = getString(R.string.backup_checking))
+    }
+
+    @Test
+    fun `given a backup preview, when Cancel is tapped, then the preview is dismissed`() {
+        var actualDismissals: Int = 0
+        setMainContent(
+            backupPreview = BackupPreviewResult.Ready(preview = TEST_BACKUP_PREVIEW),
+            advancedActions = createAdvancedActions(onDismissBackupPreview = { actualDismissals++ })
+        )
+        composeRule.onNodeWithText(getString(CoreUiR.string.cancel)).performClick()
+        composeRule.runOnIdle { assertEquals(1, actualDismissals) }
+    }
+
+    @Test
+    fun `given a running backup, when Advanced settings load, then progress is shown and announced`() {
+        setMainContent(backupState = BackupState.Running)
+        assertAnnouncedAsLiveRegion(text = getString(R.string.backup_creating))
+        composeRule.onNodeWithTag(BACKUP_PROGRESS_TEST_TAG).assertExists()
+    }
+
+    @Test
+    fun `given a saved backup, when Advanced settings load, then its file name is shown and announced`() {
+        setMainContent(backupState = BackupState.Written(displayName = INPUT_BACKUP_FILE_NAME))
+        assertAnnouncedAsLiveRegion(text = getString(R.string.backup_saved, INPUT_BACKUP_FILE_NAME))
+    }
+
+    @Test
+    fun `given a failed backup, when Advanced settings load, then the failure is shown and announced`() {
+        setMainContent(backupState = BackupState.Failed)
+        assertAnnouncedAsLiveRegion(text = getString(R.string.backup_failed))
+    }
+
+    @Test
+    fun `given a failed share, when Advanced settings load, then the failure is shown and announced`() {
+        setMainContent(backupState = BackupState.ShareFailed)
+        assertAnnouncedAsLiveRegion(text = getString(R.string.backup_share_failed))
+    }
+
+    @Test
+    fun `given a running backup, when Advanced settings load, then the backup rows are disabled`() {
+        setMainContent(backupState = BackupState.Running)
+        composeRule.showSettingsLabel(getString(R.string.create_backup)).assertIsNotEnabled()
+        composeRule.showSettingsLabel(getString(R.string.share_backup)).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `given a running restore, when Advanced settings load, then progress is shown and announced`() {
+        setMainContent(restoreState = BackupRestoreState.Running)
+        assertAnnouncedAsLiveRegion(text = getString(R.string.restore_running))
+        composeRule.onNodeWithTag(RESTORE_PROGRESS_TEST_TAG).assertExists()
+    }
+
+    @Test
+    fun `given a running restore, when Advanced settings load, then backup rows are disabled`() {
+        setMainContent(restoreState = BackupRestoreState.Running)
+        composeRule.showSettingsLabel(getString(R.string.create_backup)).assertIsNotEnabled()
+        composeRule.showSettingsLabel(getString(R.string.share_backup)).assertIsNotEnabled()
+        composeRule.showSettingsLabel(getString(R.string.restore_backup)).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `given a failed restore, when Advanced settings load, then the failure is shown and announced`() {
+        setMainContent(restoreState = BackupRestoreState.Failed)
+        assertAnnouncedAsLiveRegion(text = getString(R.string.restore_failed))
+    }
+
+    @Test
+    fun `given a completed restore, when Advanced settings load, then the success is announced`() {
+        setMainContent(restoreState = BackupRestoreState.Restored)
+        assertAnnouncedAsLiveRegion(text = getString(R.string.restore_succeeded))
+    }
+
+    @Test
     fun `given Advanced settings, when App info is tapped, then Rail's App info is requested`() {
+        assertRowActionRequests(getString(CoreUiR.string.app_info)) { onAction ->
+            createAdvancedActions(onOpenAppInfo = onAction)
+        }
+    }
+
+    private fun assertRowActionRequests(label: String, createActions: (onAction: () -> Unit) -> SettingsAdvancedActions) {
         var actualRequests: Int = 0
-        setMainContent(advancedActions = createAdvancedActions(onOpenAppInfo = { actualRequests++ }))
-        showAdvancedRow(getString(CoreUiR.string.app_info)).performClick()
+        setMainContent(advancedActions = createActions { actualRequests++ })
+        showAdvancedRow(label).performClick()
         composeRule.runOnIdle { assertEquals(1, actualRequests) }
+    }
+
+    private fun assertAnnouncedAsLiveRegion(text: String) {
+        composeRule.showSettingsLabel(label = text).assertPoliteLiveRegion()
     }
 
     private fun showAdvancedRow(label: String): SemanticsNodeInteraction {
@@ -125,6 +269,11 @@ class SettingsAdvancedSectionTest {
     }
 
     private fun createAdvancedActions(
+        onCreateBackup: () -> Unit = {},
+        onShareBackup: () -> Unit = {},
+        onRestoreBackup: () -> Unit = {},
+        onConfirmRestoreBackup: () -> Unit = {},
+        onDismissBackupPreview: () -> Unit = {},
         onRestartRail: () -> Unit = {},
         onDefaultLauncherPromptChange: (Boolean) -> Unit = {},
         onReplayOnboarding: () -> Unit = {},
@@ -133,6 +282,11 @@ class SettingsAdvancedSectionTest {
         onOpenAppInfo: () -> Unit = {}
     ): SettingsAdvancedActions = SettingsAdvancedActions(
         onDefaultLauncherPromptChange = onDefaultLauncherPromptChange,
+        onCreateBackup = onCreateBackup,
+        onShareBackup = onShareBackup,
+        onRestoreBackup = onRestoreBackup,
+        onConfirmRestoreBackup = onConfirmRestoreBackup,
+        onDismissBackupPreview = onDismissBackupPreview,
         onReplayOnboarding = onReplayOnboarding,
         onRestartRail = onRestartRail,
         onChangeDefaultLauncher = onChangeDefaultLauncher,
@@ -140,9 +294,24 @@ class SettingsAdvancedSectionTest {
         onOpenAppInfo = onOpenAppInfo
     )
 
+    private fun expectedCounts(): String {
+        val resources = RuntimeEnvironment.getApplication().resources
+        val counts = TEST_BACKUP_PREVIEW.counts
+        return getString(
+            R.string.backup_preview_counts,
+            resources.getQuantityString(R.plurals.backup_preview_favorites, counts.favorites, counts.favorites),
+            resources.getQuantityString(R.plurals.backup_preview_folders, counts.folders, counts.folders),
+            resources.getQuantityString(R.plurals.backup_preview_widgets, counts.widgets, counts.widgets)
+        )
+    }
+
     private fun setMainContent(
         versionName: String = INPUT_VERSION_NAME,
         defaultLauncherPromptEnabled: Boolean = true,
+        backupState: BackupState = BackupState.Idle,
+        restoreState: BackupRestoreState = BackupRestoreState.Idle,
+        backupPreview: BackupPreviewResult? = null,
+        isReadingBackupPreview: Boolean = false,
         advancedActions: SettingsAdvancedActions = createAdvancedActions(),
         toLicences: () -> Unit = {}
     ) {
@@ -159,6 +328,10 @@ class SettingsAdvancedSectionTest {
                 onHidePrivateSpaceWhenLockedChange = {},
                 defaultLauncherPromptEnabled = defaultLauncherPromptEnabled,
                 versionName = versionName,
+                backupState = backupState,
+                restoreState = restoreState,
+                backupPreview = backupPreview,
+                isReadingBackupPreview = isReadingBackupPreview,
                 advancedActions = advancedActions
             )
         }

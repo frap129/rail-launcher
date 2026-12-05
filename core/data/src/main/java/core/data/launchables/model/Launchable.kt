@@ -23,6 +23,9 @@ abstract class Launchable {
     /** Whether this Launchable belongs to a Paused Profile. */
     open val isPaused: Boolean get() = false
 
+    /** Whether this is a placeholder for a stored Shortcut the platform cannot resolve yet. */
+    open val isPlaceholder: Boolean get() = false
+
     /** Whether this Launchable's publisher currently disables it, so tapping it cannot open it. */
     open val isDisabled: Boolean get() = false
 

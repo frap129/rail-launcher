@@ -12,6 +12,13 @@ import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
 import core.data.apps.model.App
+import core.data.backup.BackupArchive
+import core.data.backup.BackupPreviewResult
+import core.data.backup.BackupRejection
+import core.data.backup.BackupRestoreState
+import core.data.backup.BackupShareRequest
+import core.data.backup.BackupState
+import core.data.backup.IBackupRepository
 import core.data.fonts.FontImportResult
 import core.data.fonts.IImportedFontStore
 import core.data.fonts.ImportedFont
@@ -29,6 +36,9 @@ import core.data.search.IStoppedSuggestionRepository
 import core.data.testing.MainDispatcherRule
 import core.data.testing.PRIVATE_USER_ID
 import core.data.testing.TEST_ACCENT_COLOR
+import core.data.testing.TEST_BACKUP_FILE_NAME
+import core.data.testing.TEST_BACKUP_PREVIEW
+import core.data.testing.TEST_BACKUP_URI
 import core.data.testing.TEST_CUSTOM_SEARCH_ENGINE_TEMPLATE
 import core.data.testing.TEST_IMPORTED_FONT
 import core.data.testing.TEST_IMPORTED_FONT_ID
@@ -36,6 +46,7 @@ import core.data.testing.TEST_SDK
 import core.data.testing.TimberLogRecorder
 import core.data.testing.createApp
 import core.data.testing.createAppearanceSettingsRepositoryMock
+import core.data.testing.createBackupRepositoryMock
 import core.data.testing.createContactSearchSourceMock
 import core.data.testing.createImportedFontImporterMock
 import core.data.testing.createImportedFontStoreMock
@@ -44,12 +55,18 @@ import core.data.testing.createPreferencesRepositoryMock
 import core.data.testing.createPrivateSpaceStatusMock
 import core.data.testing.createProfileInfo
 import core.data.testing.createStoppedSuggestionRepositoryMock
+import core.util.IRailProcess
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1321,6 +1338,273 @@ class SettingsViewModelTest {
 
         viewModel.uiState.test {
             assertEquals(expected, expectMostRecentItem().read())
+        }
+    }
+
+    @Test
+    fun `exposes the repository's backup state`() = runTest {
+        val actualState: MutableStateFlow<BackupState> = MutableStateFlow(BackupState.Idle)
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockBackupRepository = createBackupRepositoryMock(state = actualState)
+        )
+
+        viewModel.backupState.test {
+            assertEquals(BackupState.Idle, awaitItem())
+            actualState.value = BackupState.Written(displayName = TEST_BACKUP_FILE_NAME)
+            assertEquals(BackupState.Written(displayName = TEST_BACKUP_FILE_NAME), awaitItem())
+        }
+    }
+
+    @Test
+    fun `asks the repository for a backup`() {
+        runTest {
+            val mockBackupRepository: IBackupRepository = createBackupRepositoryMock()
+            val viewModel: SettingsViewModel = createSettingsViewModel(mockBackupRepository = mockBackupRepository)
+
+            viewModel.createBackup()
+
+            verify(exactly = 1) { mockBackupRepository.createBackup() }
+        }
+    }
+
+    @Test
+    fun `asks the repository to share a backup`() {
+        runTest {
+            val mockBackupRepository: IBackupRepository = createBackupRepositoryMock()
+            val viewModel: SettingsViewModel = createSettingsViewModel(mockBackupRepository = mockBackupRepository)
+
+            viewModel.shareBackup()
+
+            verify(exactly = 1) { mockBackupRepository.shareBackup() }
+        }
+    }
+
+    @Test
+    fun `reports a Backup file that could not be shared`() {
+        runTest {
+            val mockBackupRepository: IBackupRepository = createBackupRepositoryMock()
+            val viewModel: SettingsViewModel = createSettingsViewModel(mockBackupRepository = mockBackupRepository)
+
+            viewModel.reportShareFailure()
+
+            verify(exactly = 1) { mockBackupRepository.reportShareFailure() }
+        }
+    }
+
+    @Test
+    fun `exposes the repository's share requests`() = runTest {
+        val actualRequests: MutableSharedFlow<BackupShareRequest> = MutableSharedFlow()
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockBackupRepository = createBackupRepositoryMock(shareRequests = actualRequests)
+        )
+
+        viewModel.backupShareRequests.test {
+            actualRequests.emit(BackupShareRequest(contentUri = TEST_BACKUP_URI))
+            assertEquals(BackupShareRequest(contentUri = TEST_BACKUP_URI), awaitItem())
+        }
+    }
+
+    @Test
+    fun `previews the picked Backup file`() = runTest {
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockBackupRepository = createBackupRepositoryMock(
+                previewResult = BackupPreviewResult.Ready(preview = TEST_BACKUP_PREVIEW)
+            )
+        )
+
+        viewModel.previewBackup(uri = TEST_BACKUP_URI)
+
+        viewModel.backupPreview.test {
+            assertEquals(BackupPreviewResult.Ready(preview = TEST_BACKUP_PREVIEW), awaitItem())
+        }
+    }
+
+    @Test
+    fun `reports while the picked Backup file is being read`() = runTest {
+        val deferredResult: CompletableDeferred<BackupPreviewResult> = CompletableDeferred()
+        val mockBackupRepository: IBackupRepository = createBackupRepositoryMock()
+        coEvery { mockBackupRepository.previewBackup(any()) } coAnswers { deferredResult.await() }
+        val viewModel: SettingsViewModel = createSettingsViewModel(mockBackupRepository = mockBackupRepository)
+
+        viewModel.previewBackup(uri = TEST_BACKUP_URI)
+        assertTrue(viewModel.isReadingBackupPreview.value)
+
+        deferredResult.complete(BackupPreviewResult.Ready(preview = TEST_BACKUP_PREVIEW))
+
+        assertFalse(viewModel.isReadingBackupPreview.value)
+        assertEquals(BackupPreviewResult.Ready(preview = TEST_BACKUP_PREVIEW), viewModel.backupPreview.value)
+    }
+
+    @Test
+    fun `asks the repository to preview the picked Backup file`() {
+        runTest {
+            val mockBackupRepository: IBackupRepository = createBackupRepositoryMock()
+            val viewModel: SettingsViewModel = createSettingsViewModel(mockBackupRepository = mockBackupRepository)
+
+            viewModel.previewBackup(uri = TEST_BACKUP_URI)
+
+            coVerify(exactly = 1) { mockBackupRepository.previewBackup(uri = TEST_BACKUP_URI) }
+        }
+    }
+
+    @Test
+    fun `shows why a picked Backup file was rejected`() = runTest {
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockBackupRepository = createBackupRepositoryMock(
+                previewResult = BackupPreviewResult.Rejected(rejection = BackupRejection.MADE_BY_NEWER_RAIL)
+            )
+        )
+
+        viewModel.previewBackup(uri = TEST_BACKUP_URI)
+
+        viewModel.backupPreview.test {
+            assertEquals(BackupPreviewResult.Rejected(rejection = BackupRejection.MADE_BY_NEWER_RAIL), awaitItem())
+        }
+    }
+
+    @Test
+    fun `closes the Backup preview`() = runTest {
+        val viewModel: SettingsViewModel = createSettingsViewModel()
+
+        viewModel.previewBackup(uri = TEST_BACKUP_URI)
+        viewModel.dismissBackupPreview()
+
+        assertNull(viewModel.backupPreview.value)
+        assertFalse(viewModel.isReadingBackupPreview.value)
+    }
+
+    @Test
+    fun `restores the picked Backup file`() {
+        runTest {
+            val mockBackupRepository: IBackupRepository = createBackupRepositoryMock()
+            val viewModel: SettingsViewModel = createSettingsViewModel(mockBackupRepository = mockBackupRepository)
+
+            viewModel.previewBackup(uri = TEST_BACKUP_URI)
+            viewModel.restoreBackup()
+
+            verify(exactly = 1) { mockBackupRepository.restoreBackup(uri = TEST_BACKUP_URI) }
+        }
+    }
+
+    @Test
+    fun `the later of two overlapping previews wins and Confirm restores its URI`() = runTest {
+        val inputOlderUri: Uri = Uri.parse("content://rail.test/older-backup${BackupArchive.FILE_EXTENSION}")
+        val inputOlderPreview: BackupPreviewResult = BackupPreviewResult.Ready(preview = TEST_BACKUP_PREVIEW)
+        val inputNewerPreview: BackupPreviewResult = BackupPreviewResult.Ready(
+            preview = TEST_BACKUP_PREVIEW.copy(railVersionCode = TEST_BACKUP_PREVIEW.railVersionCode + 1)
+        )
+        val olderPreview: CompletableDeferred<BackupPreviewResult> = CompletableDeferred()
+        val mockBackupRepository: IBackupRepository = createBackupRepositoryMock()
+        coEvery { mockBackupRepository.previewBackup(uri = inputOlderUri) } coAnswers { olderPreview.await() }
+        coEvery { mockBackupRepository.previewBackup(uri = TEST_BACKUP_URI) } returns inputNewerPreview
+        val viewModel: SettingsViewModel = createSettingsViewModel(mockBackupRepository = mockBackupRepository)
+
+        viewModel.previewBackup(uri = inputOlderUri)
+        runCurrent()
+        viewModel.previewBackup(uri = TEST_BACKUP_URI)
+        runCurrent()
+        olderPreview.complete(inputOlderPreview)
+        runCurrent()
+
+        assertEquals(inputNewerPreview, viewModel.backupPreview.value)
+        assertFalse(viewModel.isReadingBackupPreview.value)
+        viewModel.restoreBackup()
+        verify(exactly = 1) { mockBackupRepository.restoreBackup(uri = TEST_BACKUP_URI) }
+        verify(exactly = 0) { mockBackupRepository.restoreBackup(uri = inputOlderUri) }
+    }
+
+    @Test
+    fun `does not restore before a Backup file is picked`() {
+        runTest {
+            val mockBackupRepository: IBackupRepository = createBackupRepositoryMock()
+            val viewModel: SettingsViewModel = createSettingsViewModel(mockBackupRepository = mockBackupRepository)
+
+            viewModel.restoreBackup()
+
+            verify(exactly = 0) { mockBackupRepository.restoreBackup(any()) }
+        }
+    }
+
+    @Test
+    fun `exposes the repository's restore state`() = runTest {
+        val actualState: MutableStateFlow<BackupRestoreState> = MutableStateFlow(BackupRestoreState.Idle)
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockBackupRepository = createBackupRepositoryMock(restoreState = actualState)
+        )
+
+        viewModel.restoreState.test {
+            assertEquals(BackupRestoreState.Idle, awaitItem())
+            actualState.value = BackupRestoreState.Running
+            assertEquals(BackupRestoreState.Running, awaitItem())
+            actualState.value = BackupRestoreState.Restored
+            assertEquals(BackupRestoreState.Restored, awaitItem())
+        }
+    }
+
+    @Test
+    fun `restarts Rail after announcing a completed Restore`() = runTest {
+        val actualState: MutableStateFlow<BackupRestoreState> = MutableStateFlow(BackupRestoreState.Idle)
+        val mockRailProcess: IRailProcess = mockk(relaxed = true)
+        createSettingsViewModel(
+            mockBackupRepository = createBackupRepositoryMock(restoreState = actualState),
+            mockRailProcess = mockRailProcess
+        )
+
+        actualState.value = BackupRestoreState.Restored
+        runCurrent()
+        verify(exactly = 0) { mockRailProcess.restartToHome() }
+
+        advanceTimeBy(RESTORE_RESTART_DELAY_MS)
+        runCurrent()
+        verify(exactly = 1) { mockRailProcess.restartToHome() }
+    }
+
+    @Test
+    fun `restarts Rail at once when the Restore swap failed`() = runTest {
+        val actualState: MutableStateFlow<BackupRestoreState> = MutableStateFlow(BackupRestoreState.Idle)
+        val mockRailProcess: IRailProcess = mockk(relaxed = true)
+        createSettingsViewModel(
+            mockBackupRepository = createBackupRepositoryMock(restoreState = actualState),
+            mockRailProcess = mockRailProcess
+        )
+
+        actualState.value = BackupRestoreState.SwapFailed
+        runCurrent()
+
+        verify(exactly = 1) { mockRailProcess.restartToHome() }
+    }
+
+    @Test
+    fun `does not restart Rail when the Restore failed before the swap`() = runTest {
+        val actualState: MutableStateFlow<BackupRestoreState> = MutableStateFlow(BackupRestoreState.Idle)
+        val mockRailProcess: IRailProcess = mockk(relaxed = true)
+        createSettingsViewModel(
+            mockBackupRepository = createBackupRepositoryMock(restoreState = actualState),
+            mockRailProcess = mockRailProcess
+        )
+
+        actualState.value = BackupRestoreState.Failed
+        runCurrent()
+        advanceTimeBy(RESTORE_RESTART_DELAY_MS + 1)
+        runCurrent()
+
+        verify(exactly = 0) { mockRailProcess.restartToHome() }
+    }
+
+    @Test
+    fun `shows why a Restore was refused`() = runTest {
+        val actualState: MutableStateFlow<BackupRestoreState> = MutableStateFlow(BackupRestoreState.Idle)
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockBackupRepository = createBackupRepositoryMock(restoreState = actualState)
+        )
+
+        viewModel.backupPreview.test {
+            assertNull(awaitItem())
+            actualState.value = BackupRestoreState.Rejected(rejection = BackupRejection.MADE_BY_NEWER_RAIL)
+            assertEquals(
+                BackupPreviewResult.Rejected(rejection = BackupRejection.MADE_BY_NEWER_RAIL),
+                awaitItem()
+            )
         }
     }
 

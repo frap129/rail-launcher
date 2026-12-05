@@ -33,6 +33,7 @@ fun widgetAreaActions(): WidgetAreaActions = WidgetAreaActions(
     onHeaderHeight = {},
     onAppWidgetLongPress = {},
     onAppWidgetUnpause = {},
+    onAppWidgetBind = {},
     onPageSettled = { _, _ -> },
     onEmptyAreaLongPress = {},
     onFinishResize = {},

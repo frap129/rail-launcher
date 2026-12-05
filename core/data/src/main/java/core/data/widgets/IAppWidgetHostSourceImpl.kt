@@ -88,13 +88,35 @@ class IAppWidgetHostSourceImpl(
 
     override fun boundIds(): Set<AppWidgetId> = appWidgetHost.appWidgetIds.mapTo(mutableSetOf()) { id -> AppWidgetId(id) }
 
-    override fun availability(id: AppWidgetId, provider: WidgetProvider, profileSerial: Long): WidgetAvailability {
+    override fun availability(id: AppWidgetId, provider: WidgetProvider, profileSerial: Long): WidgetAvailability =
+        provider.resolveAvailability(profileSerial = profileSerial) {
+            if (appWidgetManager.getAppWidgetInfo(id.value) == null) {
+                WidgetAvailability.Unknown
+            } else {
+                WidgetAvailability.Available
+            }
+        }
+
+    override fun providerAvailability(provider: WidgetProvider, profileSerial: Long): WidgetAvailability =
+        provider.resolveAvailability(profileSerial = profileSerial) { user ->
+            if (hasProvider(user = user, provider = provider)) {
+                WidgetAvailability.Available
+            } else {
+                WidgetAvailability.Gone
+            }
+        }
+
+    /** Resolves the Profile and App a stored provider needs, then lets [isAvailable] decide. */
+    private inline fun WidgetProvider.resolveAvailability(
+        profileSerial: Long,
+        isAvailable: (UserHandle) -> WidgetAvailability
+    ): WidgetAvailability {
         val user: UserHandle = profileSource.userForSerial(profileSerial) ?: return WidgetAvailability.Gone
-        if (provider.packageName in replacingPackages) {
+        if (packageName in replacingPackages) {
             return WidgetAvailability.Updating
         }
         val appInfo: ApplicationInfo = runCatching {
-            launcherApps.getApplicationInfo(provider.packageName, 0, user)
+            launcherApps.getApplicationInfo(packageName, 0, user)
         }.getOrNull() ?: return WidgetAvailability.Gone
         if (profileSource.profileFor(user = user)?.isQuiet == true) {
             return WidgetAvailability.ProfilePaused
@@ -102,11 +124,7 @@ class IAppWidgetHostSourceImpl(
         if (!appInfo.enabled || appInfo.flags and ApplicationInfo.FLAG_SUSPENDED != 0) {
             return WidgetAvailability.Disabled
         }
-        return if (appWidgetManager.getAppWidgetInfo(id.value) == null) {
-            WidgetAvailability.Unknown
-        } else {
-            WidgetAvailability.Available
-        }
+        return isAvailable(user)
     }
 
     override fun providerInfo(id: AppWidgetId): WidgetProviderInfo? {
@@ -122,6 +140,21 @@ class IAppWidgetHostSourceImpl(
             profileSerial = profileSerial,
             profileKind = profileSource.kindFor(user = user),
             appIcon = cached?.appIcon ?: Icon.ApplicationIcon(info.provider.packageName)
+        )
+    }
+
+    override fun providerInfo(provider: WidgetProvider, profileSerial: Long): WidgetProviderInfo? {
+        val user: UserHandle = profileSource.userForSerial(profileSerial) ?: return null
+        val info: AppWidgetProviderInfo = installedProvider(user = user, provider = provider) ?: return null
+        val profile: ProfileInfo = profileSource.profileFor(user = user) ?: return null
+        val cached: WidgetProviderInfo? = cachedProviders.firstOrNull { cached ->
+            cached.provider == provider && cached.profileSerial == profileSerial
+        }
+        return info.toWidgetProviderInfo(
+            user = user,
+            profileSerial = profileSerial,
+            profileKind = profile.kind,
+            appIcon = cached?.appIcon ?: Icon.ApplicationIcon(packageName = provider.packageName).badgedFor(profile = profile)
         )
     }
 
@@ -169,9 +202,17 @@ class IAppWidgetHostSourceImpl(
         profile.user.takeIf { user -> hasProvider(user = user, info = info) }
     }
 
-    private fun hasProvider(user: UserHandle, info: AppWidgetProviderInfo): Boolean = runCatching {
+    private fun installedProvider(user: UserHandle, provider: WidgetProvider): AppWidgetProviderInfo? = runCatching {
         appWidgetManager.getInstalledProvidersForProfile(user)
-    }.getOrDefault(emptyList()).any { candidate -> candidate.provider == info.provider }
+    }.getOrDefault(emptyList()).firstOrNull { candidate ->
+        candidate.provider.packageName == provider.packageName && candidate.provider.className == provider.className
+    }
+
+    private fun hasProvider(user: UserHandle, provider: WidgetProvider): Boolean =
+        installedProvider(user = user, provider = provider) != null
+
+    private fun hasProvider(user: UserHandle, info: AppWidgetProviderInfo): Boolean =
+        hasProvider(user = user, provider = WidgetProvider(packageName = info.provider.packageName, className = info.provider.className))
 
     private fun trackReplacingPackage(change: ProfileChange) {
         when (change) {

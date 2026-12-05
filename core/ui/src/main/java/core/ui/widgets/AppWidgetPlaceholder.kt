@@ -29,6 +29,7 @@ fun AppWidgetPlaceholder(
     heightDp: Int,
     onLongPress: (Long) -> Unit,
     onUnpause: (Long) -> Unit,
+    onBind: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -36,11 +37,13 @@ fun AppWidgetPlaceholder(
             .fillMaxWidth()
             .height(heightDp.dp)
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .pointerInput(widget.id, widget.availability, onLongPress, onUnpause) {
+            .pointerInput(widget.id, widget.availability, onLongPress, onUnpause, onBind) {
                 detectTapGestures(
                     onTap = {
-                        if (widget.availability == WidgetAvailability.ProfilePaused) {
-                            onUnpause(widget.id)
+                        when (widget.availability) {
+                            WidgetAvailability.NeedsBinding -> onBind(widget.id)
+                            WidgetAvailability.ProfilePaused -> onUnpause(widget.id)
+                            else -> Unit
                         }
                     },
                     onLongPress = {
@@ -72,6 +75,10 @@ fun AppWidgetPlaceholder(
 }
 
 private fun supportingText(availability: WidgetAvailability): Int = when (availability) {
+    WidgetAvailability.NeedsBinding -> CoreUiR.string.widget_needs_binding
+
+    WidgetAvailability.NeedsConfiguration -> CoreUiR.string.widget_needs_configuration
+
     WidgetAvailability.Updating -> CoreUiR.string.widget_updating
 
     WidgetAvailability.ProfilePaused -> CoreUiR.string.widget_work_profile_paused

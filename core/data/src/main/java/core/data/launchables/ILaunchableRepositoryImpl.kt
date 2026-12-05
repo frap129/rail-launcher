@@ -289,6 +289,7 @@ class ILaunchableRepositoryImpl(
                 ShortcutKey.parse(key)?.profile?.let { profile -> profile in profilesByUser } == true
             },
             hiddenKeys = hiddenKeys,
+            profileUsers = profilesByUser.keys,
             pickerGroups = pickerGroups
         )
         return UnorderedLaunchableState(
@@ -319,7 +320,7 @@ class ILaunchableRepositoryImpl(
         profileInfo: ProfileInfo,
         representedNames: Map<AppProfile, String>
     ): ShortcutLaunchable {
-        val labelledShortcut: ShortcutLaunchable = withRepresentedName(representedNames = representedNames, profileInfo = profileInfo)
+        val labelledShortcut: ShortcutLaunchable = withRepresentedName(representedNames = representedNames)
         val name: String = labelledShortcut.resolveName(names)
         val badgedIcon: Icon = Icon.ShortcutIcon(packageName = packageName, shortcutId = shortcutId, profile = profile)
             .badgedFor(profile = profileInfo)
@@ -333,12 +334,9 @@ class ILaunchableRepositoryImpl(
         )
     }
 
-    /** A Paused Shortcut placeholder falls back to its Package representative's label instead of the package name. */
-    private fun ShortcutLaunchable.withRepresentedName(
-        representedNames: Map<AppProfile, String>,
-        profileInfo: ProfileInfo
-    ): ShortcutLaunchable {
-        if (!profileInfo.isQuiet || !isPlaceholder) {
+    /** A Shortcut placeholder falls back to its Package representative's label instead of the package name. */
+    private fun ShortcutLaunchable.withRepresentedName(representedNames: Map<AppProfile, String>): ShortcutLaunchable {
+        if (!isPlaceholder) {
             return this
         }
         val representedName: String = representedNames[AppProfile(packageName = packageName, profile = profile)] ?: return this

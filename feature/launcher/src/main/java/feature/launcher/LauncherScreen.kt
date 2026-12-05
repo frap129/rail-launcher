@@ -220,7 +220,9 @@ fun LauncherScreen(
     }
     val bindLauncher: ManagedActivityResultLauncher<Intent, ActivityResult> =
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            widgetViewModel.onBindResult(granted = result.resultCode == Activity.RESULT_OK)
+            val granted: Boolean = result.resultCode == Activity.RESULT_OK
+            widgetViewModel.onBindResult(granted = granted)
+            popupCardViewModel.widgetFlow.onBindResult(granted = granted)
         }
     val widgetPermissionState: PermissionRequestState =
         rememberPermissionRequestState(RuntimePermission.Calendar) { granted: Boolean, canAskAgain: Boolean ->
@@ -448,10 +450,17 @@ fun LauncherScreen(
     }
     LaunchedEffect(appWidgetResults) {
         appWidgetResults.results.collect { result ->
-            // Only bind-configuration results change data; reconfigure results keep the widget either way.
-            if (result.requestCode == AppWidgetResults.REQUEST_CODE) {
-                widgetViewModel.onConfigureResult(ok = result.isOk)
-                popupCardViewModel.widgetFlow.onConfigureResult(ok = result.isOk)
+            when (result.requestCode) {
+                AppWidgetResults.REQUEST_CODE -> {
+                    widgetViewModel.onConfigureResult(ok = result.isOk)
+                    popupCardViewModel.widgetFlow.onConfigureResult(ok = result.isOk)
+                }
+
+                AppWidgetResults.RECONFIGURE_REQUEST_CODE -> if (result.isOk) {
+                    // A cancelled configuration keeps a restored Widget's needs-configuration mark.
+                    widgetViewModel.onReconfigureResult(ok = true)
+                    popupCardViewModel.widgetFlow.onReconfigureResult(ok = true)
+                }
             }
         }
     }

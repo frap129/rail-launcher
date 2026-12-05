@@ -13,13 +13,14 @@ interface IWidgetLifecycleReconciler {
     val removedIds: Flow<AppWidgetId>
 
     /**
-     * Frees system ids Rail has no row for and drops rows whose system id is gone.
-     * Waits for the Profiles, so provider lookups see every Profile.
-     * Ids in [pendingIds] belong to an add flow that is still completing and are kept.
+     * Rebinds restored App Widgets that have no system id, frees system ids Rail has no
+     * row for and drops rows whose system id is gone. Waits for the Profiles, so provider
+     * lookups see every Profile. Ids in [pendingIds] belong to an add flow that is still
+     * completing and are kept.
      */
     suspend fun reconcileAtStartup(pendingIds: Set<AppWidgetId>)
 
-    /** Removes rows whose provider package is no longer installed for its profile. */
+    /** Removes rows whose provider is no longer installed for its Profile, including restored rows with no id yet. */
     suspend fun removeGoneProviders()
 
     /**

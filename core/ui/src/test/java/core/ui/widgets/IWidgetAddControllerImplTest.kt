@@ -18,6 +18,7 @@ import core.data.widgets.IAppWidgetHostSource
 import core.data.widgets.IWidgetAreaRepository
 import core.data.widgets.InsertPosition
 import core.data.widgets.PlacedWidget
+import core.data.widgets.WidgetAvailability
 import core.data.widgets.WidgetPlace
 import core.data.widgets.WidgetProvider
 import core.data.widgets.WidgetProviderInfo
@@ -734,4 +735,123 @@ class IWidgetAddControllerImplTest {
         assertTrue(mockAddFlowPendingIdsState.ids.isEmpty())
         assertEquals(AddWidgetFlowState.Idle, actualController.state.value)
     }
+
+    @Test
+    fun `a refused restored bind shows the bind dialog and keeps its id`() = runTest {
+        val mockRepository: IWidgetAreaRepository = createWidgetAreaRepositoryMock()
+        val mockAppWidgetHostFixture: AppWidgetHostFixture = createAppWidgetHostFixture(
+            providers = listOf(appWidgetProviderInfo()),
+            bindResults = listOf(false)
+        )
+        val actualController: IWidgetAddController = createAddController(
+            mockRepository = mockRepository,
+            mockAppWidgetHost = mockAppWidgetHostFixture.mockAppWidgetHost
+        )
+
+        actualController.events.test {
+            assertTrue(actualController.rebind(widget = restoredWidget()))
+            assertTrue(awaitItem() is WidgetEvent.LaunchBind)
+            actualController.onBindResult(granted = false)
+        }
+
+        assertEquals(AddWidgetFlowState.Idle, actualController.state.value)
+        assertTrue(mockAppWidgetHostFixture.state.deletedIds.isEmpty())
+        coVerify(exactly = 0) { mockRepository.bindRestoredWidget(any(), any(), any()) }
+    }
+
+    @Test
+    fun `a granted restored bind stores the id without configuring`() = runTest {
+        val mockRepository: IWidgetAreaRepository = createWidgetAreaRepositoryMock()
+        val mockAppWidgetHostFixture: AppWidgetHostFixture = createAppWidgetHostFixture(
+            providers = listOf(appWidgetProviderInfo()),
+            bindResults = listOf(false)
+        )
+        val actualController: IWidgetAddController = createAddController(
+            mockRepository = mockRepository,
+            mockAppWidgetHost = mockAppWidgetHostFixture.mockAppWidgetHost
+        )
+
+        actualController.events.test {
+            assertTrue(actualController.rebind(widget = restoredWidget()))
+            assertTrue(awaitItem() is WidgetEvent.LaunchBind)
+            cancelAndIgnoreRemainingEvents()
+        }
+        actualController.onBindResult(granted = true)
+
+        coVerify(exactly = 1) {
+            mockRepository.bindRestoredWidget(
+                widgetId = RESTORED_WIDGET_ID,
+                appWidgetId = RESTORED_APP_WIDGET_ID,
+                needsConfiguration = false
+            )
+        }
+        assertEquals(AddWidgetFlowState.Idle, actualController.state.value)
+    }
+
+    @Test
+    fun `a restored bind that needs configuration keeps the mark when it is cancelled`() = runTest {
+        val mockRepository: IWidgetAreaRepository = createWidgetAreaRepositoryMock()
+        val mockAppWidgetHostFixture: AppWidgetHostFixture = createAppWidgetHostFixture(
+            providers = listOf(appWidgetProviderInfo()),
+            bindResults = listOf(true)
+        )
+        val actualController: IWidgetAddController = createAddController(
+            mockRepository = mockRepository,
+            mockAppWidgetHost = mockAppWidgetHostFixture.mockAppWidgetHost
+        )
+
+        actualController.events.test {
+            assertTrue(actualController.rebind(widget = restoredWidget(needsConfiguration = true)))
+            assertEquals(WidgetEvent.LaunchConfigure(id = AppWidgetId(RESTORED_APP_WIDGET_ID)), awaitItem())
+        }
+        actualController.onConfigureResult(ok = false)
+
+        coVerify(exactly = 1) {
+            mockRepository.bindRestoredWidget(
+                widgetId = RESTORED_WIDGET_ID,
+                appWidgetId = RESTORED_APP_WIDGET_ID,
+                needsConfiguration = true
+            )
+        }
+    }
+
+    @Test
+    fun `a restored bind that is configured stores the id`() = runTest {
+        val mockRepository: IWidgetAreaRepository = createWidgetAreaRepositoryMock()
+        val mockAppWidgetHostFixture: AppWidgetHostFixture = createAppWidgetHostFixture(
+            providers = listOf(appWidgetProviderInfo()),
+            bindResults = listOf(true)
+        )
+        val actualController: IWidgetAddController = createAddController(
+            mockRepository = mockRepository,
+            mockAppWidgetHost = mockAppWidgetHostFixture.mockAppWidgetHost
+        )
+
+        actualController.events.test {
+            assertTrue(actualController.rebind(widget = restoredWidget(needsConfiguration = true)))
+            assertEquals(WidgetEvent.LaunchConfigure(id = AppWidgetId(RESTORED_APP_WIDGET_ID)), awaitItem())
+        }
+        actualController.onConfigureResult(ok = true)
+
+        coVerify(exactly = 1) {
+            mockRepository.bindRestoredWidget(
+                widgetId = RESTORED_WIDGET_ID,
+                appWidgetId = RESTORED_APP_WIDGET_ID,
+                needsConfiguration = false
+            )
+        }
+    }
+
+    private fun restoredWidget(needsConfiguration: Boolean = false): PlacedWidget.AppWidget = PlacedWidget.AppWidget(
+        id = RESTORED_WIDGET_ID,
+        appWidgetId = RESTORED_APP_WIDGET_ID,
+        provider = WidgetProvider(packageName = "com.example", className = "ExampleWidget"),
+        profileSerial = 0L,
+        extendsUnderRail = false,
+        availability = WidgetAvailability.NeedsBinding,
+        needsConfiguration = needsConfiguration
+    )
 }
+
+private const val RESTORED_WIDGET_ID: Long = 6L
+private const val RESTORED_APP_WIDGET_ID: Int = 9

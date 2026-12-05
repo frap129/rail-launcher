@@ -19,6 +19,9 @@ import core.data.apps.IAppRepository
 import core.data.apps.IAppRepositoryImpl
 import core.data.apps.ILastKnownAppStore
 import core.data.apps.ILastKnownAppStoreImpl
+import core.data.backup.IBackupRepository
+import core.data.backup.IBackupRepositoryImpl
+import core.data.backup.recoverInterruptedBackupRestore
 import core.data.battery.IBatterySource
 import core.data.battery.IBatterySourceImpl
 import core.data.calendar.ICalendarEventSource
@@ -105,6 +108,7 @@ import core.data.room.dao.MediaPlayerSettingsDao
 import core.data.room.dao.PackIconDao
 import core.data.room.dao.PendingAppWidgetDao
 import core.data.room.dao.PopupDao
+import core.data.room.dao.RestoredShortcutDao
 import core.data.room.dao.SearchHistoryDao
 import core.data.room.dao.SettingsDao
 import core.data.room.dao.StandaloneShortcutDao
@@ -192,10 +196,13 @@ import core.ui.widgets.IHeaderTapTargetResolver
 import core.ui.widgets.IHeaderTapTargetResolverImpl
 import core.ui.widgets.IWidgetAddController
 import core.ui.widgets.IWidgetAddControllerImpl
+import core.ui.widgets.IWidgetReconfigure
+import core.ui.widgets.IWidgetReconfigureImpl
 import core.ui.widgets.IWidgetResizeController
 import core.ui.widgets.IWidgetResizeControllerImpl
 import core.util.IRailProcess
 import core.util.IRailProcessImpl
+import core.util.readAppVersionCode
 import core.util.screenHeightPx
 import feature.launcher.DefaultLauncherPromptState
 import feature.launcher.LauncherViewModel
@@ -225,6 +232,23 @@ import timber.log.Timber
 private const val APP_SCOPE_QUALIFIER: String = "appScope"
 private const val RELEASE_LOG_TAG: String = "Rail"
 
+/**
+ * Builds the App Database with every migration Rail ships. It has no destructive fallback, so a
+ * database Rail cannot migrate fails to open instead of wiping the user's setup. An interrupted
+ * Restore is recovered first, before the live database opens.
+ */
+internal fun createAppDatabase(context: Context): AppDatabase {
+    recoverInterruptedBackupRestore(context = context)
+    return Room.databaseBuilder(
+        context,
+        AppDatabase::class.java,
+        AppDatabase.DATABASE_NAME
+    )
+        .addCallback(WidgetAreaSeedCallback())
+        .addMigrations(*APP_DATABASE_MIGRATIONS)
+        .build()
+}
+
 class MainApplication :
     Application(),
     SingletonImageLoader.Factory,
@@ -235,18 +259,7 @@ class MainApplication :
         }
     )
 
-    private val database by lazy {
-        Room.databaseBuilder(
-            applicationContext,
-            AppDatabase::class.java,
-            "app-database"
-        )
-            .addCallback(WidgetAreaSeedCallback())
-            .addMigrations(*APP_DATABASE_MIGRATIONS)
-            // Pre-release only: replace with real migrations before the first public release.
-            .fallbackToDestructiveMigration(dropAllTables = false)
-            .build()
-    }
+    private val database by lazy { createAppDatabase(applicationContext) }
 
     private val lastKnownAppDatabase by lazy {
         Room.databaseBuilder(
@@ -278,6 +291,7 @@ class MainApplication :
      * @property daoModule Koin Module for the Application object
      */
     private val daoModule = module {
+        single<RestoredShortcutDao> { database.getRestoredShortcutDao() }
         single<CustomIconPackDao> { database.getCachedIconPackDao() }
         single<PackIconDao> { database.getPackIconDao() }
         single<LaunchableCustomizationDao> { database.getLaunchableCustomizationDao() }
@@ -322,6 +336,15 @@ class MainApplication :
         single<IAppRepository> {
             IAppRepositoryImpl(androidContext(), get(), get(), get(), get(named(APP_SCOPE_QUALIFIER)))
         }
+        single<IBackupRepository> {
+            IBackupRepositoryImpl(
+                context = androidContext(),
+                database = database,
+                clockSource = get(),
+                railVersionCode = androidContext().readAppVersionCode(),
+                scope = get(named(APP_SCOPE_QUALIFIER))
+            )
+        }
         single<IIconPackSource> { IIconPackSourceImpl(context = androidContext()) }
         single<IIconImageStore> { IIconImageStoreImpl(context = androidContext()) }
         single<IHomeIconCache> {
@@ -350,10 +373,19 @@ class MainApplication :
             IShortcutSourceImpl(context = androidContext(), shortcutListener = get(), homeRoleSource = get())
         }
         single<IStoredKeyClassifier> {
-            IStoredKeyClassifierImpl(launchableRepository = get(), shortcutSource = get())
+            IStoredKeyClassifierImpl(
+                launchableRepository = get(),
+                shortcutSource = get(),
+                restoredShortcutDao = get()
+            )
         }
         single<IStandaloneShortcutSource> {
-            IStandaloneShortcutSourceImpl(standaloneShortcutDao = get(), shortcutSource = get(), profileSource = get())
+            IStandaloneShortcutSourceImpl(
+                standaloneShortcutDao = get(),
+                restoredShortcutDao = get(),
+                shortcutSource = get(),
+                profileSource = get()
+            )
         }
         single<ILaunchableRepository> {
             ILaunchableRepositoryImpl(
@@ -408,10 +440,14 @@ class MainApplication :
             IStandaloneShortcutRepositoryImpl(
                 source = get(),
                 standaloneShortcutDao = get(),
+                restoredShortcutDao = get(),
                 favoriteDao = get(),
                 headerSettingsDao = get(),
                 preferencesRepository = get(),
-                shortcutPinCoordinator = get()
+                shortcutSource = get(),
+                profileSource = get(),
+                shortcutPinCoordinator = get(),
+                scope = get(named(APP_SCOPE_QUALIFIER))
             )
         }
         single<IPinShortcutNotifier> { IPinShortcutNotifierImpl(androidContext()) }
@@ -457,8 +493,9 @@ class MainApplication :
         single<AppWidgetResults> { AppWidgetResults() }
         single<IAddFlowPendingIds> { IAddFlowPendingIdsImpl(get()) }
         single<IWidgetLifecycleReconciler> {
-            IWidgetLifecycleReconcilerImpl(dao = get(), host = get(), profileSource = get())
+            IWidgetLifecycleReconcilerImpl(dao = get(), host = get(), profileSource = get(), pendingIdStore = get())
         }
+        single<IWidgetReconfigure> { IWidgetReconfigureImpl(repository = get()) }
         single<IAppWidgetHostSource> { IAppWidgetHostSourceImpl(androidContext(), get(), get(), get(), get(), get(), get()) }
         single<IAppWidgetViewCache> { IAppWidgetViewCacheImpl(androidContext(), get()) }
         single<IRemoveAppWidget> { IRemoveAppWidgetImpl(get(), get()) }
@@ -630,6 +667,7 @@ class MainApplication :
                 homeEditState = get(),
                 widgetRepository = get(),
                 addFlowController = get { parametersOf(savedStateHandle) },
+                widgetReconfigure = get(),
                 resizeController = get(),
                 appWidgetHost = get(),
                 removeAppWidget = get(),
@@ -650,7 +688,9 @@ class MainApplication :
                 stoppedSuggestionRepo = get(),
                 appearanceSettingsRepository = get(),
                 importedFontStore = get(),
-                importedFontImporter = get()
+                importedFontImporter = get(),
+                backupRepository = get(),
+                railProcess = get()
             )
         }
         viewModel { (session: IPopupSession) ->
@@ -693,6 +733,7 @@ class MainApplication :
                 batterySource = get(),
                 removeAppWidget = get(),
                 addFlowController = get { parametersOf(savedStateHandle) },
+                widgetReconfigure = get(),
                 widgetLifecycleReconciler = get(),
                 homeHeightState = get(),
                 mediaSessionSource = get(),

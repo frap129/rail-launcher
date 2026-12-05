@@ -17,6 +17,10 @@ import core.data.room.dao.PackIconDao
 import core.data.room.dao.SettingsDao
 import core.data.room.dao.WidgetAreaDao
 import core.data.testing.finishPendingWork as finishAllPendingWork
+import core.data.widgets.IAddFlowPendingIds
+import core.data.widgets.IAddFlowPendingIdsImpl
+import core.data.widgets.IAppWidgetHostSource
+import core.data.widgets.IWidgetLifecycleReconcilerImpl
 import core.data.widgets.WidgetPlaceRecord
 import core.data.widgets.WidgetRecord
 import kotlinx.coroutines.CoroutineDispatcher
@@ -120,6 +124,19 @@ abstract class InMemoryDatabaseTest {
     }
 
     fun widgetAreaDao(): WidgetAreaDao = database.getWidgetAreaDao()
+
+    /** A reconciler over [dao] and [host] that reserves its rebind ids in the test database. */
+    fun createWidgetLifecycleReconciler(
+        host: IAppWidgetHostSource,
+        dao: WidgetAreaDao = database.getWidgetAreaDao(),
+        profileSource: IProfileSource = createProfileSourceMock(),
+        pendingIdStore: IAddFlowPendingIds = IAddFlowPendingIdsImpl(database.getPendingAppWidgetDao())
+    ): IWidgetLifecycleReconcilerImpl = IWidgetLifecycleReconcilerImpl(
+        dao = dao,
+        host = host,
+        profileSource = profileSource,
+        pendingIdStore = pendingIdStore
+    )
 
     /** Seeds the Widget Area rows a production write would store. */
     suspend fun seedWidgetArea(places: List<WidgetPlaceRecord> = emptyList(), widgets: List<WidgetRecord> = emptyList()) {
