@@ -125,9 +125,9 @@ class GroupMarkContentTest {
         }
     }
 
-    /** Pins the rendered style of the Rail's marks and bubble: the decorative family, weights and tight line height. */
+    /** Pins the rendered style of the Rail's marks and bubble: the decorative family, weights, tight mark line height and the bubble line height at the bubble size. */
     @Test
-    fun `draws the Rail marks and bubble in the decorative style with a tight line height`() {
+    fun `draws the Rail marks and bubble in the decorative style with tight marks and a bubble-height bubble line height`() {
         var actualMetrics: RailMetrics? = null
         val inputAppearance: ResolvedAppearance = createResolvedAppearance(
             decorativeTypography = Typography(
@@ -180,14 +180,15 @@ class GroupMarkContentTest {
         val actualStylesByFontSize: Map<TextUnit, List<TextStyle>> = actualStyles.groupBy { style -> style.fontSize }
         assertEquals(setOf(22.sp, 44.sp), actualStylesByFontSize.keys)
         actualStyles.forEach { actualStyle ->
-            assertEquals(actualStyle.fontSize, actualStyle.lineHeight)
             assertEquals(FontFamily.Monospace, actualStyle.fontFamily)
         }
         val actualBubbleStyles: List<TextStyle> = actualStylesByFontSize.getValue(44.sp)
         assertEquals(1, actualBubbleStyles.size)
         assertEquals(FontWeight.Black, actualBubbleStyles.single().fontWeight)
+        assertEquals(66.sp, actualBubbleStyles.single().lineHeight)
         actualStylesByFontSize.getValue(22.sp).forEach { actualMarkStyle ->
             assertEquals(FontWeight.Bold, actualMarkStyle.fontWeight)
+            assertEquals(actualMarkStyle.fontSize, actualMarkStyle.lineHeight)
         }
     }
 

@@ -57,7 +57,7 @@ internal class RailMetrics(rawMarkTextStyle: TextStyle, rawBubbleTextStyle: Text
     val markTextStyle: TextStyle = rawMarkTextStyle.withTightLineHeight(
         fontSize = with(density) { (markHeight / MARK_HEIGHT_TO_FONT_SIZE).toSp() }
     )
-    val bubbleTextStyle: TextStyle = rawBubbleTextStyle.withTightLineHeight()
+    val bubbleTextStyle: TextStyle = rawBubbleTextStyle.copy(lineHeight = rawBubbleTextStyle.fontSize * HIGHLIGHT_SIZE_TO_FONT_SIZE)
     val highlightSize: Dp = with(density) { bubbleTextStyle.fontSize.toDp() * HIGHLIGHT_SIZE_TO_FONT_SIZE }
     val markHeightPx: Float = with(density) { markHeight.toPx() }
     val minPeakPx: Float = MIN_PEAK_DP * density.density
