@@ -63,10 +63,20 @@ the system document picker. The picked file is validated and previewed, and
 confirming the preview replaces the current setup:
 
 - The file is validated again when Restore starts, because the picked document
-  can change after its preview. The Manifest, entry names, entry sizes and
-  schema version are all checked before anything is replaced. A newer format or
-  schema version, a path that escapes the Backup file, a truncated zip or an unknown
-  entry is refused.
+  can change after its preview. Rail copies it to a private file first and
+  checks the zip's end-of-central-directory record against that file before
+  the central directory is parsed, so a file cut off at an entry boundary, or
+  one whose recorded entry count and central-directory size disagree with the
+  file, is refused as truncated and an oversized central directory is refused
+  before it is read. Entry names, entry count and declared sizes come from the
+  central directory; the local header only locates an entry's data, so its
+  sizes are never trusted. The Manifest and schema version are checked before
+  any entry is extracted or anything is replaced. A newer format or schema
+  version, a path that escapes the Backup file or holds a control character, a
+  duplicate or unknown entry, an entry that expands past Rail's
+  compression-ratio bound (the database copy, already capped by size, is
+  exempt), a truncated zip or one whose data differs from its declared size is
+  refused.
 - The database copy and the assets are staged in app-private temporary files.
   The staged database is opened with Room using `APP_DATABASE_MIGRATIONS` and
   no destructive fallback, so Room migrates it to the current version or the
