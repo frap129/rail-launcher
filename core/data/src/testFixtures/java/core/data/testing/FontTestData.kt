@@ -1,12 +1,11 @@
 package core.data.testing
 
 import android.content.Context
+import core.data.files.PrivateAssetDirectory
 import java.io.File
 
-private const val PRIVATE_FONT_DIRECTORY: String = "fonts"
-
 /** The private fonts directory Rail stores Imported fonts in. */
-fun privateFontDirectory(context: Context): File = File(context.filesDir, PRIVATE_FONT_DIRECTORY)
+fun privateFontDirectory(context: Context): File = PrivateAssetDirectory.FONTS.liveDirectory(context)
 
 /** The files Rail stores in its private fonts directory. */
 fun privateFontFiles(context: Context): List<File> = privateFontDirectory(context = context).listFiles()?.toList().orEmpty()

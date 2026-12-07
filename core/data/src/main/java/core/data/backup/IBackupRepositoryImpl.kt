@@ -8,9 +8,6 @@ import android.os.Environment
 import android.provider.MediaStore
 import core.data.favorites.FavoriteRecord
 import core.data.folders.FolderRecord
-import core.data.fonts.FONT_DIRECTORY
-import core.data.fonts.FONT_TEMP_FILE_SUFFIX
-import core.data.icons.ICON_IMAGES_DIRECTORY
 import core.data.room.AppDatabase
 import core.data.time.IClockSource
 import core.data.widgets.WidgetRecord
@@ -56,6 +53,7 @@ class IBackupRepositoryImpl(
     private val database: AppDatabase,
     private val clockSource: IClockSource,
     private val railVersionCode: Long,
+    private val restoreSwapper: IRestoreSetupSwapper,
     private val scope: CoroutineScope,
     private val dateTimeZone: ZoneId = ZoneId.systemDefault(),
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -67,11 +65,6 @@ class IBackupRepositoryImpl(
     private val backupRestoreState: MutableStateFlow<BackupRestoreState> = MutableStateFlow(BackupRestoreState.Idle)
     private val shareRequestsStream: MutableSharedFlow<BackupShareRequest> = MutableSharedFlow(extraBufferCapacity = 1)
     private val isBusy: AtomicBoolean = AtomicBoolean(false)
-    private val setupSwapper: BackupSetupSwapper = BackupSetupSwapper(
-        context = context,
-        database = database,
-        dispatcher = dispatcher
-    )
 
     override val state: StateFlow<BackupState> = backupState.asStateFlow()
 
@@ -238,8 +231,8 @@ class IBackupRepositoryImpl(
                     }
                     when (name) {
                         BackupArchive.DATABASE_ENTRY -> hasDatabaseEntry = true
-                        BackupArchive.ICONS_ENTRY_PREFIX -> hasIconsEntry = true
-                        BackupArchive.FONTS_ENTRY_PREFIX -> hasFontsEntry = true
+                        BackupAssetDirectory.ICONS.entryPrefix -> hasIconsEntry = true
+                        BackupAssetDirectory.FONTS.entryPrefix -> hasFontsEntry = true
                     }
                 }
             }
@@ -275,7 +268,7 @@ class IBackupRepositoryImpl(
 
     /** Reads, stages and swaps in the Backup file [uri], leaving the live setup untouched until the swap. */
     private suspend fun restoreBackupFile(uri: Uri): RestoreOutcome {
-        val staging: RestoreStaging = setupSwapper.createStaging()
+        val staging: RestoreStaging = restoreSwapper.createStaging()
         try {
             val input: InputStream = context.contentResolver.openInputStream(uri) ?: return RestoreOutcome.Failed
             val read: BackupArchiveRead = input.use { stream ->
@@ -285,7 +278,7 @@ class IBackupRepositoryImpl(
                 is BackupArchiveRead.Ready -> read
                 is BackupArchiveRead.Rejected -> return RestoreOutcome.Rejected(rejection = read.rejection)
             }
-            setupSwapper.swapIn(staging = staging, expectedSchemaVersion = ready.manifest.databaseSchemaVersion)
+            restoreSwapper.swapIn(staging = staging, expectedSchemaVersion = ready.manifest.databaseSchemaVersion)
             return RestoreOutcome.Restored
         } finally {
             // A journal means a failed rollback still needs startup recovery, which needs the staging.
@@ -337,15 +330,13 @@ class IBackupRepositoryImpl(
                 zip.putNextEntry(ZipEntry(BackupArchive.DATABASE_ENTRY))
                 snapshot.inputStream().use { input -> input.copyTo(zip) }
                 zip.closeEntry()
-                zip.writeDirectory(
-                    directory = File(context.filesDir, ICON_IMAGES_DIRECTORY),
-                    entryPrefix = BackupArchive.ICONS_ENTRY_PREFIX
-                )
-                zip.writeDirectory(
-                    directory = File(context.filesDir, FONT_DIRECTORY),
-                    entryPrefix = BackupArchive.FONTS_ENTRY_PREFIX,
-                    excludedSuffix = FONT_TEMP_FILE_SUFFIX
-                )
+                BackupAssetDirectory.entries.forEach { asset ->
+                    zip.writeDirectory(
+                        directory = asset.liveDirectory(context),
+                        entryPrefix = asset.entryPrefix,
+                        excludedSuffix = asset.excludedSuffix
+                    )
+                }
             }
         } finally {
             snapshot.delete()
@@ -466,8 +457,8 @@ private fun String.isSafeArchiveEntryName(): Boolean {
 /** Whether this entry name is a part a Backup file may hold. */
 private fun String.isBackupEntry(): Boolean = this == BackupArchive.MANIFEST_ENTRY ||
     this == BackupArchive.DATABASE_ENTRY ||
-    startsWith(BackupArchive.ICONS_ENTRY_PREFIX) ||
-    startsWith(BackupArchive.FONTS_ENTRY_PREFIX)
+    startsWith(BackupAssetDirectory.ICONS.entryPrefix) ||
+    startsWith(BackupAssetDirectory.FONTS.entryPrefix)
 
 /** Reads this entry to its end, writing at most [limit] bytes to [output]; null once the entry grows past [limit]. */
 private fun ZipInputStream.copyEntry(output: OutputStream?, limit: Long): Long? {

@@ -2,6 +2,7 @@ package core.data.fonts
 
 import android.content.Context
 import core.data.appearance.FontId
+import core.data.files.PrivateAssetDirectory
 import core.data.icons.isSafeFileName
 import java.io.File
 import java.io.InputStream
@@ -18,12 +19,11 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 
-internal const val FONT_DIRECTORY: String = "fonts"
 internal const val FONT_TEMP_FILE_SUFFIX: String = ".tmp"
 private const val FONT_COPY_BUFFER_SIZE: Int = 8 * 1024
 
 class IImportedFontStoreImpl(context: Context, private val dispatcher: CoroutineDispatcher = Dispatchers.IO) : IImportedFontStore {
-    private val directory: File = File(context.filesDir, FONT_DIRECTORY)
+    private val directory: File = PrivateAssetDirectory.FONTS.liveDirectory(context)
     private val importedFontsState: MutableStateFlow<List<ImportedFont>?> = MutableStateFlow(null)
     override val importedFonts: StateFlow<List<ImportedFont>?> = importedFontsState.asStateFlow()
 

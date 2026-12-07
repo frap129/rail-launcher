@@ -21,6 +21,8 @@ import core.data.apps.ILastKnownAppStore
 import core.data.apps.ILastKnownAppStoreImpl
 import core.data.backup.IBackupRepository
 import core.data.backup.IBackupRepositoryImpl
+import core.data.backup.IRestoreSetupSwapper
+import core.data.backup.IRestoreSetupSwapperImpl
 import core.data.backup.recoverInterruptedBackupRestore
 import core.data.battery.IBatterySource
 import core.data.battery.IBatterySourceImpl
@@ -92,9 +94,9 @@ import core.data.profiles.IPrivateSpaceStatus
 import core.data.profiles.IPrivateSpaceStatusImpl
 import core.data.profiles.IProfileSource
 import core.data.profiles.IProfileSourceImpl
-import core.data.room.APP_DATABASE_MIGRATIONS
 import core.data.room.AppDatabase
 import core.data.room.LastKnownAppDatabase
+import core.data.room.buildAppDatabase
 import core.data.room.dao.AppearanceSettingsDao
 import core.data.room.dao.CustomIconPackDao
 import core.data.room.dao.EventSettingsDao
@@ -239,14 +241,9 @@ private const val RELEASE_LOG_TAG: String = "Rail"
  */
 internal fun createAppDatabase(context: Context): AppDatabase {
     recoverInterruptedBackupRestore(context = context)
-    return Room.databaseBuilder(
-        context,
-        AppDatabase::class.java,
-        AppDatabase.DATABASE_NAME
-    )
-        .addCallback(WidgetAreaSeedCallback())
-        .addMigrations(*APP_DATABASE_MIGRATIONS)
-        .build()
+    return buildAppDatabase(context = context, name = AppDatabase.DATABASE_NAME) {
+        addCallback(WidgetAreaSeedCallback())
+    }
 }
 
 class MainApplication :
@@ -343,12 +340,19 @@ class MainApplication :
         single<IAppRepository> {
             IAppRepositoryImpl(androidContext(), get(), get(), get(), get(named(APP_SCOPE_QUALIFIER)))
         }
+        single<IRestoreSetupSwapper> {
+            IRestoreSetupSwapperImpl(
+                context = androidContext(),
+                database = database
+            )
+        }
         single<IBackupRepository> {
             IBackupRepositoryImpl(
                 context = androidContext(),
                 database = database,
                 clockSource = get(),
                 railVersionCode = androidContext().readAppVersionCode(),
+                restoreSwapper = get(),
                 scope = get(named(APP_SCOPE_QUALIFIER))
             )
         }

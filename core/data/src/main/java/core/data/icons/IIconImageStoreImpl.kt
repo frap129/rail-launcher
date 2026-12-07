@@ -2,12 +2,11 @@ package core.data.icons
 
 import android.content.Context
 import android.graphics.Bitmap
+import core.data.files.PrivateAssetDirectory
 import java.io.File
 
-internal const val ICON_IMAGES_DIRECTORY: String = "icons"
-
 class IIconImageStoreImpl(context: Context) : IIconImageStore {
-    private val directory: File = File(context.filesDir, ICON_IMAGES_DIRECTORY)
+    private val directory: File = PrivateAssetDirectory.ICONS.liveDirectory(context)
 
     override fun write(fileName: String, bitmap: Bitmap): Boolean {
         val file: File = resolveImageFile(fileName = fileName) ?: return false
@@ -34,7 +33,7 @@ class IIconImageStoreImpl(context: Context) : IIconImageStore {
 
 /** The file for [fileName] in [context]'s private icons directory, or null when the name is unsafe. */
 internal fun iconImageFile(context: Context, fileName: String): File? =
-    iconImageFile(directory = File(context.filesDir, ICON_IMAGES_DIRECTORY), fileName = fileName)
+    iconImageFile(directory = PrivateAssetDirectory.ICONS.liveDirectory(context), fileName = fileName)
 
 private fun iconImageFile(directory: File, fileName: String): File? =
     if (isSafeFileName(name = fileName)) File(directory, fileName) else null

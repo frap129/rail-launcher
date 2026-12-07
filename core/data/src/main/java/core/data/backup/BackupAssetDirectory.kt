@@ -1,0 +1,36 @@
+package core.data.backup
+
+import android.content.Context
+import core.data.files.PrivateAssetDirectory
+import core.data.fonts.FONT_TEMP_FILE_SUFFIX
+import java.io.File
+
+/**
+ * A private asset directory a Backup file carries and every place a Restore moves it:
+ * [liveDirectory] while Rail runs, [asideDirectory] while a swap is in progress and
+ * [stagingDirectory] before the swap.
+ */
+internal enum class BackupAssetDirectory(
+    val directory: PrivateAssetDirectory,
+    val excludedSuffix: String? = null,
+    val restoreFailureMessage: String
+) {
+    ICONS(
+        directory = PrivateAssetDirectory.ICONS,
+        restoreFailureMessage = "Could not restore the Custom icons after a failed Restore"
+    ),
+    FONTS(
+        directory = PrivateAssetDirectory.FONTS,
+        excludedSuffix = FONT_TEMP_FILE_SUFFIX,
+        restoreFailureMessage = "Could not restore the Imported fonts after a failed Restore"
+    );
+
+    /** The Backup archive entry that holds this directory. */
+    val entryPrefix: String = "${directory.directoryName}/"
+
+    fun liveDirectory(context: Context): File = directory.liveDirectory(context)
+
+    fun asideDirectory(context: Context): File = File(context.noBackupFilesDir, directory.directoryName + RESTORE_ASIDE_SUFFIX)
+
+    fun stagingDirectory(context: Context): File = File(BackupRestoreFiles.stagingRoot(context), directory.directoryName)
+}
