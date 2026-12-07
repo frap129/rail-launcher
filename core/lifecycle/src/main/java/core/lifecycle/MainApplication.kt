@@ -351,7 +351,7 @@ class MainApplication :
             )
         }
         single<IBackupFileReader> {
-            IBackupFileReaderImpl(database = database)
+            IBackupFileReaderImpl(context = androidContext(), database = database)
         }
         single<IBackupFileWriter> {
             IBackupFileWriterImpl(

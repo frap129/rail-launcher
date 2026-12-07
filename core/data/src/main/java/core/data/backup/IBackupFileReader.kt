@@ -8,6 +8,10 @@ interface IBackupFileReader {
     /**
      * Reads and validates every entry of the Backup file in [input], optionally writing
      * non-Manifest entries through [extractor].
+     *
+     * An unreadable or invalid [input] is reported as [BackupFileRead.Rejected]. A failure writing
+     * through [extractor] is thrown as an [java.io.IOException] instead, so a Restore that sees it
+     * reports Failed and keeps the current setup.
      */
     fun read(input: InputStream, extractor: BackupEntryExtractor?): BackupFileRead
 }

@@ -48,6 +48,10 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Random
@@ -100,7 +104,14 @@ private const val INPUT_TRUNCATED_ENTRY_SIZE: Int = 16 * 1024
 private const val INPUT_TRUNCATED_SEED: Long = 1L
 private const val INPUT_TOTAL_SIZE_LIMIT_SLACK: Long = 16L
 private const val INPUT_MAX_ENTRY_COUNT: Int = 4
-private const val LOCAL_FILE_HEADER_SIZE: Int = 30
+private const val INPUT_HIGHLY_COMPRESSED_ENTRY_SIZE: Int = 64 * 1024
+private const val INPUT_MALFORMED_MANIFEST: String = """{"format_version":1}"""
+private const val INPUT_ZIP_SIGNATURE_SIZE: Int = 4
+private const val END_OF_CENTRAL_DIRECTORY_SIZE: Int = 22
+private const val END_OF_CENTRAL_DIRECTORY_TOTAL_ENTRIES_FIELD: Int = 10
+private const val CENTRAL_DIRECTORY_OFFSET_FIELD: Int = 16
+private const val CENTRAL_DIRECTORY_ENTRY_HEADER_SIZE: Int = 46
+private const val CENTRAL_DIRECTORY_UNCOMPRESSED_SIZE_FIELD: Int = 24
 private val INPUT_RAIL_VERSION_CODE: Long = TEST_BACKUP_PREVIEW.railVersionCode
 private val INPUT_CREATED_AT: Instant = TEST_BACKUP_PREVIEW.createdAt
 private val INPUT_SETTINGS: Settings = Settings(showRail = false)
@@ -322,7 +333,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `rejects a Backup file whose schema has no migration to the app's`() = databaseTest {
-        assertPreviewRejected(
+        assertRejected(
             bytes = createBackupFile(manifest = createManifest(schemaVersion = INPUT_TOO_OLD_SCHEMA_VERSION).toJson()),
             expectedRejection = BackupRejection.TOO_OLD_TO_RESTORE
         )
@@ -331,7 +342,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     @Test
     fun `rejects a Backup file whose schema is newer than the app`() = databaseTest {
         val newerSchemaVersion: Int = database.openHelper.readableDatabase.version + 1
-        assertPreviewRejected(
+        assertRejected(
             bytes = createBackupFile(manifest = createManifest(schemaVersion = newerSchemaVersion).toJson()),
             expectedRejection = BackupRejection.MADE_BY_NEWER_RAIL
         )
@@ -339,7 +350,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `rejects a Backup file without a Manifest`() = databaseTest {
-        assertPreviewRejected(
+        assertRejected(
             bytes = createBackupFile(manifest = null),
             expectedRejection = BackupRejection.NOT_A_BACKUP
         )
@@ -347,15 +358,15 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `rejects a Backup file with a malformed Manifest`() = databaseTest {
-        assertPreviewRejected(
-            bytes = createBackupFile(manifest = """{"format_version":1}"""),
+        assertRejected(
+            bytes = createBackupFile(manifest = INPUT_MALFORMED_MANIFEST),
             expectedRejection = BackupRejection.MALFORMED_MANIFEST
         )
     }
 
     @Test
     fun `rejects a Backup file missing the asset entries a Backup file always holds`() = databaseTest {
-        assertPreviewRejected(
+        assertRejected(
             bytes = createBackupFile(includeAssetDirectories = false),
             expectedRejection = BackupRejection.TRUNCATED
         )
@@ -363,25 +374,203 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `rejects a Backup file cut on an entry boundary`() = databaseTest {
+        assertRejected(bytes = createBackupFileCutAtCentralDirectory(), expectedRejection = BackupRejection.TRUNCATED)
+    }
+
+    @Test
+    fun `rejects a Backup file without a valid central directory`() = databaseTest {
         val complete: ByteArray = createBackupFile()
-        assertPreviewRejected(
-            bytes = complete.copyOf(complete.indexOfEntryName(BackupAssetDirectory.FONTS.entryPrefix) - LOCAL_FILE_HEADER_SIZE),
+        val inputCorrupted: ByteArray = complete.copyOf()
+        inputCorrupted[inputCorrupted.size - END_OF_CENTRAL_DIRECTORY_SIZE] = 0
+        assertRejected(bytes = inputCorrupted, expectedRejection = BackupRejection.TRUNCATED)
+    }
+
+    @Test
+    fun `rejects a highly compressed Backup file before writing it to staging`() = databaseTest {
+        val stagingOutput: ByteArrayOutputStream = ByteArrayOutputStream()
+
+        val actualRead: BackupFileRead = createBackupFileReader().read(
+            input = ByteArrayInputStream(
+                createBackupFile(extraEntries = listOf("icons/bomb.png" to ByteArray(INPUT_HIGHLY_COMPRESSED_ENTRY_SIZE)))
+            ),
+            extractor = databaseStagingExtractor(output = stagingOutput)
+        )
+
+        assertEquals(BackupFileRead.Rejected(rejection = BackupRejection.TOO_LARGE), actualRead)
+        assertEquals(0, stagingOutput.size())
+    }
+
+    @Test
+    fun `restores a database entry that compresses past the asset ratio bound`() = databaseTest {
+        val stagingOutput: ByteArrayOutputStream = ByteArrayOutputStream()
+
+        val actualRead: BackupFileRead = createBackupFileReader().read(
+            input = ByteArrayInputStream(createBackupFile(databaseContent = ByteArray(INPUT_HIGHLY_COMPRESSED_ENTRY_SIZE))),
+            extractor = databaseStagingExtractor(output = stagingOutput)
+        )
+
+        assertEquals(
+            BackupFileRead.Ready(
+                databaseSchemaVersion = database.openHelper.readableDatabase.version,
+                preview = TEST_BACKUP_PREVIEW
+            ),
+            actualRead
+        )
+        assertEquals(INPUT_HIGHLY_COMPRESSED_ENTRY_SIZE, stagingOutput.size())
+    }
+
+    @Test
+    fun `rejects a Backup file that declares more entries than Rail reads`() = databaseTest {
+        assertRejected(
+            bytes = createBackupFile().withDeclaredEntryCount(entryCount = INPUT_MAX_ENTRY_COUNT + 1),
+            expectedRejection = BackupRejection.TOO_LARGE,
+            maxEntryCount = INPUT_MAX_ENTRY_COUNT
+        )
+    }
+
+    @Test
+    fun `rejects a Backup file with a duplicate entry`() = databaseTest {
+        assertRejected(
+            bytes = createBackupFile(
+                extraEntries = listOf(
+                    "icons/first.png" to INPUT_ICON_CONTENT.toByteArray(),
+                    "icons/other.png" to INPUT_ICON_CONTENT.toByteArray()
+                )
+            ).withRenamedEntry(entryName = "icons/other.png", newName = "icons/first.png"),
+            expectedRejection = BackupRejection.NOT_A_BACKUP
+        )
+    }
+
+    @Test
+    fun `rejects a Backup file with an entry at an absolute path`() = databaseTest {
+        assertRejected(
+            bytes = createBackupFile(extraEntries = listOf("/escape.txt" to INPUT_ICON_CONTENT.toByteArray())),
+            expectedRejection = BackupRejection.UNSAFE_PATH
+        )
+    }
+
+    @Test
+    fun `rejects a Backup file with an entry holding a backslash`() = databaseTest {
+        assertRejected(
+            bytes = createBackupFile(extraEntries = listOf("icons\\escape.png" to INPUT_ICON_CONTENT.toByteArray())),
+            expectedRejection = BackupRejection.UNSAFE_PATH
+        )
+    }
+
+    @Test
+    fun `rejects a Backup file with an entry holding a drive letter`() = databaseTest {
+        assertRejected(
+            bytes = createBackupFile(extraEntries = listOf("C:/escape.txt" to INPUT_ICON_CONTENT.toByteArray())),
+            expectedRejection = BackupRejection.UNSAFE_PATH
+        )
+    }
+
+    @Test
+    fun `rejects a Backup file with an entry holding a control character`() = databaseTest {
+        assertRejected(
+            bytes = createBackupFile(extraEntries = listOf("icons/\u0000.png" to INPUT_ICON_CONTENT.toByteArray())),
+            expectedRejection = BackupRejection.UNSAFE_PATH
+        )
+    }
+
+    @Test
+    fun `rejects a Backup file whose entry holds more than it declares`() = databaseTest {
+        // The preview extracts nothing, so only the Restore can see the entry's real size.
+        assertRejected(
+            bytes = createBackupFile().withDeclaredEntrySize(entryName = BackupFileFormat.DATABASE_ENTRY, declaredSize = 4),
+            expectedRejection = BackupRejection.ENTRY_TOO_LARGE,
+            expectedPreview = BackupPreviewResult.Ready(preview = TEST_BACKUP_PREVIEW)
+        )
+    }
+
+    @Test
+    fun `rejects a Backup file whose entry holds less than it declares`() = databaseTest {
+        // The preview extracts nothing, so only the Restore can see the entry's real size.
+        assertRejected(
+            bytes = createBackupFile().withDeclaredEntrySize(entryName = BackupFileFormat.DATABASE_ENTRY, declaredSize = 100),
+            expectedRejection = BackupRejection.TRUNCATED,
+            expectedPreview = BackupPreviewResult.Ready(preview = TEST_BACKUP_PREVIEW)
+        )
+    }
+
+    @Test
+    fun `rejects a Backup file whose Manifest holds less than it declares`() = databaseTest {
+        assertRejected(
+            bytes = createBackupFile().withDeclaredEntrySize(entryName = BackupFileFormat.MANIFEST_ENTRY, declaredSize = 4096),
             expectedRejection = BackupRejection.TRUNCATED
         )
     }
 
     @Test
+    fun `removes a stale Backup read file before reading`() = databaseTest {
+        val staleFile: File = File(context.cacheDir, BACKUP_READ_FILE_PREFIX + "stale")
+        staleFile.writeText(INPUT_DATABASE_CONTENT)
+        stubBackupFile(bytes = createBackupFile())
+        val repository: IBackupRepositoryImpl = createRepository()
+
+        repository.previewBackup(uri = inputBackupUri)
+
+        assertFalse(staleFile.exists())
+    }
+
+    @Test
+    fun `rejects a Backup file whose bytes cannot be read`() = databaseTest {
+        val reader: IBackupFileReader = createBackupFileReader()
+
+        val actualBeforeAnyByte: BackupFileRead = reader.read(input = failingInputStream(successfulReads = 0), extractor = null)
+        val actualAfterSomeBytes: BackupFileRead = reader.read(input = failingInputStream(successfulReads = 1), extractor = null)
+
+        assertEquals(BackupFileRead.Rejected(rejection = BackupRejection.NOT_A_BACKUP), actualBeforeAnyByte)
+        assertEquals(BackupFileRead.Rejected(rejection = BackupRejection.TRUNCATED), actualAfterSomeBytes)
+    }
+
+    @Test
+    fun `propagates a failure writing the staged entries`() = databaseTest {
+        val mockOutput: OutputStream = object : OutputStream() {
+            override fun write(b: Int): Unit = throw IOException("Disk full")
+        }
+
+        val actualException: Throwable? = runCatching {
+            createBackupFileReader().read(
+                input = ByteArrayInputStream(createBackupFile()),
+                extractor = BackupEntryExtractor { mockOutput }
+            )
+        }.exceptionOrNull()
+
+        assertTrue(actualException is IOException)
+    }
+
+    @Test
+    fun `rejects a foreign file after reading only its first bytes`() = databaseTest {
+        val inputFile: InputStream = "This is not a Backup file".toByteArray().inputStream()
+        var totalRead: Int = 0
+        val input: InputStream = object : InputStream() {
+            override fun read(): Int = inputFile.read()
+
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                val count: Int = inputFile.read(buffer, offset, length)
+                if (count > 0) totalRead += count
+                return count
+            }
+        }
+
+        val actualRead: BackupFileRead = createBackupFileReader().read(input = input, extractor = null)
+
+        assertEquals(BackupFileRead.Rejected(rejection = BackupRejection.NOT_A_BACKUP), actualRead)
+        assertEquals(INPUT_ZIP_SIGNATURE_SIZE, totalRead)
+    }
+
+    @Test
     fun `rejects a Backup file whose entry escapes it`() = databaseTest {
-        assertPreviewRejected(
+        assertRejected(
             bytes = createBackupFile(extraEntries = listOf("../escape.txt" to INPUT_ICON_CONTENT.toByteArray())),
             expectedRejection = BackupRejection.UNSAFE_PATH
         )
     }
 
     @Test
-    fun `rejects a Backup file with an entry whose actual size exceeds the cap`() = databaseTest {
-        // ZipOutputStream streams every entry with no declared size, so only the actual bytes can trip the cap.
-        assertPreviewRejected(
+    fun `rejects a Backup file with an entry larger than the cap`() = databaseTest {
+        assertRejected(
             bytes = createBackupFile(extraEntries = listOf("icons/big.png" to ByteArray(INPUT_OVERSIZED_ENTRY_SIZE))),
             expectedRejection = BackupRejection.ENTRY_TOO_LARGE,
             maxEntrySizeBytes = INPUT_OVERSIZED_ENTRY_SIZE / 2L
@@ -393,7 +582,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         val manifest: String = createManifest().toJson()
         val databaseContent: ByteArray = ByteArray(INPUT_OVERSIZED_ENTRY_SIZE)
         val totalSizeLimit: Long = manifest.toByteArray(Charsets.UTF_8).size + databaseContent.size + INPUT_TOTAL_SIZE_LIMIT_SLACK
-        assertPreviewRejected(
+        assertRejected(
             bytes = createBackupFile(
                 manifest = manifest,
                 databaseContent = databaseContent,
@@ -406,7 +595,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `rejects a Backup file with more entries than Rail reads`() = databaseTest {
-        assertPreviewRejected(
+        assertRejected(
             bytes = createBackupFile(extraEntries = listOf("icons/extra.png" to ByteArray(0))),
             expectedRejection = BackupRejection.TOO_LARGE,
             maxEntryCount = INPUT_MAX_ENTRY_COUNT
@@ -419,7 +608,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             Random(INPUT_TRUNCATED_SEED).nextBytes(bytes)
         }
         val complete: ByteArray = createBackupFile(databaseContent = truncatedContent)
-        assertPreviewRejected(
+        assertRejected(
             bytes = complete.copyOf(complete.size / 2),
             expectedRejection = BackupRejection.TRUNCATED
         )
@@ -427,7 +616,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `rejects a foreign file`() = databaseTest {
-        assertPreviewRejected(
+        assertRejected(
             bytes = "This is not a Backup file".toByteArray(),
             expectedRejection = BackupRejection.NOT_A_BACKUP
         )
@@ -552,6 +741,27 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
 
         assertEquals(BackupRestoreState.Failed, repository.restoreState.value)
         assertStoredSetup()
+    }
+
+    @Test
+    fun `keeps the current setup when a Restore fails while writing the staged setup`() = databaseTest {
+        seedSetup()
+        stubBackupFile(
+            bytes = createBackupFile(
+                extraEntries = listOf(
+                    "icons/collision" to INPUT_ICON_CONTENT.toByteArray(),
+                    "icons/collision/child.png" to INPUT_ICON_CONTENT.toByteArray()
+                )
+            )
+        )
+        val repository: IBackupRepositoryImpl = createRepository()
+
+        repository.restoreBackup(uri = inputBackupUri)
+        finishPendingWork()
+
+        assertEquals(BackupRestoreState.Failed, repository.restoreState.value)
+        assertStoredSetup()
+        assertFalse(BackupRestoreFiles.stagingRoot(context).exists())
     }
 
     @Test
@@ -926,7 +1136,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     private fun stubBackupFile(bytes: ByteArray) {
-        every { mockContentResolver.openInputStream(inputBackupUri) } returns ByteArrayInputStream(bytes)
+        every { mockContentResolver.openInputStream(inputBackupUri) } answers { ByteArrayInputStream(bytes) }
     }
 
     /** A repository whose Downloads entry is stubbed for [storedDisplayName], prepared by [prepare]. */
@@ -975,9 +1185,14 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         }
     }
 
-    private suspend fun TestScope.assertPreviewRejected(
+    /**
+     * Asserts both the Backup preview and a Restore of [bytes] end in [expectedPreview] and
+     * [expectedRejection], leaving the stored setup as it was.
+     */
+    private suspend fun TestScope.assertRejected(
         bytes: ByteArray,
         expectedRejection: BackupRejection,
+        expectedPreview: BackupPreviewResult = BackupPreviewResult.Rejected(rejection = expectedRejection),
         maxEntrySizeBytes: Long = BackupFileFormat.MAX_ENTRY_SIZE_BYTES,
         maxEntryCount: Int = BackupFileFormat.MAX_ENTRY_COUNT,
         maxTotalSizeBytes: Long = BackupFileFormat.MAX_TOTAL_SIZE_BYTES
@@ -989,9 +1204,17 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             maxEntryCount = maxEntryCount,
             maxTotalSizeBytes = maxTotalSizeBytes
         )
-        val actualResult: BackupPreviewResult = repository.previewBackup(uri = inputBackupUri)
-        assertEquals(BackupPreviewResult.Rejected(rejection = expectedRejection), actualResult)
+        val actualPreview: BackupPreviewResult = repository.previewBackup(uri = inputBackupUri)
+        assertEquals(expectedPreview, actualPreview)
         assertStoredSetup()
+
+        repository.restoreBackup(uri = inputBackupUri)
+        finishPendingWork()
+
+        assertEquals(BackupRestoreState.Rejected(rejection = expectedRejection), repository.restoreState.value)
+        assertStoredSetup()
+        assertFalse(BackupRestoreFiles.journalFile(context).exists())
+        assertFalse(BackupRestoreFiles.stagingRoot(context).exists())
     }
 
     private suspend fun seedSetup() {
@@ -1199,9 +1422,79 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         return zipOutput.toByteArray()
     }
 
-    /** The offset of [entryName]'s local header in this Backup file, before its entry data. */
-    private fun ByteArray.indexOfEntryName(entryName: String): Int =
-        toString(Charsets.ISO_8859_1).indexOf(entryName) - LOCAL_FILE_HEADER_SIZE
+    /** A Backup file cut exactly where its central directory starts, after its last entry. */
+    private fun createBackupFileCutAtCentralDirectory(): ByteArray = createBackupFile().let { complete ->
+        complete.copyOf(complete.centralDirectoryOffset())
+    }
+
+    /** The offset of this zip's central directory, as its end-of-central-directory record stores it. */
+    private fun ByteArray.centralDirectoryOffset(): Int = ByteBuffer.wrap(this)
+        .order(ByteOrder.LITTLE_ENDIAN)
+        .getInt(size - END_OF_CENTRAL_DIRECTORY_SIZE + CENTRAL_DIRECTORY_OFFSET_FIELD)
+
+    /** This Backup file with its end record's total entry count replaced by [entryCount]. */
+    private fun ByteArray.withDeclaredEntryCount(entryCount: Int): ByteArray {
+        val patched: ByteArray = copyOf()
+        ByteBuffer.wrap(patched)
+            .order(ByteOrder.LITTLE_ENDIAN)
+            .putShort(patched.size - END_OF_CENTRAL_DIRECTORY_SIZE + END_OF_CENTRAL_DIRECTORY_TOTAL_ENTRIES_FIELD, entryCount.toShort())
+        return patched
+    }
+
+    /** This Backup file with [entryName]'s central-directory declared size replaced by [declaredSize]. */
+    private fun ByteArray.withDeclaredEntrySize(entryName: String, declaredSize: Int): ByteArray {
+        val patched: ByteArray = copyOf()
+        ByteBuffer.wrap(patched)
+            .order(ByteOrder.LITTLE_ENDIAN)
+            .putInt(centralDirectoryRecordOffset(entryName) + CENTRAL_DIRECTORY_UNCOMPRESSED_SIZE_FIELD, declaredSize)
+        return patched
+    }
+
+    /** This Backup file with [entryName]'s central-directory record renamed to [newName], which must be as long. */
+    private fun ByteArray.withRenamedEntry(entryName: String, newName: String): ByteArray {
+        require(entryName.length == newName.length)
+        val renamed: ByteArray = copyOf()
+        newName.toByteArray(Charsets.UTF_8).copyInto(
+            renamed,
+            destinationOffset = centralDirectoryRecordOffset(entryName) + CENTRAL_DIRECTORY_ENTRY_HEADER_SIZE
+        )
+        return renamed
+    }
+
+    /** The offset of [entryName]'s central-directory record in this Backup file. */
+    private fun ByteArray.centralDirectoryRecordOffset(entryName: String): Int =
+        toString(Charsets.ISO_8859_1).indexOf(entryName, startIndex = centralDirectoryOffset()) - CENTRAL_DIRECTORY_ENTRY_HEADER_SIZE
+
+    /** A Backup file reader over the test database with [limits], as the repository builds one. */
+    private fun createBackupFileReader(
+        maxEntrySizeBytes: Long = BackupFileFormat.MAX_ENTRY_SIZE_BYTES,
+        maxEntryCount: Int = BackupFileFormat.MAX_ENTRY_COUNT,
+        maxTotalSizeBytes: Long = BackupFileFormat.MAX_TOTAL_SIZE_BYTES
+    ): IBackupFileReader = IBackupFileReaderImpl(
+        context = context,
+        database = database,
+        maxEntrySizeBytes = maxEntrySizeBytes,
+        maxEntryCount = maxEntryCount,
+        maxTotalSizeBytes = maxTotalSizeBytes
+    )
+
+    /** An extractor writing the Backup file's database entry to [output], as a Restore stages it. */
+    private fun databaseStagingExtractor(output: ByteArrayOutputStream): BackupEntryExtractor =
+        BackupEntryExtractor { entryName: String -> if (entryName == BackupFileFormat.DATABASE_ENTRY) output else null }
+
+    /** A stream over a valid Backup file that fails after [successfulReads] reads. */
+    private fun failingInputStream(successfulReads: Int): InputStream {
+        val inputFile: InputStream = createBackupFile().inputStream()
+        var reads: Int = 0
+        return object : InputStream() {
+            override fun read(): Int = throw IOException("Read failed")
+
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                if (reads++ >= successfulReads) throw IOException("Read failed")
+                return inputFile.read(buffer, offset, length)
+            }
+        }
+    }
 
     private fun TestScope.createRepository(
         database: AppDatabase = this@IBackupRepositoryImplTest.database,
@@ -1214,8 +1507,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         context = context,
         clockSource = clockSource,
         restoreSwapper = restoreSwapper,
-        backupFileReader = IBackupFileReaderImpl(
-            database = database,
+        backupFileReader = createBackupFileReader(
             maxEntrySizeBytes = maxEntrySizeBytes,
             maxEntryCount = maxEntryCount,
             maxTotalSizeBytes = maxTotalSizeBytes
