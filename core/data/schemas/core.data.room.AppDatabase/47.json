@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 47,
-    "identityHash": "4b111d7f86d14db74863b16b9c438ea5",
+    "identityHash": "5e926e19701e0c0c822d8b5aea62e9bf",
     "entities": [
       {
         "tableName": "icon_packs",
@@ -979,7 +979,7 @@
         }
       },
       {
-        "tableName": "restored_shortcuts",
+        "tableName": "shortcut_placeholder_marks",
         "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`key` TEXT NOT NULL, PRIMARY KEY(`key`))",
         "fields": [
           {
@@ -1089,7 +1089,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '4b111d7f86d14db74863b16b9c438ea5')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '5e926e19701e0c0c822d8b5aea62e9bf')"
     ]
   }
 }

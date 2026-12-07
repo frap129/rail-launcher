@@ -114,9 +114,9 @@ import core.data.room.dao.MediaPlayerSettingsDao
 import core.data.room.dao.PackIconDao
 import core.data.room.dao.PendingAppWidgetDao
 import core.data.room.dao.PopupDao
-import core.data.room.dao.RestoredShortcutDao
 import core.data.room.dao.SearchHistoryDao
 import core.data.room.dao.SettingsDao
+import core.data.room.dao.ShortcutPlaceholderMarkDao
 import core.data.room.dao.StandaloneShortcutDao
 import core.data.room.dao.StoppedSuggestionDao
 import core.data.room.dao.WidgetAreaDao
@@ -299,7 +299,7 @@ class MainApplication :
      * @property daoModule Koin Module for the Application object
      */
     private val daoModule = module {
-        single<RestoredShortcutDao> { database.getRestoredShortcutDao() }
+        single<ShortcutPlaceholderMarkDao> { database.getShortcutPlaceholderMarkDao() }
         single<CustomIconPackDao> { database.getCachedIconPackDao() }
         single<PackIconDao> { database.getPackIconDao() }
         single<LaunchableCustomizationDao> { database.getLaunchableCustomizationDao() }
@@ -401,13 +401,13 @@ class MainApplication :
             IStoredKeyClassifierImpl(
                 launchableRepository = get(),
                 shortcutSource = get(),
-                restoredShortcutDao = get()
+                shortcutPlaceholderMarkDao = get()
             )
         }
         single<IStandaloneShortcutSource> {
             IStandaloneShortcutSourceImpl(
                 standaloneShortcutDao = get(),
-                restoredShortcutDao = get(),
+                shortcutPlaceholderMarkDao = get(),
                 shortcutSource = get(),
                 profileSource = get()
             )
@@ -465,7 +465,7 @@ class MainApplication :
             IStandaloneShortcutRepositoryImpl(
                 source = get(),
                 standaloneShortcutDao = get(),
-                restoredShortcutDao = get(),
+                shortcutPlaceholderMarkDao = get(),
                 favoriteDao = get(),
                 headerSettingsDao = get(),
                 preferencesRepository = get(),
@@ -482,6 +482,7 @@ class MainApplication :
                 launchableRepository = get(),
                 storedKeyClassifier = get(),
                 shortcutPinCoordinator = get(),
+                shortcutPlaceholderMarkDao = get(),
                 scope = get(named(APP_SCOPE_QUALIFIER)),
                 widgetAreaRepository = get(),
                 removeOwnerWidgets = get()

@@ -19,7 +19,7 @@ import core.data.prefs.SearchEngine
 import core.data.prefs.Settings
 import core.data.search.SearchHistoryRecord
 import core.data.search.StoppedSuggestionRecord
-import core.data.shortcuts.RestoredShortcutRecord
+import core.data.shortcuts.ShortcutPlaceholderMark
 import core.data.shortcuts.StandaloneShortcutRecord
 import core.data.widgets.PendingAppWidgetRecord
 import core.data.widgets.WidgetRecord
@@ -427,9 +427,9 @@ val MIGRATION_45_46: Migration = object : Migration(45, 46) {
 val MIGRATION_46_47: Migration = object : Migration(46, 47) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL(
-            "CREATE TABLE IF NOT EXISTS ${RestoredShortcutRecord.TABLE_NAME} " +
-                "(${RestoredShortcutRecord.COLUMN_KEY} TEXT NOT NULL, " +
-                "PRIMARY KEY(${RestoredShortcutRecord.COLUMN_KEY}))"
+            "CREATE TABLE IF NOT EXISTS ${ShortcutPlaceholderMark.TABLE_NAME} " +
+                "(${ShortcutPlaceholderMark.COLUMN_KEY} TEXT NOT NULL, " +
+                "PRIMARY KEY(${ShortcutPlaceholderMark.COLUMN_KEY}))"
         )
     }
 }

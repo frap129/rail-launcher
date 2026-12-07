@@ -185,8 +185,12 @@ A Shortcut another app asked Rail to add through a Pin request. Rail lists it in
 _Avoid_: Pinned shortcut (when meaning a Standalone shortcut), home screen shortcut
 
 **Shortcut placeholder**:
-A stored Shortcut kept so its places are not lost while it cannot resolve: a Standalone shortcut whose Paused or Locked Profile, or a Restore in a Profile Rail still sees, cannot resolve it yet, or a Pop-up shortcut item a Restore in a Profile Rail still sees cannot resolve yet. A Standalone shortcut placeholder appears in the App List and its Favorite or Folder places; a Pop-up shortcut item placeholder appears in its Folder or Pop-up. Rail shows it under its Package representative's name, or its package name when no Package representative exists, until the Profile resumes or the Shortcut resolves. A restored placeholder stays until it resolves, or the user removes it with Remove shortcut in the App List or its Favorite or with Remove from Pop-up in a Folder or Pop-up and pins or adds the Shortcut again; a restored key whose Profile is gone is removed by stale-key cleanup.
+A stored Shortcut kept so its places are not lost while it cannot resolve: a Standalone shortcut whose Paused or Locked Profile, or a Restore in a Profile Rail still sees, cannot resolve it yet, or a Shortcut item a Restore in a Profile Rail still sees cannot resolve yet. A Standalone shortcut placeholder appears in the App List and its Favorite or Folder places; a Shortcut item placeholder appears in its Folder or Pop-up. Rail shows it under its Package representative's name, or its package name when no Package representative exists, until the Profile resumes or the Shortcut resolves. A placeholder from a Restore stays until it resolves, or the user removes it with Remove shortcut in the App List or its Favorite or with Remove from Pop-up in a Folder or Pop-up, which clears its Shortcut placeholder mark, and pins or adds the Shortcut again; one whose Profile is gone is removed by stale-key cleanup.
 _Avoid_: Paused shortcut, empty shortcut
+
+**Shortcut placeholder mark**:
+The mark a Restore leaves on a stored Shortcut key, whether a Standalone shortcut or a Shortcut item, so it shows as a Shortcut placeholder while this device cannot resolve it. Rail clears it once the Shortcut resolves, the user removes the placeholder, or its Profile is gone.
+_Avoid_: Restored shortcut record, restored mark
 
 **Pin request**:
 The system's confirm-pin-shortcut request another app sends to the default launcher, asking it to add a Shortcut.

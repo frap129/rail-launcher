@@ -50,9 +50,9 @@ import core.data.shortcuts.IStandaloneShortcutPinSourceImpl
 import core.data.shortcuts.IStandaloneShortcutRepository
 import core.data.shortcuts.IStandaloneShortcutRepositoryImpl
 import core.data.shortcuts.IStandaloneShortcutSource
-import core.data.shortcuts.RestoredShortcutRecord
 import core.data.shortcuts.ShortcutKey
 import core.data.shortcuts.ShortcutLaunchable
+import core.data.shortcuts.ShortcutPlaceholderMark
 import core.data.shortcuts.ShortcutResolution
 import core.data.shortcuts.StandaloneShortcutRecord
 import core.data.testing.FIRST_POSITION
@@ -263,7 +263,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         val standaloneRepository: IStandaloneShortcutRepository = IStandaloneShortcutRepositoryImpl(
             source = standaloneShortcutSource,
             standaloneShortcutDao = database.getStandaloneShortcutDao(),
-            restoredShortcutDao = database.getRestoredShortcutDao(),
+            shortcutPlaceholderMarkDao = database.getShortcutPlaceholderMarkDao(),
             favoriteDao = database.getFavoriteDao(),
             headerSettingsDao = database.getHeaderSettingsDao(),
             preferencesRepository = preferencesRepository,
@@ -623,6 +623,25 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
+    fun `does not show a restored Standalone shortcut as a placeholder when its Profile is gone`() = databaseTest {
+        val inputProfile: ProfileInfo = createProfileInfo(userId = PERSONAL_USER_ID)
+        val inputKey: ShortcutKey = ShortcutKey(packageName = APP_PACKAGE_NAME, id = FIRST_SHORTCUT_ID, profile = inputProfile.user)
+        val launchableRepository: ILaunchableRepository = createStandaloneShortcutRepository(
+            inputKey = inputKey,
+            inputRestored = true,
+            mockProfileSource = createProfileSourceMock()
+        )
+        val collection: Job = backgroundScope.launch { launchableRepository.launchableState.collect() }
+        try {
+            finishPendingWork()
+
+            assertNull(launchableRepository.launchableState.first().launchableFor(inputKey.format()))
+        } finally {
+            collection.cancel()
+        }
+    }
+
+    @Test
     fun `keeps an unresolvable restored Standalone shortcut while removing an ordinary one`() = databaseTest {
         val inputProfile: ProfileInfo = createProfileInfo(userId = PERSONAL_USER_ID)
         val inputRestoredKey: ShortcutKey =
@@ -636,7 +655,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         database.getStandaloneShortcutDao().insert(
             StandaloneShortcutRecord(key = inputRestoredKey.format(), addedAt = 1L)
         )
-        database.getRestoredShortcutDao().insertAll(listOf(RestoredShortcutRecord(key = inputRestoredKey.format())))
+        database.getShortcutPlaceholderMarkDao().insertAll(listOf(ShortcutPlaceholderMark(key = inputRestoredKey.format())))
         database.getStandaloneShortcutDao().insert(StandaloneShortcutRecord(key = inputOrdinaryKey.format(), addedAt = 2L))
         seedFavorite(key = inputRestoredKey.format(), position = FIRST_POSITION)
         seedFavorite(key = inputOrdinaryKey.format(), position = SECOND_POSITION)
@@ -647,7 +666,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
                 standaloneShortcutDao = database.getStandaloneShortcutDao(),
                 shortcutSource = mockShortcutSource,
                 profileSource = mockProfileSource,
-                restoredShortcutDao = database.getRestoredShortcutDao()
+                shortcutPlaceholderMarkDao = database.getShortcutPlaceholderMarkDao()
             ),
             cleanupShortcutSource = mockShortcutSource
         )
@@ -672,7 +691,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
                     pinSources = listOf(IStandaloneShortcutPinSourceImpl(standaloneShortcutDao = database.getStandaloneShortcutDao()))
                 ),
                 scope = backgroundScope,
-                restoredShortcutDao = database.getRestoredShortcutDao(),
+                shortcutPlaceholderMarkDao = database.getShortcutPlaceholderMarkDao(),
                 profileSource = createProfileSourceMock(profile = inputProfile)
             )
             createStaleKeyCleanup(
@@ -3161,7 +3180,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
     ): ILaunchableRepository {
         database.getStandaloneShortcutDao().insert(StandaloneShortcutRecord(key = inputKey.format(), addedAt = 1L))
         if (inputRestored) {
-            database.getRestoredShortcutDao().insertAll(listOf(RestoredShortcutRecord(key = inputKey.format())))
+            database.getShortcutPlaceholderMarkDao().insertAll(listOf(ShortcutPlaceholderMark(key = inputKey.format())))
         }
         return createRepository(
             mockAppRepository = mockAppRepository,
@@ -3172,7 +3191,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
                 standaloneShortcutDao = database.getStandaloneShortcutDao(),
                 shortcutSource = createShortcutSourceMock(resolution = inputResolution),
                 profileSource = mockProfileSource,
-                restoredShortcutDao = database.getRestoredShortcutDao()
+                shortcutPlaceholderMarkDao = database.getShortcutPlaceholderMarkDao()
             )
         )
     }
@@ -3195,7 +3214,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             standaloneShortcutDao = database.getStandaloneShortcutDao(),
             shortcutSource = createShortcutSourceMock(),
             profileSource = mockProfileSource,
-            restoredShortcutDao = database.getRestoredShortcutDao()
+            shortcutPlaceholderMarkDao = database.getShortcutPlaceholderMarkDao()
         ),
         cleanupShortcutSource: IShortcutSource = createShortcutSourceMock(),
         launchCountRepository: ILaunchCountRepository = createLaunchCountRepository(

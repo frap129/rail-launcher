@@ -1,8 +1,7 @@
 package core.data.shortcuts
 
-import android.os.UserHandle
 import core.data.profiles.IProfileSource
-import core.data.room.dao.RestoredShortcutDao
+import core.data.room.dao.ShortcutPlaceholderMarkDao
 import core.data.room.dao.StandaloneShortcutDao
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -16,12 +15,13 @@ import kotlinx.coroutines.flow.map
  * Resolves the stored Standalone shortcut keys through [shortcutSource] as they change.
  *
  * A Shortcut a Restore could not resolve, or a stored key from a Paused Profile, keeps its
- * placeholder until the platform resolves it as a live Shortcut.
+ * placeholder until the platform resolves it as a live Shortcut. A key whose Profile Rail no
+ * longer sees is never a placeholder.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class IStandaloneShortcutSourceImpl(
     private val standaloneShortcutDao: StandaloneShortcutDao,
-    private val restoredShortcutDao: RestoredShortcutDao,
+    private val shortcutPlaceholderMarkDao: ShortcutPlaceholderMarkDao,
     private val shortcutSource: IShortcutSource,
     private val profileSource: IProfileSource
 ) : IStandaloneShortcutSource {
@@ -30,15 +30,16 @@ class IStandaloneShortcutSourceImpl(
         combine(
             standaloneShortcutDao.observeAll(),
             profileSource.profiles.map { profiles ->
-                profiles.filter { profile -> profile.isQuiet }.mapTo(mutableSetOf()) { profile -> profile.user }
+                ShortcutProfiles(
+                    users = profiles.mapTo(mutableSetOf()) { profile -> profile.user },
+                    quietProfiles = profiles.filter { profile -> profile.isQuiet }.mapTo(mutableSetOf()) { profile -> profile.user }
+                )
             },
-            restoredShortcutDao.observeKeys()
-        ) { records, quietProfiles, restoredKeys -> Triple(records, quietProfiles, restoredKeys.toSet()) }
-            .flatMapLatest { (records, quietProfiles, restoredKeys) ->
+            shortcutPlaceholderMarkDao.observeKeys()
+        ) { records, profiles, markedKeys -> Triple(records, profiles, markedKeys.toSet()) }
+            .flatMapLatest { (records, profiles, markedKeys) ->
                 val storedShortcuts: List<StoredShortcut> = records.mapNotNull { record ->
-                    ShortcutKey.parse(record.key)?.let { key ->
-                        StoredShortcut(key = key, storedKey = record.key, isRestored = record.key in restoredKeys)
-                    }
+                    ShortcutKey.parse(record.key)?.let { key -> StoredShortcut(key = key, storedKey = record.key) }
                 }
                 val keys: Set<ShortcutKey> = storedShortcuts.mapTo(mutableSetOf()) { stored -> stored.key }
                 resolvedShortcuts.keys.retainAll(keys)
@@ -48,7 +49,8 @@ class IStandaloneShortcutSourceImpl(
                     resolveStoredShortcuts(
                         storedShortcuts = storedShortcuts,
                         resolution = resolution,
-                        quietProfiles = quietProfiles,
+                        profiles = profiles,
+                        markedKeys = markedKeys,
                         resolvedShortcuts = resolvedShortcuts
                     )
                 }
@@ -60,7 +62,8 @@ class IStandaloneShortcutSourceImpl(
     private fun resolveStoredShortcuts(
         storedShortcuts: List<StoredShortcut>,
         resolution: ShortcutResolution,
-        quietProfiles: Set<UserHandle>,
+        profiles: ShortcutProfiles,
+        markedKeys: Set<String>,
         resolvedShortcuts: Map<ShortcutKey, ShortcutLaunchable>
     ): StandaloneShortcuts {
         val launchables: MutableList<ShortcutLaunchable> = mutableListOf()
@@ -68,8 +71,8 @@ class IStandaloneShortcutSourceImpl(
         storedShortcuts.forEach { stored ->
             val key: ShortcutKey = stored.key
             val shortcut: ShortcutLaunchable? = resolution.shortcuts[key] ?: key.placeholderShortcut(
-                quietProfiles = quietProfiles,
-                isRestored = stored.isRestored,
+                markedKeys = markedKeys,
+                profiles = profiles,
                 resolvedShortcuts = resolvedShortcuts
             )
             when {
@@ -81,15 +84,15 @@ class IStandaloneShortcutSourceImpl(
     }
 
     private fun ShortcutKey.placeholderShortcut(
-        quietProfiles: Set<UserHandle>,
-        isRestored: Boolean,
+        markedKeys: Set<String>,
+        profiles: ShortcutProfiles,
         resolvedShortcuts: Map<ShortcutKey, ShortcutLaunchable>
     ): ShortcutLaunchable? {
-        if (!isRestored && profile !in quietProfiles) {
+        if (!isShortcutPlaceholder(key = this, markedKeys = markedKeys, profiles = profiles)) {
             return null
         }
         return resolvedShortcuts[this] ?: toPlaceholderShortcut()
     }
 }
 
-private data class StoredShortcut(val key: ShortcutKey, val storedKey: String, val isRestored: Boolean)
+private data class StoredShortcut(val key: ShortcutKey, val storedKey: String)
