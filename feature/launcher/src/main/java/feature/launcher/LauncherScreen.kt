@@ -81,7 +81,7 @@ import core.ui.model.data.LauncherInputState
 import core.ui.model.data.LauncherSignal
 import core.ui.model.data.LauncherSignalRequest
 import core.ui.model.data.LauncherSystemBars
-import core.ui.model.data.OneShotRequest
+import core.ui.model.data.OneShotValueRequest
 import core.ui.model.data.SEARCH_SETTINGS_ROUTE
 import core.ui.model.data.SETTINGS_MAIN_ROUTE
 import core.ui.model.data.WIDGETS_MEDIA_SETTINGS_ROUTE
@@ -215,8 +215,8 @@ fun LauncherScreen(
         LauncherSignalRequest(savedStateHandle = backStackEntry.savedStateHandle)
     }
     val requestOpenAgenda: () -> Unit = { launcherSignalRequest.request(signal = LauncherSignal.OpenAgenda) }
-    val addWidgetRequest: OneShotRequest = remember(backStackEntry) {
-        OneShotRequest(savedStateHandle = backStackEntry.savedStateHandle, key = HOME_ADD_WIDGET_REQUEST_KEY)
+    val addWidgetRequest: OneShotValueRequest<Boolean> = remember(backStackEntry) {
+        OneShotValueRequest<Boolean>(savedStateHandle = backStackEntry.savedStateHandle, key = HOME_ADD_WIDGET_REQUEST_KEY)
     }
     val bindLauncher: ManagedActivityResultLauncher<Intent, ActivityResult> =
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->

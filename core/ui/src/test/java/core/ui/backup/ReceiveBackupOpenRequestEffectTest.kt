@@ -17,7 +17,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [TEST_SDK])
-class BackupOpenRequestEffectTest {
+class ReceiveBackupOpenRequestEffectTest {
     @get:Rule
     val composeRule: ComposeContentTestRule = createComposeRule()
 
@@ -27,7 +27,7 @@ class BackupOpenRequestEffectTest {
         val actualPreviewUris: MutableList<Uri> = mutableListOf()
 
         composeRule.setContent {
-            BackupOpenRequestEffect(
+            ReceiveBackupOpenRequestEffect(
                 savedStateHandle = inputSavedStateHandle,
                 onPreviewBackup = { backupUri: Uri -> actualPreviewUris += backupUri }
             )
@@ -46,7 +46,7 @@ class BackupOpenRequestEffectTest {
         val actualPreviewUris: MutableList<Uri> = mutableListOf()
 
         composeRule.setContent {
-            BackupOpenRequestEffect(
+            ReceiveBackupOpenRequestEffect(
                 savedStateHandle = inputSavedStateHandle,
                 onPreviewBackup = { backupUri: Uri -> actualPreviewUris += backupUri }
             )

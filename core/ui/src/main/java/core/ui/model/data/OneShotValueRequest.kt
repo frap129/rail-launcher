@@ -23,6 +23,3 @@ class OneShotValueRequest<T>(private val savedStateHandle: SavedStateHandle, pri
         }
     }
 }
-
-/** The one-shot Boolean flag the App Widget picker requests. */
-typealias OneShotRequest = OneShotValueRequest<Boolean>

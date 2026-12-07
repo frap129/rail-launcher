@@ -1,7 +1,14 @@
 package core.ui.model.data
 
+import android.net.Uri
+import androidx.lifecycle.SavedStateHandle
+
 /** One-shot request from Settings to open the App Widget picker on Home. */
 const val HOME_ADD_WIDGET_REQUEST_KEY: String = "homeAddWidgetRequested"
 
 /** One-shot request from the launcher activity to preview the Backup file another app opened. */
 const val BACKUP_OPEN_REQUEST_KEY: String = "backupOpenRequested"
+
+/** The one-shot request that carries the opened Backup file's URI into Settings. */
+fun createBackupOpenRequest(savedStateHandle: SavedStateHandle): OneShotValueRequest<Uri> =
+    OneShotValueRequest(savedStateHandle = savedStateHandle, key = BACKUP_OPEN_REQUEST_KEY)

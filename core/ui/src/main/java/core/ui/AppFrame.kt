@@ -33,13 +33,12 @@ import core.data.runContained
 import core.ui.composables.LocalHomeIconCache
 import core.ui.composables.LocalLauncherInputState
 import core.ui.composables.synchronizeRowAccessibilityFocus
-import core.ui.model.data.BACKUP_OPEN_REQUEST_KEY
 import core.ui.model.data.Destination
 import core.ui.model.data.LauncherInputState
 import core.ui.model.data.LauncherSignal
 import core.ui.model.data.LauncherSignalRequest
-import core.ui.model.data.OneShotValueRequest
 import core.ui.model.data.SETTINGS_MAIN_ROUTE
+import core.ui.model.data.createBackupOpenRequest
 import core.ui.model.data.narrowSearchToHome
 import core.ui.theme.AppTheme
 import core.ui.theme.LocalResolvedAppearance
@@ -191,7 +190,7 @@ private fun AppNavHost(
                 latestBackStackEntry = latestBackStackEntry,
                 launcherSignals = launcherSignals
             )
-            BackupOpenEffect(
+            SendBackupOpenRequestEffect(
                 navController = navController,
                 backupOpenRequests = backupOpenRequests
             )
@@ -209,7 +208,7 @@ internal fun shouldKeepOnboarding(currentRoute: String?, onboardingRoute: String
  * that grant lasts and only the URI travels through the one-shot Settings request.
  */
 @Composable
-internal fun BackupOpenEffect(navController: NavHostController, backupOpenRequests: Flow<Uri>) {
+internal fun SendBackupOpenRequestEffect(navController: NavHostController, backupOpenRequests: Flow<Uri>) {
     LaunchedEffect(navController, backupOpenRequests) {
         backupOpenRequests.collect { backupUri: Uri ->
             runContained(message = "Could not open the Backup preview in Settings") {
@@ -218,10 +217,8 @@ internal fun BackupOpenEffect(navController: NavHostController, backupOpenReques
                 if (settingsEntry == null) {
                     Timber.w("Could not open the Backup preview because Settings did not open")
                 } else {
-                    OneShotValueRequest<Uri>(
-                        savedStateHandle = settingsEntry.savedStateHandle,
-                        key = BACKUP_OPEN_REQUEST_KEY
-                    ).request(value = backupUri)
+                    createBackupOpenRequest(savedStateHandle = settingsEntry.savedStateHandle)
+                        .request(value = backupUri)
                 }
             }
         }

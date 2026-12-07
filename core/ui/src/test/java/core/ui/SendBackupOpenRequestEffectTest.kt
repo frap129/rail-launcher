@@ -30,7 +30,7 @@ private const val REQUEST_BUFFER_CAPACITY: Int = 1
 
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [TEST_SDK])
-class BackupOpenEffectTest {
+class SendBackupOpenRequestEffectTest {
     @get:Rule
     val composeRule: ComposeContentTestRule = createComposeRule()
 
@@ -116,7 +116,7 @@ class BackupOpenEffectTest {
                 composable(ONBOARDING_ROUTE) {}
                 composable(route = SETTINGS_MAIN_ROUTE) {}
             }
-            BackupOpenEffect(navController = navController, backupOpenRequests = inputRequests)
+            SendBackupOpenRequestEffect(navController = navController, backupOpenRequests = inputRequests)
         }
         composeRule.waitForIdle()
     }

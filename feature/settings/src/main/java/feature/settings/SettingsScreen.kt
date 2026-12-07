@@ -112,7 +112,7 @@ import core.data.widgets.WidgetAreaHeightLimit
 import core.data.widgets.WidgetAreaSettings
 import core.data.widgets.WidgetSpacing
 import core.ui.R as CoreUiR
-import core.ui.backup.BackupOpenRequestEffect
+import core.ui.backup.ReceiveBackupOpenRequestEffect
 import core.ui.backup.ShareBackupRequests
 import core.ui.backup.shareBackup
 import core.ui.composables.CalendarPermissionResumeRefresh
@@ -141,7 +141,7 @@ import core.ui.model.data.Destination
 import core.ui.model.data.HOME_ADD_WIDGET_REQUEST_KEY
 import core.ui.model.data.LAUNCHER_ROUTE
 import core.ui.model.data.ONBOARDING_ROUTE
-import core.ui.model.data.OneShotRequest
+import core.ui.model.data.OneShotValueRequest
 import core.ui.model.data.POPUPS_SETTINGS_ROUTE
 import core.ui.model.data.SEARCH_SETTINGS_ROUTE
 import core.ui.model.data.SETTINGS_ROUTE
@@ -231,7 +231,7 @@ private fun NavController.startAddWidgetOnHome() {
         }
         navigate(LAUNCHER_ROUTE)
     }
-    OneShotRequest(
+    OneShotValueRequest<Boolean>(
         savedStateHandle = getBackStackEntry(LAUNCHER_ROUTE).savedStateHandle,
         key = HOME_ADD_WIDGET_REQUEST_KEY
     ).request(value = true)
@@ -261,7 +261,7 @@ fun SettingsScreen(
     val restoreBackupPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         uri?.let { picked -> viewModel.previewBackup(uri = picked) }
     }
-    BackupOpenRequestEffect(
+    ReceiveBackupOpenRequestEffect(
         savedStateHandle = backStackEntry.savedStateHandle,
         onPreviewBackup = viewModel::previewBackup
     )
@@ -566,14 +566,7 @@ private fun SettingsAdvancedRows(
         )
         BackupStatusRow(state = backupState)
         if (isReadingBackupPreview) {
-            Text(
-                text = stringResource(R.string.backup_checking),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = settingsContentPadding, vertical = backupStatusVerticalPadding)
-                    .semantics { liveRegion = LiveRegionMode.Polite }
-            )
+            StatusRow(text = stringResource(R.string.backup_checking))
         }
         SettingsActionRow(
             title = stringResource(R.string.restore_backup),
@@ -648,7 +641,7 @@ private fun RestoreStatusRow(state: BackupRestoreState) {
 
 /** The announced status line and optional progress bar a Backup or Restore reports through. */
 @Composable
-private fun StatusRow(text: String?, isFailed: Boolean, isRunning: Boolean, progressTestTag: String) {
+private fun StatusRow(text: String?, isFailed: Boolean = false, isRunning: Boolean = false, progressTestTag: String? = null) {
     text ?: return
     Column(
         modifier = Modifier
@@ -664,12 +657,14 @@ private fun StatusRow(text: String?, isFailed: Boolean, isRunning: Boolean, prog
                 .semantics { liveRegion = LiveRegionMode.Polite }
         )
         if (isRunning) {
-            LinearProgressIndicator(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = backupProgressTopPadding)
-                    .testTag(progressTestTag)
-            )
+            progressTestTag?.let { testTag: String ->
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = backupProgressTopPadding)
+                        .testTag(testTag)
+                )
+            }
         }
     }
 }
