@@ -3,7 +3,7 @@ package core.data.backup
 import java.time.Instant
 import org.json.JSONObject
 
-/** The Manifest a Backup file starts with, describing what the archive holds. */
+/** The Manifest a Backup file starts with, describing what it holds. */
 internal data class BackupManifest(
     val formatVersion: Int,
     val railVersionCode: Long,
@@ -28,7 +28,7 @@ internal data class BackupManifest(
     )
 
     companion object {
-        /** Bump when the archive layout or the Manifest changes in a way an older Rail cannot read. */
+        /** Bump when the Backup file layout or the Manifest changes in a way an older Rail cannot read. */
         const val CURRENT_FORMAT_VERSION: Int = 1
         const val KEY_FORMAT_VERSION: String = "format_version"
         const val KEY_RAIL_VERSION_CODE: String = "rail_version_code"

@@ -710,7 +710,7 @@ The gap between Widget Area places, chosen from None, Small, Default, Large and 
 _Avoid_: Widget padding, place margin
 
 **Backup file**:
-The timestamped `.rlb` archive a user creates from Rail Settings > Advanced: a Manifest, a `VACUUM INTO` copy of the `AppDatabase`, the Gallery Custom icons and the Imported fonts, never the Last-known App list.
+The timestamped `.rlb` file a user creates from Rail Settings > Advanced: a Manifest, a `VACUUM INTO` copy of the `AppDatabase`, the Gallery Custom icons and the Imported fonts, never the Last-known App list.
 _Avoid_: Export, backup archive
 
 **Backup preview**:
@@ -722,7 +722,7 @@ The Advanced action that writes a Backup file to Downloads and opens the system 
 _Avoid_: Send backup, share archive
 
 **Restore**:
-Replacing Rail's setup with a Backup file's contents after the user confirms its Backup preview: the archived database is migrated in a staged copy, its App Widget ids are dropped, onboarding is marked complete, and the live database, icons and fonts are swapped in before Rail restarts.
+Replacing Rail's setup with a Backup file's contents after the user confirms its Backup preview: the Backup file's database is migrated in a staged copy, its App Widget ids are dropped, onboarding is marked complete, and the live database, icons and fonts are swapped in before Rail restarts.
 _Avoid_: Import, backup import, load backup
 
 **Rebind**:

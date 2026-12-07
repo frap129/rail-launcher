@@ -3,7 +3,7 @@ package core.data.backup
 import core.data.room.AppDatabase
 
 /** Where a Backup file stores its parts and how the system identifies it. */
-object BackupArchive {
+object BackupFileFormat {
     /** The file extension Rail writes a Backup file with. */
     const val FILE_EXTENSION: String = ".rlb"
 

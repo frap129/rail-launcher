@@ -19,6 +19,10 @@ import core.data.apps.IAppRepository
 import core.data.apps.IAppRepositoryImpl
 import core.data.apps.ILastKnownAppStore
 import core.data.apps.ILastKnownAppStoreImpl
+import core.data.backup.IBackupFileReader
+import core.data.backup.IBackupFileReaderImpl
+import core.data.backup.IBackupFileWriter
+import core.data.backup.IBackupFileWriterImpl
 import core.data.backup.IBackupRepository
 import core.data.backup.IBackupRepositoryImpl
 import core.data.backup.IRestoreSetupSwapper
@@ -346,13 +350,23 @@ class MainApplication :
                 database = database
             )
         }
+        single<IBackupFileReader> {
+            IBackupFileReaderImpl(database = database)
+        }
+        single<IBackupFileWriter> {
+            IBackupFileWriterImpl(
+                context = androidContext(),
+                database = database,
+                railVersionCode = androidContext().readAppVersionCode()
+            )
+        }
         single<IBackupRepository> {
             IBackupRepositoryImpl(
                 context = androidContext(),
-                database = database,
                 clockSource = get(),
-                railVersionCode = androidContext().readAppVersionCode(),
                 restoreSwapper = get(),
+                backupFileReader = get(),
+                backupFileWriter = get(),
                 scope = get(named(APP_SCOPE_QUALIFIER))
             )
         }

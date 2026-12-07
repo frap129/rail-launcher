@@ -25,7 +25,7 @@ internal enum class BackupAssetDirectory(
         restoreFailureMessage = "Could not restore the Imported fonts after a failed Restore"
     );
 
-    /** The Backup archive entry that holds this directory. */
+    /** The Backup file entry that holds this directory. */
     val entryPrefix: String = "${directory.directoryName}/"
 
     fun liveDirectory(context: Context): File = directory.liveDirectory(context)
