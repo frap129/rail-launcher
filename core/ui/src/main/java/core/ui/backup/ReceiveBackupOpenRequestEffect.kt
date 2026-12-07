@@ -6,14 +6,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.lifecycle.SavedStateHandle
 import core.data.runContained
-import core.ui.model.data.BACKUP_OPEN_REQUEST_KEY
 import core.ui.model.data.OneShotValueRequest
+import core.ui.model.data.createBackupOpenRequest
 
 /** Requests the Backup preview for the Backup file another app opened, once. */
 @Composable
-fun BackupOpenRequestEffect(savedStateHandle: SavedStateHandle, onPreviewBackup: (Uri) -> Unit) {
+fun ReceiveBackupOpenRequestEffect(savedStateHandle: SavedStateHandle, onPreviewBackup: (Uri) -> Unit) {
     val backupOpenRequest: OneShotValueRequest<Uri> = remember(savedStateHandle) {
-        OneShotValueRequest<Uri>(savedStateHandle = savedStateHandle, key = BACKUP_OPEN_REQUEST_KEY)
+        createBackupOpenRequest(savedStateHandle = savedStateHandle)
     }
     LaunchedEffect(backupOpenRequest) {
         backupOpenRequest.collectRequests { backupUri: Uri ->

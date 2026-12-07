@@ -9,76 +9,112 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 abstract class WidgetAreaDao : TransactionalDao {
-    @Query("SELECT * FROM widget_places ORDER BY position")
+    @Query("SELECT * FROM ${WidgetPlaceRecord.TABLE_NAME} ORDER BY ${WidgetPlaceRecord.COLUMN_POSITION}")
     abstract fun observePlaces(): Flow<List<WidgetPlaceRecord>>
 
-    @Query("SELECT * FROM widgets ORDER BY place_id, page_position")
+    @Query(
+        "SELECT * FROM ${WidgetRecord.TABLE_NAME} " +
+            "ORDER BY ${WidgetRecord.COLUMN_PLACE_ID}, ${WidgetRecord.COLUMN_PAGE_POSITION}"
+    )
     abstract fun observeWidgets(): Flow<List<WidgetRecord>>
 
     @Query(
         """
-        SELECT widgets.* FROM widgets
-        INNER JOIN widget_places ON widgets.place_id = widget_places.id
-        WHERE widgets.kind = 'HEADER'
-        ORDER BY widget_places.position, widgets.page_position, widgets.id
+        SELECT ${WidgetRecord.TABLE_NAME}.* FROM ${WidgetRecord.TABLE_NAME}
+        INNER JOIN ${WidgetPlaceRecord.TABLE_NAME}
+            ON ${WidgetRecord.TABLE_NAME}.${WidgetRecord.COLUMN_PLACE_ID} = ${WidgetPlaceRecord.TABLE_NAME}.${WidgetPlaceRecord.COLUMN_ID}
+        WHERE ${WidgetRecord.TABLE_NAME}.${WidgetRecord.COLUMN_KIND} = 'HEADER'
+        ORDER BY ${WidgetPlaceRecord.TABLE_NAME}.${WidgetPlaceRecord.COLUMN_POSITION},
+            ${WidgetRecord.TABLE_NAME}.${WidgetRecord.COLUMN_PAGE_POSITION}, ${WidgetRecord.TABLE_NAME}.${WidgetRecord.COLUMN_ID}
         """
     )
     abstract suspend fun getHeaders(): List<WidgetRecord>
 
-    @Query("SELECT position FROM widget_places WHERE id = :placeId")
+    @Query(
+        "SELECT ${WidgetPlaceRecord.COLUMN_POSITION} FROM ${WidgetPlaceRecord.TABLE_NAME} " +
+            "WHERE ${WidgetPlaceRecord.COLUMN_ID} = :placeId"
+    )
     abstract suspend fun getPlacePosition(placeId: Long): Int?
 
-    @Query("SELECT * FROM widget_places WHERE id = :placeId")
+    @Query("SELECT * FROM ${WidgetPlaceRecord.TABLE_NAME} WHERE ${WidgetPlaceRecord.COLUMN_ID} = :placeId")
     abstract suspend fun getPlace(placeId: Long): WidgetPlaceRecord?
 
-    @Query("SELECT * FROM widget_places WHERE owner_key = :ownerKey LIMIT 1")
+    @Query("SELECT * FROM ${WidgetPlaceRecord.TABLE_NAME} WHERE ${WidgetPlaceRecord.COLUMN_OWNER_KEY} = :ownerKey LIMIT 1")
     abstract suspend fun getPlaceForOwner(ownerKey: String): WidgetPlaceRecord?
 
-    @Query("SELECT owner_key FROM widget_places WHERE owner_key IS NOT NULL")
+    @Query(
+        "SELECT ${WidgetPlaceRecord.COLUMN_OWNER_KEY} FROM ${WidgetPlaceRecord.TABLE_NAME} " +
+            "WHERE ${WidgetPlaceRecord.COLUMN_OWNER_KEY} IS NOT NULL"
+    )
     abstract fun observePopupOwnerKeys(): Flow<List<String>>
 
-    @Query("SELECT id FROM widget_places WHERE owner_key = :ownerKey")
+    @Query(
+        "SELECT ${WidgetPlaceRecord.COLUMN_ID} FROM ${WidgetPlaceRecord.TABLE_NAME} " +
+            "WHERE ${WidgetPlaceRecord.COLUMN_OWNER_KEY} = :ownerKey"
+    )
     abstract suspend fun placeIdsForOwner(ownerKey: String): List<Long>
 
-    @Query("DELETE FROM widget_places WHERE owner_key = :ownerKey")
+    @Query("DELETE FROM ${WidgetPlaceRecord.TABLE_NAME} WHERE ${WidgetPlaceRecord.COLUMN_OWNER_KEY} = :ownerKey")
     abstract suspend fun deletePlacesForOwner(ownerKey: String)
 
-    @Query("SELECT * FROM widget_places WHERE position = :position AND owner_key IS NULL LIMIT 1")
+    @Query(
+        "SELECT * FROM ${WidgetPlaceRecord.TABLE_NAME} WHERE ${WidgetPlaceRecord.COLUMN_POSITION} = :position " +
+            "AND ${WidgetPlaceRecord.COLUMN_OWNER_KEY} IS NULL LIMIT 1"
+    )
     abstract suspend fun getPlaceAtPosition(position: Int): WidgetPlaceRecord?
 
-    @Query("UPDATE widget_places SET height_dp = :heightDp WHERE id = :placeId")
+    @Query(
+        "UPDATE ${WidgetPlaceRecord.TABLE_NAME} SET ${WidgetPlaceRecord.COLUMN_HEIGHT_DP} = :heightDp " +
+            "WHERE ${WidgetPlaceRecord.COLUMN_ID} = :placeId"
+    )
     abstract suspend fun setPlaceHeight(placeId: Long, heightDp: Int?)
 
-    @Query("UPDATE widget_places SET current_page = :page WHERE id = :placeId")
+    @Query(
+        "UPDATE ${WidgetPlaceRecord.TABLE_NAME} SET ${WidgetPlaceRecord.COLUMN_CURRENT_PAGE} = :page " +
+            "WHERE ${WidgetPlaceRecord.COLUMN_ID} = :placeId"
+    )
     abstract suspend fun setCurrentPage(placeId: Long, page: Int)
 
-    @Query("SELECT * FROM widgets WHERE kind = 'APP_WIDGET'")
+    @Query("SELECT * FROM ${WidgetRecord.TABLE_NAME} WHERE ${WidgetRecord.COLUMN_KIND} = 'APP_WIDGET'")
     abstract suspend fun getAppWidgets(): List<WidgetRecord>
 
-    @Query("SELECT app_widget_id FROM widgets WHERE app_widget_id IS NOT NULL")
+    @Query(
+        "SELECT ${WidgetRecord.COLUMN_APP_WIDGET_ID} FROM ${WidgetRecord.TABLE_NAME} " +
+            "WHERE ${WidgetRecord.COLUMN_APP_WIDGET_ID} IS NOT NULL"
+    )
     abstract suspend fun allAppWidgetIds(): List<Int>
 
     /** Forgets every App Widget id, as a Restore must, before Rail rebinds each restored Widget. */
-    @Query("UPDATE widgets SET app_widget_id = NULL, needs_binding = 0, needs_configuration = 0")
+    @Query(
+        "UPDATE ${WidgetRecord.TABLE_NAME} SET ${WidgetRecord.COLUMN_APP_WIDGET_ID} = NULL, " +
+            "${WidgetRecord.COLUMN_NEEDS_BINDING} = 0, ${WidgetRecord.COLUMN_NEEDS_CONFIGURATION} = 0"
+    )
     abstract suspend fun clearAppWidgetIds()
 
     /** Stores the id a restored App Widget is bound to and whether it still needs binding or configuring. */
     @Query(
-        "UPDATE widgets SET app_widget_id = :appWidgetId, needs_binding = :needsBinding, needs_configuration = :needsConfiguration " +
-            "WHERE id = :widgetId"
+        "UPDATE ${WidgetRecord.TABLE_NAME} SET ${WidgetRecord.COLUMN_APP_WIDGET_ID} = :appWidgetId, " +
+            "${WidgetRecord.COLUMN_NEEDS_BINDING} = :needsBinding, ${WidgetRecord.COLUMN_NEEDS_CONFIGURATION} = :needsConfiguration " +
+            "WHERE ${WidgetRecord.COLUMN_ID} = :widgetId"
     )
     abstract suspend fun setAppWidgetId(widgetId: Long, appWidgetId: Int, needsBinding: Boolean, needsConfiguration: Boolean)
 
-    @Query("UPDATE widgets SET needs_configuration = :needsConfiguration WHERE id = :widgetId")
+    @Query(
+        "UPDATE ${WidgetRecord.TABLE_NAME} SET ${WidgetRecord.COLUMN_NEEDS_CONFIGURATION} = :needsConfiguration " +
+            "WHERE ${WidgetRecord.COLUMN_ID} = :widgetId"
+    )
     abstract suspend fun setNeedsConfiguration(widgetId: Long, needsConfiguration: Boolean)
 
-    @Query("SELECT * FROM widgets WHERE id = :widgetId")
+    @Query("SELECT * FROM ${WidgetRecord.TABLE_NAME} WHERE ${WidgetRecord.COLUMN_ID} = :widgetId")
     abstract suspend fun getWidget(widgetId: Long): WidgetRecord?
 
-    @Query("SELECT * FROM widgets WHERE id IN (:ids)")
+    @Query("SELECT * FROM ${WidgetRecord.TABLE_NAME} WHERE ${WidgetRecord.COLUMN_ID} IN (:ids)")
     abstract suspend fun getWidgets(ids: List<Long>): List<WidgetRecord>
 
-    @Query("SELECT * FROM widgets WHERE place_id = :placeId ORDER BY page_position, id")
+    @Query(
+        "SELECT * FROM ${WidgetRecord.TABLE_NAME} WHERE ${WidgetRecord.COLUMN_PLACE_ID} = :placeId " +
+            "ORDER BY ${WidgetRecord.COLUMN_PAGE_POSITION}, ${WidgetRecord.COLUMN_ID}"
+    )
     abstract suspend fun getWidgetsForPlace(placeId: Long): List<WidgetRecord>
 
     @Insert
@@ -87,42 +123,69 @@ abstract class WidgetAreaDao : TransactionalDao {
     @Insert
     abstract suspend fun insertWidget(widget: WidgetRecord): Long
 
-    @Query("DELETE FROM widgets WHERE id IN (:ids)")
+    @Query("DELETE FROM ${WidgetRecord.TABLE_NAME} WHERE ${WidgetRecord.COLUMN_ID} IN (:ids)")
     abstract suspend fun deleteWidgets(ids: List<Long>)
 
-    @Query("DELETE FROM widget_places WHERE id NOT IN (SELECT DISTINCT place_id FROM widgets)")
+    @Query(
+        "DELETE FROM ${WidgetPlaceRecord.TABLE_NAME} WHERE ${WidgetPlaceRecord.COLUMN_ID} NOT IN " +
+            "(SELECT DISTINCT ${WidgetRecord.COLUMN_PLACE_ID} FROM ${WidgetRecord.TABLE_NAME})"
+    )
     abstract suspend fun deleteEmptyPlaces()
 
-    @Query("DELETE FROM widgets WHERE app_widget_id IN (:ids)")
+    @Query("DELETE FROM ${WidgetRecord.TABLE_NAME} WHERE ${WidgetRecord.COLUMN_APP_WIDGET_ID} IN (:ids)")
     abstract suspend fun deleteWidgetsByAppWidgetIds(ids: List<Int>)
 
-    @Query("UPDATE widget_places SET position = position + 1 WHERE position >= :position AND owner_key IS NULL")
+    @Query(
+        "UPDATE ${WidgetPlaceRecord.TABLE_NAME} SET ${WidgetPlaceRecord.COLUMN_POSITION} = ${WidgetPlaceRecord.COLUMN_POSITION} + 1 " +
+            "WHERE ${WidgetPlaceRecord.COLUMN_POSITION} >= :position AND ${WidgetPlaceRecord.COLUMN_OWNER_KEY} IS NULL"
+    )
     abstract suspend fun shiftPositionsFrom(position: Int)
 
-    @Query("SELECT COALESCE(MAX(position), -1) FROM widget_places WHERE owner_key IS NULL")
+    @Query(
+        "SELECT COALESCE(MAX(${WidgetPlaceRecord.COLUMN_POSITION}), -1) FROM ${WidgetPlaceRecord.TABLE_NAME} " +
+            "WHERE ${WidgetPlaceRecord.COLUMN_OWNER_KEY} IS NULL"
+    )
     abstract suspend fun getMaxPlacePosition(): Int
 
-    @Query("UPDATE widgets SET extends_under_rail = :extendsUnderRail WHERE id = :widgetId AND kind = 'APP_WIDGET'")
+    @Query(
+        "UPDATE ${WidgetRecord.TABLE_NAME} SET ${WidgetRecord.COLUMN_EXTENDS_UNDER_RAIL} = :extendsUnderRail " +
+            "WHERE ${WidgetRecord.COLUMN_ID} = :widgetId AND ${WidgetRecord.COLUMN_KIND} = 'APP_WIDGET'"
+    )
     abstract suspend fun setExtendsUnderRail(widgetId: Long, extendsUnderRail: Boolean)
 
-    @Query("SELECT app_widget_id FROM widgets WHERE place_id IN (:placeIds) AND app_widget_id IS NOT NULL")
+    @Query(
+        "SELECT ${WidgetRecord.COLUMN_APP_WIDGET_ID} FROM ${WidgetRecord.TABLE_NAME} " +
+            "WHERE ${WidgetRecord.COLUMN_PLACE_ID} IN (:placeIds) AND ${WidgetRecord.COLUMN_APP_WIDGET_ID} IS NOT NULL"
+    )
     abstract suspend fun appWidgetIdsForPlaces(placeIds: List<Long>): List<Int>
 
-    @Query("SELECT app_widget_id FROM widgets WHERE id IN (:widgetIds) AND app_widget_id IS NOT NULL")
+    @Query(
+        "SELECT ${WidgetRecord.COLUMN_APP_WIDGET_ID} FROM ${WidgetRecord.TABLE_NAME} " +
+            "WHERE ${WidgetRecord.COLUMN_ID} IN (:widgetIds) AND ${WidgetRecord.COLUMN_APP_WIDGET_ID} IS NOT NULL"
+    )
     abstract suspend fun appWidgetIdsForWidgets(widgetIds: List<Long>): List<Int>
 
-    @Query("DELETE FROM widget_places WHERE id IN (:placeIds)")
+    @Query("DELETE FROM ${WidgetPlaceRecord.TABLE_NAME} WHERE ${WidgetPlaceRecord.COLUMN_ID} IN (:placeIds)")
     abstract suspend fun deletePlaces(placeIds: List<Long>)
 
-    @Query("SELECT id FROM widget_places ORDER BY position")
+    @Query("SELECT ${WidgetPlaceRecord.COLUMN_ID} FROM ${WidgetPlaceRecord.TABLE_NAME} ORDER BY ${WidgetPlaceRecord.COLUMN_POSITION}")
     abstract suspend fun getPlaceIds(): List<Long>
 
-    @Query("SELECT id FROM widget_places WHERE owner_key IS NULL ORDER BY position")
+    @Query(
+        "SELECT ${WidgetPlaceRecord.COLUMN_ID} FROM ${WidgetPlaceRecord.TABLE_NAME} " +
+            "WHERE ${WidgetPlaceRecord.COLUMN_OWNER_KEY} IS NULL ORDER BY ${WidgetPlaceRecord.COLUMN_POSITION}"
+    )
     abstract suspend fun getWidgetAreaPlaceIds(): List<Long>
 
-    @Query("UPDATE widget_places SET position = :position WHERE id = :placeId")
+    @Query(
+        "UPDATE ${WidgetPlaceRecord.TABLE_NAME} SET ${WidgetPlaceRecord.COLUMN_POSITION} = :position " +
+            "WHERE ${WidgetPlaceRecord.COLUMN_ID} = :placeId"
+    )
     abstract suspend fun setPlacePosition(placeId: Long, position: Int)
 
-    @Query("UPDATE widgets SET place_id = :placeId, page_position = :position WHERE id = :widgetId")
+    @Query(
+        "UPDATE ${WidgetRecord.TABLE_NAME} SET ${WidgetRecord.COLUMN_PLACE_ID} = :placeId, " +
+            "${WidgetRecord.COLUMN_PAGE_POSITION} = :position WHERE ${WidgetRecord.COLUMN_ID} = :widgetId"
+    )
     abstract suspend fun moveWidget(widgetId: Long, placeId: Long, position: Int)
 }
