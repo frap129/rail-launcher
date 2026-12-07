@@ -3,7 +3,7 @@ package core.data.widgets
 import core.data.room.dao.PendingAppWidgetDao
 
 /** The system ids allocated by an App Widget add flow or a restored Widget rebind that has not completed yet. */
-interface IAddFlowPendingIds {
+interface IPendingAppWidgetIds {
     /** Every id reserved by a flow that has not finished. */
     suspend fun get(): Set<AppWidgetId>
 
@@ -11,7 +11,7 @@ interface IAddFlowPendingIds {
     suspend fun set(ids: Set<AppWidgetId>)
 
     /** The ids reserved by a restored Widget rebind that are not stored on their row yet. */
-    suspend fun getRebind(): Set<AppWidgetId>
+    suspend fun getRebindIds(): Set<AppWidgetId>
 
     /** Reserves [id] before it is bound to a restored Widget. */
     suspend fun addRebind(id: AppWidgetId)
@@ -24,7 +24,7 @@ interface IAddFlowPendingIds {
  * Stores the pending ids in Room so startup reconciliation does not free an id
  * whose configuration activity is returning after process recreation.
  */
-class IAddFlowPendingIdsImpl(private val dao: PendingAppWidgetDao) : IAddFlowPendingIds {
+class IPendingAppWidgetIdsImpl(private val dao: PendingAppWidgetDao) : IPendingAppWidgetIds {
     override suspend fun get(): Set<AppWidgetId> = dao.getIds()
         .mapTo(mutableSetOf(), ::AppWidgetId)
 
@@ -32,7 +32,7 @@ class IAddFlowPendingIdsImpl(private val dao: PendingAppWidgetDao) : IAddFlowPen
         dao.replace(ids.map { id -> id.value })
     }
 
-    override suspend fun getRebind(): Set<AppWidgetId> = dao.getRebindIds()
+    override suspend fun getRebindIds(): Set<AppWidgetId> = dao.getRebindIds()
         .mapTo(mutableSetOf(), ::AppWidgetId)
 
     override suspend fun addRebind(id: AppWidgetId) {

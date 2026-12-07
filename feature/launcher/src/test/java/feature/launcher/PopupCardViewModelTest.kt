@@ -1043,11 +1043,95 @@ class PopupCardViewModelTest : PopupSessionTestBase() {
             assertEquals(WidgetEvent.LaunchReconfigure(AppWidgetId(9)), awaitItem())
             cancelAndIgnoreRemainingEvents()
         }
-        verify(exactly = 1) { mockWidgetReconfigure.start(widget = any(), info = any(), events = any()) }
+        verify(exactly = 1) { mockWidgetReconfigure.start(widget = any(), info = any()) }
 
         viewModel.widgetFlow.onReconfigureResult(ok = true)
 
-        verify(exactly = 1) { mockWidgetReconfigure.onResult(ok = true, scope = any(), events = any()) }
+        runCurrent()
+        coVerify(exactly = 1) { mockWidgetReconfigure.onResult(ok = true) }
+    }
+
+    @Test
+    fun `reports a failed reconfigure to its events`() = runTest {
+        val inputPlace: WidgetPlace = appWidgetPlace(
+            placeId = 5L,
+            widgetId = 6L,
+            appWidgetId = 9,
+            ownerKey = inputApp.key,
+            availability = WidgetAvailability.NeedsConfiguration
+        )
+        val mockWidgetReconfigure: IWidgetReconfigure = createWidgetReconfigureMock(
+            resultEvent = WidgetEvent.ShowMessage(message = CoreUiR.string.couldnt_open_widget_settings)
+        )
+        val viewModel: PopupCardViewModel = createCard(
+            mockWidgetRepository = createWidgetAreaRepositoryMock(places = listOf(inputPlace)),
+            mockWidgetReconfigure = mockWidgetReconfigure
+        )
+        openPopup(card = viewModel, owner = inputApp, flows = listOf(viewModel.popupState))
+
+        viewModel.events.test {
+            viewModel.widgetFlow.onReconfigureResult(ok = false)
+
+            assertEquals(
+                WidgetEvent.ShowMessage(message = CoreUiR.string.couldnt_open_widget_settings),
+                awaitItem()
+            )
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `closes the widget menu when a reconfigure starts`() = runTest {
+        val inputPlace: WidgetPlace = appWidgetPlace(
+            placeId = 5L,
+            widgetId = 6L,
+            appWidgetId = 9,
+            ownerKey = inputApp.key,
+            availability = WidgetAvailability.NeedsConfiguration
+        )
+        val mockHost: IAppWidgetHostSource = createAppWidgetHostMock(
+            providers = emptyList(),
+            providerInfos = mapOf(9 to appWidgetProviderInfo(hasConfigureActivity = true))
+        )
+        val viewModel: PopupCardViewModel = createCard(
+            mockWidgetRepository = createWidgetAreaRepositoryMock(places = listOf(inputPlace)),
+            mockAppWidgetHost = mockHost
+        )
+        openPopup(card = viewModel, owner = inputApp, flows = listOf(viewModel.menuState))
+        viewModel.openWidgetMenu(widgetId = 6L)
+        runCurrent()
+        assertTrue(viewModel.menuState.value is PopupMenuState.Open)
+
+        viewModel.reconfigureWidget()
+        runCurrent()
+
+        assertEquals(PopupMenuState.Closed, viewModel.menuState.value)
+    }
+
+    @Test
+    fun `closes the widget menu when a restored bind is refused`() = runTest {
+        val inputPlace: WidgetPlace = appWidgetPlace(
+            placeId = 5L,
+            widgetId = 6L,
+            appWidgetId = 9,
+            ownerKey = inputApp.key,
+            availability = WidgetAvailability.NeedsBinding
+        )
+        val viewModel: PopupCardViewModel = createCard(
+            mockWidgetRepository = createWidgetAreaRepositoryMock(places = listOf(inputPlace))
+        )
+        openPopup(card = viewModel, owner = inputApp, flows = listOf(viewModel.menuState))
+        viewModel.startAddWidget()
+        runCurrent()
+        viewModel.openWidgetMenu(widgetId = 6L)
+        runCurrent()
+        assertTrue(viewModel.menuState.value is PopupMenuState.Open)
+
+        viewModel.bindRestoredWidget(widgetId = 6L)
+        runCurrent()
+
+        assertEquals(PopupMenuState.Closed, viewModel.menuState.value)
+        assertTrue(viewModel.widgetFlow.state.value is AddWidgetFlowState.Picking)
     }
 
     @Test

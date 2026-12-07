@@ -19,7 +19,8 @@ is not a user preference.
 ## Decision
 
 Store the pending ids in a Room table, `pending_app_widgets`, through
-`IAddFlowPendingIdsImpl` and the `PendingAppWidgetDao`. Startup reconciliation
+`IPendingAppWidgetIdsImpl` and the `PendingAppWidgetDao`. The store also keeps
+the ids a restored Widget rebind reserves (ADR 0009). Startup reconciliation
 reads the ids from the same database before it runs. The `SavedStateHandle`
 continues to hold the transient add-flow details.
 

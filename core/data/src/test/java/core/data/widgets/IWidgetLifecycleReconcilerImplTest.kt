@@ -527,7 +527,7 @@ class IWidgetLifecycleReconcilerImplTest : InMemoryDatabaseTest() {
     @Test
     fun `frees a rebind id that was never stored on its row`() = databaseTest {
         val dao: WidgetAreaDao = widgetAreaDao()
-        val pendingId: IAddFlowPendingIds = IAddFlowPendingIdsImpl(database.getPendingAppWidgetDao())
+        val pendingId: IPendingAppWidgetIds = IPendingAppWidgetIdsImpl(database.getPendingAppWidgetDao())
         pendingId.addRebind(AppWidgetId(7))
         val state: AppWidgetHostState = AppWidgetHostState()
         val mockHost: IAppWidgetHostSource = createAppWidgetHostMock(
@@ -540,7 +540,7 @@ class IWidgetLifecycleReconcilerImplTest : InMemoryDatabaseTest() {
         reconciler.reconcileAtStartup(pendingIds = emptySet())
 
         verify(exactly = 1) { mockHost.deleteId(id = AppWidgetId(7)) }
-        assertTrue(pendingId.getRebind().isEmpty())
+        assertTrue(pendingId.getRebindIds().isEmpty())
     }
 
     @Test
@@ -550,7 +550,7 @@ class IWidgetLifecycleReconcilerImplTest : InMemoryDatabaseTest() {
             places = listOf(WidgetPlaceRecord(id = 1L, position = 0)),
             widgets = listOf(restoredAppWidget().copy(appWidgetId = 7, needsBinding = true))
         )
-        val pendingId: IAddFlowPendingIds = IAddFlowPendingIdsImpl(database.getPendingAppWidgetDao())
+        val pendingId: IPendingAppWidgetIds = IPendingAppWidgetIdsImpl(database.getPendingAppWidgetDao())
         pendingId.addRebind(AppWidgetId(7))
         val mockHost: IAppWidgetHostSource = createAppWidgetHostMock()
         val reconciler: IWidgetLifecycleReconcilerImpl =
@@ -560,7 +560,7 @@ class IWidgetLifecycleReconcilerImplTest : InMemoryDatabaseTest() {
 
         verify(exactly = 0) { mockHost.deleteId(any()) }
         assertEquals(7, dao.getAppWidgets().single().appWidgetId)
-        assertTrue(pendingId.getRebind().isEmpty())
+        assertTrue(pendingId.getRebindIds().isEmpty())
     }
 
     @Test

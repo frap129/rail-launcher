@@ -4,7 +4,10 @@ import core.data.widgets.AppWidgetId
 import core.data.widgets.IAppWidgetHostSource
 import core.data.widgets.IRemoveAppWidget
 import core.data.widgets.IWidgetLifecycleReconciler
+import core.data.widgets.PlacedWidget
+import core.data.widgets.providerInfoFor
 import core.ui.R as CoreUiR
+import core.util.EventChannel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -22,6 +25,17 @@ fun IWidgetAddController.startWidgetWiring(
         lifecycleReconciler.removedIds.collect { appWidgetId ->
             onEvent(WidgetEvent.RemoveHostView(appWidgetId = appWidgetId))
         }
+    }
+}
+
+/** Looks up [widget]'s provider and starts its configuration; false when it cannot be reconfigured now. */
+fun IWidgetReconfigure.startForWidget(widget: PlacedWidget.AppWidget, appWidgetHost: IAppWidgetHostSource): Boolean =
+    start(widget = widget, info = appWidgetHost.providerInfoFor(widget = widget))
+
+/** Runs [IWidgetReconfigure.onResult] and reports the failure it raises to [events]. */
+fun IWidgetReconfigure.reportReconfigureResult(ok: Boolean, scope: CoroutineScope, events: EventChannel<WidgetEvent>) {
+    scope.launch {
+        onResult(ok = ok)?.let { event -> events.send(event) }
     }
 }
 

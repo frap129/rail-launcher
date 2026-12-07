@@ -38,7 +38,6 @@ import core.data.widgets.ReplaceHeaderUndo
 import core.data.widgets.ResizeBounds
 import core.data.widgets.WidgetAreaEdit
 import core.data.widgets.WidgetAreaSettings
-import core.data.widgets.WidgetAvailability
 import core.data.widgets.WidgetPageSettler
 import core.data.widgets.WidgetPlace
 import core.data.widgets.WidgetProviderInfo
@@ -93,6 +92,8 @@ import core.ui.widgets.finishResizeAndReport
 import core.ui.widgets.labelResource
 import core.ui.widgets.reconciledWith
 import core.ui.widgets.removeWidgetAndReport
+import core.ui.widgets.reportReconfigureResult
+import core.ui.widgets.startForWidget
 import core.ui.widgets.startWidgetWiring
 import core.ui.widgets.toAppWidgetModel
 import core.ui.widgets.toLayout
@@ -1076,8 +1077,7 @@ class WidgetAreaViewModel(
     fun reconfigure(widgetId: Long) {
         viewModelScope.launch {
             val widget: PlacedWidget.AppWidget = findAppWidget(widgetId = widgetId) ?: return@launch
-            val info: WidgetProviderInfo? = appWidgetHost.providerInfoFor(widget = widget)
-            if (!widgetReconfigure.start(widget = widget, info = info, events = eventChannel)) {
+            if (!widgetReconfigure.startForWidget(widget = widget, appWidgetHost = appWidgetHost)) {
                 return@launch
             }
             menuTarget.value = null
@@ -1085,13 +1085,13 @@ class WidgetAreaViewModel(
         }
     }
 
-    fun onReconfigureResult(ok: Boolean) = widgetReconfigure.onResult(ok = ok, scope = viewModelScope, events = eventChannel)
+    fun onReconfigureResult(ok: Boolean) = widgetReconfigure.reportReconfigureResult(ok = ok, scope = viewModelScope, events = eventChannel)
 
     /** Starts allowing bind consent for a restored Widget that could not bind at startup. */
     fun bindRestoredWidget(widgetId: Long) {
         viewModelScope.launch {
             val widget: PlacedWidget.AppWidget = findAppWidget(widgetId = widgetId) ?: return@launch
-            if (widget.availability != WidgetAvailability.NeedsBinding) {
+            if (!addFlowController.canRebind(widget = widget)) {
                 return@launch
             }
             menuTarget.value = null

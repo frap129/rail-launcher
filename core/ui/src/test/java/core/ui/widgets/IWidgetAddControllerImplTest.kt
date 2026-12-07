@@ -2,19 +2,19 @@ package core.ui.widgets
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
-import core.data.testing.AddFlowPendingIdsState
 import core.data.testing.AppWidgetHostFixture
+import core.data.testing.PendingAppWidgetIdsState
 import core.data.testing.appWidgetPlace
 import core.data.testing.appWidgetProviderInfo
-import core.data.testing.createAddFlowPendingIdsMock
 import core.data.testing.createAppWidgetHostFixture
 import core.data.testing.createAppWidgetHostMock
+import core.data.testing.createPendingAppWidgetIdsMock
 import core.data.testing.createWidgetAreaRepositoryMock
 import core.data.testing.headerPlace
 import core.data.widgets.AddedAppWidget
 import core.data.widgets.AppWidgetId
-import core.data.widgets.IAddFlowPendingIds
 import core.data.widgets.IAppWidgetHostSource
+import core.data.widgets.IPendingAppWidgetIds
 import core.data.widgets.IWidgetAreaRepository
 import core.data.widgets.InsertPosition
 import core.data.widgets.PlacedWidget
@@ -37,6 +37,9 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class IWidgetAddControllerImplTest {
+    private val mockPendingAppWidgetIdsState: PendingAppWidgetIdsState = PendingAppWidgetIdsState()
+    private val mockPendingIds: IPendingAppWidgetIds = createPendingAppWidgetIdsMock(state = mockPendingAppWidgetIdsState)
+
     @Test
     fun `start opens the picker with providers grouped by app`() = runTest {
         val inputProviders: List<WidgetProviderInfo> = listOf(
@@ -263,8 +266,6 @@ class IWidgetAddControllerImplTest {
             bindResults = listOf(true)
         )
         val mockHost: IAppWidgetHostSource = mockAppWidgetHostFixture.mockAppWidgetHost
-        val mockAddFlowPendingIdsState: AddFlowPendingIdsState = AddFlowPendingIdsState()
-        val mockPendingIds: IAddFlowPendingIds = createAddFlowPendingIdsMock(mockAddFlowPendingIdsState)
         val actualController: IWidgetAddController = createAddController(
             mockRepository = mockRepository,
             mockAppWidgetHost = mockHost,
@@ -288,7 +289,7 @@ class IWidgetAddControllerImplTest {
         assertEquals(AddWidgetFlowState.Idle, actualController.state.value)
         assertEquals(listOf(AppWidgetId(1)), mockAppWidgetHostFixture.state.allocatedIds)
         assertTrue(mockAppWidgetHostFixture.state.deletedIds.isEmpty())
-        assertEquals(listOf(setOf(AppWidgetId(1)), emptySet<AppWidgetId>()), mockAddFlowPendingIdsState.updates)
+        assertEquals(listOf(setOf(AppWidgetId(1)), emptySet<AppWidgetId>()), mockPendingAppWidgetIdsState.updates)
     }
 
     @Test
@@ -692,8 +693,6 @@ class IWidgetAddControllerImplTest {
         actualFirst.pick(provider = appWidgetProviderInfo(needsConfiguration = true))
         assertTrue(actualFirst.state.value is AddWidgetFlowState.Configuring)
 
-        val mockAddFlowPendingIdsState: AddFlowPendingIdsState = AddFlowPendingIdsState()
-        val mockPendingIds: IAddFlowPendingIds = createAddFlowPendingIdsMock(mockAddFlowPendingIdsState)
         val actualRestored: IWidgetAddController = createAddController(
             mockRepository = mockRepository,
             mockAppWidgetHost = mockHost,
@@ -703,20 +702,18 @@ class IWidgetAddControllerImplTest {
         actualRestored.restore()
 
         assertTrue(actualRestored.state.value is AddWidgetFlowState.Configuring)
-        assertEquals(setOf(AppWidgetId(1)), mockAddFlowPendingIdsState.ids)
+        assertEquals(setOf(AppWidgetId(1)), mockPendingAppWidgetIdsState.ids)
 
         actualRestored.onConfigureResult(ok = true)
 
         coVerify(exactly = 1) { mockRepository.addAppWidget(any()) }
-        assertTrue(mockAddFlowPendingIdsState.ids.isEmpty())
+        assertTrue(mockPendingAppWidgetIdsState.ids.isEmpty())
     }
 
     @Test
     fun `restore fails an incomplete pending widget and keeps its ids clear`() = runTest {
         val mockAppWidgetHostFixture: AppWidgetHostFixture = createAppWidgetHostFixture()
         val mockHost: IAppWidgetHostSource = mockAppWidgetHostFixture.mockAppWidgetHost
-        val mockAddFlowPendingIdsState: AddFlowPendingIdsState = AddFlowPendingIdsState()
-        val mockPendingIds: IAddFlowPendingIds = createAddFlowPendingIdsMock(mockAddFlowPendingIdsState)
         val inputSavedStateHandle: SavedStateHandle = SavedStateHandle()
         inputSavedStateHandle[IWidgetAddControllerImpl.PENDING_APP_WIDGET_ID_KEY] = 7
         val actualController: IWidgetAddController = createAddController(
@@ -732,8 +729,43 @@ class IWidgetAddControllerImplTest {
             cancelAndIgnoreRemainingEvents()
         }
         assertEquals(listOf(AppWidgetId(7)), mockAppWidgetHostFixture.state.deletedIds)
-        assertTrue(mockAddFlowPendingIdsState.ids.isEmpty())
+        assertTrue(mockPendingAppWidgetIdsState.ids.isEmpty())
         assertEquals(AddWidgetFlowState.Idle, actualController.state.value)
+    }
+
+    @Test
+    fun `restores a rebind from saved state that only has the rebind key`() = runTest {
+        val mockRepository: IWidgetAreaRepository = createWidgetAreaRepositoryMock()
+        val mockAppWidgetHostFixture: AppWidgetHostFixture = createAppWidgetHostFixture(
+            providers = listOf(appWidgetProviderInfo())
+        )
+        val inputSavedStateHandle: SavedStateHandle = SavedStateHandle()
+        inputSavedStateHandle[IWidgetAddControllerImpl.PENDING_APP_WIDGET_ID_KEY] = RESTORED_APP_WIDGET_ID
+        inputSavedStateHandle[IWidgetAddControllerImpl.PENDING_REBIND_WIDGET_ID_KEY] = RESTORED_WIDGET_ID
+        inputSavedStateHandle[IWidgetAddControllerImpl.PENDING_PROVIDER_KEY] = restoredWidget().provider.key
+        inputSavedStateHandle[IWidgetAddControllerImpl.PENDING_PROFILE_SERIAL_KEY] = 0L
+        val actualController: IWidgetAddController = createAddController(
+            mockRepository = mockRepository,
+            mockAppWidgetHost = mockAppWidgetHostFixture.mockAppWidgetHost,
+            savedStateHandle = inputSavedStateHandle,
+            mockPendingIds = mockPendingIds
+        )
+
+        actualController.restore()
+
+        assertTrue(actualController.state.value is AddWidgetFlowState.Rebinding)
+        assertTrue(mockPendingAppWidgetIdsState.updates.isEmpty())
+
+        actualController.onBindResult(granted = true)
+
+        coVerify(exactly = 1) {
+            mockRepository.bindRestoredWidget(
+                widgetId = RESTORED_WIDGET_ID,
+                appWidgetId = RESTORED_APP_WIDGET_ID,
+                needsConfiguration = false
+            )
+        }
+        coVerify(exactly = 0) { mockRepository.addAppWidget(any()) }
     }
 
     @Test
@@ -842,13 +874,114 @@ class IWidgetAddControllerImplTest {
         }
     }
 
-    private fun restoredWidget(needsConfiguration: Boolean = false): PlacedWidget.AppWidget = PlacedWidget.AppWidget(
+    @Test
+    fun `a restored widget that does not need binding is not rebound`() = runTest {
+        val mockAppWidgetHostFixture: AppWidgetHostFixture = createAppWidgetHostFixture()
+        val actualController: IWidgetAddController = createAddController(
+            mockAppWidgetHost = mockAppWidgetHostFixture.mockAppWidgetHost
+        )
+
+        actualController.events.test {
+            assertFalse(actualController.rebind(widget = restoredWidget(availability = WidgetAvailability.Available)))
+            expectNoEvents()
+        }
+        assertEquals(AddWidgetFlowState.Idle, actualController.state.value)
+        assertTrue(mockAppWidgetHostFixture.state.allocatedIds.isEmpty())
+    }
+
+    @Test
+    fun `restores a pending rebind configuration after process recreation`() = runTest {
+        val mockRepository: IWidgetAreaRepository = createWidgetAreaRepositoryMock()
+        val mockAppWidgetHostFixture: AppWidgetHostFixture = createAppWidgetHostFixture(
+            providers = listOf(appWidgetProviderInfo()),
+            bindResults = listOf(true)
+        )
+        val inputSavedStateHandle: SavedStateHandle = SavedStateHandle()
+        val actualFirst: IWidgetAddController = createAddController(
+            mockRepository = mockRepository,
+            mockAppWidgetHost = mockAppWidgetHostFixture.mockAppWidgetHost,
+            savedStateHandle = inputSavedStateHandle
+        )
+        actualFirst.events.test {
+            assertTrue(actualFirst.rebind(widget = restoredWidget(needsConfiguration = true)))
+            assertEquals(WidgetEvent.LaunchConfigure(id = AppWidgetId(RESTORED_APP_WIDGET_ID)), awaitItem())
+        }
+
+        val actualRestored: IWidgetAddController = createAddController(
+            mockRepository = mockRepository,
+            mockAppWidgetHost = mockAppWidgetHostFixture.mockAppWidgetHost,
+            savedStateHandle = inputSavedStateHandle,
+            mockPendingIds = mockPendingIds
+        )
+        actualRestored.restore()
+
+        assertTrue(actualRestored.state.value is AddWidgetFlowState.Reconfiguring)
+        assertTrue(mockPendingAppWidgetIdsState.updates.isEmpty())
+
+        actualRestored.onConfigureResult(ok = true)
+
+        coVerify(exactly = 1) {
+            mockRepository.bindRestoredWidget(
+                widgetId = RESTORED_WIDGET_ID,
+                appWidgetId = RESTORED_APP_WIDGET_ID,
+                needsConfiguration = false
+            )
+        }
+    }
+
+    @Test
+    fun `a restored rebind keeps its placeholder when bind is denied and completes when granted later`() = runTest {
+        val mockRepository: IWidgetAreaRepository = createWidgetAreaRepositoryMock()
+        val mockAppWidgetHostFixture: AppWidgetHostFixture = createAppWidgetHostFixture(
+            providers = listOf(appWidgetProviderInfo()),
+            bindResults = listOf(false)
+        )
+        val inputSavedStateHandle: SavedStateHandle = SavedStateHandle()
+        inputSavedStateHandle[IWidgetAddControllerImpl.PENDING_APP_WIDGET_ID_KEY] = RESTORED_APP_WIDGET_ID
+        inputSavedStateHandle[IWidgetAddControllerImpl.PENDING_REBIND_WIDGET_ID_KEY] = RESTORED_WIDGET_ID
+        inputSavedStateHandle[IWidgetAddControllerImpl.PENDING_PROVIDER_KEY] = restoredWidget().provider.key
+        inputSavedStateHandle[IWidgetAddControllerImpl.PENDING_PROFILE_SERIAL_KEY] = 0L
+        val actualController: IWidgetAddController = createAddController(
+            mockRepository = mockRepository,
+            mockAppWidgetHost = mockAppWidgetHostFixture.mockAppWidgetHost,
+            savedStateHandle = inputSavedStateHandle,
+            mockPendingIds = mockPendingIds
+        )
+
+        actualController.restore()
+
+        assertTrue(actualController.state.value is AddWidgetFlowState.Rebinding)
+
+        actualController.onBindResult(granted = false)
+
+        assertEquals(AddWidgetFlowState.Idle, actualController.state.value)
+        coVerify(exactly = 0) { mockRepository.bindRestoredWidget(any(), any(), any()) }
+
+        actualController.events.test {
+            assertTrue(actualController.rebind(widget = restoredWidget()))
+            assertTrue(awaitItem() is WidgetEvent.LaunchBind)
+        }
+        actualController.onBindResult(granted = true)
+
+        coVerify(exactly = 1) {
+            mockRepository.bindRestoredWidget(
+                widgetId = RESTORED_WIDGET_ID,
+                appWidgetId = RESTORED_APP_WIDGET_ID,
+                needsConfiguration = false
+            )
+        }
+    }
+
+    private fun restoredWidget(
+        needsConfiguration: Boolean = false,
+        availability: WidgetAvailability = WidgetAvailability.NeedsBinding
+    ): PlacedWidget.AppWidget = PlacedWidget.AppWidget(
         id = RESTORED_WIDGET_ID,
         appWidgetId = RESTORED_APP_WIDGET_ID,
         provider = WidgetProvider(packageName = "com.example", className = "ExampleWidget"),
         profileSerial = 0L,
         extendsUnderRail = false,
-        availability = WidgetAvailability.NeedsBinding,
+        availability = availability,
         needsConfiguration = needsConfiguration
     )
 }

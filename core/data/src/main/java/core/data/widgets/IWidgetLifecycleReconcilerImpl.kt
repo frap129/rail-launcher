@@ -26,7 +26,7 @@ class IWidgetLifecycleReconcilerImpl(
     private val dao: WidgetAreaDao,
     private val host: IAppWidgetHostSource,
     private val profileSource: IProfileSource,
-    private val pendingIdStore: IAddFlowPendingIds
+    private val pendingIdStore: IPendingAppWidgetIds
 ) : IWidgetLifecycleReconciler {
     private val mutex: Mutex = Mutex()
     private val startupReconciled: MutableStateFlow<Boolean> = MutableStateFlow(false)
@@ -80,7 +80,7 @@ class IWidgetLifecycleReconcilerImpl(
     private suspend fun cleanUpInterruptedRebinds(): Set<Int> {
         val storedIds: Set<Int> = dao.getAppWidgets().mapNotNull { widget -> widget.appWidgetId }.toSet()
         val freedIds: MutableSet<Int> = mutableSetOf()
-        pendingIdStore.getRebind().forEach { id ->
+        pendingIdStore.getRebindIds().forEach { id ->
             if (id.value !in storedIds) {
                 host.deleteId(id)
                 freedIds.add(id.value)

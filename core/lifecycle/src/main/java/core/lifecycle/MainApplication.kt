@@ -154,12 +154,12 @@ import core.data.time.IClockSourceImpl
 import core.data.time.IDatePatternSource
 import core.data.time.IDatePatternSourceImpl
 import core.data.widgets.AppWidgetHostCallbacks
-import core.data.widgets.IAddFlowPendingIds
-import core.data.widgets.IAddFlowPendingIdsImpl
 import core.data.widgets.IAppWidgetHostSource
 import core.data.widgets.IAppWidgetHostSourceImpl
 import core.data.widgets.IHeaderSettingsActions
 import core.data.widgets.IHeaderSettingsActionsImpl
+import core.data.widgets.IPendingAppWidgetIds
+import core.data.widgets.IPendingAppWidgetIdsImpl
 import core.data.widgets.IRemoveAppWidget
 import core.data.widgets.IRemoveAppWidgetImpl
 import core.data.widgets.IRemoveOwnerWidgets
@@ -517,11 +517,11 @@ class MainApplication :
         single { AppWidgetHostCallbacks() }
         single<AppWidgetHost> { RailAppWidgetHost(androidContext(), IAppWidgetHostSource.HOST_ID, get()) }
         single<AppWidgetResults> { AppWidgetResults() }
-        single<IAddFlowPendingIds> { IAddFlowPendingIdsImpl(get()) }
+        single<IPendingAppWidgetIds> { IPendingAppWidgetIdsImpl(get()) }
         single<IWidgetLifecycleReconciler> {
             IWidgetLifecycleReconcilerImpl(dao = get(), host = get(), profileSource = get(), pendingIdStore = get())
         }
-        single<IWidgetReconfigure> { IWidgetReconfigureImpl(repository = get()) }
+        factory<IWidgetReconfigure> { IWidgetReconfigureImpl(repository = get()) }
         single<IAppWidgetHostSource> { IAppWidgetHostSourceImpl(androidContext(), get(), get(), get(), get(), get(), get()) }
         single<IAppWidgetViewCache> { IAppWidgetViewCacheImpl(androidContext(), get()) }
         single<IRemoveAppWidget> { IRemoveAppWidgetImpl(get(), get()) }
@@ -824,7 +824,7 @@ class MainApplication :
 
     private fun startWidgetLifecycle() {
         val reconciler: IWidgetLifecycleReconciler = get()
-        val pendingIds: IAddFlowPendingIds = get()
+        val pendingIds: IPendingAppWidgetIds = get()
         val hostSource: IAppWidgetHostSource = get()
         val launchableRepository: ILaunchableRepository = get()
         val notificationSource: INotificationSource = get()
