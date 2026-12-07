@@ -66,6 +66,9 @@ class IBackupRepositoryImpl(
     private val shareRequestsStream: MutableSharedFlow<BackupShareRequest> = MutableSharedFlow(extraBufferCapacity = 1)
     private val isBusy: AtomicBoolean = AtomicBoolean(false)
 
+    /** Whether a Restore closed the live database, which only a restart reopens. */
+    private val isDatabaseClosedAfterRestore: AtomicBoolean = AtomicBoolean(false)
+
     override val state: StateFlow<BackupState> = backupState.asStateFlow()
 
     override val shareRequests: Flow<BackupShareRequest> = shareRequestsStream.asSharedFlow()
@@ -82,6 +85,10 @@ class IBackupRepositoryImpl(
 
     /** Writes a Backup file, asking the UI to share it when [share] is set. */
     private fun writeBackup(share: Boolean) {
+        if (isWaitingForRestart()) {
+            backupState.value = BackupState.Failed
+            return
+        }
         if (!isBusy.compareAndSet(false, true)) {
             Timber.w("A Backup file is already being written or restored")
             return
@@ -118,21 +125,37 @@ class IBackupRepositoryImpl(
         if (!shareRequestsStream.tryEmit(request)) Timber.w("Could not deliver the Backup file's share request")
     }
 
-    override suspend fun previewBackup(uri: Uri): BackupPreviewResult = withContext(dispatcher) {
-        try {
-            val input: InputStream = context.contentResolver.openInputStream(uri)
-                ?: return@withContext BackupPreviewResult.Rejected(rejection = BackupRejection.NOT_A_BACKUP)
-            val read: BackupArchiveRead = input.use { stream -> readBackup(input = stream, extractor = null) }
-            read.toPreviewResult()
-        } catch (exception: CancellationException) {
-            throw exception
-        } catch (exception: Exception) {
-            Timber.w(exception, "Could not read the Backup file")
-            BackupPreviewResult.Rejected(rejection = BackupRejection.NOT_A_BACKUP)
+    /** Refuses Backup work once a Restore closed the live database, which only a restart reopens. */
+    private fun isWaitingForRestart(): Boolean {
+        if (!isDatabaseClosedAfterRestore.get()) return false
+        Timber.w("The App Database is closed after a Restore; waiting for Rail to restart")
+        return true
+    }
+
+    /** Fails rather than letting a Backup operation reopen the database a Restore closed. */
+    private fun checkDatabaseIsOpen() {
+        if (isDatabaseClosedAfterRestore.get()) throw IllegalStateException("The App Database is closed after a Restore")
+    }
+
+    override suspend fun previewBackup(uri: Uri): BackupPreviewResult {
+        checkDatabaseIsOpen()
+        return withContext(dispatcher) {
+            try {
+                val input: InputStream = context.contentResolver.openInputStream(uri)
+                    ?: return@withContext BackupPreviewResult.Rejected(rejection = BackupRejection.NOT_A_BACKUP)
+                val read: BackupArchiveRead = input.use { stream -> readBackup(input = stream, extractor = null) }
+                read.toPreviewResult()
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                Timber.w(exception, "Could not read the Backup file")
+                BackupPreviewResult.Rejected(rejection = BackupRejection.NOT_A_BACKUP)
+            }
         }
     }
 
     override fun restoreBackup(uri: Uri) {
+        if (isWaitingForRestart()) return
         if (!isBusy.compareAndSet(false, true)) {
             Timber.w("A Backup file is already being written or restored")
             return
@@ -141,13 +164,19 @@ class IBackupRepositoryImpl(
         scope.launch(dispatcher) {
             try {
                 when (val outcome: RestoreOutcome = restoreBackupFile(uri = uri)) {
-                    RestoreOutcome.Restored -> backupRestoreState.value = BackupRestoreState.Restored
+                    RestoreOutcome.Restored -> {
+                        isDatabaseClosedAfterRestore.set(true)
+                        backupRestoreState.value = BackupRestoreState.Restored
+                    }
+
                     is RestoreOutcome.Rejected -> backupRestoreState.value = BackupRestoreState.Rejected(rejection = outcome.rejection)
+
                     RestoreOutcome.Failed -> backupRestoreState.value = BackupRestoreState.Failed
                 }
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: RestoreSwapException) {
+                if (exception.isDatabaseClosed) isDatabaseClosedAfterRestore.set(true)
                 Timber.e(exception, "Could not swap in the restored setup")
                 backupRestoreState.value = exception.toRestoreState()
             } catch (exception: Exception) {

@@ -48,6 +48,7 @@ class IRestoreSetupSwapperImpl internal constructor(
 
     override suspend fun swapIn(staging: RestoreStaging, expectedSchemaVersion: Int) {
         prepareStagedDatabase(expectedSchemaVersion = expectedSchemaVersion)
+        deleteStaleAsides()
         writeRestoreJournal(context = context)
         installStagedSetup(staging = staging)
     }
@@ -91,7 +92,18 @@ class IRestoreSetupSwapperImpl internal constructor(
         }
     }
 
-    /** Replaces the live asset directories, then closes the live database and renames the staged one over it. */
+    /** Removes aside copies a previous Restore left, so recovery can never mistake one for this swap's. */
+    private fun deleteStaleAsides() {
+        BackupAssetDirectory.entries.forEach { asset ->
+            val asideDirectory: File = asset.asideDirectory(context)
+            asideDirectory.deleteRecursively()
+            if (asideDirectory.exists()) throw IOException("Could not remove a Restore aside directory")
+        }
+        val asideDatabaseFile: File = BackupRestoreFiles.asideDatabaseFile(context)
+        if (asideDatabaseFile.exists() && !asideDatabaseFile.delete()) throw IOException("Could not remove the old database copy")
+    }
+
+    /** Closes the live database, replaces it, then replaces the assets, and commits by removing the old database. */
     private fun installStagedSetup(staging: RestoreStaging) {
         val directories: List<RestoreDirectory> = BackupAssetDirectory.entries.map { asset ->
             RestoreDirectory(
@@ -103,33 +115,54 @@ class IRestoreSetupSwapperImpl internal constructor(
             )
         }
         val liveDatabaseFile: File = BackupRestoreFiles.liveDatabaseFile(context)
-        directories.forEach { directory -> directory.deleteAside() }
-        try {
-            directories.forEach { directory -> directory.replaceWith() }
-        } catch (exception: Exception) {
-            failSwap(exception = exception, isDatabaseClosed = false, directories = directories)
-        }
-        try {
-            database.close()
-        } catch (exception: Exception) {
-            failSwap(exception = exception, isDatabaseClosed = true, directories = directories)
-        }
-        try {
+        val asideDatabaseFile: File = BackupRestoreFiles.asideDatabaseFile(context)
+        // Closing first keeps a database user from reading the old database against the new assets,
+        // and Room refuses DAO work once closed instead of reopening the file.
+        swapOrRollBack(directories = directories) { database.close() }
+        swapOrRollBack(directories = directories) {
             deleteDatabaseSidecars(databaseFile = liveDatabaseFile)
+            fileMover.move(source = liveDatabaseFile, target = asideDatabaseFile)
             fileMover.move(source = staging.databaseFile, target = liveDatabaseFile)
-        } catch (exception: Exception) {
-            failSwap(exception = exception, isDatabaseClosed = true, directories = directories)
         }
+        swapOrRollBack(directories = directories) {
+            directories.forEach { directory -> directory.replaceWith() }
+        }
+        swapOrRollBack(directories = directories) { deleteAsideDatabase(asideDatabaseFile = asideDatabaseFile) }
         directories.forEach { directory -> directory.deleteAside() }
         deleteRestoreJournal(context = context)
     }
 
-    /** Rolls the directories back and reports whether Rail must restart to reopen the live database. */
+    /** Runs one swap step and rolls the whole swap back if it fails. */
+    private fun swapOrRollBack(directories: List<RestoreDirectory>, step: () -> Unit) {
+        try {
+            step()
+        } catch (exception: Exception) {
+            failSwap(exception = exception, isDatabaseClosed = true, directories = directories)
+        }
+    }
+
+    /**
+     * Rolls the asset directories back first and the database after them, so an interrupted rollback
+     * still keeps the aside database that recovery needs. Reports whether Rail must restart to
+     * reopen the live database.
+     */
     private fun failSwap(exception: Exception, isDatabaseClosed: Boolean, directories: List<RestoreDirectory>): Nothing {
         val rollBacks: List<Boolean> = directories.map { directory -> directory.rollBack() }
-        val isRolledBack: Boolean = rollBacks.all { wasRolledBack -> wasRolledBack }
+        val isRolledBack: Boolean = rollBacks.all { wasRolledBack -> wasRolledBack } && rollBackDatabase()
         if (isRolledBack) deleteRestoreJournal(context = context)
         throw RestoreSwapException(cause = exception, isDatabaseClosed = isDatabaseClosed, isRolledBack = isRolledBack)
+    }
+
+    /** Puts the old database back from its aside copy, if the swap already moved it. */
+    private fun rollBackDatabase(): Boolean = runCatching {
+        restoreAsideDatabase(context = context)
+    }.onFailure { exception ->
+        Timber.e(exception, "Could not restore the App Database after a failed Restore")
+    }.isSuccess
+
+    /** Removes the old database copy; once it is gone the swap is committed. */
+    private fun deleteAsideDatabase(asideDatabaseFile: File) {
+        if (asideDatabaseFile.exists() && !asideDatabaseFile.delete()) throw IOException("Could not remove the old database copy")
     }
 }
 
@@ -194,7 +227,7 @@ private class RestoreDirectory(
     }
 }
 
-/** Moves a staged file or directory into its live place. */
+/** Moves a Restore file or directory to its next place. */
 internal fun interface RestoreFileMover {
     fun move(source: File, target: File)
 }

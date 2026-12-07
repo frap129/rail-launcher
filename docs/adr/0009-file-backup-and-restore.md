@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-04
-- Ticket: rail-quf.2, rail-quf.3, rail-quf.5, rail-quf.8
+- Ticket: rail-quf.2, rail-quf.3, rail-quf.5, rail-quf.8, rail-quf.15
 
 ## Context
 
@@ -99,24 +99,42 @@ confirming the preview replaces the current setup:
   key is. Clearing the mark as soon as the Shortcut resolves keeps a later
   uninstall an ordinary stale key.
 - Only then does the swap run. Rail writes a journal in its no-backup storage
-  recording that the swap is prepared. The live icons and fonts directories are
-  moved aside, into no-backup storage, and the staged ones moved in; then the
-  live database is closed, its sidecars are removed, and the staged database is
-  renamed over it. That single rename is the commit point.
-- Startup recovery runs before the live database first opens. While the staged
+  recording that the swap is prepared. The live database is closed first, before
+  anything is moved: a running database user then cannot read the old database
+  against the new icons and fonts, and an icon or font import cannot write into
+  a directory that was just moved aside. Room 2.8.5's close rejects new DAO work
+  and a DAO call after it fails instead of reopening the database file
+  (recorded by a unit test), so a database user that runs late cannot reopen
+  the old database or leave a WAL file behind. Rail then removes the live
+  database's sidecars, moves the live database aside into no-backup storage,
+  and renames the staged database into its place. Only after that are the live
+  icons and fonts directories moved aside and the staged ones moved in.
+  Deleting the aside database is the commit point; the icons and fonts asides
+  are then removed and the journal last.
+- Startup recovery runs before the live database first opens. While the aside
   database still exists the commit never happened, so recovery restores the
-  aside icons and fonts and deletes the staged setup. Once the staged database
-  is gone the commit happened, so recovery keeps the new database and assets and
+  aside icons and fonts, puts the aside database back and deletes the staged
+  setup. Once the aside database is gone but the staged database still exists,
+  nothing was swapped, so recovery deletes the staged setup. Once both are gone
+  the commit happened, so recovery keeps the new database and assets and
   deletes the asides. It then removes the journal.
-- A failure before the commit restores the old icons and fonts from their aside
-  directories and reports Failed without restarting, so the live setup stays
-  untouched. A failure after the live database started closing, or a rollback
-  that failed, reports SwapFailed. A successful Restore reports Restored, and
-  the screen announces it. Settings only displays the Restore state; an
-  application-scoped `IRestoreRestarter` in `core:lifecycle` restarts Rail
-  through the existing Restart Rail path at most once per Restore, after the
-  announcement delay for Restored and at once for SwapFailed, so leaving
-  Settings while a Restore runs does not strand the closed database.
+- A failure before the swap starts (while the database copy is staged and
+  migrated) reports Failed without restarting, so the live setup stays
+  untouched. A failure once the live database is closed, or a rollback that
+  failed, reports SwapFailed. A failed swap puts the icons and fonts back from
+  their aside directories and then the database from its aside copy, in that
+  order, so an interrupted rollback still has the aside database recovery can
+  retry. A successful Restore reports Restored, and the screen announces it.
+  Settings only displays the Restore state; an application-scoped
+  `IRestoreRestarter` in `core:lifecycle` restarts Rail through the existing
+  Restart Rail path at most once per Restore, after the announcement delay for
+  Restored and at once for SwapFailed, so leaving Settings while a Restore runs
+  does not strand the closed database.
+- Once a Restore has closed the live database, Rail refuses to create or preview
+  a Backup file or to start another Restore until it restarts, because an
+  `SQLiteOpenHelper` access could reopen the closed database outside Room's
+  close barrier. Create backup reports Failed, previewing fails, and a second
+  Restore request is dropped.
 - The Last-known App list is a separate database and is never read or replaced;
   Rail rebuilds it from this device's Apps as usual. Restored Favorites,
   Folders, Pop-ups and customizations resolve through the existing Restored-key

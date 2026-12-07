@@ -57,6 +57,7 @@ import kotlinx.coroutines.test.TestScope
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
@@ -458,10 +459,13 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         val repository: IBackupRepositoryImpl = exportBackup(storedDisplayName = INPUT_REQUESTED_FILE_NAME)
         val inputArchive: ByteArray = output.toByteArray()
         wipeLiveDatabase()
+        val liveDatabase: AppDatabase = openLiveDatabase()
         ageLiveAssets()
         val inputLastKnownFile: File = seedLastKnownAppList()
         stubBackupFile(bytes = inputArchive)
-        val actualRepository: IBackupRepositoryImpl = createRepository()
+        val actualRepository: IBackupRepositoryImpl = createRepository(
+            restoreSwapper = createSwapper(database = liveDatabase)
+        )
 
         actualRepository.restoreBackup(uri = inputBackupUri)
         finishPendingWork()
@@ -589,7 +593,10 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
                 databaseContent = inputOlderDatabaseBytes
             )
         )
-        val actualRepository: IBackupRepositoryImpl = createRepository()
+        val liveDatabase: AppDatabase = openLiveDatabase()
+        val actualRepository: IBackupRepositoryImpl = createRepository(
+            restoreSwapper = createSwapper(database = liveDatabase)
+        )
 
         actualRepository.restoreBackup(uri = inputBackupUri)
         finishPendingWork()
@@ -620,24 +627,52 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
-    fun `keeps the current setup when an asset move fails during the swap`() = databaseTest {
-        seedSetup()
-        val liveIconsDirectory: File = BackupAssetDirectory.ICONS.liveDirectory(context)
-        val swapper: IRestoreSetupSwapper = IRestoreSetupSwapperImpl(
-            context = context,
-            database = database,
-            dispatcher = databaseDispatcher,
+    fun `swaps the database before the asset directories`() = databaseTest {
+        val liveDatabase: AppDatabase = openRestoredDatabase()
+        val currentSchemaVersion: Int = liveDatabase.openHelper.readableDatabase.version
+        val moves: MutableList<Pair<File, File>> = mutableListOf()
+        val swapper: IRestoreSetupSwapper = createSwapper(
+            database = liveDatabase,
             fileMover = RestoreFileMover { source: File, target: File ->
-                if (target == liveIconsDirectory) throw IOException("Blocked the icon install")
+                moves.add(source to target)
                 moveFile(source = source, target = target)
             }
         )
         val staging: RestoreStaging = swapper.createStaging()
-        createAppDatabaseFromSchema(
-            context = context,
-            name = STAGING_DATABASE_NAME,
-            version = database.openHelper.readableDatabase.version
+        createAppDatabaseFromSchema(context = context, name = STAGING_DATABASE_NAME, version = currentSchemaVersion)
+
+        swapper.swapIn(staging = staging, expectedSchemaVersion = currentSchemaVersion)
+
+        val liveDatabaseFile: File = BackupRestoreFiles.liveDatabaseFile(context)
+        val asideDatabaseFile: File = BackupRestoreFiles.asideDatabaseFile(context)
+        val actualDatabaseMoveIndex: Int = moves.indexOfFirst { (source, target) ->
+            source == liveDatabaseFile && target == asideDatabaseFile
+        }
+        val actualFirstAssetMoveIndex: Int = moves.indexOfFirst { (_, target) ->
+            BackupAssetDirectory.entries.any { asset -> target == asset.liveDirectory(context) }
+        }
+        assertTrue(actualDatabaseMoveIndex >= 0)
+        assertTrue(actualFirstAssetMoveIndex > actualDatabaseMoveIndex)
+        staging.delete()
+        context.deleteDatabase(AppDatabase.DATABASE_NAME)
+    }
+
+    @Test
+    fun `keeps the old database and assets when an asset move fails during the swap`() = databaseTest {
+        val liveDatabase: AppDatabase = openRestoredDatabase()
+        liveDatabase.getFavoriteDao().add(INPUT_FAVORITE_KEY)
+        val currentSchemaVersion: Int = liveDatabase.openHelper.readableDatabase.version
+        val liveIconsDirectory: File = BackupAssetDirectory.ICONS.liveDirectory(context)
+        val asideIconsDirectory: File = BackupAssetDirectory.ICONS.asideDirectory(context)
+        val swapper: IRestoreSetupSwapper = createSwapper(
+            database = liveDatabase,
+            fileMover = RestoreFileMover { source: File, target: File ->
+                if (target == liveIconsDirectory && source != asideIconsDirectory) throw IOException("Blocked the icon install")
+                moveFile(source = source, target = target)
+            }
         )
+        val staging: RestoreStaging = swapper.createStaging()
+        createAppDatabaseFromSchema(context = context, name = STAGING_DATABASE_NAME, version = currentSchemaVersion)
         writeAsset(
             directory = staging.assetDirectories.getValue(BackupAssetDirectory.ICONS),
             fileName = INPUT_EXTRA_ICON_FILE_NAME,
@@ -648,17 +683,94 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             fileName = INPUT_EXTRA_FONT_FILE_NAME,
             content = INPUT_STALE_FONT_CONTENT
         )
+        writeAsset(
+            directory = BackupAssetDirectory.ICONS.liveDirectory(context),
+            fileName = INPUT_ICON_FILE_NAME,
+            content = INPUT_ICON_CONTENT
+        )
+        writeAsset(
+            directory = BackupAssetDirectory.FONTS.liveDirectory(context),
+            fileName = INPUT_FONT_FILE_NAME,
+            content = INPUT_FONT_CONTENT
+        )
 
         val actualException: Throwable? = runCatching {
-            swapper.swapIn(staging = staging, expectedSchemaVersion = database.openHelper.readableDatabase.version)
+            swapper.swapIn(staging = staging, expectedSchemaVersion = currentSchemaVersion)
         }.exceptionOrNull()
 
         assertTrue(actualException is RestoreSwapException)
-        assertFalse((actualException as RestoreSwapException).isDatabaseClosed)
+        assertTrue((actualException as RestoreSwapException).isDatabaseClosed)
         assertTrue(actualException.isRolledBack)
         assertFalse(BackupRestoreFiles.journalFile(context).exists())
-        assertStoredSetup()
+        val actualReopenedDatabase: AppDatabase = openRestoredDatabase()
+        try {
+            assertEquals(
+                listOf(FavoriteRecord(key = INPUT_FAVORITE_KEY, position = INPUT_FAVORITE_POSITION)),
+                actualReopenedDatabase.favoriteRecords()
+            )
+        } finally {
+            actualReopenedDatabase.close()
+            context.deleteDatabase(AppDatabase.DATABASE_NAME)
+        }
+        assertEquals(INPUT_ICON_CONTENT, File(BackupAssetDirectory.ICONS.liveDirectory(context), INPUT_ICON_FILE_NAME).readText())
+        assertEquals(INPUT_FONT_CONTENT, File(BackupAssetDirectory.FONTS.liveDirectory(context), INPUT_FONT_FILE_NAME).readText())
         staging.delete()
+    }
+
+    @Test
+    fun `a closed App Database refuses DAO work instead of reopening its file`() = databaseTest {
+        val liveDatabase: AppDatabase = openRestoredDatabase(journalMode = RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
+        liveDatabase.getFavoriteDao().add(INPUT_FAVORITE_KEY)
+        val liveDatabaseFile: File = context.getDatabasePath(AppDatabase.DATABASE_NAME)
+        assertTrue(File(liveDatabaseFile.path + "-wal").exists())
+        liveDatabase.close()
+
+        val actualException: Throwable? = runCatching {
+            liveDatabase.getFavoriteDao().add(INPUT_FAVORITE_KEY)
+        }.exceptionOrNull()
+
+        assertNotNull(actualException)
+        assertFalse(File(liveDatabaseFile.path + "-wal").exists())
+        val actualReopenedDatabase: AppDatabase = openRestoredDatabase()
+        try {
+            assertEquals(
+                listOf(FavoriteRecord(key = INPUT_FAVORITE_KEY, position = INPUT_FAVORITE_POSITION)),
+                actualReopenedDatabase.favoriteRecords()
+            )
+        } finally {
+            actualReopenedDatabase.close()
+            context.deleteDatabase(AppDatabase.DATABASE_NAME)
+        }
+    }
+
+    @Test
+    fun `refuses more backup work once a swap closed the database`() = databaseTest {
+        val liveDatabase: AppDatabase = openLiveDatabase()
+        liveDatabase.getFavoriteDao().add(INPUT_FAVORITE_KEY)
+        stubDownloadsEntry()
+        stubStoredDisplayName(name = INPUT_REQUESTED_FILE_NAME)
+        val repository: IBackupRepositoryImpl = createRepository(
+            database = liveDatabase,
+            restoreSwapper = createSwapper(database = liveDatabase)
+        )
+        repository.createBackup()
+        finishPendingWork()
+        stubBackupFile(bytes = output.toByteArray())
+
+        repository.restoreBackup(uri = inputBackupUri)
+        finishPendingWork()
+
+        assertEquals(BackupRestoreState.Restored, repository.restoreState.value)
+        val actualPreviewException: Throwable? = runCatching { repository.previewBackup(uri = inputBackupUri) }.exceptionOrNull()
+        repository.createBackup()
+        finishPendingWork()
+        repository.restoreBackup(uri = inputBackupUri)
+        finishPendingWork()
+        assertTrue(actualPreviewException is IllegalStateException)
+        assertEquals(BackupState.Failed, repository.state.value)
+        assertEquals(BackupRestoreState.Restored, repository.restoreState.value)
+        verify(exactly = 1) { mockContentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, any()) }
+        context.deleteDatabase(AppDatabase.DATABASE_NAME)
     }
 
     @Test
@@ -671,11 +783,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             mkdirs()
             File(this, "blocker").writeText(INPUT_DATABASE_CONTENT)
         }
-        val swapper: IRestoreSetupSwapper = IRestoreSetupSwapperImpl(
-            context = context,
-            database = liveDatabase,
-            dispatcher = databaseDispatcher
-        )
+        val swapper: IRestoreSetupSwapper = createSwapper(database = liveDatabase)
         val staging: RestoreStaging = swapper.createStaging()
         createAppDatabaseFromSchema(
             context = context,
@@ -728,13 +836,37 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
+    fun `fails before swapping when a leftover aside cannot be removed`() = databaseTest {
+        val liveDatabase: AppDatabase = openRestoredDatabase()
+        liveDatabase.getFavoriteDao().add(INPUT_FAVORITE_KEY)
+        val currentSchemaVersion: Int = liveDatabase.openHelper.readableDatabase.version
+        val asideDatabaseFile: File = BackupRestoreFiles.asideDatabaseFile(context)
+        writeAsset(directory = asideDatabaseFile, fileName = INPUT_ICON_FILE_NAME, content = INPUT_DATABASE_CONTENT)
+        val swapper: IRestoreSetupSwapper = createSwapper(database = liveDatabase)
+        val staging: RestoreStaging = swapper.createStaging()
+        createAppDatabaseFromSchema(context = context, name = STAGING_DATABASE_NAME, version = currentSchemaVersion)
+
+        val actualException: Throwable? = runCatching {
+            swapper.swapIn(staging = staging, expectedSchemaVersion = currentSchemaVersion)
+        }.exceptionOrNull()
+
+        assertTrue(actualException is IOException)
+        assertFalse(BackupRestoreFiles.journalFile(context).exists())
+        assertTrue(asideDatabaseFile.exists())
+        assertEquals(
+            listOf(FavoriteRecord(key = INPUT_FAVORITE_KEY, position = INPUT_FAVORITE_POSITION)),
+            liveDatabase.favoriteRecords()
+        )
+        asideDatabaseFile.deleteRecursively()
+        liveDatabase.close()
+        context.deleteDatabase(AppDatabase.DATABASE_NAME)
+        staging.delete()
+    }
+
+    @Test
     fun `fails staging without wiping the current setup when the schema has no migration`() = databaseTest {
         seedSetup()
-        val swapper: IRestoreSetupSwapper = IRestoreSetupSwapperImpl(
-            context = context,
-            database = database,
-            dispatcher = databaseDispatcher
-        )
+        val swapper: IRestoreSetupSwapper = createSwapper()
         val staging: RestoreStaging = swapper.createStaging()
         createVersionedDatabase(context = context, name = STAGING_DATABASE_NAME, version = 1)
 
@@ -964,11 +1096,26 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         writeText(INPUT_LAST_KNOWN_CONTENT)
     }
 
+    /** A setup swapper over [database], moving files with [fileMover] as the running app does. */
+    private fun createSwapper(
+        database: AppDatabase = this.database,
+        fileMover: RestoreFileMover = RestoreFileMover(::moveFile)
+    ): IRestoreSetupSwapper = IRestoreSetupSwapperImpl(
+        context = context,
+        database = database,
+        dispatcher = databaseDispatcher,
+        fileMover = fileMover
+    )
+
+    /** Opens the live database file, which a Restore closes and replaces. */
+    private fun openLiveDatabase(): AppDatabase = openRestoredDatabase().apply { openHelper.writableDatabase }
+
     /** Opens the live database file through the same builder the app uses. */
-    private fun openRestoredDatabase(): AppDatabase = buildAppDatabase(context = context, name = AppDatabase.DATABASE_NAME) {
-        setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
-        setQueryCoroutineContext(databaseDispatcher)
-    }
+    private fun openRestoredDatabase(journalMode: RoomDatabase.JournalMode = RoomDatabase.JournalMode.TRUNCATE): AppDatabase =
+        buildAppDatabase(context = context, name = AppDatabase.DATABASE_NAME) {
+            setJournalMode(journalMode)
+            setQueryCoroutineContext(databaseDispatcher)
+        }
 
     private suspend fun assertStoredSetup(
         storedDatabase: AppDatabase = database,
@@ -1052,16 +1199,18 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         toString(Charsets.ISO_8859_1).indexOf(entryName) - LOCAL_FILE_HEADER_SIZE
 
     private fun TestScope.createRepository(
+        database: AppDatabase = this@IBackupRepositoryImplTest.database,
         clockSource: IClockSource = createClockSourceMock(reading = createClockReading(instant = INPUT_CREATED_AT)),
         maxEntrySizeBytes: Long = BackupArchive.MAX_ENTRY_SIZE_BYTES,
         maxEntryCount: Int = BackupArchive.MAX_ENTRY_COUNT,
-        maxTotalSizeBytes: Long = BackupArchive.MAX_TOTAL_SIZE_BYTES
+        maxTotalSizeBytes: Long = BackupArchive.MAX_TOTAL_SIZE_BYTES,
+        restoreSwapper: IRestoreSetupSwapper = createSwapper()
     ): IBackupRepositoryImpl = IBackupRepositoryImpl(
         context = context,
         database = database,
         clockSource = clockSource,
         railVersionCode = INPUT_RAIL_VERSION_CODE,
-        restoreSwapper = IRestoreSetupSwapperImpl(context = context, database = database, dispatcher = databaseDispatcher),
+        restoreSwapper = restoreSwapper,
         scope = backgroundScope,
         dateTimeZone = ZoneId.of("UTC"),
         dispatcher = databaseDispatcher,

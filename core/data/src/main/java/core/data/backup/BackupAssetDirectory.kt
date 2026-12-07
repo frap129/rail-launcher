@@ -30,7 +30,7 @@ internal enum class BackupAssetDirectory(
 
     fun liveDirectory(context: Context): File = directory.liveDirectory(context)
 
-    fun asideDirectory(context: Context): File = File(context.noBackupFilesDir, directory.directoryName + RESTORE_ASIDE_SUFFIX)
+    fun asideDirectory(context: Context): File = BackupRestoreFiles.asidePath(context = context, name = directory.directoryName)
 
     fun stagingDirectory(context: Context): File = File(BackupRestoreFiles.stagingRoot(context), directory.directoryName)
 }

@@ -47,11 +47,10 @@ class BackupRestoreRecoveryTest {
     }
 
     @Test
-    fun `puts the old icons back when a Restore stopped after moving them aside`() {
+    fun `puts the old database back when a Restore stopped after moving it aside`() {
         writePreparedRestore()
-        writeStagedAssets(icon = INPUT_NEW_ICON, font = INPUT_NEW_FONT)
         writeLiveAssets(icon = INPUT_OLD_ICON, font = INPUT_OLD_FONT)
-        moveFile(source = BackupAssetDirectory.ICONS.liveDirectory(context), target = BackupAssetDirectory.ICONS.asideDirectory(context))
+        moveFile(source = BackupRestoreFiles.liveDatabaseFile(context), target = BackupRestoreFiles.asideDatabaseFile(context))
 
         recoverInterruptedBackupRestore(context = context)
 
@@ -60,14 +59,10 @@ class BackupRestoreRecoveryTest {
     }
 
     @Test
-    fun `puts the old assets back when a Restore stopped before the database commit`() {
+    fun `puts the old setup back when a Restore stopped after swapping only the database`() {
         writePreparedRestore()
-        writeStagedAssets(icon = INPUT_NEW_ICON, font = INPUT_NEW_FONT)
         writeLiveAssets(icon = INPUT_OLD_ICON, font = INPUT_OLD_FONT)
-        moveFile(source = BackupAssetDirectory.ICONS.liveDirectory(context), target = BackupAssetDirectory.ICONS.asideDirectory(context))
-        moveFile(source = BackupAssetDirectory.FONTS.liveDirectory(context), target = BackupAssetDirectory.FONTS.asideDirectory(context))
-        moveFile(source = BackupAssetDirectory.ICONS.stagingDirectory(context), target = BackupAssetDirectory.ICONS.liveDirectory(context))
-        moveFile(source = BackupAssetDirectory.FONTS.stagingDirectory(context), target = BackupAssetDirectory.FONTS.liveDirectory(context))
+        swapDatabase()
 
         recoverInterruptedBackupRestore(context = context)
 
@@ -76,14 +71,55 @@ class BackupRestoreRecoveryTest {
     }
 
     @Test
-    fun `keeps the new setup when a Restore stopped after the database commit`() {
+    fun `puts the old setup back when a Restore stopped after replacing one asset directory`() {
         writePreparedRestore()
-        writeStagedAssets(icon = INPUT_NEW_ICON, font = INPUT_NEW_FONT)
         writeLiveAssets(icon = INPUT_OLD_ICON, font = INPUT_OLD_FONT)
+        writeStagedAssets(icon = INPUT_NEW_ICON, font = INPUT_NEW_FONT)
+        swapDatabase()
         moveFile(source = BackupAssetDirectory.ICONS.liveDirectory(context), target = BackupAssetDirectory.ICONS.asideDirectory(context))
-        moveFile(source = BackupAssetDirectory.FONTS.liveDirectory(context), target = BackupAssetDirectory.FONTS.asideDirectory(context))
         moveFile(source = BackupAssetDirectory.ICONS.stagingDirectory(context), target = BackupAssetDirectory.ICONS.liveDirectory(context))
-        moveFile(source = BackupAssetDirectory.FONTS.stagingDirectory(context), target = BackupAssetDirectory.FONTS.liveDirectory(context))
+
+        recoverInterruptedBackupRestore(context = context)
+
+        assertSetup(database = INPUT_OLD_DATABASE, icon = INPUT_OLD_ICON, font = INPUT_OLD_FONT)
+        assertRestoreFilesRemoved()
+    }
+
+    @Test
+    fun `puts the old setup back when a Restore stopped after swapping the database and assets`() {
+        writePreparedRestore()
+        writeLiveAssets(icon = INPUT_OLD_ICON, font = INPUT_OLD_FONT)
+        writeStagedAssets(icon = INPUT_NEW_ICON, font = INPUT_NEW_FONT)
+        swapDatabase()
+        swapAssets()
+
+        recoverInterruptedBackupRestore(context = context)
+
+        assertSetup(database = INPUT_OLD_DATABASE, icon = INPUT_OLD_ICON, font = INPUT_OLD_FONT)
+        assertRestoreFilesRemoved()
+    }
+
+    @Test
+    fun `finishes a rollback a Restore stopped in the middle of`() {
+        writePreparedRestore()
+        writeFile(file = BackupRestoreFiles.liveDatabaseFile(context), content = INPUT_NEW_DATABASE)
+        writeFile(file = BackupRestoreFiles.asideDatabaseFile(context), content = INPUT_OLD_DATABASE)
+        writeFile(file = File(BackupAssetDirectory.ICONS.liveDirectory(context), INPUT_ICON_FILE_NAME), content = INPUT_NEW_ICON)
+        writeFile(file = File(BackupAssetDirectory.ICONS.asideDirectory(context), INPUT_ICON_FILE_NAME), content = INPUT_OLD_ICON)
+        writeFile(file = File(BackupAssetDirectory.FONTS.liveDirectory(context), INPUT_FONT_FILE_NAME), content = INPUT_OLD_FONT)
+
+        recoverInterruptedBackupRestore(context = context)
+
+        assertSetup(database = INPUT_OLD_DATABASE, icon = INPUT_OLD_ICON, font = INPUT_OLD_FONT)
+        assertRestoreFilesRemoved()
+    }
+
+    @Test
+    fun `keeps the new setup when a Restore stopped after committing the database`() {
+        writePreparedRestore()
+        writeLiveAssets(icon = INPUT_NEW_ICON, font = INPUT_NEW_FONT)
+        writeFile(file = File(BackupAssetDirectory.ICONS.asideDirectory(context), INPUT_ICON_FILE_NAME), content = INPUT_OLD_ICON)
+        writeFile(file = File(BackupAssetDirectory.FONTS.asideDirectory(context), INPUT_FONT_FILE_NAME), content = INPUT_OLD_FONT)
         moveFile(source = BackupRestoreFiles.stagingDatabaseFile(context), target = BackupRestoreFiles.liveDatabaseFile(context))
 
         recoverInterruptedBackupRestore(context = context)
@@ -94,9 +130,8 @@ class BackupRestoreRecoveryTest {
 
     @Test
     fun `keeps the new setup when a Restore stopped after deleting the asides`() {
-        writePreparedRestore()
+        writeFile(file = BackupRestoreFiles.journalFile(context), content = "restore journal")
         writeFile(file = BackupRestoreFiles.liveDatabaseFile(context), content = INPUT_NEW_DATABASE)
-        BackupRestoreFiles.stagingDatabaseFile(context).delete()
         writeLiveAssets(icon = INPUT_NEW_ICON, font = INPUT_NEW_FONT)
 
         recoverInterruptedBackupRestore(context = context)
@@ -121,6 +156,18 @@ class BackupRestoreRecoveryTest {
         writeFile(file = File(BackupAssetDirectory.FONTS.stagingDirectory(context), INPUT_FONT_FILE_NAME), content = font)
     }
 
+    private fun swapDatabase() {
+        moveFile(source = BackupRestoreFiles.liveDatabaseFile(context), target = BackupRestoreFiles.asideDatabaseFile(context))
+        moveFile(source = BackupRestoreFiles.stagingDatabaseFile(context), target = BackupRestoreFiles.liveDatabaseFile(context))
+    }
+
+    private fun swapAssets() {
+        BackupAssetDirectory.entries.forEach { asset ->
+            moveFile(source = asset.liveDirectory(context), target = asset.asideDirectory(context))
+            moveFile(source = asset.stagingDirectory(context), target = asset.liveDirectory(context))
+        }
+    }
+
     private fun writeFile(file: File, content: String) {
         file.parentFile?.mkdirs()
         file.writeText(content)
@@ -134,6 +181,7 @@ class BackupRestoreRecoveryTest {
 
     private fun assertRestoreFilesRemoved() {
         assertFalse(BackupRestoreFiles.journalFile(context).exists())
+        assertFalse(BackupRestoreFiles.asideDatabaseFile(context).exists())
         assertFalse(BackupRestoreFiles.stagingDatabaseFile(context).exists())
         assertFalse(BackupRestoreFiles.stagingRoot(context).exists())
         assertFalse(BackupAssetDirectory.ICONS.asideDirectory(context).exists())
@@ -144,10 +192,11 @@ class BackupRestoreRecoveryTest {
         context.deleteDatabase(AppDatabase.DATABASE_NAME)
         context.deleteDatabase(STAGING_DATABASE_NAME)
         BackupRestoreFiles.journalFile(context).delete()
+        BackupRestoreFiles.asideDatabaseFile(context).delete()
         BackupRestoreFiles.stagingRoot(context).deleteRecursively()
-        BackupAssetDirectory.ICONS.asideDirectory(context).deleteRecursively()
-        BackupAssetDirectory.FONTS.asideDirectory(context).deleteRecursively()
-        BackupAssetDirectory.ICONS.liveDirectory(context).deleteRecursively()
-        BackupAssetDirectory.FONTS.liveDirectory(context).deleteRecursively()
+        BackupAssetDirectory.entries.forEach { asset ->
+            asset.asideDirectory(context).deleteRecursively()
+            asset.liveDirectory(context).deleteRecursively()
+        }
     }
 }
