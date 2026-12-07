@@ -23,6 +23,11 @@ internal object BackupRestoreFiles {
     fun stagingDatabaseFile(context: Context): File = context.getDatabasePath(STAGING_DATABASE_NAME)
 
     fun liveDatabaseFile(context: Context): File = context.getDatabasePath(AppDatabase.DATABASE_NAME)
+
+    fun asideDatabaseFile(context: Context): File = asidePath(context = context, name = AppDatabase.DATABASE_NAME)
+
+    /** Where a swap keeps [name]'s old copy until it commits, outside Android backup. */
+    fun asidePath(context: Context, name: String): File = File(context.noBackupFilesDir, name + RESTORE_ASIDE_SUFFIX)
 }
 
 /** Records that all Restore staging is complete, before the swap moves anything live. */
@@ -45,18 +50,19 @@ internal fun deleteRestoreJournal(context: Context) {
 /**
  * Recovers a Restore that process death interrupted. Called before the live AppDatabase opens.
  *
- * The staged database's presence is the commit point: while it exists the live database has not
- * been replaced, so the old icons and fonts are put back. Once it is gone the new database is
- * live, so the new icons and fonts stay and only the old aside copies are removed.
+ * The aside database's presence is the commit point: while it exists the swap never committed, so
+ * the old database, icons and fonts are put back. Once it is gone the database is committed, so a
+ * staged database still there means nothing was swapped, and otherwise the new icons and fonts
+ * stay and only the old aside copies are removed.
  */
 fun recoverInterruptedBackupRestore(context: Context) {
     val journal: File = BackupRestoreFiles.journalFile(context)
     if (!journal.exists()) return
     try {
-        if (BackupRestoreFiles.stagingDatabaseFile(context).exists()) {
-            rollBackInterruptedRestore(context = context)
-        } else {
-            finishInterruptedRestore(context = context)
+        when {
+            BackupRestoreFiles.asideDatabaseFile(context).exists() -> rollBackInterruptedRestore(context = context)
+            BackupRestoreFiles.stagingDatabaseFile(context).exists() -> deleteStagedSetup(context = context)
+            else -> finishInterruptedRestore(context = context)
         }
         deleteRestoreJournal(context = context)
     } catch (exception: Exception) {
@@ -64,24 +70,40 @@ fun recoverInterruptedBackupRestore(context: Context) {
     }
 }
 
-/** Puts the old icons and fonts back and drops the staged setup, because the live database is still the old one. */
+/** Puts the old icons, fonts and database back and drops the staged setup, because the swap never committed. */
 private fun rollBackInterruptedRestore(context: Context) {
     BackupAssetDirectory.entries.forEach { asset ->
         restoreAsideDirectory(live = asset.liveDirectory(context), aside = asset.asideDirectory(context))
     }
-    val stagingDatabase: File = BackupRestoreFiles.stagingDatabaseFile(context)
-    deleteDatabaseSidecars(databaseFile = stagingDatabase)
-    if (stagingDatabase.exists() && !stagingDatabase.delete()) throw IOException("Could not remove the staged database")
-    BackupRestoreFiles.stagingRoot(context).deleteRecursively()
+    restoreAsideDatabase(context = context)
+    deleteStagedSetup(context = context)
 }
 
-/** Keeps the new icons and fonts the commit already made live and removes the old aside copies. */
+/** Keeps the new database and icons and fonts the commit already made live, and removes the old aside copies. */
 private fun finishInterruptedRestore(context: Context) {
     BackupAssetDirectory.entries.forEach { asset -> asset.asideDirectory(context).deleteRecursively() }
     BackupRestoreFiles.stagingRoot(context).deleteRecursively()
     if (BackupAssetDirectory.entries.any { asset -> asset.asideDirectory(context).exists() }) {
         throw IOException("Could not remove the Restore's aside directories")
     }
+}
+
+/** Removes the staged database and everything staged with it. */
+private fun deleteStagedSetup(context: Context) {
+    val stagingDatabase: File = BackupRestoreFiles.stagingDatabaseFile(context)
+    deleteDatabaseSidecars(databaseFile = stagingDatabase)
+    if (stagingDatabase.exists() && !stagingDatabase.delete()) throw IOException("Could not remove the staged database")
+    BackupRestoreFiles.stagingRoot(context).deleteRecursively()
+}
+
+/** Puts the old database back from its aside copy, if the swap moved it aside. */
+internal fun restoreAsideDatabase(context: Context) {
+    val liveDatabase: File = BackupRestoreFiles.liveDatabaseFile(context)
+    val asideDatabase: File = BackupRestoreFiles.asideDatabaseFile(context)
+    if (!asideDatabase.exists()) return
+    deleteDatabaseSidecars(databaseFile = liveDatabase)
+    if (liveDatabase.exists() && !liveDatabase.delete()) throw IOException("Could not remove the restored database")
+    moveFile(source = asideDatabase, target = liveDatabase)
 }
 
 /** Replaces the partial or new [live] directory with the old [aside] one, if the swap moved it aside. */
