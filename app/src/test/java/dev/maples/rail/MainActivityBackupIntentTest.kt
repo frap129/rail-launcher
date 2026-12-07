@@ -7,7 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
 import android.os.PatternMatcher
-import core.data.backup.BackupArchive
+import core.data.backup.BackupFileFormat
 import core.data.testing.TEST_BACKUP_URI
 import core.data.testing.TEST_SDK
 import org.junit.Assert.assertFalse
@@ -34,7 +34,7 @@ class MainActivityBackupIntentTest {
     @Test
     fun `given a content URI in a dotted directory ending in the Backup file extension, when opened, then MainActivity handles it`() {
         val inputBackupUri: Uri = Uri.parse(
-            "content://rail.test/primary/Backups.2026/rail-backup-2026-12-04${BackupArchive.FILE_EXTENSION}"
+            "content://rail.test/primary/Backups.2026/rail-backup-2026-12-04${BackupFileFormat.FILE_EXTENSION}"
         )
         val inputIntent: Intent = Intent(Intent.ACTION_VIEW, inputBackupUri)
 
@@ -50,7 +50,7 @@ class MainActivityBackupIntentTest {
 
     @Test
     fun `given a Backup file MIME type, when opened, then MainActivity handles it`() {
-        BackupArchive.MIME_TYPES.forEach { inputMimeType: String ->
+        BackupFileFormat.MIME_TYPES.forEach { inputMimeType: String ->
             val inputIntent: Intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(TEST_BACKUP_URI, inputMimeType)
             }
@@ -61,7 +61,7 @@ class MainActivityBackupIntentTest {
 
     @Test
     fun `given a file URI ending in the Backup file extension, when opened, then MainActivity does not handle it`() {
-        val inputFileUri: Uri = Uri.parse("file:///Download/rail-backup-2026-12-04${BackupArchive.FILE_EXTENSION}")
+        val inputFileUri: Uri = Uri.parse("file:///Download/rail-backup-2026-12-04${BackupFileFormat.FILE_EXTENSION}")
         val inputIntent: Intent = Intent(Intent.ACTION_VIEW, inputFileUri)
 
         assertFalse(isHandledByMainActivity(inputIntent))
@@ -102,6 +102,6 @@ class MainActivityBackupIntentTest {
         addCategory(Intent.CATEGORY_DEFAULT)
         addDataScheme(ContentResolver.SCHEME_CONTENT)
         addDataAuthority("*", null)
-        addDataPath(BackupArchive.FILE_EXTENSION, PatternMatcher.PATTERN_SUFFIX)
+        addDataPath(BackupFileFormat.FILE_EXTENSION, PatternMatcher.PATTERN_SUFFIX)
     }
 }

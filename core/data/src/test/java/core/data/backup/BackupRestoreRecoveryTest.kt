@@ -2,7 +2,11 @@ package core.data.backup
 
 import android.content.Context
 import core.data.room.AppDatabase
+import core.data.testing.TEST_FONT_FILE_NAME
+import core.data.testing.TEST_ICON_FILE_NAME
 import core.data.testing.TEST_SDK
+import core.data.testing.writeAssetFile
+import core.data.testing.writeFile
 import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -20,8 +24,6 @@ private const val INPUT_OLD_ICON: String = "old icon"
 private const val INPUT_NEW_ICON: String = "new icon"
 private const val INPUT_OLD_FONT: String = "old font"
 private const val INPUT_NEW_FONT: String = "new font"
-private const val INPUT_ICON_FILE_NAME: String = "custom-icon.png"
-private const val INPUT_FONT_FILE_NAME: String = "imported-font.ttf"
 
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [TEST_SDK])
@@ -104,9 +106,21 @@ class BackupRestoreRecoveryTest {
         writePreparedRestore()
         writeFile(file = BackupRestoreFiles.liveDatabaseFile(context), content = INPUT_NEW_DATABASE)
         writeFile(file = BackupRestoreFiles.asideDatabaseFile(context), content = INPUT_OLD_DATABASE)
-        writeFile(file = File(BackupAssetDirectory.ICONS.liveDirectory(context), INPUT_ICON_FILE_NAME), content = INPUT_NEW_ICON)
-        writeFile(file = File(BackupAssetDirectory.ICONS.asideDirectory(context), INPUT_ICON_FILE_NAME), content = INPUT_OLD_ICON)
-        writeFile(file = File(BackupAssetDirectory.FONTS.liveDirectory(context), INPUT_FONT_FILE_NAME), content = INPUT_OLD_FONT)
+        writeAssetFile(
+            directory = BackupAssetDirectory.ICONS.liveDirectory(context),
+            fileName = TEST_ICON_FILE_NAME,
+            content = INPUT_NEW_ICON
+        )
+        writeAssetFile(
+            directory = BackupAssetDirectory.ICONS.asideDirectory(context),
+            fileName = TEST_ICON_FILE_NAME,
+            content = INPUT_OLD_ICON
+        )
+        writeAssetFile(
+            directory = BackupAssetDirectory.FONTS.liveDirectory(context),
+            fileName = TEST_FONT_FILE_NAME,
+            content = INPUT_OLD_FONT
+        )
 
         recoverInterruptedBackupRestore(context = context)
 
@@ -118,8 +132,16 @@ class BackupRestoreRecoveryTest {
     fun `keeps the new setup when a Restore stopped after committing the database`() {
         writePreparedRestore()
         writeLiveAssets(icon = INPUT_NEW_ICON, font = INPUT_NEW_FONT)
-        writeFile(file = File(BackupAssetDirectory.ICONS.asideDirectory(context), INPUT_ICON_FILE_NAME), content = INPUT_OLD_ICON)
-        writeFile(file = File(BackupAssetDirectory.FONTS.asideDirectory(context), INPUT_FONT_FILE_NAME), content = INPUT_OLD_FONT)
+        writeAssetFile(
+            directory = BackupAssetDirectory.ICONS.asideDirectory(context),
+            fileName = TEST_ICON_FILE_NAME,
+            content = INPUT_OLD_ICON
+        )
+        writeAssetFile(
+            directory = BackupAssetDirectory.FONTS.asideDirectory(context),
+            fileName = TEST_FONT_FILE_NAME,
+            content = INPUT_OLD_FONT
+        )
         moveFile(source = BackupRestoreFiles.stagingDatabaseFile(context), target = BackupRestoreFiles.liveDatabaseFile(context))
 
         recoverInterruptedBackupRestore(context = context)
@@ -147,13 +169,13 @@ class BackupRestoreRecoveryTest {
     }
 
     private fun writeLiveAssets(icon: String, font: String) {
-        writeFile(file = File(BackupAssetDirectory.ICONS.liveDirectory(context), INPUT_ICON_FILE_NAME), content = icon)
-        writeFile(file = File(BackupAssetDirectory.FONTS.liveDirectory(context), INPUT_FONT_FILE_NAME), content = font)
+        writeAssetFile(directory = BackupAssetDirectory.ICONS.liveDirectory(context), fileName = TEST_ICON_FILE_NAME, content = icon)
+        writeAssetFile(directory = BackupAssetDirectory.FONTS.liveDirectory(context), fileName = TEST_FONT_FILE_NAME, content = font)
     }
 
     private fun writeStagedAssets(icon: String, font: String) {
-        writeFile(file = File(BackupAssetDirectory.ICONS.stagingDirectory(context), INPUT_ICON_FILE_NAME), content = icon)
-        writeFile(file = File(BackupAssetDirectory.FONTS.stagingDirectory(context), INPUT_FONT_FILE_NAME), content = font)
+        writeAssetFile(directory = BackupAssetDirectory.ICONS.stagingDirectory(context), fileName = TEST_ICON_FILE_NAME, content = icon)
+        writeAssetFile(directory = BackupAssetDirectory.FONTS.stagingDirectory(context), fileName = TEST_FONT_FILE_NAME, content = font)
     }
 
     private fun swapDatabase() {
@@ -168,15 +190,10 @@ class BackupRestoreRecoveryTest {
         }
     }
 
-    private fun writeFile(file: File, content: String) {
-        file.parentFile?.mkdirs()
-        file.writeText(content)
-    }
-
     private fun assertSetup(database: String, icon: String, font: String) {
         assertEquals(database, BackupRestoreFiles.liveDatabaseFile(context).readText())
-        assertEquals(icon, File(BackupAssetDirectory.ICONS.liveDirectory(context), INPUT_ICON_FILE_NAME).readText())
-        assertEquals(font, File(BackupAssetDirectory.FONTS.liveDirectory(context), INPUT_FONT_FILE_NAME).readText())
+        assertEquals(icon, File(BackupAssetDirectory.ICONS.liveDirectory(context), TEST_ICON_FILE_NAME).readText())
+        assertEquals(font, File(BackupAssetDirectory.FONTS.liveDirectory(context), TEST_FONT_FILE_NAME).readText())
     }
 
     private fun assertRestoreFilesRemoved() {

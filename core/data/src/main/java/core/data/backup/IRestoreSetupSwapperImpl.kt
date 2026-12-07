@@ -177,7 +177,7 @@ class RestoreStaging internal constructor(
             entryName.isAssetEntry(prefix = candidate.entryPrefix) && !entryName.isExcluded(asset = candidate)
         }
         when {
-            entryName == BackupArchive.DATABASE_ENTRY -> FileOutputStream(databaseFile)
+            entryName == BackupFileFormat.DATABASE_ENTRY -> FileOutputStream(databaseFile)
             asset != null -> openAsset(directory = assetDirectories.getValue(asset), entryName = entryName, prefix = asset.entryPrefix)
             else -> null
         }

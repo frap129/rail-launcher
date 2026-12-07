@@ -26,7 +26,7 @@ enum class BackupRejection {
     /** The Backup file's database schema is older than any migration Rail ships. */
     TOO_OLD_TO_RESTORE,
 
-    /** An entry's name would escape the archive. */
+    /** An entry's name would escape the Backup file. */
     UNSAFE_PATH,
 
     /** An entry is larger than Rail reads. */
@@ -35,6 +35,6 @@ enum class BackupRejection {
     /** The Backup file holds more entries or bytes than Rail reads. */
     TOO_LARGE,
 
-    /** The archive ends before its entries do. */
+    /** The Backup file ends before its entries do. */
     TRUNCATED
 }

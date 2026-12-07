@@ -12,7 +12,7 @@ import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
 import core.data.apps.model.App
-import core.data.backup.BackupArchive
+import core.data.backup.BackupFileFormat
 import core.data.backup.BackupPreviewResult
 import core.data.backup.BackupRejection
 import core.data.backup.BackupRestoreState
@@ -1485,7 +1485,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `the later of two overlapping previews wins and Confirm restores its URI`() = runTest {
-        val inputOlderUri: Uri = Uri.parse("content://rail.test/older-backup${BackupArchive.FILE_EXTENSION}")
+        val inputOlderUri: Uri = Uri.parse("content://rail.test/older-backup${BackupFileFormat.FILE_EXTENSION}")
         val inputOlderPreview: BackupPreviewResult = BackupPreviewResult.Ready(preview = TEST_BACKUP_PREVIEW)
         val inputNewerPreview: BackupPreviewResult = BackupPreviewResult.Ready(
             preview = TEST_BACKUP_PREVIEW.copy(railVersionCode = TEST_BACKUP_PREVIEW.railVersionCode + 1)

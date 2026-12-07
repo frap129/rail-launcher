@@ -13,13 +13,13 @@ transfer, so a user cannot keep a copy of their own, move a setup to a phone
 that does not share their Google account, or roll back a setup they broke.
 Epic rail-quf adds a user-initiated Backup file under Rail Settings > Advanced.
 
-The archive is the interface between the export and every restore path, so its
+The Backup file is the interface between the export and every restore path, so its
 layout, manifest, compatibility rules and swap need one record.
 
 ## Decision
 
 **Creating a Backup file.** Settings > Advanced has a Create backup row. Rail
-writes the archive to Downloads through `MediaStore.Downloads`, with no storage
+writes the Backup file to Downloads through `MediaStore.Downloads`, with no storage
 permission, named `rail-backup-yyyy-MM-dd-HHmmss.rlb` in the device's time zone.
 The Downloads entry stays `IS_PENDING` while Rail writes it and is deleted if
 writing fails, so a failed backup leaves no partial file. The write runs on
@@ -27,14 +27,14 @@ Rail's application scope, so closing Settings does not cancel it, and the
 result names the file Downloads stored after resolving any name collision.
 
 **Sharing a Backup file.** Settings > Advanced also has a Share backup row. It
-writes the same archive as Create backup and opens the system share sheet for
+writes the same Backup file as Create backup and opens the system share sheet for
 the Downloads entry, granting the chosen app read access to the entry's content
 URI. Rail opens the sheet only while Settings is resumed; a request that
 arrives when it is not is dropped and logged, so a share never opens later for
 an earlier tap. A share sheet that does not open shows a share failure in the
 same status row as a failed Create backup.
 
-**Archive layout.** A Backup file is a zip holding:
+**Backup file layout.** A Backup file is a zip holding:
 
 - `manifest.json`, written first.
 - `database/app-database`, a consistent copy of the `AppDatabase` taken with
@@ -45,7 +45,7 @@ same status row as a failed Create backup.
 
 The `icons/` and `fonts/` entries are always present, even when empty. The
 Last-known App list database is never included, because it is derived,
-rebuildable data excluded by ADR 0005. Saved themes join the archive when the
+rebuildable data excluded by ADR 0005. Saved themes join the Backup file when the
 Themes epic (rail-krg) adds them, and the wallpaper becomes an opt-in entry in
 rail-quf.9; neither changes this format version until it does.
 
@@ -53,8 +53,8 @@ rail-quf.9; neither changes this format version until it does.
 `rail_version_code`, `database_schema_version`, `created_at` as an ISO-8601
 instant, and the counts of Favorites, Folders and widgets. Rail reads the
 schema version and counts from the `VACUUM INTO` snapshot, so they always
-describe the archived database rather than a live one that changed mid-export.
-The format version changes only when an older Rail could not read the archive;
+describe the database copy rather than a live one that changed mid-export.
+The format version changes only when an older Rail could not read the Backup file;
 the schema version lets restore migrate the database copy with Room's own
 migrations.
 
@@ -65,7 +65,7 @@ confirming the preview replaces the current setup:
 - The file is validated again when Restore starts, because the picked document
   can change after its preview. The Manifest, entry names, entry sizes and
   schema version are all checked before anything is replaced. A newer format or
-  schema version, a path that escapes the archive, a truncated zip or an unknown
+  schema version, a path that escapes the Backup file, a truncated zip or an unknown
   entry is refused.
 - The database copy and the assets are staged in app-private temporary files.
   The staged database is opened with Room using `APP_DATABASE_MIGRATIONS` and

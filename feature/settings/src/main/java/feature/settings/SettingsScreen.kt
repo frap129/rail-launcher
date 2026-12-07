@@ -93,7 +93,7 @@ import compose.icons.fontawesomeicons.solid.HandPointer
 import compose.icons.fontawesomeicons.solid.Palette
 import compose.icons.fontawesomeicons.solid.Search
 import compose.icons.fontawesomeicons.solid.Th
-import core.data.backup.BackupArchive
+import core.data.backup.BackupFileFormat
 import core.data.backup.BackupPreview
 import core.data.backup.BackupPreviewResult
 import core.data.backup.BackupRejection
@@ -339,7 +339,7 @@ fun SettingsScreen(
                             onDefaultLauncherPromptChange = viewModel::setDefaultLauncherPromptEnabled,
                             onCreateBackup = viewModel::createBackup,
                             onShareBackup = viewModel::shareBackup,
-                            onRestoreBackup = { restoreBackupPicker.launch(BackupArchive.MIME_TYPES.toTypedArray()) },
+                            onRestoreBackup = { restoreBackupPicker.launch(BackupFileFormat.MIME_TYPES.toTypedArray()) },
                             onConfirmRestoreBackup = viewModel::restoreBackup,
                             onDismissBackupPreview = viewModel::dismissBackupPreview,
                             onReplayOnboarding = { navController.navigate(ONBOARDING_ROUTE) },
