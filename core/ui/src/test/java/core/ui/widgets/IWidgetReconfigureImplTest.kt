@@ -1,6 +1,5 @@
 package core.ui.widgets
 
-import app.cash.turbine.test
 import core.data.testing.appWidgetProviderInfo
 import core.data.testing.createWidgetAreaRepositoryMock
 import core.data.widgets.IWidgetAreaRepository
@@ -8,12 +7,11 @@ import core.data.widgets.PlacedWidget
 import core.data.widgets.WidgetAvailability
 import core.data.widgets.WidgetProvider
 import core.ui.R as CoreUiR
-import core.util.EventChannel
 import io.mockk.coVerify
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -25,19 +23,14 @@ class IWidgetReconfigureImplTest {
 
     @Test
     fun `clears a restored widget's needs-configuration mark after a successful configuration`() = runTest {
-        val inputEvents: EventChannel<WidgetEvent> = EventChannel()
         val inputWidget: PlacedWidget.AppWidget = appWidget(availability = WidgetAvailability.NeedsConfiguration)
         assertTrue(
-            widgetReconfigure.start(
-                widget = inputWidget,
-                info = appWidgetProviderInfo(needsConfiguration = true),
-                events = inputEvents
-            )
+            widgetReconfigure.start(widget = inputWidget, info = appWidgetProviderInfo(needsConfiguration = true))
         )
 
-        widgetReconfigure.onResult(ok = true, scope = backgroundScope, events = inputEvents)
-        runCurrent()
+        val actualEvent: WidgetEvent? = widgetReconfigure.onResult(ok = true)
 
+        assertNull(actualEvent)
         coVerify(exactly = 1) {
             mockRepository.setNeedsConfiguration(widgetId = RECONFIGURED_WIDGET_ID, needsConfiguration = false)
         }
@@ -45,63 +38,50 @@ class IWidgetReconfigureImplTest {
 
     @Test
     fun `reports a failed configuration and keeps the mark`() = runTest {
-        val inputEvents: EventChannel<WidgetEvent> = EventChannel()
         assertTrue(
             widgetReconfigure.start(
                 widget = appWidget(availability = WidgetAvailability.NeedsConfiguration),
-                info = appWidgetProviderInfo(needsConfiguration = true),
-                events = inputEvents
+                info = appWidgetProviderInfo(needsConfiguration = true)
             )
         )
 
-        inputEvents.flow.test {
-            widgetReconfigure.onResult(ok = false, scope = backgroundScope, events = inputEvents)
-            assertEquals(WidgetEvent.ShowMessage(message = CoreUiR.string.couldnt_open_widget_settings), awaitItem())
-            cancelAndIgnoreRemainingEvents()
-        }
+        val actualEvent: WidgetEvent? = widgetReconfigure.onResult(ok = false)
+
+        assertEquals(WidgetEvent.ShowMessage(message = CoreUiR.string.couldnt_open_widget_settings), actualEvent)
         coVerify(exactly = 0) { mockRepository.setNeedsConfiguration(any(), any()) }
     }
 
     @Test
     fun `never clears an available widget's configuration`() = runTest {
-        val inputEvents: EventChannel<WidgetEvent> = EventChannel()
         assertTrue(
             widgetReconfigure.start(
                 widget = appWidget(availability = WidgetAvailability.Available),
-                info = appWidgetProviderInfo(isReconfigurable = true),
-                events = inputEvents
+                info = appWidgetProviderInfo(isReconfigurable = true)
             )
         )
 
-        widgetReconfigure.onResult(ok = true, scope = backgroundScope, events = inputEvents)
-        runCurrent()
+        assertNull(widgetReconfigure.onResult(ok = true))
 
         coVerify(exactly = 0) { mockRepository.setNeedsConfiguration(any(), any()) }
     }
 
     @Test
     fun `rejects a widget that cannot be reconfigured`() = runTest {
-        val inputEvents: EventChannel<WidgetEvent> = EventChannel()
-
         assertFalse(
             widgetReconfigure.start(
                 widget = appWidget(availability = WidgetAvailability.ProfilePaused),
-                info = appWidgetProviderInfo(isReconfigurable = true),
-                events = inputEvents
+                info = appWidgetProviderInfo(isReconfigurable = true)
             )
         )
 
-        widgetReconfigure.onResult(ok = true, scope = backgroundScope, events = inputEvents)
-        runCurrent()
+        assertNull(widgetReconfigure.onResult(ok = true))
+
         coVerify(exactly = 0) { mockRepository.setNeedsConfiguration(any(), any()) }
     }
 
     @Test
     fun `ignores a result it did not start`() = runTest {
-        val inputEvents: EventChannel<WidgetEvent> = EventChannel()
-
-        widgetReconfigure.onResult(ok = false, scope = backgroundScope, events = inputEvents)
-        runCurrent()
+        assertNull(widgetReconfigure.onResult(ok = false))
 
         coVerify(exactly = 0) { mockRepository.setNeedsConfiguration(any(), any()) }
     }

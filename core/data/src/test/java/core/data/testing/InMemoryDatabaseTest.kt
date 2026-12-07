@@ -17,9 +17,9 @@ import core.data.room.dao.PackIconDao
 import core.data.room.dao.SettingsDao
 import core.data.room.dao.WidgetAreaDao
 import core.data.testing.finishPendingWork as finishAllPendingWork
-import core.data.widgets.IAddFlowPendingIds
-import core.data.widgets.IAddFlowPendingIdsImpl
 import core.data.widgets.IAppWidgetHostSource
+import core.data.widgets.IPendingAppWidgetIds
+import core.data.widgets.IPendingAppWidgetIdsImpl
 import core.data.widgets.IWidgetLifecycleReconcilerImpl
 import core.data.widgets.WidgetPlaceRecord
 import core.data.widgets.WidgetRecord
@@ -130,7 +130,7 @@ abstract class InMemoryDatabaseTest {
         host: IAppWidgetHostSource,
         dao: WidgetAreaDao = database.getWidgetAreaDao(),
         profileSource: IProfileSource = createProfileSourceMock(),
-        pendingIdStore: IAddFlowPendingIds = IAddFlowPendingIdsImpl(database.getPendingAppWidgetDao())
+        pendingIdStore: IPendingAppWidgetIds = IPendingAppWidgetIdsImpl(database.getPendingAppWidgetDao())
     ): IWidgetLifecycleReconcilerImpl = IWidgetLifecycleReconcilerImpl(
         dao = dao,
         host = host,

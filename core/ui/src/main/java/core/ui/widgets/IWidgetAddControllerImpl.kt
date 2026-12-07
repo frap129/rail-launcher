@@ -5,11 +5,12 @@ import core.data.widgets.AddAppWidget
 import core.data.widgets.AddedAppWidget
 import core.data.widgets.AppWidgetId
 import core.data.widgets.BindRequest
-import core.data.widgets.IAddFlowPendingIds
 import core.data.widgets.IAppWidgetHostSource
+import core.data.widgets.IPendingAppWidgetIds
 import core.data.widgets.IWidgetAreaRepository
 import core.data.widgets.InsertPosition
 import core.data.widgets.PlacedWidget
+import core.data.widgets.WidgetAvailability
 import core.data.widgets.WidgetPlace
 import core.data.widgets.WidgetProvider
 import core.data.widgets.WidgetProviderInfo
@@ -35,7 +36,7 @@ class IWidgetAddControllerImpl(
     private val appWidgetHost: IAppWidgetHostSource,
     private val homeEditState: HomeEditState,
     private val savedStateHandle: SavedStateHandle,
-    private val pendingIds: IAddFlowPendingIds
+    private val pendingIds: IPendingAppWidgetIds
 ) : IWidgetAddController {
     private val addFlow: MutableStateFlow<AddWidgetFlowState> = MutableStateFlow(AddWidgetFlowState.Idle)
     override val state: StateFlow<AddWidgetFlowState> = addFlow.asStateFlow()
@@ -122,209 +123,192 @@ class IWidgetAddControllerImpl(
             available.provider == provider.provider && available.profileSerial == provider.profileSerial
         }
         if (!isStillOffered) {
-            addFlow.value = AddWidgetFlowState.Idle
             eventChannel.send(WidgetEvent.ShowMessage(message = CoreUiR.string.couldnt_add_widget))
-            returnToSettingsIfRequested(origin = picking.origin)
+            finishAdd(origin = picking.origin)
             return null
         }
-        val id: AppWidgetId = appWidgetHost.allocateId()
-        val pending: PendingWidget = PendingWidget(
-            id = id,
+        val pending: PendingAddWidget = PendingAddWidget(
+            id = appWidgetHost.allocateId(),
             provider = provider.provider,
             profileSerial = provider.profileSerial,
             needsConfiguration = provider.needsConfiguration,
             defaultHeightDp = provider.minHeightDp,
             origin = picking.origin
         )
-        addFlow.value = AddWidgetFlowState.Binding(widget = pending)
-        persistPending(pending = pending, phase = PENDING_PHASE_BINDING)
-        if (addFlow.value != AddWidgetFlowState.Binding(widget = pending)) {
+        val flow: PendingFlow = AddPendingFlow(widget = pending)
+        val state: AddWidgetFlowState = flow.state()
+        addFlow.value = state
+        flow.persist(phase = PENDING_PHASE_BINDING)
+        if (addFlow.value != state) {
             return null
         }
-        val request: BindRequest = BindRequest(id = id, provider = provider.provider, profileSerial = provider.profileSerial)
-        if (appWidgetHost.bindIfAllowed(request = request)) {
-            return continueAfterBind(pending = pending)
+        if (bind(pending = pending)) {
+            return flow.onBound()
         }
-        eventChannel.send(WidgetEvent.LaunchBind(request = request))
         return null
     }
 
+    override fun canRebind(widget: PlacedWidget.AppWidget): Boolean = widget.availability == WidgetAvailability.NeedsBinding
+
     override suspend fun rebind(widget: PlacedWidget.AppWidget): Boolean {
-        if (addFlow.value != AddWidgetFlowState.Idle) {
+        if (!canRebind(widget = widget) || addFlow.value != AddWidgetFlowState.Idle) {
             return false
         }
-        val pending: PendingWidget = PendingWidget(
+        val pending: PendingRebindWidget = PendingRebindWidget(
             id = AppWidgetId(widget.appWidgetId),
             provider = widget.provider,
             profileSerial = widget.profileSerial,
             needsConfiguration = widget.needsConfiguration,
-            defaultHeightDp = widget.defaultHeightDp ?: 0,
-            origin = AddWidgetOrigin(insertAt = InsertPosition.End),
-            rebindWidgetId = widget.id
+            widgetId = widget.id
         )
-        addFlow.value = AddWidgetFlowState.Binding(widget = pending)
-        persistPending(pending = pending, phase = PENDING_PHASE_BINDING)
-        if (addFlow.value != AddWidgetFlowState.Binding(widget = pending)) {
+        val flow: PendingFlow = RebindPendingFlow(widget = pending)
+        val state: AddWidgetFlowState = flow.state()
+        addFlow.value = state
+        flow.persist(phase = PENDING_PHASE_BINDING)
+        if (addFlow.value != state) {
             return false
         }
-        val request: BindRequest = BindRequest(id = pending.id, provider = pending.provider, profileSerial = pending.profileSerial)
-        if (appWidgetHost.bindIfAllowed(request = request)) {
-            continueAfterBind(pending = pending)
-        } else {
-            eventChannel.send(WidgetEvent.LaunchBind(request = request))
+        if (bind(pending = pending)) {
+            flow.onBound()
         }
         return true
     }
 
     override suspend fun cancel() {
-        when (val state: AddWidgetFlowState = addFlow.value) {
+        val state: AddWidgetFlowState = addFlow.value
+        when (state) {
             AddWidgetFlowState.Idle -> Unit
-
-            is AddWidgetFlowState.ChoosingPlacement -> {
-                addFlow.value = AddWidgetFlowState.Idle
-                returnToSettingsIfRequested(origin = state.origin)
-            }
-
-            is AddWidgetFlowState.Picking -> {
-                addFlow.value = AddWidgetFlowState.Idle
-                returnToSettingsIfRequested(origin = state.origin)
-            }
-
-            is AddWidgetFlowState.Binding -> if (state.widget.rebindWidgetId != null) {
-                keepRebindPlaceholder()
-            } else {
-                cancelPending(pending = state.widget)
-            }
-
-            is AddWidgetFlowState.Configuring -> if (state.widget.rebindWidgetId != null) {
-                completeRebind(pending = state.widget, needsConfiguration = true)
-            } else {
-                cancelPending(pending = state.widget)
-            }
+            is AddWidgetFlowState.ChoosingPlacement -> finishAdd(origin = state.origin)
+            is AddWidgetFlowState.Picking -> finishAdd(origin = state.origin)
+            else -> pendingFlow(state = state)?.cancel()
         }
     }
 
-    override suspend fun onBindResult(granted: Boolean): Long? {
-        val binding: AddWidgetFlowState.Binding = addFlow.value as? AddWidgetFlowState.Binding ?: return null
-        if (binding.widget.rebindWidgetId != null) {
-            if (granted) {
-                continueAfterBind(pending = binding.widget)
-            } else {
-                keepRebindPlaceholder()
-            }
-            return null
-        }
-        return if (granted) {
-            continueAfterBind(pending = binding.widget)
-        } else {
-            failAdd(id = binding.widget.id, returnToSettings = binding.widget.origin.returnToSettings)
-            null
-        }
-    }
+    override suspend fun onBindResult(granted: Boolean): Long? = pendingFlow(state = addFlow.value)?.onBindResult(granted = granted)
 
-    override suspend fun onConfigureResult(ok: Boolean): Long? {
-        val configuring: AddWidgetFlowState.Configuring = addFlow.value as? AddWidgetFlowState.Configuring ?: return null
-        if (configuring.widget.rebindWidgetId != null) {
-            completeRebind(pending = configuring.widget, needsConfiguration = !ok)
-            return null
-        }
-        return if (ok) {
-            placeWidget(pending = configuring.widget)
-        } else {
-            failAdd(id = configuring.widget.id, returnToSettings = configuring.widget.origin.returnToSettings)
-            null
-        }
-    }
+    override suspend fun onConfigureResult(ok: Boolean): Long? = pendingFlow(state = addFlow.value)?.onConfigureResult(ok = ok)
 
     override suspend fun restore() {
-        val pendingId: Int = savedStateHandle.get<Int>(PENDING_APP_WIDGET_ID_KEY) ?: return
-        val rebindWidgetId: Long? = savedStateHandle.get<Long>(PENDING_REBIND_WIDGET_ID_KEY)
-        val providerKey: String? = savedStateHandle.get<String>(PENDING_PROVIDER_KEY)
-        val provider: WidgetProvider? = providerKey?.let(WidgetProvider::fromKey)
-        val profileSerial: Long? = savedStateHandle.get<Long>(PENDING_PROFILE_SERIAL_KEY)
+        if (savedStateHandle.get<Long>(PENDING_REBIND_WIDGET_ID_KEY) != null) {
+            restoreRebind()
+        } else {
+            restoreAdd()
+        }
+    }
+
+    /** The saved details both pending flow kinds read back after process recreation. */
+    private data class SavedPendingWidget(
+        val id: AppWidgetId,
+        val provider: WidgetProvider?,
+        val profileSerial: Long?,
+        val needsConfiguration: Boolean,
+        val isConfiguring: Boolean
+    )
+
+    private fun readSavedPendingWidget(): SavedPendingWidget? {
+        val pendingId: Int = savedStateHandle.get<Int>(PENDING_APP_WIDGET_ID_KEY) ?: return null
+        return SavedPendingWidget(
+            id = AppWidgetId(pendingId),
+            provider = savedStateHandle.get<String>(PENDING_PROVIDER_KEY)?.let(WidgetProvider::fromKey),
+            profileSerial = savedStateHandle.get<Long>(PENDING_PROFILE_SERIAL_KEY),
+            needsConfiguration = savedStateHandle.get<Boolean>(PENDING_NEEDS_CONFIGURATION_KEY) ?: false,
+            isConfiguring = savedStateHandle.get<String>(PENDING_PHASE_KEY) == PENDING_PHASE_CONFIGURING
+        )
+    }
+
+    /** Restores an interrupted add, placing its Widget once the system dialog answers. */
+    private suspend fun restoreAdd() {
+        val saved: SavedPendingWidget = readSavedPendingWidget() ?: return
+        val provider: WidgetProvider? = saved.provider
+        val profileSerial: Long? = saved.profileSerial
         if (provider == null || profileSerial == null) {
-            if (rebindWidgetId != null) {
-                addFlow.value = AddWidgetFlowState.Idle
-                clearPending(isRebind = true)
-            } else {
-                failAdd(
-                    id = AppWidgetId(pendingId),
-                    returnToSettings = savedStateHandle.get<Boolean>(PENDING_RETURN_TO_SETTINGS_KEY) ?: false
-                )
-            }
+            failAdd(
+                id = saved.id,
+                returnToSettings = savedStateHandle.get<Boolean>(PENDING_RETURN_TO_SETTINGS_KEY) ?: false
+            )
             return
         }
+        val pending: PendingAddWidget = PendingAddWidget(
+            id = saved.id,
+            provider = provider,
+            profileSerial = profileSerial,
+            needsConfiguration = saved.needsConfiguration,
+            defaultHeightDp = savedStateHandle.get<Int>(PENDING_DEFAULT_HEIGHT_KEY) ?: 0,
+            origin = AddWidgetOrigin(
+                insertAt = savedInsertAt(),
+                returnToSettings = savedStateHandle.get<Boolean>(PENDING_RETURN_TO_SETTINGS_KEY) ?: false,
+                ownerKey = savedStateHandle.get<String>(PENDING_OWNER_KEY)
+            )
+        )
+        addFlow.value = AddPendingFlow(widget = pending, isConfiguring = saved.isConfiguring).state()
+        pendingIds.set(setOf(pending.id))
+    }
+
+    /** Restores an interrupted rebind, keeping its reserved id until the row stores it. */
+    private fun restoreRebind() {
+        val saved: SavedPendingWidget = readSavedPendingWidget() ?: return
+        val widgetId: Long = savedStateHandle.get<Long>(PENDING_REBIND_WIDGET_ID_KEY) ?: return
+        val provider: WidgetProvider? = saved.provider
+        val profileSerial: Long? = saved.profileSerial
+        if (provider == null || profileSerial == null) {
+            keepRebindPlaceholder()
+            return
+        }
+        val pending: PendingRebindWidget = PendingRebindWidget(
+            id = saved.id,
+            provider = provider,
+            profileSerial = profileSerial,
+            needsConfiguration = saved.needsConfiguration,
+            widgetId = widgetId
+        )
+        addFlow.value = RebindPendingFlow(widget = pending, isConfiguring = saved.isConfiguring).state()
+    }
+
+    private fun savedInsertAt(): InsertPosition {
         val stackPlaceId: Long? = savedStateHandle.get<Long>(PENDING_INSERT_STACK_PLACE_ID_KEY)
         val belowPlaceId: Long? = savedStateHandle.get<Long>(PENDING_INSERT_BELOW_PLACE_ID_KEY)
-        val insertAt: InsertPosition = when {
+        return when {
             stackPlaceId != null -> InsertPosition.IntoStack(placeId = stackPlaceId)
             belowPlaceId != null -> InsertPosition.Below(placeId = belowPlaceId)
             else -> InsertPosition.End
         }
-        val pending: PendingWidget = PendingWidget(
-            id = AppWidgetId(pendingId),
-            provider = provider,
-            profileSerial = profileSerial,
-            needsConfiguration = savedStateHandle.get<Boolean>(PENDING_NEEDS_CONFIGURATION_KEY) ?: false,
-            defaultHeightDp = savedStateHandle.get<Int>(PENDING_DEFAULT_HEIGHT_KEY) ?: 0,
-            origin = AddWidgetOrigin(
-                insertAt = insertAt,
-                returnToSettings = savedStateHandle.get<Boolean>(PENDING_RETURN_TO_SETTINGS_KEY) ?: false,
-                ownerKey = savedStateHandle.get<String>(PENDING_OWNER_KEY)
-            ),
-            rebindWidgetId = rebindWidgetId
+    }
+
+    /**
+     * Asks the system to bind [pending]'s id. Returns false after raising the consent dialog,
+     * whose result comes back through [onBindResult].
+     */
+    private suspend fun bind(pending: PendingWidget): Boolean {
+        val request: BindRequest = BindRequest(
+            id = pending.id,
+            provider = pending.provider,
+            profileSerial = pending.profileSerial
         )
-        addFlow.value = if (savedStateHandle.get<String>(PENDING_PHASE_KEY) == PENDING_PHASE_CONFIGURING) {
-            AddWidgetFlowState.Configuring(widget = pending)
-        } else {
-            AddWidgetFlowState.Binding(widget = pending)
+        if (appWidgetHost.bindIfAllowed(request = request)) {
+            return true
         }
-        if (rebindWidgetId == null) {
-            pendingIds.set(setOf(pending.id))
-        }
-    }
-
-    private suspend fun continueAfterBind(pending: PendingWidget): Long? {
-        if (pending.needsConfiguration) {
-            return launchConfiguration(pending = pending)
-        }
-        if (pending.rebindWidgetId != null) {
-            completeRebind(pending = pending, needsConfiguration = false)
-            return null
-        }
-        return placeWidget(pending = pending)
-    }
-
-    private suspend fun launchConfiguration(pending: PendingWidget): Long? {
-        addFlow.value = AddWidgetFlowState.Configuring(widget = pending)
-        persistPending(pending = pending, phase = PENDING_PHASE_CONFIGURING)
-        if (addFlow.value != AddWidgetFlowState.Configuring(widget = pending)) {
-            return null
-        }
-        eventChannel.send(WidgetEvent.LaunchConfigure(id = pending.id))
-        return null
+        eventChannel.send(WidgetEvent.LaunchBind(request = request))
+        return false
     }
 
     /** Stores the id a restored Widget was rebound to and clears its needs-binding mark. */
-    private suspend fun completeRebind(pending: PendingWidget, needsConfiguration: Boolean) {
-        val widgetId: Long = pending.rebindWidgetId ?: return
+    private suspend fun completeRebind(pending: PendingRebindWidget, needsConfiguration: Boolean) {
         repository.bindRestoredWidget(
-            widgetId = widgetId,
+            widgetId = pending.widgetId,
             appWidgetId = pending.id.value,
             needsConfiguration = needsConfiguration
         )
-        addFlow.value = AddWidgetFlowState.Idle
-        clearPending(isRebind = true)
+        keepRebindPlaceholder()
     }
 
     /** Leaves a restored Widget's allocated id and placeholder for the user to allow binding again. */
-    private suspend fun keepRebindPlaceholder() {
+    private fun keepRebindPlaceholder() {
         addFlow.value = AddWidgetFlowState.Idle
-        clearPending(isRebind = true)
+        clearPending()
     }
 
     /** Places the Widget and returns the stack that grew, when it joined one. */
-    private suspend fun placeWidget(pending: PendingWidget): Long? {
+    private suspend fun placeWidget(pending: PendingAddWidget): Long? {
         val placed: Result<AddedAppWidget> = runCatching {
             repository.addAppWidget(
                 request = AddAppWidget(
@@ -342,8 +326,7 @@ class IWidgetAddControllerImpl(
             return null
         }
         val added: AddedAppWidget = placed.getOrThrow()
-        addFlow.value = AddWidgetFlowState.Idle
-        clearPending()
+        endAddFlow()
         if (!pending.origin.returnToSettings && pending.origin.ownerKey == null) {
             eventChannel.send(WidgetEvent.ScrollToPlace(placeId = added.placeId))
         }
@@ -351,11 +334,36 @@ class IWidgetAddControllerImpl(
         return (pending.origin.insertAt as? InsertPosition.IntoStack)?.placeId
     }
 
-    private suspend fun cancelPending(pending: PendingWidget) {
+    private suspend fun cancelAdd(pending: PendingAddWidget) {
         appWidgetHost.deleteId(id = pending.id)
+        endAddFlow()
+        returnToSettingsIfRequested(origin = pending.origin)
+    }
+
+    private suspend fun failAdd(widget: PendingAddWidget) {
+        failAdd(id = widget.id, returnToSettings = widget.origin.returnToSettings)
+    }
+
+    private suspend fun failAdd(id: AppWidgetId, returnToSettings: Boolean = false) {
+        appWidgetHost.deleteId(id = id)
+        endAddFlow()
+        eventChannel.send(WidgetEvent.ShowMessage(message = CoreUiR.string.couldnt_add_widget))
+        if (returnToSettings) {
+            eventChannel.send(WidgetEvent.ReturnToSettings)
+        }
+    }
+
+    /** Ends the add flow, freeing its pending id. */
+    private suspend fun endAddFlow() {
         addFlow.value = AddWidgetFlowState.Idle
         clearPending()
-        returnToSettingsIfRequested(origin = pending.origin)
+        pendingIds.set(emptySet())
+    }
+
+    /** Ends a flow that only returns to Settings, such as one still choosing where to place. */
+    private suspend fun finishAdd(origin: AddWidgetOrigin) {
+        addFlow.value = AddWidgetFlowState.Idle
+        returnToSettingsIfRequested(origin = origin)
     }
 
     private suspend fun returnToSettingsIfRequested(origin: AddWidgetOrigin) {
@@ -364,34 +372,31 @@ class IWidgetAddControllerImpl(
         }
     }
 
-    private suspend fun failAdd(id: AppWidgetId, returnToSettings: Boolean = false) {
-        appWidgetHost.deleteId(id = id)
-        addFlow.value = AddWidgetFlowState.Idle
-        clearPending()
-        eventChannel.send(WidgetEvent.ShowMessage(message = CoreUiR.string.couldnt_add_widget))
-        if (returnToSettings) {
-            eventChannel.send(WidgetEvent.ReturnToSettings)
-        }
-    }
-
-    private suspend fun persistPending(pending: PendingWidget, phase: String) {
+    private fun persistCommon(pending: PendingWidget, phase: String) {
         savedStateHandle[PENDING_APP_WIDGET_ID_KEY] = pending.id.value
         savedStateHandle[PENDING_PROVIDER_KEY] = pending.provider.key
         savedStateHandle[PENDING_PROFILE_SERIAL_KEY] = pending.profileSerial
         savedStateHandle[PENDING_NEEDS_CONFIGURATION_KEY] = pending.needsConfiguration
+        savedStateHandle[PENDING_PHASE_KEY] = phase
+    }
+
+    private suspend fun persistAdd(pending: PendingAddWidget, phase: String) {
+        persistCommon(pending = pending, phase = phase)
         savedStateHandle[PENDING_DEFAULT_HEIGHT_KEY] = pending.defaultHeightDp
         savedStateHandle[PENDING_INSERT_BELOW_PLACE_ID_KEY] = (pending.origin.insertAt as? InsertPosition.Below)?.placeId
         savedStateHandle[PENDING_INSERT_STACK_PLACE_ID_KEY] = (pending.origin.insertAt as? InsertPosition.IntoStack)?.placeId
         savedStateHandle[PENDING_RETURN_TO_SETTINGS_KEY] = pending.origin.returnToSettings
         savedStateHandle[PENDING_OWNER_KEY] = pending.origin.ownerKey
-        savedStateHandle[PENDING_REBIND_WIDGET_ID_KEY] = pending.rebindWidgetId
-        savedStateHandle[PENDING_PHASE_KEY] = phase
-        if (pending.rebindWidgetId == null) {
-            pendingIds.set(setOf(pending.id))
-        }
+        pendingIds.set(setOf(pending.id))
     }
 
-    private suspend fun clearPending(isRebind: Boolean = false) {
+    private fun persistRebind(pending: PendingRebindWidget, phase: String) {
+        persistCommon(pending = pending, phase = phase)
+        savedStateHandle[PENDING_REBIND_WIDGET_ID_KEY] = pending.widgetId
+    }
+
+    /** Forgets every detail of the pending flow; the caller decides what to do with its id. */
+    private fun clearPending() {
         savedStateHandle.remove<Int>(PENDING_APP_WIDGET_ID_KEY)
         savedStateHandle.remove<String>(PENDING_PROVIDER_KEY)
         savedStateHandle.remove<Long>(PENDING_PROFILE_SERIAL_KEY)
@@ -403,9 +408,119 @@ class IWidgetAddControllerImpl(
         savedStateHandle.remove<String>(PENDING_OWNER_KEY)
         savedStateHandle.remove<Long>(PENDING_REBIND_WIDGET_ID_KEY)
         savedStateHandle.remove<String>(PENDING_PHASE_KEY)
-        if (!isRebind) {
-            pendingIds.set(emptySet())
+    }
+
+    /** One pending App Widget flow, owning what an add and a rebind do differently. */
+    private abstract inner class PendingFlow(protected val isConfiguring: Boolean) {
+        abstract val widget: PendingWidget
+
+        abstract fun bindingState(): AddWidgetFlowState
+
+        abstract fun configuringState(): AddWidgetFlowState
+
+        abstract suspend fun persist(phase: String)
+
+        abstract suspend fun cancel()
+
+        abstract suspend fun onBindDenied()
+
+        abstract suspend fun onBoundSilently(): Long?
+
+        abstract suspend fun onConfigured(ok: Boolean): Long?
+
+        fun state(): AddWidgetFlowState = if (isConfiguring) configuringState() else bindingState()
+
+        /** Continues after the system binds the id, configuring it first when the provider needs it. */
+        suspend fun onBound(): Long? {
+            if (!widget.needsConfiguration) {
+                return onBoundSilently()
+            }
+            val state: AddWidgetFlowState = configuringState()
+            addFlow.value = state
+            persist(phase = PENDING_PHASE_CONFIGURING)
+            if (addFlow.value != state) {
+                return null
+            }
+            eventChannel.send(WidgetEvent.LaunchConfigure(id = widget.id))
+            return null
         }
+
+        suspend fun onBindResult(granted: Boolean): Long? {
+            if (isConfiguring) {
+                return null
+            }
+            if (!granted) {
+                onBindDenied()
+                return null
+            }
+            return onBound()
+        }
+
+        suspend fun onConfigureResult(ok: Boolean): Long? {
+            if (!isConfiguring) {
+                return null
+            }
+            return onConfigured(ok = ok)
+        }
+    }
+
+    private inner class AddPendingFlow(override val widget: PendingAddWidget, isConfiguring: Boolean = false) :
+        PendingFlow(isConfiguring = isConfiguring) {
+        override fun bindingState(): AddWidgetFlowState = AddWidgetFlowState.Binding(widget = widget)
+
+        override fun configuringState(): AddWidgetFlowState = AddWidgetFlowState.Configuring(widget = widget)
+
+        override suspend fun persist(phase: String) = persistAdd(pending = widget, phase = phase)
+
+        override suspend fun cancel() = cancelAdd(pending = widget)
+
+        override suspend fun onBindDenied() = failAdd(widget = widget)
+
+        override suspend fun onBoundSilently(): Long? = placeWidget(pending = widget)
+
+        override suspend fun onConfigured(ok: Boolean): Long? = if (ok) {
+            placeWidget(pending = widget)
+        } else {
+            failAdd(widget = widget)
+            null
+        }
+    }
+
+    private inner class RebindPendingFlow(override val widget: PendingRebindWidget, isConfiguring: Boolean = false) :
+        PendingFlow(isConfiguring = isConfiguring) {
+        override fun bindingState(): AddWidgetFlowState = AddWidgetFlowState.Rebinding(widget = widget)
+
+        override fun configuringState(): AddWidgetFlowState = AddWidgetFlowState.Reconfiguring(widget = widget)
+
+        override suspend fun persist(phase: String) = persistRebind(pending = widget, phase = phase)
+
+        override suspend fun cancel() {
+            if (isConfiguring) {
+                completeRebind(pending = widget, needsConfiguration = true)
+            } else {
+                keepRebindPlaceholder()
+            }
+        }
+
+        override suspend fun onBindDenied() = keepRebindPlaceholder()
+
+        override suspend fun onBoundSilently(): Long? {
+            completeRebind(pending = widget, needsConfiguration = false)
+            return null
+        }
+
+        override suspend fun onConfigured(ok: Boolean): Long? {
+            completeRebind(pending = widget, needsConfiguration = !ok)
+            return null
+        }
+    }
+
+    private fun pendingFlow(state: AddWidgetFlowState): PendingFlow? = when (state) {
+        is AddWidgetFlowState.Binding -> AddPendingFlow(widget = state.widget)
+        is AddWidgetFlowState.Configuring -> AddPendingFlow(widget = state.widget, isConfiguring = true)
+        is AddWidgetFlowState.Rebinding -> RebindPendingFlow(widget = state.widget)
+        is AddWidgetFlowState.Reconfiguring -> RebindPendingFlow(widget = state.widget, isConfiguring = true)
+        else -> null
     }
 
     private fun pickerGroups(providers: List<WidgetProviderInfo>, query: String, origin: AddWidgetOrigin): List<PickerGroup> {

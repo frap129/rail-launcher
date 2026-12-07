@@ -6,38 +6,32 @@ import core.data.widgets.WidgetAvailability
 import core.data.widgets.WidgetProviderInfo
 import core.data.widgets.canReconfigure
 import core.ui.R as CoreUiR
-import core.util.EventChannel
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 
-/** Tracks each Widget host's configuration activity and clears a restored Widget's mark once it succeeds. */
+/** Tracks the one Widget configuration activity Rail opens and clears a restored Widget's mark once it succeeds. */
 class IWidgetReconfigureImpl(private val repository: IWidgetAreaRepository) : IWidgetReconfigure {
-    private val pendingWidgetIds: MutableMap<EventChannel<WidgetEvent>, Long?> = mutableMapOf()
+    private data class PendingReconfigure(val widgetId: Long?)
 
-    override fun start(widget: PlacedWidget.AppWidget, info: WidgetProviderInfo?, events: EventChannel<WidgetEvent>): Boolean {
+    private var pending: PendingReconfigure? = null
+
+    override fun start(widget: PlacedWidget.AppWidget, info: WidgetProviderInfo?): Boolean {
         if (!canReconfigure(widget = widget, info = info)) {
             return false
         }
-        pendingWidgetIds[events] = widget.id.takeIf { widget.availability == WidgetAvailability.NeedsConfiguration }
+        pending = PendingReconfigure(
+            widgetId = widget.id.takeIf { widget.availability == WidgetAvailability.NeedsConfiguration }
+        )
         return true
     }
 
-    override fun onResult(ok: Boolean, scope: CoroutineScope, events: EventChannel<WidgetEvent>) {
-        if (!pendingWidgetIds.containsKey(events)) {
-            return
-        }
-        val widgetId: Long? = pendingWidgetIds.remove(events)
+    override suspend fun onResult(ok: Boolean): WidgetEvent? {
+        val result: PendingReconfigure = pending ?: return null
+        pending = null
         if (!ok) {
-            scope.launch {
-                events.send(WidgetEvent.ShowMessage(message = CoreUiR.string.couldnt_open_widget_settings))
-            }
-            return
+            return WidgetEvent.ShowMessage(message = CoreUiR.string.couldnt_open_widget_settings)
         }
-        if (widgetId == null) {
-            return
-        }
-        scope.launch {
+        result.widgetId?.let { widgetId ->
             repository.setNeedsConfiguration(widgetId = widgetId, needsConfiguration = false)
         }
+        return null
     }
 }

@@ -128,6 +128,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1861,7 +1862,7 @@ class WidgetAreaViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
         verify(exactly = 0) { mockHost.deleteId(any()) }
-        verify(exactly = 1) { mockWidgetReconfigure.start(widget = any(), info = any(), events = any()) }
+        verify(exactly = 1) { mockWidgetReconfigure.start(widget = any(), info = any()) }
     }
 
     @Test
@@ -1883,9 +1884,34 @@ class WidgetAreaViewModelTest {
 
         viewModel.onReconfigureResult(ok = false)
 
-        verify(exactly = 1) { mockWidgetReconfigure.onResult(ok = false, scope = any(), events = any()) }
+        runCurrent()
+        coVerify(exactly = 1) { mockWidgetReconfigure.onResult(ok = false) }
         assertEquals(2, mockRepository.places.first().size)
         coVerify(exactly = 0) { mockRepository.addAppWidget(any()) }
+    }
+
+    @Test
+    fun `reports a failed reconfigure message to its events`() = runTest {
+        val mockRepository: IWidgetAreaRepository = createWidgetAreaRepositoryMock(
+            places = listOf(headerPlace, appWidgetPlace(placeId = 2L, widgetId = 2L))
+        )
+        val mockWidgetReconfigure: IWidgetReconfigure = createWidgetReconfigureMock(
+            resultEvent = WidgetEvent.ShowMessage(message = CoreUiR.string.couldnt_open_widget_settings)
+        )
+        val viewModel: WidgetAreaViewModel = createViewModel(
+            mockRepository = mockRepository,
+            mockWidgetReconfigure = mockWidgetReconfigure
+        )
+
+        viewModel.events.test {
+            viewModel.onReconfigureResult(ok = false)
+
+            assertEquals(
+                WidgetEvent.ShowMessage(message = CoreUiR.string.couldnt_open_widget_settings),
+                awaitItem()
+            )
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     @Test
@@ -1907,7 +1933,8 @@ class WidgetAreaViewModelTest {
 
         viewModel.onReconfigureResult(ok = true)
 
-        verify(exactly = 1) { mockWidgetReconfigure.onResult(ok = true, scope = any(), events = any()) }
+        runCurrent()
+        coVerify(exactly = 1) { mockWidgetReconfigure.onResult(ok = true) }
     }
 
     @Test

@@ -34,17 +34,32 @@ sealed interface AddWidgetTarget {
     data object Empty : AddWidgetTarget
 }
 
-/** The allocated id and destination of an App Widget in the add flow. */
-data class PendingWidget(
-    val id: AppWidgetId,
-    val provider: WidgetProvider,
-    val profileSerial: Long,
-    val needsConfiguration: Boolean,
+/** The allocated id and provider of an App Widget the add flow is binding. */
+sealed interface PendingWidget {
+    val id: AppWidgetId
+    val provider: WidgetProvider
+    val profileSerial: Long
+    val needsConfiguration: Boolean
+}
+
+/** A new App Widget being added to a place. */
+data class PendingAddWidget(
+    override val id: AppWidgetId,
+    override val provider: WidgetProvider,
+    override val profileSerial: Long,
+    override val needsConfiguration: Boolean,
     val defaultHeightDp: Int,
-    val origin: AddWidgetOrigin,
-    /** The restored Widget row this flow rebinds, or null for a new App Widget. */
-    val rebindWidgetId: Long? = null
-)
+    val origin: AddWidgetOrigin
+) : PendingWidget
+
+/** A restored Widget being rebound to a fresh id. */
+data class PendingRebindWidget(
+    override val id: AppWidgetId,
+    override val provider: WidgetProvider,
+    override val profileSerial: Long,
+    override val needsConfiguration: Boolean,
+    val widgetId: Long
+) : PendingWidget
 
 /** One app's App Widget providers in the picker. */
 data class PickerGroup(
@@ -65,9 +80,17 @@ sealed interface AddWidgetFlowState {
 
     data class Picking(val origin: AddWidgetOrigin, val query: String, val groups: List<PickerGroup>) : AddWidgetFlowState
 
-    data class Binding(val widget: PendingWidget) : AddWidgetFlowState
+    /** The add flow is waiting for the system bind dialog. */
+    data class Binding(val widget: PendingAddWidget) : AddWidgetFlowState
 
-    data class Configuring(val widget: PendingWidget) : AddWidgetFlowState
+    /** The add flow is waiting for the provider's configuration activity. */
+    data class Configuring(val widget: PendingAddWidget) : AddWidgetFlowState
+
+    /** A restored Widget is waiting for the system bind dialog. */
+    data class Rebinding(val widget: PendingRebindWidget) : AddWidgetFlowState
+
+    /** A restored Widget is waiting for the provider's configuration activity. */
+    data class Reconfiguring(val widget: PendingRebindWidget) : AddWidgetFlowState
 }
 
 /** Owns the App Widget add flow: pick, bind, configure, place and restore. */
@@ -96,9 +119,13 @@ interface IWidgetAddController {
 
     /**
      * Binds the id stored on a restored [widget], asking the system for bind consent through
-     * the same flow as an add, then configuring it if it needs it. False when another flow runs.
+     * the same flow as an add, then configuring it if it needs it. False when [widget] does not
+     * need binding or another flow runs.
      */
     suspend fun rebind(widget: PlacedWidget.AppWidget): Boolean
+
+    /** Whether [widget] is a restored Widget whose stored id still needs binding. */
+    fun canRebind(widget: PlacedWidget.AppWidget): Boolean
 
     suspend fun cancel()
 
@@ -108,6 +135,6 @@ interface IWidgetAddController {
     /** Completes the provider configuration; returns the stack that grew when it is placed. */
     suspend fun onConfigureResult(ok: Boolean): Long?
 
-    /** Restores an add flow interrupted by process recreation. */
+    /** Restores a pending add or rebind interrupted by process recreation. */
     suspend fun restore()
 }

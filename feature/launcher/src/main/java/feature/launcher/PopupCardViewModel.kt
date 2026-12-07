@@ -42,7 +42,6 @@ import core.data.widgets.IWidgetSettingsRepository
 import core.data.widgets.InsertPosition
 import core.data.widgets.PlacedWidget
 import core.data.widgets.ResizeBounds
-import core.data.widgets.WidgetAvailability
 import core.data.widgets.WidgetPageSettler
 import core.data.widgets.WidgetPlace
 import core.data.widgets.WidgetProviderInfo
@@ -77,6 +76,8 @@ import core.ui.widgets.WidgetSizeReport
 import core.ui.widgets.appWidgetMenuCapabilities
 import core.ui.widgets.finishResizeAndReport
 import core.ui.widgets.removeWidgetAndReport
+import core.ui.widgets.reportReconfigureResult
+import core.ui.widgets.startForWidget
 import core.ui.widgets.startWidgetWiring
 import core.ui.widgets.toAppWidgetModel
 import core.ui.widgets.toWidgetEvent
@@ -671,22 +672,22 @@ class PopupCardViewModel(
     internal fun reconfigureWidget() {
         val page: PopupWidgetPage = widgetPageForMenu() ?: return
         val widget: PlacedWidget.AppWidget = findAppWidget(widgetId = page.widgetId) ?: return
-        val info: WidgetProviderInfo? = appWidgetHost.providerInfoFor(widget = widget)
-        if (!widgetReconfigure.start(widget = widget, info = info, events = widgetEvents)) {
+        if (!widgetReconfigure.startForWidget(widget = widget, appWidgetHost = appWidgetHost)) {
             return
         }
         menuTarget.value = null
         viewModelScope.launch {
-            widgetEvents.send(WidgetEvent.LaunchReconfigure(id = AppWidgetId(page.appWidgetId)))
+            widgetEvents.send(WidgetEvent.LaunchReconfigure(id = AppWidgetId(widget.appWidgetId)))
         }
     }
 
-    private fun onReconfigureResult(ok: Boolean) = widgetReconfigure.onResult(ok = ok, scope = viewModelScope, events = widgetEvents)
+    private fun onReconfigureResult(ok: Boolean) =
+        widgetReconfigure.reportReconfigureResult(ok = ok, scope = viewModelScope, events = widgetEvents)
 
     /** Starts allowing bind consent for a restored Widget that could not bind at startup. */
     internal fun bindRestoredWidget(widgetId: Long) {
         val widget: PlacedWidget.AppWidget = findAppWidget(widgetId = widgetId) ?: return
-        if (widget.availability != WidgetAvailability.NeedsBinding) {
+        if (!addFlowController.canRebind(widget = widget)) {
             return
         }
         menuTarget.value = null
