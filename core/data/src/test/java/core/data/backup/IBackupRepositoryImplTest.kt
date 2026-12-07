@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.room.RoomDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
 import app.cash.turbine.test
 import core.data.favorites.FavoriteRecord
 import core.data.folders.FolderRecord
@@ -21,6 +22,7 @@ import core.data.prefs.LaunchableCustomization
 import core.data.prefs.Settings
 import core.data.room.APP_DATABASE_MIGRATIONS
 import core.data.room.AppDatabase
+import core.data.room.BooleanColumnDefault
 import core.data.room.LastKnownAppDatabase
 import core.data.room.buildAppDatabase
 import core.data.shortcuts.StandaloneShortcutRecord
@@ -72,6 +74,7 @@ import org.robolectric.RuntimeEnvironment
 private const val INPUT_FAVORITE_KEY: String = "com.example.app/.MainActivity_UserHandle{0}"
 private const val INPUT_FOLDER_ID: Long = 1L
 private const val INPUT_FAVORITE_POSITION: Int = 0
+private const val INPUT_POPUP_SHORTCUT_POSITION: Int = INPUT_FAVORITE_POSITION + 1
 private const val INPUT_WIDGET_PLACE_POSITION: Int = 0
 private const val INPUT_WIDGET_PAGE_POSITION: Int = 0
 private const val INPUT_FONT_TEMP_FILE_NAME: String = TEST_FONT_FILE_NAME + FONT_TEMP_FILE_SUFFIX
@@ -85,6 +88,7 @@ private const val INPUT_DATABASE_CONTENT: String = "database"
 private const val INPUT_LAST_KNOWN_CONTENT: String = "last known apps"
 private const val INPUT_POPUP_ITEM_KEY: String = "com.example.shortcut/.Action"
 private const val INPUT_STANDALONE_SHORTCUT_KEY: String = "shortcut:com.example.shortcut:action:UserHandle{0}"
+private const val INPUT_STANDALONE_SHORTCUT_ADDED_AT: Long = 1L
 private const val INPUT_POPUP_SHORTCUT_KEY: String = "shortcut:com.example.popup:action:UserHandle{0}"
 private const val INPUT_HIDDEN_SHORTCUT_ID: String = "com.example.shortcut/.Action"
 private const val INPUT_WIDGET_PROVIDER: String = "com.example.widget/.Provider"
@@ -96,6 +100,9 @@ private const val INPUT_PROFILE_SERIAL: Long = 0L
 private const val INPUT_WIDGET_PLACE_ID: Long = 1L
 private const val INPUT_WIDGET_ID: Long = 1L
 private const val INPUT_OLD_SCHEMA_DATABASE_NAME: String = "restore-old-schema"
+
+/** v0.1.0-alpha.1, the oldest published release, shipped AppDatabase schema 24. */
+private const val INPUT_OLDEST_RELEASE_SCHEMA_VERSION: Int = 24
 private const val INPUT_REQUESTED_FILE_NAME: String = "rail-backup-2026-12-04-164712" + BackupFileFormat.FILE_EXTENSION
 private const val INPUT_STORED_FILE_NAME: String = "rail-backup-2026-12-04-164712 (1)" + BackupFileFormat.FILE_EXTENSION
 private const val TEST_SNAPSHOT_FILE_NAME: String = "test-backup-snapshot.db"
@@ -115,6 +122,22 @@ private const val CENTRAL_DIRECTORY_UNCOMPRESSED_SIZE_FIELD: Int = 24
 private val INPUT_RAIL_VERSION_CODE: Long = TEST_BACKUP_PREVIEW.railVersionCode
 private val INPUT_CREATED_AT: Instant = TEST_BACKUP_PREVIEW.createdAt
 private val INPUT_SETTINGS: Settings = Settings(showRail = false)
+private val INPUT_POPUP_ITEMS: List<PopupItemRecord> = listOf(
+    PopupItemRecord(ownerKey = INPUT_FAVORITE_KEY, itemKey = INPUT_POPUP_ITEM_KEY, position = INPUT_FAVORITE_POSITION),
+    PopupItemRecord(ownerKey = INPUT_FAVORITE_KEY, itemKey = INPUT_POPUP_SHORTCUT_KEY, position = INPUT_POPUP_SHORTCUT_POSITION)
+)
+private val INPUT_WIDGET_PLACE: WidgetPlaceRecord = WidgetPlaceRecord(
+    id = INPUT_WIDGET_PLACE_ID,
+    position = INPUT_WIDGET_PLACE_POSITION,
+    heightDp = INPUT_WIDGET_HEIGHT_DP
+)
+private val INPUT_RESTORED_WIDGET: WidgetRecord = WidgetRecord(
+    id = INPUT_WIDGET_ID,
+    placeId = INPUT_WIDGET_PLACE_ID,
+    pagePosition = INPUT_WIDGET_PAGE_POSITION,
+    kind = WidgetKind.APP_WIDGET,
+    provider = INPUT_WIDGET_PROVIDER
+)
 private val INPUT_OLDEST_RESTORABLE_SCHEMA_VERSION: Int = APP_DATABASE_MIGRATIONS.minOf { migration -> migration.startVersion }
 private val INPUT_TOO_OLD_SCHEMA_VERSION: Int = INPUT_OLDEST_RESTORABLE_SCHEMA_VERSION - 1
 
@@ -690,34 +713,10 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
                 expectedSettings = INPUT_SETTINGS.copy(onboardingCompleted = true)
             )
             assertEquals(
-                listOf(
-                    PopupItemRecord(ownerKey = INPUT_FAVORITE_KEY, itemKey = INPUT_POPUP_ITEM_KEY, position = INPUT_FAVORITE_POSITION),
-                    PopupItemRecord(
-                        ownerKey = INPUT_FAVORITE_KEY,
-                        itemKey = INPUT_POPUP_SHORTCUT_KEY,
-                        position =
-                        INPUT_FAVORITE_POSITION + 1
-                    )
-                ),
-                actualRestoredDatabase.getPopupDao().getAllItems()
-            )
-            assertEquals(
-                listOf(PopupHiddenShortcut(ownerKey = INPUT_FAVORITE_KEY, shortcutId = INPUT_HIDDEN_SHORTCUT_ID)),
-                actualRestoredDatabase.getPopupDao().observeAllHiddenShortcuts().first()
-            )
-            assertEquals(PopupSettingsRecord(notificationsEnabled = true), actualRestoredDatabase.getPopupDao().observeSettings().first())
-            assertEquals(
                 listOf(LaunchableCustomization(key = INPUT_FAVORITE_KEY, name = INPUT_CUSTOM_NAME)),
                 actualRestoredDatabase.getLaunchableCustomizationDao().observeAll().first()
             )
-            assertEquals(
-                listOf(StandaloneShortcutRecord(key = INPUT_STANDALONE_SHORTCUT_KEY, addedAt = 1L)),
-                actualRestoredDatabase.getStandaloneShortcutDao().getAll()
-            )
-            assertEquals(
-                listOf(INPUT_POPUP_SHORTCUT_KEY, INPUT_STANDALONE_SHORTCUT_KEY).sorted(),
-                actualRestoredDatabase.getShortcutPlaceholderMarkDao().observeKeys().first()
-            )
+            actualRestoredDatabase.assertRestoredPopupRows()
             assertTrue(actualRestoredDatabase.getPendingAppWidgetDao().getIds().isEmpty())
         } finally {
             actualRestoredDatabase.close()
@@ -783,62 +782,19 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
-    fun `restores a Backup file from an older schema and marks onboarding complete`() = databaseTest {
-        val currentSchemaVersion: Int = database.openHelper.readableDatabase.version
-        val olderSchemaVersion: Int = currentSchemaVersion - 1
-        createAppDatabaseFromSchema(context = context, name = INPUT_OLD_SCHEMA_DATABASE_NAME, version = olderSchemaVersion) { db ->
-            db.execSQL("INSERT INTO ${Settings.TABLE_NAME} (id, icon_pack) VALUES (0, '$INPUT_SETTING_ICON_PACK')")
-            db.execSQL(
-                "INSERT INTO ${FavoriteRecord.TABLE_NAME} (key, position) VALUES ('$INPUT_FAVORITE_KEY', $INPUT_FAVORITE_POSITION)"
-            )
-            db.execSQL(
-                "INSERT INTO ${StandaloneShortcutRecord.TABLE_NAME} (key, added_at) VALUES ('$INPUT_STANDALONE_SHORTCUT_KEY', 1)"
-            )
-            db.execSQL(
-                "INSERT INTO ${PopupItemRecord.TABLE_NAME} (owner_key, item_key, position) " +
-                    "VALUES ('$INPUT_FAVORITE_KEY', '$INPUT_POPUP_SHORTCUT_KEY', $INPUT_FAVORITE_POSITION)"
-            )
+    fun `restores a Backup file from the oldest release schema`() = databaseTest {
+        restoreOldSchemaBackup(schemaVersion = INPUT_OLDEST_RELEASE_SCHEMA_VERSION) {
+            assertOldSchemaRestore(expectedOnboardingCompleted = null)
         }
-        val inputOlderDatabaseBytes: ByteArray = context.getDatabasePath(INPUT_OLD_SCHEMA_DATABASE_NAME).readBytes()
-        context.deleteDatabase(INPUT_OLD_SCHEMA_DATABASE_NAME)
-        val inputLastKnownFile: File = seedLastKnownAppList()
-        stubBackupFile(
-            bytes = createBackupFile(
-                manifest = createManifest(schemaVersion = olderSchemaVersion).toJson(),
-                databaseContent = inputOlderDatabaseBytes
-            )
-        )
-        val liveDatabase: AppDatabase = openLiveDatabase()
-        val actualRepository: IBackupRepositoryImpl = createRepository(
-            restoreSwapper = createSwapper(database = liveDatabase)
-        )
+    }
 
-        actualRepository.restoreBackup(uri = inputBackupUri)
-        finishPendingWork()
+    @Test
+    fun `restores a Backup file from the previous schema and marks onboarding complete`() = databaseTest {
+        val previousSchemaVersion: Int = database.openHelper.readableDatabase.version - 1
 
-        assertEquals(BackupRestoreState.Restored, actualRepository.restoreState.value)
-        val actualRestoredDatabase: AppDatabase = openRestoredDatabase()
-        try {
-            assertEquals(currentSchemaVersion, actualRestoredDatabase.openHelper.readableDatabase.version)
-            assertEquals(
-                INPUT_SETTING_ICON_PACK,
-                actualRestoredDatabase.getSettingsDao().getRow()?.iconPack
-            )
-            assertEquals(true, actualRestoredDatabase.getSettingsDao().getRow()?.onboardingCompleted)
-            assertEquals(
-                listOf(FavoriteRecord(key = INPUT_FAVORITE_KEY, position = INPUT_FAVORITE_POSITION)),
-                actualRestoredDatabase.favoriteRecords()
-            )
-            assertEquals(
-                listOf(INPUT_POPUP_SHORTCUT_KEY, INPUT_STANDALONE_SHORTCUT_KEY).sorted(),
-                actualRestoredDatabase.getShortcutPlaceholderMarkDao().observeKeys().first()
-            )
-        } finally {
-            actualRestoredDatabase.close()
-            context.deleteDatabase(AppDatabase.DATABASE_NAME)
+        restoreOldSchemaBackup(schemaVersion = previousSchemaVersion) {
+            assertOldSchemaRestore(expectedOnboardingCompleted = true)
         }
-        assertEquals(INPUT_LAST_KNOWN_CONTENT, inputLastKnownFile.readText())
-        inputLastKnownFile.delete()
     }
 
     @Test
@@ -1244,10 +1200,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     private suspend fun seedRestoredSetup() {
         seedFavorite(key = INPUT_FAVORITE_KEY, position = INPUT_FAVORITE_POSITION)
         database.getFolderDao().insert(FolderRecord(id = INPUT_FOLDER_ID))
-        database.getPopupDao().appendItems(
-            ownerKey = INPUT_FAVORITE_KEY,
-            itemKeys = listOf(INPUT_POPUP_ITEM_KEY, INPUT_POPUP_SHORTCUT_KEY)
-        )
+        database.getPopupDao().insertItems(INPUT_POPUP_ITEMS)
         database.getPopupDao().setShortcutHidden(
             ownerKey = INPUT_FAVORITE_KEY,
             shortcutId = INPUT_HIDDEN_SHORTCUT_ID,
@@ -1256,15 +1209,9 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         database.getPopupDao().upsertSettings(PopupSettingsRecord(notificationsEnabled = true))
         database.getLaunchableCustomizationDao().setName(key = INPUT_FAVORITE_KEY, name = INPUT_CUSTOM_NAME)
         database.getStandaloneShortcutDao().insert(
-            StandaloneShortcutRecord(key = INPUT_STANDALONE_SHORTCUT_KEY, addedAt = 1L)
+            StandaloneShortcutRecord(key = INPUT_STANDALONE_SHORTCUT_KEY, addedAt = INPUT_STANDALONE_SHORTCUT_ADDED_AT)
         )
-        database.getWidgetAreaDao().insertPlace(
-            WidgetPlaceRecord(
-                id = INPUT_WIDGET_PLACE_ID,
-                position = INPUT_WIDGET_PLACE_POSITION,
-                heightDp = INPUT_WIDGET_HEIGHT_DP
-            )
-        )
+        database.getWidgetAreaDao().insertPlace(INPUT_WIDGET_PLACE)
         database.getWidgetAreaDao().insertWidget(
             WidgetRecord(
                 id = INPUT_WIDGET_ID,
@@ -1360,14 +1307,11 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         ),
         expectedSettings: Settings = INPUT_SETTINGS
     ) {
-        assertEquals(
-            listOf(FavoriteRecord(key = INPUT_FAVORITE_KEY, position = INPUT_FAVORITE_POSITION)),
-            storedDatabase.favoriteRecords()
+        storedDatabase.assertStoredRows(
+            expectedPlaces = expectedPlaces,
+            expectedWidgets = expectedWidgets,
+            expectedSettings = expectedSettings
         )
-        assertEquals(listOf(FolderRecord(id = INPUT_FOLDER_ID)), storedDatabase.getFolderDao().observeAll().first())
-        assertEquals(expectedPlaces, storedDatabase.getWidgetAreaDao().observePlaces().first())
-        assertEquals(expectedWidgets, storedDatabase.getWidgetAreaDao().observeWidgets().first())
-        assertEquals(expectedSettings, storedDatabase.getSettingsDao().getRow())
         assertEquals(
             INPUT_ICON_CONTENT,
             File(BackupAssetDirectory.ICONS.liveDirectory(context), TEST_ICON_FILE_NAME).readText()
@@ -1375,6 +1319,127 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         assertEquals(
             INPUT_FONT_CONTENT,
             File(privateFontDirectory(context = context), TEST_FONT_FILE_NAME).readText()
+        )
+    }
+
+    /**
+     * Asserts the Favorites, Folders, Widget Area rows and Settings [this] database holds.
+     * [expectedOnboardingCompleted] is checked apart from the row: only a Restore from a schema
+     * that already stores it can tell the Restore's own update apart, so it is null for an older fixture.
+     */
+    private suspend fun AppDatabase.assertStoredRows(
+        expectedPlaces: List<WidgetPlaceRecord>,
+        expectedWidgets: List<WidgetRecord>,
+        expectedSettings: Settings,
+        expectedOnboardingCompleted: Boolean? = expectedSettings.onboardingCompleted
+    ) {
+        assertEquals(
+            listOf(FavoriteRecord(key = INPUT_FAVORITE_KEY, position = INPUT_FAVORITE_POSITION)),
+            favoriteRecords()
+        )
+        assertEquals(listOf(FolderRecord(id = INPUT_FOLDER_ID)), getFolderDao().observeAll().first())
+        assertEquals(expectedPlaces, getWidgetAreaDao().observePlaces().first())
+        assertEquals(expectedWidgets, getWidgetAreaDao().observeWidgets().first())
+        val actualSettings: Settings? = getSettingsDao().getRow()
+        assertEquals(expectedSettings.copy(onboardingCompleted = false), actualSettings?.copy(onboardingCompleted = false))
+        expectedOnboardingCompleted?.let { expected -> assertEquals(expected, actualSettings?.onboardingCompleted) }
+    }
+
+    /** Restores a Backup file made at [schemaVersion] from the shared old-schema fixture, then runs [assertRestored]. */
+    private suspend fun TestScope.restoreOldSchemaBackup(schemaVersion: Int, assertRestored: suspend AppDatabase.() -> Unit) {
+        createAppDatabaseFromSchema(context = context, name = INPUT_OLD_SCHEMA_DATABASE_NAME, version = schemaVersion) { db ->
+            db.seedOldSchemaFixture()
+        }
+        val inputOlderDatabaseBytes: ByteArray = context.getDatabasePath(INPUT_OLD_SCHEMA_DATABASE_NAME).readBytes()
+        context.deleteDatabase(INPUT_OLD_SCHEMA_DATABASE_NAME)
+        val inputLastKnownFile: File = seedLastKnownAppList()
+        stubBackupFile(
+            bytes = createBackupFile(
+                manifest = createManifest(schemaVersion = schemaVersion).toJson(),
+                databaseContent = inputOlderDatabaseBytes
+            )
+        )
+        val liveDatabase: AppDatabase = openLiveDatabase()
+        val actualRepository: IBackupRepositoryImpl = createRepository(
+            restoreSwapper = createSwapper(database = liveDatabase)
+        )
+
+        actualRepository.restoreBackup(uri = inputBackupUri)
+        finishPendingWork()
+
+        assertEquals(BackupRestoreState.Restored, actualRepository.restoreState.value)
+        val actualRestoredDatabase: AppDatabase = openRestoredDatabase()
+        try {
+            assertEquals(database.openHelper.readableDatabase.version, actualRestoredDatabase.openHelper.readableDatabase.version)
+            actualRestoredDatabase.assertRestored()
+        } finally {
+            actualRestoredDatabase.close()
+            context.deleteDatabase(AppDatabase.DATABASE_NAME)
+        }
+        assertEquals(INPUT_LAST_KNOWN_CONTENT, inputLastKnownFile.readText())
+        inputLastKnownFile.delete()
+    }
+
+    /** Seeds every kind the old-schema Restore fixtures hold, in the columns schema 24 already has. */
+    private fun SupportSQLiteDatabase.seedOldSchemaFixture() {
+        execSQL(
+            "INSERT INTO ${Settings.TABLE_NAME} (id, icon_pack, search_suggestions) " +
+                "VALUES (0, '$INPUT_SETTING_ICON_PACK', ${BooleanColumnDefault.FALSE})"
+        )
+        execSQL("INSERT INTO ${FavoriteRecord.TABLE_NAME} (key, position) VALUES ('$INPUT_FAVORITE_KEY', $INPUT_FAVORITE_POSITION)")
+        execSQL("INSERT INTO ${FolderRecord.TABLE_NAME} (id) VALUES ($INPUT_FOLDER_ID)")
+        INPUT_POPUP_ITEMS.forEach { item ->
+            execSQL(
+                "INSERT INTO ${PopupItemRecord.TABLE_NAME} (owner_key, item_key, position) " +
+                    "VALUES ('${item.ownerKey}', '${item.itemKey}', ${item.position})"
+            )
+        }
+        execSQL(
+            "INSERT INTO popup_hidden_shortcuts (owner_key, shortcut_id) " +
+                "VALUES ('$INPUT_FAVORITE_KEY', '$INPUT_HIDDEN_SHORTCUT_ID')"
+        )
+        execSQL("INSERT INTO popup_settings (id, notifications_enabled) VALUES (0, ${BooleanColumnDefault.TRUE})")
+        execSQL(
+            "INSERT INTO widget_places (id, position, height_dp) " +
+                "VALUES (${INPUT_WIDGET_PLACE.id}, ${INPUT_WIDGET_PLACE.position}, ${INPUT_WIDGET_PLACE.heightDp})"
+        )
+        execSQL(
+            "INSERT INTO ${WidgetRecord.TABLE_NAME} (id, place_id, page_position, kind, app_widget_id, provider) " +
+                "VALUES (${INPUT_RESTORED_WIDGET.id}, ${INPUT_RESTORED_WIDGET.placeId}, ${INPUT_RESTORED_WIDGET.pagePosition}, " +
+                "'${INPUT_RESTORED_WIDGET.kind.name}', $INPUT_APP_WIDGET_ID, '${INPUT_RESTORED_WIDGET.provider}')"
+        )
+        execSQL(
+            "INSERT INTO ${StandaloneShortcutRecord.TABLE_NAME} (key, added_at) " +
+                "VALUES ('$INPUT_STANDALONE_SHORTCUT_KEY', $INPUT_STANDALONE_SHORTCUT_ADDED_AT)"
+        )
+    }
+
+    /** Asserts the shared old-schema fixture after a Restore, checking onboarding only when it can fail. */
+    private suspend fun AppDatabase.assertOldSchemaRestore(expectedOnboardingCompleted: Boolean?) {
+        assertStoredRows(
+            expectedPlaces = listOf(INPUT_WIDGET_PLACE),
+            expectedWidgets = listOf(INPUT_RESTORED_WIDGET),
+            expectedSettings = Settings(iconPack = INPUT_SETTING_ICON_PACK, searchSuggestions = false),
+            expectedOnboardingCompleted = expectedOnboardingCompleted
+        )
+        assertRestoredPopupRows()
+    }
+
+    /** Asserts the Pop-up rows, Standalone shortcut and Shortcut placeholder marks [this] restored database holds. */
+    private suspend fun AppDatabase.assertRestoredPopupRows() {
+        assertEquals(INPUT_POPUP_ITEMS, getPopupDao().getAllItems())
+        assertEquals(
+            listOf(PopupHiddenShortcut(ownerKey = INPUT_FAVORITE_KEY, shortcutId = INPUT_HIDDEN_SHORTCUT_ID)),
+            getPopupDao().observeAllHiddenShortcuts().first()
+        )
+        assertEquals(PopupSettingsRecord(notificationsEnabled = true), getPopupDao().observeSettings().first())
+        assertEquals(
+            listOf(StandaloneShortcutRecord(key = INPUT_STANDALONE_SHORTCUT_KEY, addedAt = INPUT_STANDALONE_SHORTCUT_ADDED_AT)),
+            getStandaloneShortcutDao().getAll()
+        )
+        assertEquals(
+            listOf(INPUT_POPUP_SHORTCUT_KEY, INPUT_STANDALONE_SHORTCUT_KEY).sorted(),
+            getShortcutPlaceholderMarkDao().observeKeys().first()
         )
     }
 
