@@ -2,44 +2,51 @@ package core.data.backup
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
-import androidx.room.Room
 import androidx.room.RoomDatabase
-import core.data.fonts.FONT_TEMP_FILE_SUFFIX
-import core.data.room.APP_DATABASE_MIGRATIONS
 import core.data.room.AppDatabase
+import core.data.room.buildAppDatabase
 import core.data.shortcuts.markAllRestored
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import timber.log.Timber
 
 /** Stages a Restored database, Custom icons and Imported fonts, then swaps them into the live setup or rolls back. */
-internal class BackupSetupSwapper(
+class IRestoreSetupSwapperImpl internal constructor(
     private val context: Context,
     private val database: AppDatabase,
     private val dispatcher: CoroutineDispatcher,
-    private val fileMover: RestoreFileMover = RestoreFileMover { source, target -> moveFile(source = source, target = target) }
-) {
-    /** The directories a Restore writes into before it replaces anything live. */
-    fun createStaging(): RestoreStaging {
+    private val fileMover: RestoreFileMover
+) : IRestoreSetupSwapper {
+    constructor(
+        context: Context,
+        database: AppDatabase,
+        dispatcher: CoroutineDispatcher = Dispatchers.IO
+    ) : this(
+        context = context,
+        database = database,
+        dispatcher = dispatcher,
+        fileMover = RestoreFileMover { source, target -> moveFile(source = source, target = target) }
+    )
+
+    override fun createStaging(): RestoreStaging {
         val stagingRoot: File = BackupRestoreFiles.stagingRoot(context)
         stagingRoot.deleteRecursively()
         context.deleteDatabase(STAGING_DATABASE_NAME)
         val staging: RestoreStaging = RestoreStaging(
             databaseFile = BackupRestoreFiles.stagingDatabaseFile(context),
-            iconsDirectory = BackupRestoreFiles.stagingIconsDirectory(context),
-            fontsDirectory = BackupRestoreFiles.stagingFontsDirectory(context)
+            assetDirectories = BackupAssetDirectory.entries.associateWith { asset -> asset.stagingDirectory(context) },
+            stagingRoot = stagingRoot
         )
         staging.databaseFile.parentFile?.mkdirs()
-        staging.iconsDirectory.mkdirs()
-        staging.fontsDirectory.mkdirs()
+        staging.assetDirectories.values.forEach { directory -> directory.mkdirs() }
         return staging
     }
 
-    /** Migrates the staged database, journals the prepared swap, then replaces the live database and directories. */
-    suspend fun swapIn(staging: RestoreStaging, expectedSchemaVersion: Int) {
+    override suspend fun swapIn(staging: RestoreStaging, expectedSchemaVersion: Int) {
         prepareStagedDatabase(expectedSchemaVersion = expectedSchemaVersion)
         writeRestoreJournal(context = context)
         installStagedSetup(staging = staging)
@@ -49,11 +56,10 @@ internal class BackupSetupSwapper(
     private suspend fun prepareStagedDatabase(expectedSchemaVersion: Int) {
         val stagedFile: File = BackupRestoreFiles.stagingDatabaseFile(context)
         assertStagedDatabase(stagedFile = stagedFile, expectedSchemaVersion = expectedSchemaVersion)
-        val stagedDatabase: AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, STAGING_DATABASE_NAME)
-            .addMigrations(*APP_DATABASE_MIGRATIONS)
-            .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
-            .setQueryCoroutineContext(dispatcher)
-            .build()
+        val stagedDatabase: AppDatabase = buildAppDatabase(context = context, name = STAGING_DATABASE_NAME) {
+            setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
+            setQueryCoroutineContext(dispatcher)
+        }
         try {
             stagedDatabase.openHelper.writableDatabase
             // Onboarding never returns after a Restore, even when the Backup file stores it unfinished.
@@ -85,71 +91,66 @@ internal class BackupSetupSwapper(
         }
     }
 
-    /** Replaces the live icons and fonts, then closes the live database and renames the staged one over it. */
+    /** Replaces the live asset directories, then closes the live database and renames the staged one over it. */
     private fun installStagedSetup(staging: RestoreStaging) {
-        val icons: RestoreDirectory = RestoreDirectory(
-            live = BackupRestoreFiles.liveIconsDirectory(context),
-            aside = BackupRestoreFiles.asideIconsDirectory(context),
-            failureMessage = "Could not restore the Custom icons after a failed Restore",
-            fileMover = fileMover
-        )
-        val fonts: RestoreDirectory = RestoreDirectory(
-            live = BackupRestoreFiles.liveFontsDirectory(context),
-            aside = BackupRestoreFiles.asideFontsDirectory(context),
-            failureMessage = "Could not restore the Imported fonts after a failed Restore",
-            fileMover = fileMover
-        )
+        val directories: List<RestoreDirectory> = BackupAssetDirectory.entries.map { asset ->
+            RestoreDirectory(
+                live = asset.liveDirectory(context),
+                aside = asset.asideDirectory(context),
+                staged = staging.assetDirectories.getValue(asset),
+                failureMessage = asset.restoreFailureMessage,
+                fileMover = fileMover
+            )
+        }
         val liveDatabaseFile: File = BackupRestoreFiles.liveDatabaseFile(context)
-        icons.deleteAside()
-        fonts.deleteAside()
+        directories.forEach { directory -> directory.deleteAside() }
         try {
-            icons.replaceWith(staged = staging.iconsDirectory)
-            fonts.replaceWith(staged = staging.fontsDirectory)
+            directories.forEach { directory -> directory.replaceWith() }
         } catch (exception: Exception) {
-            failSwap(exception = exception, isDatabaseClosed = false, icons = icons, fonts = fonts)
+            failSwap(exception = exception, isDatabaseClosed = false, directories = directories)
         }
         try {
             database.close()
         } catch (exception: Exception) {
-            failSwap(exception = exception, isDatabaseClosed = true, icons = icons, fonts = fonts)
+            failSwap(exception = exception, isDatabaseClosed = true, directories = directories)
         }
         try {
             deleteDatabaseSidecars(databaseFile = liveDatabaseFile)
             fileMover.move(source = staging.databaseFile, target = liveDatabaseFile)
         } catch (exception: Exception) {
-            failSwap(exception = exception, isDatabaseClosed = true, icons = icons, fonts = fonts)
+            failSwap(exception = exception, isDatabaseClosed = true, directories = directories)
         }
-        icons.deleteAside()
-        fonts.deleteAside()
+        directories.forEach { directory -> directory.deleteAside() }
         deleteRestoreJournal(context = context)
     }
 
     /** Rolls the directories back and reports whether Rail must restart to reopen the live database. */
-    private fun failSwap(exception: Exception, isDatabaseClosed: Boolean, icons: RestoreDirectory, fonts: RestoreDirectory): Nothing {
-        val iconsRolledBack: Boolean = icons.rollBack()
-        val fontsRolledBack: Boolean = fonts.rollBack()
-        val isRolledBack: Boolean = iconsRolledBack && fontsRolledBack
+    private fun failSwap(exception: Exception, isDatabaseClosed: Boolean, directories: List<RestoreDirectory>): Nothing {
+        val rollBacks: List<Boolean> = directories.map { directory -> directory.rollBack() }
+        val isRolledBack: Boolean = rollBacks.all { wasRolledBack -> wasRolledBack }
         if (isRolledBack) deleteRestoreJournal(context = context)
         throw RestoreSwapException(cause = exception, isDatabaseClosed = isDatabaseClosed, isRolledBack = isRolledBack)
     }
 }
 
 /** The staged parts a Restore replaces the live setup with. */
-internal class RestoreStaging(val databaseFile: File, val iconsDirectory: File, val fontsDirectory: File) {
-    fun extractor(): BackupEntryExtractor = BackupEntryExtractor { entryName: String ->
+class RestoreStaging internal constructor(
+    internal val databaseFile: File,
+    internal val assetDirectories: Map<BackupAssetDirectory, File>,
+    private val stagingRoot: File
+) {
+    internal fun extractor(): BackupEntryExtractor = BackupEntryExtractor { entryName: String ->
+        val asset: BackupAssetDirectory? = BackupAssetDirectory.entries.firstOrNull { candidate ->
+            entryName.isAssetEntry(prefix = candidate.entryPrefix) && !entryName.isExcluded(asset = candidate)
+        }
         when {
             entryName == BackupArchive.DATABASE_ENTRY -> FileOutputStream(databaseFile)
-
-            entryName.isAssetEntry(prefix = BackupArchive.ICONS_ENTRY_PREFIX) ->
-                openAsset(directory = iconsDirectory, entryName = entryName, prefix = BackupArchive.ICONS_ENTRY_PREFIX)
-
-            entryName.isAssetEntry(prefix = BackupArchive.FONTS_ENTRY_PREFIX) &&
-                !entryName.endsWith(FONT_TEMP_FILE_SUFFIX) ->
-                openAsset(directory = fontsDirectory, entryName = entryName, prefix = BackupArchive.FONTS_ENTRY_PREFIX)
-
+            asset != null -> openAsset(directory = assetDirectories.getValue(asset), entryName = entryName, prefix = asset.entryPrefix)
             else -> null
         }
     }
+
+    private fun String.isExcluded(asset: BackupAssetDirectory): Boolean = asset.excludedSuffix?.let { suffix -> endsWith(suffix) } == true
 
     private fun openAsset(directory: File, entryName: String, prefix: String): OutputStream? {
         val relativeName: String = entryName.removePrefix(prefix)
@@ -161,23 +162,24 @@ internal class RestoreStaging(val databaseFile: File, val iconsDirectory: File, 
 
     private fun String.isAssetEntry(prefix: String): Boolean = startsWith(prefix) && this != prefix
 
-    fun delete() {
+    internal fun delete() {
         runCatching { deleteDatabaseSidecars(databaseFile = databaseFile) }
             .onFailure { exception -> Timber.w(exception, "Could not remove the staged database sidecars") }
         databaseFile.delete()
-        iconsDirectory.parentFile?.deleteRecursively()
+        stagingRoot.deleteRecursively()
     }
 }
 
 /** A live directory and the aside copy a swap keeps until it succeeds. */
 private class RestoreDirectory(
-    val live: File,
-    val aside: File,
+    private val live: File,
+    private val aside: File,
+    private val staged: File,
     private val failureMessage: String,
     private val fileMover: RestoreFileMover
 ) {
     /** Moves [live] aside and [staged] in, so [rollBack] can put the old directory back. */
-    fun replaceWith(staged: File) {
+    fun replaceWith() {
         if (live.exists()) fileMover.move(source = live, target = aside)
         fileMover.move(source = staged, target = live)
     }

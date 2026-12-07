@@ -51,7 +51,7 @@ class BackupRestoreRecoveryTest {
         writePreparedRestore()
         writeStagedAssets(icon = INPUT_NEW_ICON, font = INPUT_NEW_FONT)
         writeLiveAssets(icon = INPUT_OLD_ICON, font = INPUT_OLD_FONT)
-        moveFile(source = BackupRestoreFiles.liveIconsDirectory(context), target = BackupRestoreFiles.asideIconsDirectory(context))
+        moveFile(source = BackupAssetDirectory.ICONS.liveDirectory(context), target = BackupAssetDirectory.ICONS.asideDirectory(context))
 
         recoverInterruptedBackupRestore(context = context)
 
@@ -64,10 +64,10 @@ class BackupRestoreRecoveryTest {
         writePreparedRestore()
         writeStagedAssets(icon = INPUT_NEW_ICON, font = INPUT_NEW_FONT)
         writeLiveAssets(icon = INPUT_OLD_ICON, font = INPUT_OLD_FONT)
-        moveFile(source = BackupRestoreFiles.liveIconsDirectory(context), target = BackupRestoreFiles.asideIconsDirectory(context))
-        moveFile(source = BackupRestoreFiles.liveFontsDirectory(context), target = BackupRestoreFiles.asideFontsDirectory(context))
-        moveFile(source = BackupRestoreFiles.stagingIconsDirectory(context), target = BackupRestoreFiles.liveIconsDirectory(context))
-        moveFile(source = BackupRestoreFiles.stagingFontsDirectory(context), target = BackupRestoreFiles.liveFontsDirectory(context))
+        moveFile(source = BackupAssetDirectory.ICONS.liveDirectory(context), target = BackupAssetDirectory.ICONS.asideDirectory(context))
+        moveFile(source = BackupAssetDirectory.FONTS.liveDirectory(context), target = BackupAssetDirectory.FONTS.asideDirectory(context))
+        moveFile(source = BackupAssetDirectory.ICONS.stagingDirectory(context), target = BackupAssetDirectory.ICONS.liveDirectory(context))
+        moveFile(source = BackupAssetDirectory.FONTS.stagingDirectory(context), target = BackupAssetDirectory.FONTS.liveDirectory(context))
 
         recoverInterruptedBackupRestore(context = context)
 
@@ -80,10 +80,10 @@ class BackupRestoreRecoveryTest {
         writePreparedRestore()
         writeStagedAssets(icon = INPUT_NEW_ICON, font = INPUT_NEW_FONT)
         writeLiveAssets(icon = INPUT_OLD_ICON, font = INPUT_OLD_FONT)
-        moveFile(source = BackupRestoreFiles.liveIconsDirectory(context), target = BackupRestoreFiles.asideIconsDirectory(context))
-        moveFile(source = BackupRestoreFiles.liveFontsDirectory(context), target = BackupRestoreFiles.asideFontsDirectory(context))
-        moveFile(source = BackupRestoreFiles.stagingIconsDirectory(context), target = BackupRestoreFiles.liveIconsDirectory(context))
-        moveFile(source = BackupRestoreFiles.stagingFontsDirectory(context), target = BackupRestoreFiles.liveFontsDirectory(context))
+        moveFile(source = BackupAssetDirectory.ICONS.liveDirectory(context), target = BackupAssetDirectory.ICONS.asideDirectory(context))
+        moveFile(source = BackupAssetDirectory.FONTS.liveDirectory(context), target = BackupAssetDirectory.FONTS.asideDirectory(context))
+        moveFile(source = BackupAssetDirectory.ICONS.stagingDirectory(context), target = BackupAssetDirectory.ICONS.liveDirectory(context))
+        moveFile(source = BackupAssetDirectory.FONTS.stagingDirectory(context), target = BackupAssetDirectory.FONTS.liveDirectory(context))
         moveFile(source = BackupRestoreFiles.stagingDatabaseFile(context), target = BackupRestoreFiles.liveDatabaseFile(context))
 
         recoverInterruptedBackupRestore(context = context)
@@ -112,13 +112,13 @@ class BackupRestoreRecoveryTest {
     }
 
     private fun writeLiveAssets(icon: String, font: String) {
-        writeFile(file = File(BackupRestoreFiles.liveIconsDirectory(context), INPUT_ICON_FILE_NAME), content = icon)
-        writeFile(file = File(BackupRestoreFiles.liveFontsDirectory(context), INPUT_FONT_FILE_NAME), content = font)
+        writeFile(file = File(BackupAssetDirectory.ICONS.liveDirectory(context), INPUT_ICON_FILE_NAME), content = icon)
+        writeFile(file = File(BackupAssetDirectory.FONTS.liveDirectory(context), INPUT_FONT_FILE_NAME), content = font)
     }
 
     private fun writeStagedAssets(icon: String, font: String) {
-        writeFile(file = File(BackupRestoreFiles.stagingIconsDirectory(context), INPUT_ICON_FILE_NAME), content = icon)
-        writeFile(file = File(BackupRestoreFiles.stagingFontsDirectory(context), INPUT_FONT_FILE_NAME), content = font)
+        writeFile(file = File(BackupAssetDirectory.ICONS.stagingDirectory(context), INPUT_ICON_FILE_NAME), content = icon)
+        writeFile(file = File(BackupAssetDirectory.FONTS.stagingDirectory(context), INPUT_FONT_FILE_NAME), content = font)
     }
 
     private fun writeFile(file: File, content: String) {
@@ -128,16 +128,16 @@ class BackupRestoreRecoveryTest {
 
     private fun assertSetup(database: String, icon: String, font: String) {
         assertEquals(database, BackupRestoreFiles.liveDatabaseFile(context).readText())
-        assertEquals(icon, File(BackupRestoreFiles.liveIconsDirectory(context), INPUT_ICON_FILE_NAME).readText())
-        assertEquals(font, File(BackupRestoreFiles.liveFontsDirectory(context), INPUT_FONT_FILE_NAME).readText())
+        assertEquals(icon, File(BackupAssetDirectory.ICONS.liveDirectory(context), INPUT_ICON_FILE_NAME).readText())
+        assertEquals(font, File(BackupAssetDirectory.FONTS.liveDirectory(context), INPUT_FONT_FILE_NAME).readText())
     }
 
     private fun assertRestoreFilesRemoved() {
         assertFalse(BackupRestoreFiles.journalFile(context).exists())
         assertFalse(BackupRestoreFiles.stagingDatabaseFile(context).exists())
         assertFalse(BackupRestoreFiles.stagingRoot(context).exists())
-        assertFalse(BackupRestoreFiles.asideIconsDirectory(context).exists())
-        assertFalse(BackupRestoreFiles.asideFontsDirectory(context).exists())
+        assertFalse(BackupAssetDirectory.ICONS.asideDirectory(context).exists())
+        assertFalse(BackupAssetDirectory.FONTS.asideDirectory(context).exists())
     }
 
     private fun cleanRestoreFiles() {
@@ -145,9 +145,9 @@ class BackupRestoreRecoveryTest {
         context.deleteDatabase(STAGING_DATABASE_NAME)
         BackupRestoreFiles.journalFile(context).delete()
         BackupRestoreFiles.stagingRoot(context).deleteRecursively()
-        BackupRestoreFiles.asideIconsDirectory(context).deleteRecursively()
-        BackupRestoreFiles.asideFontsDirectory(context).deleteRecursively()
-        BackupRestoreFiles.liveIconsDirectory(context).deleteRecursively()
-        BackupRestoreFiles.liveFontsDirectory(context).deleteRecursively()
+        BackupAssetDirectory.ICONS.asideDirectory(context).deleteRecursively()
+        BackupAssetDirectory.FONTS.asideDirectory(context).deleteRecursively()
+        BackupAssetDirectory.ICONS.liveDirectory(context).deleteRecursively()
+        BackupAssetDirectory.FONTS.liveDirectory(context).deleteRecursively()
     }
 }

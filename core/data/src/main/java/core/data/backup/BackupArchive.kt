@@ -1,7 +1,5 @@
 package core.data.backup
 
-import core.data.fonts.FONT_DIRECTORY
-import core.data.icons.ICON_IMAGES_DIRECTORY
 import core.data.room.AppDatabase
 
 /** Where a Backup file stores its parts and how the system identifies it. */
@@ -29,6 +27,4 @@ object BackupArchive {
 
     internal const val MANIFEST_ENTRY: String = "manifest.json"
     internal const val DATABASE_ENTRY: String = "database/${AppDatabase.DATABASE_NAME}"
-    internal const val ICONS_ENTRY_PREFIX: String = "$ICON_IMAGES_DIRECTORY/"
-    internal const val FONTS_ENTRY_PREFIX: String = "$FONT_DIRECTORY/"
 }

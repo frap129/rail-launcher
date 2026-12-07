@@ -1,8 +1,6 @@
 package core.data.backup
 
 import android.content.Context
-import core.data.fonts.FONT_DIRECTORY
-import core.data.icons.ICON_IMAGES_DIRECTORY
 import core.data.room.AppDatabase
 import java.io.File
 import java.io.FileOutputStream
@@ -24,19 +22,7 @@ internal object BackupRestoreFiles {
 
     fun stagingDatabaseFile(context: Context): File = context.getDatabasePath(STAGING_DATABASE_NAME)
 
-    fun stagingIconsDirectory(context: Context): File = File(stagingRoot(context), ICON_IMAGES_DIRECTORY)
-
-    fun stagingFontsDirectory(context: Context): File = File(stagingRoot(context), FONT_DIRECTORY)
-
     fun liveDatabaseFile(context: Context): File = context.getDatabasePath(AppDatabase.DATABASE_NAME)
-
-    fun liveIconsDirectory(context: Context): File = File(context.filesDir, ICON_IMAGES_DIRECTORY)
-
-    fun liveFontsDirectory(context: Context): File = File(context.filesDir, FONT_DIRECTORY)
-
-    fun asideIconsDirectory(context: Context): File = File(context.noBackupFilesDir, ICON_IMAGES_DIRECTORY + RESTORE_ASIDE_SUFFIX)
-
-    fun asideFontsDirectory(context: Context): File = File(context.noBackupFilesDir, FONT_DIRECTORY + RESTORE_ASIDE_SUFFIX)
 }
 
 /** Records that all Restore staging is complete, before the swap moves anything live. */
@@ -80,14 +66,9 @@ fun recoverInterruptedBackupRestore(context: Context) {
 
 /** Puts the old icons and fonts back and drops the staged setup, because the live database is still the old one. */
 private fun rollBackInterruptedRestore(context: Context) {
-    restoreAsideDirectory(
-        live = BackupRestoreFiles.liveIconsDirectory(context),
-        aside = BackupRestoreFiles.asideIconsDirectory(context)
-    )
-    restoreAsideDirectory(
-        live = BackupRestoreFiles.liveFontsDirectory(context),
-        aside = BackupRestoreFiles.asideFontsDirectory(context)
-    )
+    BackupAssetDirectory.entries.forEach { asset ->
+        restoreAsideDirectory(live = asset.liveDirectory(context), aside = asset.asideDirectory(context))
+    }
     val stagingDatabase: File = BackupRestoreFiles.stagingDatabaseFile(context)
     deleteDatabaseSidecars(databaseFile = stagingDatabase)
     if (stagingDatabase.exists() && !stagingDatabase.delete()) throw IOException("Could not remove the staged database")
@@ -96,10 +77,9 @@ private fun rollBackInterruptedRestore(context: Context) {
 
 /** Keeps the new icons and fonts the commit already made live and removes the old aside copies. */
 private fun finishInterruptedRestore(context: Context) {
-    BackupRestoreFiles.asideIconsDirectory(context).deleteRecursively()
-    BackupRestoreFiles.asideFontsDirectory(context).deleteRecursively()
+    BackupAssetDirectory.entries.forEach { asset -> asset.asideDirectory(context).deleteRecursively() }
     BackupRestoreFiles.stagingRoot(context).deleteRecursively()
-    if (BackupRestoreFiles.asideIconsDirectory(context).exists() || BackupRestoreFiles.asideFontsDirectory(context).exists()) {
+    if (BackupAssetDirectory.entries.any { asset -> asset.asideDirectory(context).exists() }) {
         throw IOException("Could not remove the Restore's aside directories")
     }
 }

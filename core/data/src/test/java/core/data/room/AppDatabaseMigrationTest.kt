@@ -2,7 +2,6 @@ package core.data.room
 
 import android.content.Context
 import android.database.Cursor
-import androidx.room.Room
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import core.data.appearance.AppearanceSettings
@@ -1365,9 +1364,7 @@ private fun assertOpensAfterMigration(version: Int) {
     createSchemaDatabase(name = inputDatabaseName, version = version) { db ->
         db.execSQL("INSERT INTO ${Settings.TABLE_NAME} (id, icon_pack) VALUES (0, '$TEST_ICON_PACK_PACKAGE')")
     }
-    val actualDatabase: AppDatabase = Room.databaseBuilder(inputContext, AppDatabase::class.java, inputDatabaseName)
-        .addMigrations(*APP_DATABASE_MIGRATIONS)
-        .build()
+    val actualDatabase: AppDatabase = buildAppDatabase(context = inputContext, name = inputDatabaseName)
     try {
         val actualSettings: Triple<String?, String, String> = actualDatabase.openHelper.writableDatabase
             .query("SELECT icon_pack, ${Settings.COLUMN_SEARCH_ENGINE}, ${Settings.COLUMN_APP_LIST_ORDER} FROM ${Settings.TABLE_NAME}")

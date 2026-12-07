@@ -8,14 +8,12 @@ import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
-import androidx.room.Room
 import androidx.room.RoomDatabase
 import app.cash.turbine.test
 import core.data.favorites.FavoriteRecord
 import core.data.folders.FolderRecord
 import core.data.fonts.FONT_TEMP_FILE_SUFFIX
 import core.data.fonts.ImportedFontFileName
-import core.data.icons.ICON_IMAGES_DIRECTORY
 import core.data.popups.PopupHiddenShortcut
 import core.data.popups.PopupItemRecord
 import core.data.popups.PopupSettingsRecord
@@ -24,6 +22,7 @@ import core.data.prefs.Settings
 import core.data.room.APP_DATABASE_MIGRATIONS
 import core.data.room.AppDatabase
 import core.data.room.LastKnownAppDatabase
+import core.data.room.buildAppDatabase
 import core.data.shortcuts.StandaloneShortcutRecord
 import core.data.testing.InMemoryDatabaseTest
 import core.data.testing.TEST_BACKUP_PREVIEW
@@ -126,7 +125,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         seedFavorite(key = INPUT_FAVORITE_KEY, position = INPUT_FAVORITE_POSITION)
         database.getFolderDao().insert(FolderRecord(id = INPUT_FOLDER_ID))
         writeAsset(
-            directory = File(context.filesDir, ICON_IMAGES_DIRECTORY),
+            directory = BackupAssetDirectory.ICONS.liveDirectory(context),
             fileName = INPUT_ICON_FILE_NAME,
             content = INPUT_ICON_CONTENT
         )
@@ -141,10 +140,10 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             setOf(
                 BackupArchive.MANIFEST_ENTRY,
                 BackupArchive.DATABASE_ENTRY,
-                BackupArchive.ICONS_ENTRY_PREFIX,
-                BackupArchive.ICONS_ENTRY_PREFIX + INPUT_ICON_FILE_NAME,
-                BackupArchive.FONTS_ENTRY_PREFIX,
-                BackupArchive.FONTS_ENTRY_PREFIX + INPUT_FONT_FILE_NAME
+                BackupAssetDirectory.ICONS.entryPrefix,
+                BackupAssetDirectory.ICONS.entryPrefix + INPUT_ICON_FILE_NAME,
+                BackupAssetDirectory.FONTS.entryPrefix,
+                BackupAssetDirectory.FONTS.entryPrefix + INPUT_FONT_FILE_NAME
             ),
             actualEntries.keys
         )
@@ -161,8 +160,8 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             bytes = actualEntries.getValue(BackupArchive.DATABASE_ENTRY),
             expectedSchemaVersion = expectedSchemaVersion
         )
-        assertEquals(INPUT_ICON_CONTENT, String(actualEntries.getValue(BackupArchive.ICONS_ENTRY_PREFIX + INPUT_ICON_FILE_NAME)))
-        assertEquals(INPUT_FONT_CONTENT, String(actualEntries.getValue(BackupArchive.FONTS_ENTRY_PREFIX + INPUT_FONT_FILE_NAME)))
+        assertEquals(INPUT_ICON_CONTENT, String(actualEntries.getValue(BackupAssetDirectory.ICONS.entryPrefix + INPUT_ICON_FILE_NAME)))
+        assertEquals(INPUT_FONT_CONTENT, String(actualEntries.getValue(BackupAssetDirectory.FONTS.entryPrefix + INPUT_FONT_FILE_NAME)))
         verify {
             mockContentResolver.insert(
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI,
@@ -360,7 +359,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     fun `rejects a Backup file cut on an entry boundary`() = databaseTest {
         val complete: ByteArray = createBackupArchive()
         assertPreviewRejected(
-            bytes = complete.copyOf(complete.indexOfEntryName(BackupArchive.FONTS_ENTRY_PREFIX) - LOCAL_FILE_HEADER_SIZE),
+            bytes = complete.copyOf(complete.indexOfEntryName(BackupAssetDirectory.FONTS.entryPrefix) - LOCAL_FILE_HEADER_SIZE),
             expectedRejection = BackupRejection.TRUNCATED
         )
     }
@@ -528,7 +527,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         }
         assertEquals(INPUT_LAST_KNOWN_CONTENT, inputLastKnownFile.readText())
         inputLastKnownFile.delete()
-        assertFalse(File(context.filesDir, "$ICON_IMAGES_DIRECTORY/$INPUT_EXTRA_ICON_FILE_NAME").exists())
+        assertFalse(File(BackupAssetDirectory.ICONS.liveDirectory(context), INPUT_EXTRA_ICON_FILE_NAME).exists())
         assertFalse(File(privateFontDirectory(context = context), INPUT_EXTRA_FONT_FILE_NAME).exists())
         assertFalse(File(privateFontDirectory(context = context), INPUT_FONT_TEMP_FILE_NAME).exists())
     }
@@ -623,8 +622,8 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     @Test
     fun `keeps the current setup when an asset move fails during the swap`() = databaseTest {
         seedSetup()
-        val liveIconsDirectory: File = BackupRestoreFiles.liveIconsDirectory(context)
-        val swapper: BackupSetupSwapper = BackupSetupSwapper(
+        val liveIconsDirectory: File = BackupAssetDirectory.ICONS.liveDirectory(context)
+        val swapper: IRestoreSetupSwapper = IRestoreSetupSwapperImpl(
             context = context,
             database = database,
             dispatcher = databaseDispatcher,
@@ -639,8 +638,16 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             name = STAGING_DATABASE_NAME,
             version = database.openHelper.readableDatabase.version
         )
-        writeAsset(directory = staging.iconsDirectory, fileName = INPUT_EXTRA_ICON_FILE_NAME, content = INPUT_STALE_ICON_CONTENT)
-        writeAsset(directory = staging.fontsDirectory, fileName = INPUT_EXTRA_FONT_FILE_NAME, content = INPUT_STALE_FONT_CONTENT)
+        writeAsset(
+            directory = staging.assetDirectories.getValue(BackupAssetDirectory.ICONS),
+            fileName = INPUT_EXTRA_ICON_FILE_NAME,
+            content = INPUT_STALE_ICON_CONTENT
+        )
+        writeAsset(
+            directory = staging.assetDirectories.getValue(BackupAssetDirectory.FONTS),
+            fileName = INPUT_EXTRA_FONT_FILE_NAME,
+            content = INPUT_STALE_FONT_CONTENT
+        )
 
         val actualException: Throwable? = runCatching {
             swapper.swapIn(staging = staging, expectedSchemaVersion = database.openHelper.readableDatabase.version)
@@ -664,7 +671,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             mkdirs()
             File(this, "blocker").writeText(INPUT_DATABASE_CONTENT)
         }
-        val swapper: BackupSetupSwapper = BackupSetupSwapper(
+        val swapper: IRestoreSetupSwapper = IRestoreSetupSwapperImpl(
             context = context,
             database = liveDatabase,
             dispatcher = databaseDispatcher
@@ -675,15 +682,23 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             name = STAGING_DATABASE_NAME,
             version = currentSchemaVersion
         )
-        writeAsset(directory = staging.iconsDirectory, fileName = INPUT_EXTRA_ICON_FILE_NAME, content = INPUT_STALE_ICON_CONTENT)
-        writeAsset(directory = staging.fontsDirectory, fileName = INPUT_EXTRA_FONT_FILE_NAME, content = INPUT_STALE_FONT_CONTENT)
         writeAsset(
-            directory = BackupRestoreFiles.liveIconsDirectory(context),
+            directory = staging.assetDirectories.getValue(BackupAssetDirectory.ICONS),
+            fileName = INPUT_EXTRA_ICON_FILE_NAME,
+            content = INPUT_STALE_ICON_CONTENT
+        )
+        writeAsset(
+            directory = staging.assetDirectories.getValue(BackupAssetDirectory.FONTS),
+            fileName = INPUT_EXTRA_FONT_FILE_NAME,
+            content = INPUT_STALE_FONT_CONTENT
+        )
+        writeAsset(
+            directory = BackupAssetDirectory.ICONS.liveDirectory(context),
             fileName = INPUT_ICON_FILE_NAME,
             content = INPUT_ICON_CONTENT
         )
         writeAsset(
-            directory = BackupRestoreFiles.liveFontsDirectory(context),
+            directory = BackupAssetDirectory.FONTS.liveDirectory(context),
             fileName = INPUT_FONT_FILE_NAME,
             content = INPUT_FONT_CONTENT
         )
@@ -707,15 +722,15 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             actualReopenedDatabase.close()
             context.deleteDatabase(AppDatabase.DATABASE_NAME)
         }
-        assertEquals(INPUT_ICON_CONTENT, File(BackupRestoreFiles.liveIconsDirectory(context), INPUT_ICON_FILE_NAME).readText())
-        assertEquals(INPUT_FONT_CONTENT, File(BackupRestoreFiles.liveFontsDirectory(context), INPUT_FONT_FILE_NAME).readText())
+        assertEquals(INPUT_ICON_CONTENT, File(BackupAssetDirectory.ICONS.liveDirectory(context), INPUT_ICON_FILE_NAME).readText())
+        assertEquals(INPUT_FONT_CONTENT, File(BackupAssetDirectory.FONTS.liveDirectory(context), INPUT_FONT_FILE_NAME).readText())
         staging.delete()
     }
 
     @Test
     fun `fails staging without wiping the current setup when the schema has no migration`() = databaseTest {
         seedSetup()
-        val swapper: BackupSetupSwapper = BackupSetupSwapper(
+        val swapper: IRestoreSetupSwapper = IRestoreSetupSwapperImpl(
             context = context,
             database = database,
             dispatcher = databaseDispatcher
@@ -857,7 +872,11 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             )
         )
         database.getSettingsDao().upsert(INPUT_SETTINGS)
-        writeAsset(directory = File(context.filesDir, ICON_IMAGES_DIRECTORY), fileName = INPUT_ICON_FILE_NAME, content = INPUT_ICON_CONTENT)
+        writeAsset(
+            directory = BackupAssetDirectory.ICONS.liveDirectory(context),
+            fileName = INPUT_ICON_FILE_NAME,
+            content = INPUT_ICON_CONTENT
+        )
         writeAsset(directory = privateFontDirectory(context = context), fileName = INPUT_FONT_FILE_NAME, content = INPUT_FONT_CONTENT)
     }
 
@@ -899,7 +918,11 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         )
         database.getPendingAppWidgetDao().insertAll(listOf(PendingAppWidgetRecord(appWidgetId = INPUT_APP_WIDGET_ID)))
         database.getSettingsDao().upsert(INPUT_SETTINGS)
-        writeAsset(directory = File(context.filesDir, ICON_IMAGES_DIRECTORY), fileName = INPUT_ICON_FILE_NAME, content = INPUT_ICON_CONTENT)
+        writeAsset(
+            directory = BackupAssetDirectory.ICONS.liveDirectory(context),
+            fileName = INPUT_ICON_FILE_NAME,
+            content = INPUT_ICON_CONTENT
+        )
         writeAsset(directory = privateFontDirectory(context = context), fileName = INPUT_FONT_FILE_NAME, content = INPUT_FONT_CONTENT)
         writeAsset(
             directory = privateFontDirectory(context = context),
@@ -915,7 +938,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
 
     private fun ageLiveAssets() {
         writeAsset(
-            directory = File(context.filesDir, ICON_IMAGES_DIRECTORY),
+            directory = BackupAssetDirectory.ICONS.liveDirectory(context),
             fileName = INPUT_ICON_FILE_NAME,
             content = INPUT_STALE_ICON_CONTENT
         )
@@ -925,7 +948,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             content = INPUT_STALE_FONT_CONTENT
         )
         writeAsset(
-            directory = File(context.filesDir, ICON_IMAGES_DIRECTORY),
+            directory = BackupAssetDirectory.ICONS.liveDirectory(context),
             fileName = INPUT_EXTRA_ICON_FILE_NAME,
             content = INPUT_STALE_ICON_CONTENT
         )
@@ -941,12 +964,11 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         writeText(INPUT_LAST_KNOWN_CONTENT)
     }
 
-    /** Opens the live database file through the same builder shape the app uses. */
-    private fun openRestoredDatabase(): AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.DATABASE_NAME)
-        .addMigrations(*APP_DATABASE_MIGRATIONS)
-        .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
-        .setQueryCoroutineContext(databaseDispatcher)
-        .build()
+    /** Opens the live database file through the same builder the app uses. */
+    private fun openRestoredDatabase(): AppDatabase = buildAppDatabase(context = context, name = AppDatabase.DATABASE_NAME) {
+        setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
+        setQueryCoroutineContext(databaseDispatcher)
+    }
 
     private suspend fun assertStoredSetup(
         storedDatabase: AppDatabase = database,
@@ -973,7 +995,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         assertEquals(expectedSettings, storedDatabase.getSettingsDao().getRow())
         assertEquals(
             INPUT_ICON_CONTENT,
-            File(File(context.filesDir, ICON_IMAGES_DIRECTORY), INPUT_ICON_FILE_NAME).readText()
+            File(BackupAssetDirectory.ICONS.liveDirectory(context), INPUT_ICON_FILE_NAME).readText()
         )
         assertEquals(
             INPUT_FONT_CONTENT,
@@ -1006,8 +1028,8 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             manifest?.let { content -> add(BackupArchive.MANIFEST_ENTRY to content.toByteArray(Charsets.UTF_8)) }
             add(BackupArchive.DATABASE_ENTRY to databaseContent)
             if (includeAssetDirectories) {
-                add(BackupArchive.ICONS_ENTRY_PREFIX to ByteArray(0))
-                add(BackupArchive.FONTS_ENTRY_PREFIX to ByteArray(0))
+                add(BackupAssetDirectory.ICONS.entryPrefix to ByteArray(0))
+                add(BackupAssetDirectory.FONTS.entryPrefix to ByteArray(0))
             }
             addAll(extraEntries)
         }
@@ -1039,6 +1061,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         database = database,
         clockSource = clockSource,
         railVersionCode = INPUT_RAIL_VERSION_CODE,
+        restoreSwapper = IRestoreSetupSwapperImpl(context = context, database = database, dispatcher = databaseDispatcher),
         scope = backgroundScope,
         dateTimeZone = ZoneId.of("UTC"),
         dispatcher = databaseDispatcher,
