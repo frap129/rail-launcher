@@ -14,4 +14,5 @@ dependencies {
     implementation(libs.coil)
     implementation(libs.androidx.room.ktx)
     testImplementation(testFixtures(project(":core:data")))
+    testImplementation(testFixtures(project(":feature:settings")))
 }

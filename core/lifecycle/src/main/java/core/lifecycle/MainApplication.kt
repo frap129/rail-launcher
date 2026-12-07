@@ -280,6 +280,13 @@ class MainApplication :
     private val appModule = module {
         single<MainApplication> { this@MainApplication }
         single<IRailProcess> { IRailProcessImpl(context = androidContext()) }
+        single<IRestoreRestarter> {
+            IRestoreRestarterImpl(
+                backupRepository = get(),
+                railProcess = get(),
+                scope = get(named(APP_SCOPE_QUALIFIER))
+            )
+        }
         single<CoroutineScope>(named(APP_SCOPE_QUALIFIER)) { appScope }
         single { LauncherInputState() }
         single { LauncherSystemBars() }
@@ -689,8 +696,7 @@ class MainApplication :
                 appearanceSettingsRepository = get(),
                 importedFontStore = get(),
                 importedFontImporter = get(),
-                backupRepository = get(),
-                railProcess = get()
+                backupRepository = get()
             )
         }
         viewModel { (session: IPopupSession) ->
@@ -770,6 +776,7 @@ class MainApplication :
 
         startWidgetLifecycle()
         startStaleKeyCleanup()
+        get<IRestoreRestarter>().start()
     }
 
     private fun startStaleKeyCleanup() {
