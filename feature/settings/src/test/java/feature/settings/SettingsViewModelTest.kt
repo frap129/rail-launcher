@@ -55,17 +55,14 @@ import core.data.testing.createPreferencesRepositoryMock
 import core.data.testing.createPrivateSpaceStatusMock
 import core.data.testing.createProfileInfo
 import core.data.testing.createStoppedSuggestionRepositoryMock
-import core.util.IRailProcess
 import io.mockk.coEvery
 import io.mockk.coVerify
-import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -1539,56 +1536,6 @@ class SettingsViewModelTest {
             actualState.value = BackupRestoreState.Restored
             assertEquals(BackupRestoreState.Restored, awaitItem())
         }
-    }
-
-    @Test
-    fun `restarts Rail after announcing a completed Restore`() = runTest {
-        val actualState: MutableStateFlow<BackupRestoreState> = MutableStateFlow(BackupRestoreState.Idle)
-        val mockRailProcess: IRailProcess = mockk(relaxed = true)
-        createSettingsViewModel(
-            mockBackupRepository = createBackupRepositoryMock(restoreState = actualState),
-            mockRailProcess = mockRailProcess
-        )
-
-        actualState.value = BackupRestoreState.Restored
-        runCurrent()
-        verify(exactly = 0) { mockRailProcess.restartToHome() }
-
-        advanceTimeBy(RESTORE_RESTART_DELAY_MS)
-        runCurrent()
-        verify(exactly = 1) { mockRailProcess.restartToHome() }
-    }
-
-    @Test
-    fun `restarts Rail at once when the Restore swap failed`() = runTest {
-        val actualState: MutableStateFlow<BackupRestoreState> = MutableStateFlow(BackupRestoreState.Idle)
-        val mockRailProcess: IRailProcess = mockk(relaxed = true)
-        createSettingsViewModel(
-            mockBackupRepository = createBackupRepositoryMock(restoreState = actualState),
-            mockRailProcess = mockRailProcess
-        )
-
-        actualState.value = BackupRestoreState.SwapFailed
-        runCurrent()
-
-        verify(exactly = 1) { mockRailProcess.restartToHome() }
-    }
-
-    @Test
-    fun `does not restart Rail when the Restore failed before the swap`() = runTest {
-        val actualState: MutableStateFlow<BackupRestoreState> = MutableStateFlow(BackupRestoreState.Idle)
-        val mockRailProcess: IRailProcess = mockk(relaxed = true)
-        createSettingsViewModel(
-            mockBackupRepository = createBackupRepositoryMock(restoreState = actualState),
-            mockRailProcess = mockRailProcess
-        )
-
-        actualState.value = BackupRestoreState.Failed
-        runCurrent()
-        advanceTimeBy(RESTORE_RESTART_DELAY_MS + 1)
-        runCurrent()
-
-        verify(exactly = 0) { mockRailProcess.restartToHome() }
     }
 
     @Test

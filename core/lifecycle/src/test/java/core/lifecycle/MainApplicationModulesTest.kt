@@ -41,6 +41,7 @@ import org.robolectric.annotation.Config
 class MainApplicationModulesTest {
     private val mockRailProcess: IRailProcess = mockk(relaxed = true)
     private val mockHomeIconsDrawn: IHomeIconsDrawn = mockk(relaxed = true)
+    private val mockRestoreRestarter: IRestoreRestarter = mockk(relaxed = true)
 
     @After
     fun stopKoinAfterTest() {
@@ -71,6 +72,7 @@ class MainApplicationModulesTest {
         assertNotNull(koin.get<IStaleKeyCleanup>())
         assertNotNull(koin.get<IHomeIconsDrawn>())
         assertNotNull(koin.get<IRailProcess>())
+        assertNotNull(koin.get<IRestoreRestarter>())
     }
 
     @Test
@@ -79,6 +81,7 @@ class MainApplicationModulesTest {
         inputApplication.onCreate()
         verify(exactly = 1) { mockRailProcess.isRestartHelperProcess() }
         verify(exactly = 1) { mockHomeIconsDrawn.start() }
+        verify(exactly = 1) { mockRestoreRestarter.start() }
     }
 
     @Test
@@ -87,6 +90,7 @@ class MainApplicationModulesTest {
         inputApplication.onCreate()
         verify(exactly = 1) { mockRailProcess.isRestartHelperProcess() }
         verify(exactly = 0) { mockHomeIconsDrawn.start() }
+        verify(exactly = 0) { mockRestoreRestarter.start() }
     }
 
     private fun mockApplicationProcess(isRestartHelperProcess: Boolean): MainApplication {
@@ -95,6 +99,7 @@ class MainApplicationModulesTest {
             module {
                 single<IRailProcess> { mockRailProcess }
                 single<IHomeIconsDrawn> { mockHomeIconsDrawn }
+                single<IRestoreRestarter> { mockRestoreRestarter }
             }
         )
         return RuntimeEnvironment.getApplication() as MainApplication

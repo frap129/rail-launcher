@@ -111,10 +111,12 @@ confirming the preview replaces the current setup:
 - A failure before the commit restores the old icons and fonts from their aside
   directories and reports Failed without restarting, so the live setup stays
   untouched. A failure after the live database started closing, or a rollback
-  that failed, reports SwapFailed; the Settings ViewModel restarts Rail through
-  the existing Restart Rail path so startup recovery can finish. A successful
-  Restore reports Restored, the screen announces it, and the ViewModel restarts
-  Rail after the announcement.
+  that failed, reports SwapFailed. A successful Restore reports Restored, and
+  the screen announces it. Settings only displays the Restore state; an
+  application-scoped `IRestoreRestarter` in `core:lifecycle` restarts Rail
+  through the existing Restart Rail path at most once per Restore, after the
+  announcement delay for Restored and at once for SwapFailed, so leaving
+  Settings while a Restore runs does not strand the closed database.
 - The Last-known App list is a separate database and is never read or replaced;
   Rail rebuilds it from this device's Apps as usual. Restored Favorites,
   Folders, Pop-ups and customizations resolve through the existing Restored-key

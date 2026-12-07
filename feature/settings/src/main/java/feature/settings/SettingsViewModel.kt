@@ -41,11 +41,9 @@ import core.ui.model.data.SETTINGS_MAIN_KEY
 import core.ui.search.SearchContactsUiEvent
 import core.ui.search.SearchContactsUiEvents
 import core.ui.theme.canDrawFont
-import core.util.IRailProcess
 import core.util.WHILE_SUBSCRIBED_TIMEOUT_MS
 import core.util.launchLogged
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -55,8 +53,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import timber.log.Timber
-
-internal const val RESTORE_RESTART_DELAY_MS: Long = 500L
 
 private val defaultSettings: Settings = Settings()
 
@@ -196,8 +192,7 @@ class SettingsViewModel(
     private val appearanceSettingsRepository: IAppearanceSettingsRepository,
     private val importedFontStore: IImportedFontStore,
     private val importedFontImporter: IImportedFontImporter,
-    private val backupRepository: IBackupRepository,
-    private val railProcess: IRailProcess
+    private val backupRepository: IBackupRepository
 ) : ViewModel() {
     private val searchContactsUiEvents: SearchContactsUiEvents = SearchContactsUiEvents()
 
@@ -209,7 +204,6 @@ class SettingsViewModel(
     private val isReadingBackupPreviewState: MutableStateFlow<Boolean> = MutableStateFlow(false)
     private var pickedBackupUri: Uri? = null
     private var backupPreviewJob: Job? = null
-    private var isRestartRequested: Boolean = false
 
     /** Whether a Backup file is being written, and the last one Advanced created, shared or failed. */
     val backupState: StateFlow<BackupState> = backupRepository.state
@@ -232,37 +226,11 @@ class SettingsViewModel(
         }
         viewModelScope.launchLogged(message = "Failed to follow the Restore result") {
             backupRepository.restoreState.collect { state: BackupRestoreState ->
-                when (state) {
-                    is BackupRestoreState.Rejected -> backupPreviewResult.value = BackupPreviewResult.Rejected(rejection = state.rejection)
-
-                    BackupRestoreState.Restored -> {
-                        // Let the success live region be announced before the process restarts.
-                        delay(RESTORE_RESTART_DELAY_MS)
-                        restartRail()
-                    }
-
-                    BackupRestoreState.SwapFailed -> restartRail()
-
-                    BackupRestoreState.Idle, BackupRestoreState.Running, BackupRestoreState.Failed -> Unit
+                if (state is BackupRestoreState.Rejected) {
+                    backupPreviewResult.value = BackupPreviewResult.Rejected(rejection = state.rejection)
                 }
             }
         }
-    }
-
-    override fun onCleared() {
-        // Leaving Settings during the announcement delay must not strand the closed database.
-        if (backupRepository.restoreState.value == BackupRestoreState.Restored ||
-            backupRepository.restoreState.value == BackupRestoreState.SwapFailed
-        ) {
-            restartRail()
-        }
-        super.onCleared()
-    }
-
-    private fun restartRail() {
-        if (isRestartRequested) return
-        isRestartRequested = true
-        railProcess.restartToHome()
     }
 
     /** The Hidden apps the Hidden apps screen lists, by resolved name, or null until the Launchable State loads. */

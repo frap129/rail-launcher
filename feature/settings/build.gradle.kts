@@ -5,6 +5,9 @@ plugins {
 
 android {
     namespace = "feature.settings"
+    testFixtures {
+        enable = true
+    }
 }
 
 dependencies {
@@ -14,6 +17,10 @@ dependencies {
     implementation(project(":core:util"))
     implementation(libs.compose.material.icons.core)
     implementation(libs.icons.fontawesome)
+    // The compose compiler plugin also runs on testFixtures and needs the runtime.
+    testFixturesImplementation(platform(libs.compose.bom))
+    testFixturesImplementation(libs.compose.ui)
+    testFixturesImplementation(testFixtures(project(":core:data")))
     testImplementation(testFixtures(project(":core:data")))
     testImplementation(testFixtures(project(":core:ui")))
     testImplementation(libs.compose.ui.test.junit4)
