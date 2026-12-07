@@ -5,7 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.RoomDatabase
 import core.data.room.AppDatabase
 import core.data.room.buildAppDatabase
-import core.data.shortcuts.markAllRestored
+import core.data.shortcuts.markAllStoredShortcuts
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -69,7 +69,7 @@ class IRestoreSetupSwapperImpl internal constructor(
             stagedDatabase.getWidgetAreaDao().clearAppWidgetIds()
             stagedDatabase.getPendingAppWidgetDao().deleteAll()
             // A restored Shortcut this device cannot resolve shows as a Shortcut placeholder.
-            stagedDatabase.getRestoredShortcutDao().markAllRestored(
+            stagedDatabase.getShortcutPlaceholderMarkDao().markAllStoredShortcuts(
                 standaloneShortcutDao = stagedDatabase.getStandaloneShortcutDao(),
                 popupDao = stagedDatabase.getPopupDao()
             )

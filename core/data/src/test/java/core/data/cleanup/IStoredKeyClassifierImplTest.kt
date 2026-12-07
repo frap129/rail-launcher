@@ -6,7 +6,7 @@ import core.data.launchables.LaunchableReadiness
 import core.data.launchables.LaunchableState
 import core.data.profiles.ProfileKind
 import core.data.profiles.toProfileToken
-import core.data.room.dao.RestoredShortcutDao
+import core.data.room.dao.ShortcutPlaceholderMarkDao
 import core.data.shortcuts.IShortcutSource
 import core.data.shortcuts.ShortcutKey
 import core.data.shortcuts.ShortcutLaunchable
@@ -22,8 +22,8 @@ import core.data.testing.createLaunchableRepositoryMock
 import core.data.testing.createLaunchableState
 import core.data.testing.createLoadedLaunchableState
 import core.data.testing.createProfileInfo
-import core.data.testing.createRestoredShortcutDaoMock
 import core.data.testing.createShortcut
+import core.data.testing.createShortcutPlaceholderMarkDaoMock
 import core.data.testing.createShortcutSourceMock
 import core.data.testing.createUserHandle
 import io.mockk.verify
@@ -186,7 +186,7 @@ class IStoredKeyClassifierImplTest {
         )
         val classifier: IStoredKeyClassifier = createClassifier(
             state = inputState,
-            restoredShortcutDao = createRestoredShortcutDaoMock(MutableStateFlow(setOf(inputKey.format())))
+            shortcutPlaceholderMarkDao = createShortcutPlaceholderMarkDaoMock(MutableStateFlow(setOf(inputKey.format())))
         )
 
         val actualPresentState: Map<String, StoredKeyState> = requireNotNull(
@@ -220,10 +220,10 @@ class IStoredKeyClassifierImplTest {
         state: MutableStateFlow<LaunchableState>,
         resolution: MutableStateFlow<ShortcutResolution> = MutableStateFlow(ShortcutResolution()),
         shortcutSource: IShortcutSource = createShortcutSourceMock(resolution = resolution),
-        restoredShortcutDao: RestoredShortcutDao = createRestoredShortcutDaoMock()
+        shortcutPlaceholderMarkDao: ShortcutPlaceholderMarkDao = createShortcutPlaceholderMarkDaoMock()
     ): IStoredKeyClassifier = IStoredKeyClassifierImpl(
         launchableRepository = createLaunchableRepositoryMock(state),
         shortcutSource = shortcutSource,
-        restoredShortcutDao = restoredShortcutDao
+        shortcutPlaceholderMarkDao = shortcutPlaceholderMarkDao
     )
 }

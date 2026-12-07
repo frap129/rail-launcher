@@ -6,11 +6,13 @@ import core.data.launchables.ILaunchableRepository
 import core.data.launchables.LaunchableState
 import core.data.launchables.isKeptKey
 import core.data.launchables.model.Launchable
-import core.data.room.dao.RestoredShortcutDao
+import core.data.room.dao.ShortcutPlaceholderMarkDao
 import core.data.shortcuts.IShortcutSource
 import core.data.shortcuts.ShortcutKey
 import core.data.shortcuts.ShortcutLaunchable
+import core.data.shortcuts.ShortcutProfiles
 import core.data.shortcuts.ShortcutResolution
+import core.data.shortcuts.isShortcutPlaceholder
 import core.data.shortcuts.toPlaceholderShortcut
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.coroutineScope
@@ -51,7 +53,7 @@ interface IStoredKeyClassifier {
 class IStoredKeyClassifierImpl(
     private val launchableRepository: ILaunchableRepository,
     private val shortcutSource: IShortcutSource,
-    private val restoredShortcutDao: RestoredShortcutDao
+    private val shortcutPlaceholderMarkDao: ShortcutPlaceholderMarkDao
 ) : IStoredKeyClassifier {
     // Resolves the Shortcut keys once and reclassifies with each Launchable change, so renames,
     // icon pack changes and Folder edits do not restart the platform query.
@@ -69,14 +71,14 @@ class IStoredKeyClassifierImpl(
                             launchableRepository.launchableState,
                             requestedKeys,
                             shortcutSource.resolve(shortcutKeys),
-                            restoredShortcutDao.observeKeys()
-                        ) { state, currentKeys, resolution, restoredKeys ->
+                            shortcutPlaceholderMarkDao.observeKeys()
+                        ) { state, currentKeys, resolution, markedKeys ->
                             if (state.isAppListReady) {
                                 classify(
                                     state = state,
                                     keys = currentKeys,
                                     resolution = resolution,
-                                    restoredKeys = restoredKeys.toSet()
+                                    markedKeys = markedKeys.toSet()
                                 )
                             } else {
                                 null
@@ -92,18 +94,20 @@ class IStoredKeyClassifierImpl(
         state: LaunchableState,
         keys: Set<String>,
         resolution: ShortcutResolution,
-        restoredKeys: Set<String>
+        markedKeys: Set<String>
     ): Map<String, StoredKeyState> {
         val installedApps: Set<AppProfile> = state.launchables
             .filterIsInstance<App>()
             .mapTo(mutableSetOf()) { app -> AppProfile(packageName = app.packageName, profile = app.profile) }
+        val profiles: ShortcutProfiles = ShortcutProfiles(users = state.profileUsers, quietProfiles = emptySet())
         return keys.associateWith { key ->
             classifyKey(
                 key = key,
                 state = state,
                 installedApps = installedApps,
                 resolution = resolution,
-                restoredKeys = restoredKeys
+                markedKeys = markedKeys,
+                profiles = profiles
             )
         }
     }
@@ -113,7 +117,8 @@ class IStoredKeyClassifierImpl(
         state: LaunchableState,
         installedApps: Set<AppProfile>,
         resolution: ShortcutResolution,
-        restoredKeys: Set<String>
+        markedKeys: Set<String>,
+        profiles: ShortcutProfiles
     ): StoredKeyState {
         if (state.isKeptKey(key)) {
             return StoredKeyState.Kept
@@ -130,7 +135,7 @@ class IStoredKeyClassifierImpl(
 
                 shortcut != null -> StoredKeyState.Present(launchable = shortcut)
 
-                key in restoredKeys && shortcutKey.profile in state.profileUsers ->
+                isShortcutPlaceholder(key = shortcutKey, markedKeys = markedKeys, profiles = profiles) ->
                     StoredKeyState.Present(launchable = shortcutKey.toPlaceholderShortcut())
 
                 shortcutKey in resolution.goneKeys -> StoredKeyState.Stale

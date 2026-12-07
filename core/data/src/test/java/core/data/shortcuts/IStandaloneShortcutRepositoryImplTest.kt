@@ -10,6 +10,7 @@ import core.data.icons.model.CustomIcon
 import core.data.launchables.ILaunchableRepository
 import core.data.launchables.LaunchableState
 import core.data.popups.IPopupRepository
+import core.data.popups.PopupItemRecord
 import core.data.prefs.HeaderSettings
 import core.data.prefs.HeaderTapSetting
 import core.data.prefs.IPreferencesRepository
@@ -17,7 +18,7 @@ import core.data.profiles.IProfileSource
 import core.data.profiles.ProfileKind
 import core.data.profiles.toProfileToken
 import core.data.room.dao.StandaloneShortcutDao
-import core.data.shortcuts.RestoredShortcutRecord
+import core.data.shortcuts.ShortcutPlaceholderMark
 import core.data.testing.FIRST_SHORTCUT_ID
 import core.data.testing.InMemoryDatabaseTest
 import core.data.testing.MISSING_WORK_USER_ID
@@ -89,13 +90,13 @@ class IStandaloneShortcutRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
-    fun `clears the restored mark once the platform resolves the Shortcut`() = databaseTest {
+    fun `clears the Shortcut placeholder mark once the platform resolves the Shortcut`() = databaseTest {
         val inputResolution: MutableStateFlow<ShortcutResolution> = MutableStateFlow(ShortcutResolution())
         val mockShortcutSource: IShortcutSource = createShortcutSourceMock(resolution = inputResolution)
-        seedRestoredShortcut()
+        seedShortcutPlaceholderMark()
         val repositories: StandaloneShortcutRepositories = createRepositories(mockShortcutSource = mockShortcutSource)
         finishPendingWork()
-        assertEquals(listOf(inputKey.format()), database.getRestoredShortcutDao().observeKeys().first())
+        assertEquals(listOf(inputKey.format()), database.getShortcutPlaceholderMarkDao().observeKeys().first())
 
         inputResolution.value = ShortcutResolution(
             shortcuts = mapOf(
@@ -104,15 +105,15 @@ class IStandaloneShortcutRepositoryImplTest : InMemoryDatabaseTest() {
         )
         finishPendingWork()
 
-        assertTrue(database.getRestoredShortcutDao().observeKeys().first().isEmpty())
+        assertTrue(database.getShortcutPlaceholderMarkDao().observeKeys().first().isEmpty())
         assertEquals(listOf("Example site"), repositories.standaloneShortcuts.shortcuts.first().map { shortcut -> shortcut.name })
     }
 
     @Test
-    fun `keeps the restored mark while the Shortcut is unresolved or its Profile is Paused`() = databaseTest {
+    fun `keeps the Shortcut placeholder mark while the Shortcut is unresolved or its Profile is Paused`() = databaseTest {
         val inputResolution: MutableStateFlow<ShortcutResolution> = MutableStateFlow(ShortcutResolution())
         val mockShortcutSource: IShortcutSource = createShortcutSourceMock(resolution = inputResolution)
-        seedRestoredShortcut()
+        seedShortcutPlaceholderMark()
         createRepositories(
             mockShortcutSource = mockShortcutSource,
             profileSource = createProfileSourceMock(
@@ -121,12 +122,63 @@ class IStandaloneShortcutRepositoryImplTest : InMemoryDatabaseTest() {
         )
         finishPendingWork()
 
-        assertEquals(listOf(inputKey.format()), database.getRestoredShortcutDao().observeKeys().first())
+        assertEquals(listOf(inputKey.format()), database.getShortcutPlaceholderMarkDao().observeKeys().first())
     }
 
-    private suspend fun seedRestoredShortcut() {
+    @Test
+    fun `drops the Shortcut placeholder mark once its Profile is gone`() = databaseTest {
+        seedShortcutPlaceholderMark()
+        createRepositories(
+            mockShortcutSource = createShortcutSourceMock(),
+            profileSource = createProfileSourceMock()
+        )
+        finishPendingWork()
+
+        assertTrue(database.getShortcutPlaceholderMarkDao().observeKeys().first().isEmpty())
+    }
+
+    @Test
+    fun `removing a placeholder clears its Shortcut placeholder mark`() = databaseTest {
+        seedShortcutPlaceholderMark()
+        val repositories: StandaloneShortcutRepositories = createRepositories(mockShortcutSource = createShortcutSourceMock())
+        finishPendingWork()
+        assertEquals(listOf(inputKey.format()), database.getShortcutPlaceholderMarkDao().observeKeys().first())
+
+        repositories.standaloneShortcuts.remove(keys = listOf(inputKey.format()))
+        finishPendingWork()
+
+        assertTrue(database.getShortcutPlaceholderMarkDao().observeKeys().first().isEmpty())
+    }
+
+    @Test
+    fun `removing one of two places keeps the Shortcut placeholder mark until the last is removed`() = databaseTest {
+        val inputLaunchableState: MutableStateFlow<LaunchableState> = MutableStateFlow(
+            createLoadedLaunchableState(launchables = listOf(inputOwner), profileUsers = setOf(inputProfile))
+        )
+        val repositories: StandaloneShortcutRepositories = createRepositories(
+            mockShortcutSource = createShortcutSourceMock(),
+            launchableState = inputLaunchableState
+        )
         database.getStandaloneShortcutDao().insert(StandaloneShortcutRecord(key = inputKey.format(), addedAt = 1L))
-        database.getRestoredShortcutDao().insertAll(listOf(RestoredShortcutRecord(key = inputKey.format())))
+        database.getPopupDao().insertItems(
+            listOf(PopupItemRecord(ownerKey = inputOwner.key, itemKey = inputKey.format(), position = 0))
+        )
+        database.getShortcutPlaceholderMarkDao().insertAll(listOf(ShortcutPlaceholderMark(key = inputKey.format())))
+        finishPendingWork()
+
+        repositories.standaloneShortcuts.remove(keys = listOf(inputKey.format()))
+        finishPendingWork()
+        assertEquals(listOf(inputKey.format()), database.getShortcutPlaceholderMarkDao().observeKeys().first())
+
+        repositories.popups.removeItem(ownerKey = inputOwner.key, itemKey = inputKey.format())
+        finishPendingWork()
+
+        assertTrue(database.getShortcutPlaceholderMarkDao().observeKeys().first().isEmpty())
+    }
+
+    private suspend fun seedShortcutPlaceholderMark() {
+        database.getStandaloneShortcutDao().insert(StandaloneShortcutRecord(key = inputKey.format(), addedAt = 1L))
+        database.getShortcutPlaceholderMarkDao().insertAll(listOf(ShortcutPlaceholderMark(key = inputKey.format())))
     }
 
     @Test
@@ -522,7 +574,7 @@ class IStandaloneShortcutRepositoryImplTest : InMemoryDatabaseTest() {
                 shortcutSource = mockShortcutSource,
                 shortcutPinCoordinator = coordinator,
                 scope = backgroundScope,
-                restoredShortcutDao = database.getRestoredShortcutDao(),
+                shortcutPlaceholderMarkDao = database.getShortcutPlaceholderMarkDao(),
                 profileSource = profileSource
             ),
             popups = createPopupRepository(
@@ -532,7 +584,8 @@ class IStandaloneShortcutRepositoryImplTest : InMemoryDatabaseTest() {
                 shortcutSource = mockShortcutSource,
                 widgetAreaRepository = createWidgetAreaRepositoryMock(),
                 appWidgetHost = createAppWidgetHostMock(),
-                shortcutPinCoordinator = coordinator
+                shortcutPinCoordinator = coordinator,
+                shortcutPlaceholderMarkDao = database.getShortcutPlaceholderMarkDao()
             )
         )
     }

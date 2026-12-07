@@ -28,16 +28,16 @@ import core.data.room.dao.MediaPlayerSettingsDao
 import core.data.room.dao.PackIconDao
 import core.data.room.dao.PendingAppWidgetDao
 import core.data.room.dao.PopupDao
-import core.data.room.dao.RestoredShortcutDao
 import core.data.room.dao.SearchHistoryDao
 import core.data.room.dao.SettingsDao
+import core.data.room.dao.ShortcutPlaceholderMarkDao
 import core.data.room.dao.StandaloneShortcutDao
 import core.data.room.dao.StoppedSuggestionDao
 import core.data.room.dao.WidgetAreaDao
 import core.data.room.dao.WidgetAreaSettingsDao
 import core.data.search.SearchHistoryRecord
 import core.data.search.StoppedSuggestionRecord
-import core.data.shortcuts.RestoredShortcutRecord
+import core.data.shortcuts.ShortcutPlaceholderMark
 import core.data.shortcuts.StandaloneShortcutRecord
 import core.data.widgets.MediaPlayerSettings
 import core.data.widgets.PendingAppWidgetRecord
@@ -65,7 +65,7 @@ import core.data.widgets.WidgetRecord
         PopupSettingsRecord::class,
         FolderRecord::class,
         StandaloneShortcutRecord::class,
-        RestoredShortcutRecord::class,
+        ShortcutPlaceholderMark::class,
         SearchHistoryRecord::class,
         LaunchCountRecord::class,
         StoppedSuggestionRecord::class
@@ -89,7 +89,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun getPopupDao(): PopupDao
     abstract fun getFolderDao(): FolderDao
     abstract fun getStandaloneShortcutDao(): StandaloneShortcutDao
-    abstract fun getRestoredShortcutDao(): RestoredShortcutDao
+    abstract fun getShortcutPlaceholderMarkDao(): ShortcutPlaceholderMarkDao
     abstract fun getSearchHistoryDao(): SearchHistoryDao
     abstract fun getLaunchCountDao(): LaunchCountDao
     abstract fun getStoppedSuggestionDao(): StoppedSuggestionDao

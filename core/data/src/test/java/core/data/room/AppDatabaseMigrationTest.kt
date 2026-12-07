@@ -19,7 +19,7 @@ import core.data.prefs.SearchEngine
 import core.data.prefs.Settings
 import core.data.search.SearchHistoryRecord
 import core.data.search.StoppedSuggestionRecord
-import core.data.shortcuts.RestoredShortcutRecord
+import core.data.shortcuts.ShortcutPlaceholderMark
 import core.data.shortcuts.StandaloneShortcutRecord
 import core.data.testing.TEST_ACCENT_COLOR
 import core.data.testing.TEST_CUSTOM_SEARCH_ENGINE_TEMPLATE
@@ -72,8 +72,8 @@ private const val MIGRATION_25_26_DATABASE_NAME: String = "migration-25-26-test"
 private const val MIGRATION_25_26_DATABASE_VERSION: Int = 25
 private const val ROOM_OPEN_DATABASE_NAME: String = "room-open-migration-test"
 private const val NEEDS_CONFIGURATION_DATABASE_NAME: String = "needs-configuration-migration-test"
-private const val RESTORED_DATABASE_NAME: String = "restored-migration-test"
-private const val RESTORED_DATABASE_VERSION: Int = 46
+private const val SHORTCUT_PLACEHOLDER_DATABASE_NAME: String = "shortcut-placeholder-migration-test"
+private const val SHORTCUT_PLACEHOLDER_DATABASE_VERSION: Int = 46
 private const val FIRST_FOLDER_ID: Long = 1L
 private const val SECOND_FOLDER_ID: Long = 2L
 private const val FAVORITE_KEY: String = "com.example.app/.MainActivity_UserHandle{0}"
@@ -1282,10 +1282,10 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
-    fun `adds the restored Shortcut mark table and keeps the Standalone shortcuts`() {
+    fun `adds the Shortcut placeholder mark table and keeps the Standalone shortcuts`() {
         withDatabase(
-            name = RESTORED_DATABASE_NAME,
-            version = RESTORED_DATABASE_VERSION,
+            name = SHORTCUT_PLACEHOLDER_DATABASE_NAME,
+            version = SHORTCUT_PLACEHOLDER_DATABASE_VERSION,
             createTables = { db ->
                 db.execSQL(
                     "CREATE TABLE ${StandaloneShortcutRecord.TABLE_NAME} " +
@@ -1300,15 +1300,15 @@ class AppDatabaseMigrationTest {
 
             assertEquals(
                 listOf("key"),
-                db.columnNames(table = RestoredShortcutRecord.TABLE_NAME)
+                db.columnNames(table = ShortcutPlaceholderMark.TABLE_NAME)
             )
-            assertTrue(db.keys(table = RestoredShortcutRecord.TABLE_NAME).isEmpty())
+            assertTrue(db.keys(table = ShortcutPlaceholderMark.TABLE_NAME).isEmpty())
             assertEquals(listOf(STANDALONE_SHORTCUT_KEY), db.keys(table = StandaloneShortcutRecord.TABLE_NAME))
         }
     }
 
     @Test
-    fun `opens a version 46 database with Room after adding the restored Shortcut mark table`() {
+    fun `opens a version 46 database with Room after adding the Shortcut placeholder mark table`() {
         assertOpensAfterMigration(version = 46)
     }
 

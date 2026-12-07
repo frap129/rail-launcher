@@ -15,7 +15,7 @@ private const val ITEMS_FOR_OWNER_QUERY: String = "SELECT * FROM ${PopupItemReco
 private const val ALL_ITEMS_QUERY: String = "SELECT * FROM ${PopupItemRecord.TABLE_NAME}"
 
 @Dao
-interface PopupDao {
+interface PopupDao : TransactionalDao {
     @Query("SELECT shortcut_id FROM popup_hidden_shortcuts WHERE owner_key = :ownerKey")
     fun observeHiddenShortcuts(ownerKey: String): Flow<List<String>>
 

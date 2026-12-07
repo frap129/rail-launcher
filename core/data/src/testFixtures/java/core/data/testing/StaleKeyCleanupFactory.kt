@@ -10,7 +10,7 @@ import core.data.launchables.ILaunchableRepository
 import core.data.launchables.LaunchableState
 import core.data.profiles.ProfileKind
 import core.data.profiles.toProfileToken
-import core.data.room.dao.RestoredShortcutDao
+import core.data.room.dao.ShortcutPlaceholderMarkDao
 import core.data.shortcuts.IShortcutSource
 import core.data.shortcuts.IStandaloneShortcutRepository
 import io.mockk.mockk
@@ -62,11 +62,11 @@ suspend fun TestScope.staleKeyCleanupOutcome(
 fun createStoredKeyClassifier(
     launchableRepository: ILaunchableRepository,
     shortcutSource: IShortcutSource = createShortcutSourceMock(),
-    restoredShortcutDao: RestoredShortcutDao = createRestoredShortcutDaoMock()
+    shortcutPlaceholderMarkDao: ShortcutPlaceholderMarkDao = createShortcutPlaceholderMarkDaoMock()
 ): IStoredKeyClassifier = IStoredKeyClassifierImpl(
     launchableRepository = launchableRepository,
     shortcutSource = shortcutSource,
-    restoredShortcutDao = restoredShortcutDao
+    shortcutPlaceholderMarkDao = shortcutPlaceholderMarkDao
 )
 
 /** The production stale-key cleanup over [classifier], with [rows] registered and its job on [scope]. */

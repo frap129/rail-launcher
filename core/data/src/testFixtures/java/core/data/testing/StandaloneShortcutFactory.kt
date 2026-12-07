@@ -4,7 +4,7 @@ import core.data.prefs.IPreferencesRepository
 import core.data.profiles.IProfileSource
 import core.data.room.dao.FavoriteDao
 import core.data.room.dao.HeaderSettingsDao
-import core.data.room.dao.RestoredShortcutDao
+import core.data.room.dao.ShortcutPlaceholderMarkDao
 import core.data.room.dao.StandaloneShortcutDao
 import core.data.shortcuts.IShortcutPinCoordinator
 import core.data.shortcuts.IShortcutSource
@@ -19,10 +19,10 @@ fun createStandaloneShortcutSource(
     standaloneShortcutDao: StandaloneShortcutDao,
     shortcutSource: IShortcutSource,
     profileSource: IProfileSource = createProfileSourceMock(),
-    restoredShortcutDao: RestoredShortcutDao = createRestoredShortcutDaoMock()
+    shortcutPlaceholderMarkDao: ShortcutPlaceholderMarkDao = createShortcutPlaceholderMarkDaoMock()
 ): IStandaloneShortcutSource = IStandaloneShortcutSourceImpl(
     standaloneShortcutDao = standaloneShortcutDao,
-    restoredShortcutDao = restoredShortcutDao,
+    shortcutPlaceholderMarkDao = shortcutPlaceholderMarkDao,
     shortcutSource = shortcutSource,
     profileSource = profileSource
 )
@@ -36,17 +36,17 @@ fun createStandaloneShortcutRepository(
     shortcutSource: IShortcutSource,
     shortcutPinCoordinator: IShortcutPinCoordinator,
     scope: CoroutineScope,
-    restoredShortcutDao: RestoredShortcutDao = createRestoredShortcutDaoMock(),
+    shortcutPlaceholderMarkDao: ShortcutPlaceholderMarkDao = createShortcutPlaceholderMarkDaoMock(),
     profileSource: IProfileSource = createProfileSourceMock()
 ): IStandaloneShortcutRepository = IStandaloneShortcutRepositoryImpl(
     source = createStandaloneShortcutSource(
         standaloneShortcutDao = standaloneShortcutDao,
         shortcutSource = shortcutSource,
         profileSource = profileSource,
-        restoredShortcutDao = restoredShortcutDao
+        shortcutPlaceholderMarkDao = shortcutPlaceholderMarkDao
     ),
     standaloneShortcutDao = standaloneShortcutDao,
-    restoredShortcutDao = restoredShortcutDao,
+    shortcutPlaceholderMarkDao = shortcutPlaceholderMarkDao,
     favoriteDao = favoriteDao,
     headerSettingsDao = headerSettingsDao,
     preferencesRepository = preferencesRepository,

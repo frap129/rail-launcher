@@ -716,7 +716,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             )
             assertEquals(
                 listOf(INPUT_POPUP_SHORTCUT_KEY, INPUT_STANDALONE_SHORTCUT_KEY).sorted(),
-                actualRestoredDatabase.getRestoredShortcutDao().observeKeys().first()
+                actualRestoredDatabase.getShortcutPlaceholderMarkDao().observeKeys().first()
             )
             assertTrue(actualRestoredDatabase.getPendingAppWidgetDao().getIds().isEmpty())
         } finally {
@@ -831,7 +831,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             )
             assertEquals(
                 listOf(INPUT_POPUP_SHORTCUT_KEY, INPUT_STANDALONE_SHORTCUT_KEY).sorted(),
-                actualRestoredDatabase.getRestoredShortcutDao().observeKeys().first()
+                actualRestoredDatabase.getShortcutPlaceholderMarkDao().observeKeys().first()
             )
         } finally {
             actualRestoredDatabase.close()

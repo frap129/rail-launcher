@@ -1,6 +1,5 @@
 package core.data.shortcuts
 
-import android.os.UserHandle
 import core.data.apps.model.AppProfile
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.withoutTapTargets
@@ -9,7 +8,7 @@ import core.data.profiles.awaitLoaded
 import core.data.room.TransactionEffects
 import core.data.room.dao.FavoriteDao
 import core.data.room.dao.HeaderSettingsDao
-import core.data.room.dao.RestoredShortcutDao
+import core.data.room.dao.ShortcutPlaceholderMarkDao
 import core.data.room.dao.StandaloneShortcutDao
 import core.data.runContained
 import kotlinx.coroutines.CoroutineScope
@@ -28,7 +27,7 @@ import kotlinx.coroutines.withContext
 class IStandaloneShortcutRepositoryImpl(
     private val source: IStandaloneShortcutSource,
     private val standaloneShortcutDao: StandaloneShortcutDao,
-    private val restoredShortcutDao: RestoredShortcutDao,
+    private val shortcutPlaceholderMarkDao: ShortcutPlaceholderMarkDao,
     private val favoriteDao: FavoriteDao,
     private val headerSettingsDao: HeaderSettingsDao,
     private val preferencesRepository: IPreferencesRepository,
@@ -41,19 +40,24 @@ class IStandaloneShortcutRepositoryImpl(
 
     init {
         scope.launch {
-            if (!restoredShortcutDao.hasMarks()) {
+            if (!shortcutPlaceholderMarkDao.hasMarks()) {
                 return@launch
             }
             profileSource.awaitLoaded()
             combine(
-                restoredShortcutDao.observeKeys(),
+                shortcutPlaceholderMarkDao.observeKeys(),
                 profileSource.profiles
-            ) { markKeys, profiles -> markKeys.toSet() to profiles.mapTo(mutableSetOf()) { profile -> profile.user } }
+            ) { markKeys, profiles ->
+                markKeys.toSet() to ShortcutProfiles(
+                    users = profiles.mapTo(mutableSetOf()) { profile -> profile.user },
+                    quietProfiles = profiles.filter { profile -> profile.isQuiet }.mapTo(mutableSetOf()) { profile -> profile.user }
+                )
+            }
                 .distinctUntilChanged()
-                .flatMapLatest { (markKeys, profileUsers) -> resolutionOfMarks(markKeys = markKeys, profileUsers = profileUsers) }
+                .flatMapLatest { (markKeys, profiles) -> resolutionOfMarks(markKeys = markKeys, profiles = profiles) }
                 .collect { (droppedKeys, resolvedKeys) ->
-                    runContained(message = "Failed to clear restored Shortcut marks") {
-                        restoredShortcutDao.clearRestoredMarks(keys = (droppedKeys + resolvedKeys).toList())
+                    runContained(message = "Failed to clear Shortcut placeholder marks") {
+                        shortcutPlaceholderMarkDao.clearMarks(keys = (droppedKeys + resolvedKeys).toList())
                     }
                 }
         }
@@ -63,9 +67,13 @@ class IStandaloneShortcutRepositoryImpl(
      * The marks this device can drop: a Shortcut the source resolved, or a key whose Profile is
      * gone. A mark whose Shortcut is unresolved or gone stays until the user removes it.
      */
-    private fun resolutionOfMarks(markKeys: Set<String>, profileUsers: Set<UserHandle>): Flow<Pair<Set<String>, Set<String>>> {
+    private fun resolutionOfMarks(markKeys: Set<String>, profiles: ShortcutProfiles): Flow<Pair<Set<String>, Set<String>>> {
         val knownKeys: Set<ShortcutKey> = markKeys
-            .mapNotNullTo(mutableSetOf()) { key -> ShortcutKey.parse(key)?.takeIf { shortcutKey -> shortcutKey.profile in profileUsers } }
+            .mapNotNullTo(mutableSetOf()) { key ->
+                ShortcutKey.parse(key)?.takeIf { shortcutKey ->
+                    isShortcutPlaceholder(key = shortcutKey, markedKeys = markKeys, profiles = profiles)
+                }
+            }
         val droppedKeys: Set<String> = markKeys - knownKeys.mapTo(mutableSetOf()) { key -> key.format() }
         if (knownKeys.isEmpty()) {
             return flowOf(droppedKeys to emptySet())
@@ -105,6 +113,7 @@ class IStandaloneShortcutRepositoryImpl(
                     favoriteDao.remove(keys = keys)
                     headerSettingsDao.updateIfChanged { settings -> settings.withoutTapTargets(keys = keys.toSet()) }
                     preferencesRepository.removeLaunchableCustomizations(keys = keys)
+                    shortcutPlaceholderMarkDao.clearMarksWithoutStoredShortcuts(keys = keys)
                 }
             }
             effects.run()

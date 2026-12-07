@@ -14,7 +14,7 @@ import core.data.testing.createApp
 import core.data.testing.createLaunchableRepositoryMock
 import core.data.testing.createLoadedLaunchableState
 import core.data.testing.createRailLaunchable
-import core.data.testing.createRestoredShortcutDaoMock
+import core.data.testing.createShortcutPlaceholderMarkDaoMock
 import core.data.testing.createShortcutSourceMock
 import core.data.testing.createUserHandle
 import core.data.testing.finishPendingWork
@@ -132,7 +132,7 @@ class IStaleKeyCleanupImplTest : InMemoryDatabaseTest() {
                 MutableStateFlow(createLoadedLaunchableState(launchables = listOf(inputPresent)))
             ),
             shortcutSource = mockShortcutSource,
-            restoredShortcutDao = createRestoredShortcutDaoMock()
+            shortcutPlaceholderMarkDao = createShortcutPlaceholderMarkDaoMock()
         )
         val mockRow: RecordingRow = RecordingRow(keys = inputKeys)
         IStaleKeyCleanupImpl(classifier = classifier, scope = backgroundScope).register(mockRow)
@@ -175,7 +175,7 @@ class IStaleKeyCleanupImplTest : InMemoryDatabaseTest() {
                 MutableStateFlow(createLoadedLaunchableState(launchables = listOf(createApp(packageName = "com.example.app"))))
             ),
             shortcutSource = createShortcutSourceMock(resolution = mockResolution),
-            restoredShortcutDao = createRestoredShortcutDaoMock()
+            shortcutPlaceholderMarkDao = createShortcutPlaceholderMarkDaoMock()
         )
         val mockRow: RecordingRow = RecordingRow(keys = MutableStateFlow(setOf(inputKey.format())))
         backgroundScope.launch { classifier.observe(mockRow.keys).collect() }

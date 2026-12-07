@@ -11,6 +11,7 @@ import core.data.retryWithExponentialBackoff
 import core.data.room.DatabaseTransaction
 import core.data.room.TransactionEffects
 import core.data.room.dao.PopupDao
+import core.data.room.dao.ShortcutPlaceholderMarkDao
 import core.data.room.dao.mapToKeySet
 import core.data.shortcuts.IShortcutPinCoordinator
 import core.data.shortcuts.ShortcutKey
@@ -44,6 +45,7 @@ class IPopupRepositoryImpl(
     private val launchableRepository: ILaunchableRepository,
     private val storedKeyClassifier: IStoredKeyClassifier,
     private val shortcutPinCoordinator: IShortcutPinCoordinator,
+    private val shortcutPlaceholderMarkDao: ShortcutPlaceholderMarkDao,
     scope: CoroutineScope,
     private val widgetAreaRepository: IWidgetAreaRepository,
     private val removeOwnerWidgets: IRemoveOwnerWidgets
@@ -109,11 +111,13 @@ class IPopupRepositoryImpl(
             .distinct()
         withItemLock {
             val affectedPins: Set<AppProfile> = pinsOf(additions + remove)
-            if (remove.isNotEmpty()) {
-                popupDao.removeItems(ownerKey = ownerKey, itemKeys = remove.toList())
-            }
-            if (additions.isNotEmpty()) {
-                popupDao.appendItems(ownerKey = ownerKey, itemKeys = additions)
+            popupDao.inTransaction {
+                if (remove.isNotEmpty()) {
+                    deleteItemKeys(itemKeys = remove) { popupDao.removeItems(ownerKey = ownerKey, itemKeys = remove.toList()) }
+                }
+                if (additions.isNotEmpty()) {
+                    popupDao.appendItems(ownerKey = ownerKey, itemKeys = additions)
+                }
             }
             shortcutPinCoordinator.reapplyPins(affectedProfiles = affectedPins)
         }
@@ -121,8 +125,9 @@ class IPopupRepositoryImpl(
 
     override suspend fun removeItem(ownerKey: String, itemKey: String) {
         withItemLock {
-            popupDao.removeItems(ownerKey = ownerKey, itemKeys = listOf(itemKey))
-            shortcutPinCoordinator.reapplyPins(affectedProfiles = pinsOf(listOf(itemKey)))
+            val itemKeys: List<String> = listOf(itemKey)
+            deleteItemKeys(itemKeys = itemKeys) { popupDao.removeItems(ownerKey = ownerKey, itemKeys = itemKeys) }
+            shortcutPinCoordinator.reapplyPins(affectedProfiles = pinsOf(itemKeys))
         }
     }
 
@@ -145,7 +150,7 @@ class IPopupRepositoryImpl(
     override suspend fun deleteOwner(ownerKey: String): List<AppWidgetId> = withItemLock {
         val removedKeys: List<String> = popupDao.getItems(ownerKey).map { item -> item.itemKey }
         popupDao.deleteHiddenForOwner(ownerKey)
-        popupDao.deleteItemsForOwner(ownerKey)
+        deleteItemKeys(itemKeys = removedKeys) { popupDao.deleteItemsForOwner(ownerKey) }
         val effects: TransactionEffects? = coroutineContext[TransactionEffects.Key]
         shortcutPinCoordinator.reapplyPins(affectedProfiles = pinsOf(removedKeys))
         val freedIds: List<AppWidgetId> = if (effects == null) {
@@ -170,7 +175,7 @@ class IPopupRepositoryImpl(
         }
         withItemLock {
             val storedItemKeys: List<String> = itemKeys.distinct()
-            popupDao.deleteItemsByKey(storedItemKeys)
+            deleteItemKeys(itemKeys = storedItemKeys) { popupDao.deleteItemsByKey(storedItemKeys) }
             shortcutPinCoordinator.reapplyPins(affectedProfiles = pinsOf(storedItemKeys))
         }
     }
@@ -180,6 +185,17 @@ class IPopupRepositoryImpl(
 
     override suspend fun setNotificationsEnabled(enabled: Boolean) {
         popupDao.upsertSettings(settings = PopupSettingsRecord(notificationsEnabled = enabled))
+    }
+
+    /** Deletes the stored [itemKeys] with [delete] and clears their unstored Shortcut placeholder marks in one transaction. */
+    private suspend fun deleteItemKeys(itemKeys: Collection<String>, delete: suspend () -> Unit) {
+        if (itemKeys.isEmpty()) {
+            return
+        }
+        popupDao.inTransaction {
+            delete()
+            shortcutPlaceholderMarkDao.clearMarksWithoutStoredShortcuts(keys = itemKeys.toList())
+        }
     }
 
     /**

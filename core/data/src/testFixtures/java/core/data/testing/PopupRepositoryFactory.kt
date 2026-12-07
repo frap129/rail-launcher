@@ -6,7 +6,7 @@ import core.data.launchables.ILaunchableRepository
 import core.data.popups.IPopupRepositoryImpl
 import core.data.profiles.IPrivateSpaceStatus
 import core.data.room.dao.PopupDao
-import core.data.room.dao.RestoredShortcutDao
+import core.data.room.dao.ShortcutPlaceholderMarkDao
 import core.data.shortcuts.IPopupShortcutPinSourceImpl
 import core.data.shortcuts.IShortcutPinCoordinator
 import core.data.shortcuts.IShortcutSource
@@ -31,18 +31,19 @@ fun createPopupRepository(
         shortcutSource = shortcutSource,
         pinSources = listOf(IPopupShortcutPinSourceImpl(popupDao = popupDao))
     ),
-    restoredShortcutDao: RestoredShortcutDao = createRestoredShortcutDaoMock()
+    shortcutPlaceholderMarkDao: ShortcutPlaceholderMarkDao = createShortcutPlaceholderMarkDaoMock()
 ): IPopupRepositoryImpl {
     val storedKeyClassifier = createStoredKeyClassifier(
         launchableRepository = launchableRepository,
         shortcutSource = shortcutSource,
-        restoredShortcutDao = restoredShortcutDao
+        shortcutPlaceholderMarkDao = shortcutPlaceholderMarkDao
     )
     val popupRepository: IPopupRepositoryImpl = IPopupRepositoryImpl(
         popupDao = popupDao,
         launchableRepository = launchableRepository,
         storedKeyClassifier = storedKeyClassifier,
         shortcutPinCoordinator = shortcutPinCoordinator,
+        shortcutPlaceholderMarkDao = shortcutPlaceholderMarkDao,
         scope = scope,
         widgetAreaRepository = widgetAreaRepository,
         removeOwnerWidgets = IRemoveOwnerWidgetsImpl(repository = widgetAreaRepository, host = appWidgetHost)
