@@ -1048,7 +1048,7 @@ class PopupCardViewModelTest : PopupSessionTestBase() {
         viewModel.widgetFlow.onReconfigureResult(ok = true)
 
         runCurrent()
-        coVerify(exactly = 1) { mockWidgetReconfigure.onResult(ok = true) }
+        verify(exactly = 1) { mockWidgetReconfigure.onResult(ok = true) }
     }
 
     @Test
@@ -1109,7 +1109,7 @@ class PopupCardViewModelTest : PopupSessionTestBase() {
     }
 
     @Test
-    fun `closes the widget menu when a restored bind is refused`() = runTest {
+    fun `keeps the widget menu when a restored bind is refused`() = runTest {
         val inputPlace: WidgetPlace = appWidgetPlace(
             placeId = 5L,
             widgetId = 6L,
@@ -1130,7 +1130,7 @@ class PopupCardViewModelTest : PopupSessionTestBase() {
         viewModel.bindRestoredWidget(widgetId = 6L)
         runCurrent()
 
-        assertEquals(PopupMenuState.Closed, viewModel.menuState.value)
+        assertTrue(viewModel.menuState.value is PopupMenuState.Open)
         assertTrue(viewModel.widgetFlow.state.value is AddWidgetFlowState.Picking)
     }
 

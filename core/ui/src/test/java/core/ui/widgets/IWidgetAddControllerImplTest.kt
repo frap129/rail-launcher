@@ -781,7 +781,9 @@ class IWidgetAddControllerImplTest {
         )
 
         actualController.events.test {
-            assertTrue(actualController.rebind(widget = restoredWidget()))
+            var actualAccepted: Boolean = false
+            assertTrue(actualController.rebind(widget = restoredWidget(), onAccepted = { actualAccepted = true }))
+            assertTrue(actualAccepted)
             assertTrue(awaitItem() is WidgetEvent.LaunchBind)
             actualController.onBindResult(granted = false)
         }
@@ -804,7 +806,7 @@ class IWidgetAddControllerImplTest {
         )
 
         actualController.events.test {
-            assertTrue(actualController.rebind(widget = restoredWidget()))
+            assertTrue(actualController.rebind(widget = restoredWidget(), onAccepted = ignoredAcceptedStep))
             assertTrue(awaitItem() is WidgetEvent.LaunchBind)
             cancelAndIgnoreRemainingEvents()
         }
@@ -833,7 +835,7 @@ class IWidgetAddControllerImplTest {
         )
 
         actualController.events.test {
-            assertTrue(actualController.rebind(widget = restoredWidget(needsConfiguration = true)))
+            assertTrue(actualController.rebind(widget = restoredWidget(needsConfiguration = true), onAccepted = ignoredAcceptedStep))
             assertEquals(WidgetEvent.LaunchConfigure(id = AppWidgetId(RESTORED_APP_WIDGET_ID)), awaitItem())
         }
         actualController.onConfigureResult(ok = false)
@@ -860,7 +862,7 @@ class IWidgetAddControllerImplTest {
         )
 
         actualController.events.test {
-            assertTrue(actualController.rebind(widget = restoredWidget(needsConfiguration = true)))
+            assertTrue(actualController.rebind(widget = restoredWidget(needsConfiguration = true), onAccepted = ignoredAcceptedStep))
             assertEquals(WidgetEvent.LaunchConfigure(id = AppWidgetId(RESTORED_APP_WIDGET_ID)), awaitItem())
         }
         actualController.onConfigureResult(ok = true)
@@ -882,9 +884,22 @@ class IWidgetAddControllerImplTest {
         )
 
         actualController.events.test {
-            assertFalse(actualController.rebind(widget = restoredWidget(availability = WidgetAvailability.Available)))
+            assertFalse(
+                actualController.rebind(
+                    widget = restoredWidget(availability = WidgetAvailability.Available),
+                    onAccepted = ignoredAcceptedStep
+                )
+            )
             expectNoEvents()
         }
+        var actualAccepted: Boolean = false
+        assertFalse(
+            actualController.rebind(
+                widget = restoredWidget(availability = WidgetAvailability.Available),
+                onAccepted = { actualAccepted = true }
+            )
+        )
+        assertFalse(actualAccepted)
         assertEquals(AddWidgetFlowState.Idle, actualController.state.value)
         assertTrue(mockAppWidgetHostFixture.state.allocatedIds.isEmpty())
     }
@@ -903,7 +918,7 @@ class IWidgetAddControllerImplTest {
             savedStateHandle = inputSavedStateHandle
         )
         actualFirst.events.test {
-            assertTrue(actualFirst.rebind(widget = restoredWidget(needsConfiguration = true)))
+            assertTrue(actualFirst.rebind(widget = restoredWidget(needsConfiguration = true), onAccepted = ignoredAcceptedStep))
             assertEquals(WidgetEvent.LaunchConfigure(id = AppWidgetId(RESTORED_APP_WIDGET_ID)), awaitItem())
         }
 
@@ -958,7 +973,7 @@ class IWidgetAddControllerImplTest {
         coVerify(exactly = 0) { mockRepository.bindRestoredWidget(any(), any(), any()) }
 
         actualController.events.test {
-            assertTrue(actualController.rebind(widget = restoredWidget()))
+            assertTrue(actualController.rebind(widget = restoredWidget(), onAccepted = ignoredAcceptedStep))
             assertTrue(awaitItem() is WidgetEvent.LaunchBind)
         }
         actualController.onBindResult(granted = true)
@@ -988,3 +1003,6 @@ class IWidgetAddControllerImplTest {
 
 private const val RESTORED_WIDGET_ID: Long = 6L
 private const val RESTORED_APP_WIDGET_ID: Int = 9
+
+/** The accepted step the rebind tests that do not check it pass. */
+private val ignoredAcceptedStep: () -> Unit = {}

@@ -148,12 +148,13 @@ class IWidgetAddControllerImpl(
         return null
     }
 
-    override fun canRebind(widget: PlacedWidget.AppWidget): Boolean = widget.availability == WidgetAvailability.NeedsBinding
+    private fun canRebind(widget: PlacedWidget.AppWidget): Boolean = widget.availability == WidgetAvailability.NeedsBinding
 
-    override suspend fun rebind(widget: PlacedWidget.AppWidget): Boolean {
+    override suspend fun rebind(widget: PlacedWidget.AppWidget, onAccepted: () -> Unit): Boolean {
         if (!canRebind(widget = widget) || addFlow.value != AddWidgetFlowState.Idle) {
             return false
         }
+        onAccepted()
         val pending: PendingRebindWidget = PendingRebindWidget(
             id = AppWidgetId(widget.appWidgetId),
             provider = widget.provider,

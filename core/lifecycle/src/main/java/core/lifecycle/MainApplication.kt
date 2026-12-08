@@ -521,7 +521,9 @@ class MainApplication :
         single<IWidgetLifecycleReconciler> {
             IWidgetLifecycleReconcilerImpl(dao = get(), host = get(), profileSource = get(), pendingIdStore = get())
         }
-        factory<IWidgetReconfigure> { IWidgetReconfigureImpl(repository = get()) }
+        factory<IWidgetReconfigure> {
+            IWidgetReconfigureImpl(repository = get(), scope = get(named(APP_SCOPE_QUALIFIER)))
+        }
         single<IAppWidgetHostSource> { IAppWidgetHostSourceImpl(androidContext(), get(), get(), get(), get(), get(), get()) }
         single<IAppWidgetViewCache> { IAppWidgetViewCacheImpl(androidContext(), get()) }
         single<IRemoveAppWidget> { IRemoveAppWidgetImpl(get(), get()) }

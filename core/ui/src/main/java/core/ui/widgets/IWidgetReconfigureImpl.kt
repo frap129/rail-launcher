@@ -6,9 +6,15 @@ import core.data.widgets.WidgetAvailability
 import core.data.widgets.WidgetProviderInfo
 import core.data.widgets.canReconfigure
 import core.ui.R as CoreUiR
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
-/** Tracks the one Widget configuration activity Rail opens and clears a restored Widget's mark once it succeeds. */
-class IWidgetReconfigureImpl(private val repository: IWidgetAreaRepository) : IWidgetReconfigure {
+/**
+ * Tracks the one Widget configuration activity Rail opens and clears a restored Widget's mark
+ * once it succeeds. Koin binds it as a factory, so each Widget host has its own: the Pop-up card
+ * and the Widget Area ViewModels never share a pending result.
+ */
+class IWidgetReconfigureImpl(private val repository: IWidgetAreaRepository, private val scope: CoroutineScope) : IWidgetReconfigure {
     private data class PendingReconfigure(val widgetId: Long?)
 
     private var pending: PendingReconfigure? = null
@@ -23,15 +29,14 @@ class IWidgetReconfigureImpl(private val repository: IWidgetAreaRepository) : IW
         return true
     }
 
-    override suspend fun onResult(ok: Boolean): WidgetEvent? {
+    override fun onResult(ok: Boolean): WidgetEvent? {
         val result: PendingReconfigure = pending ?: return null
         pending = null
         if (!ok) {
             return WidgetEvent.ShowMessage(message = CoreUiR.string.couldnt_open_widget_settings)
         }
-        result.widgetId?.let { widgetId ->
-            repository.setNeedsConfiguration(widgetId = widgetId, needsConfiguration = false)
-        }
+        val widgetId: Long = result.widgetId ?: return null
+        scope.launch { repository.setNeedsConfiguration(widgetId = widgetId, needsConfiguration = false) }
         return null
     }
 }

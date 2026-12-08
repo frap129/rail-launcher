@@ -7,7 +7,6 @@ import core.data.widgets.IWidgetLifecycleReconciler
 import core.data.widgets.PlacedWidget
 import core.data.widgets.providerInfoFor
 import core.ui.R as CoreUiR
-import core.util.EventChannel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -28,15 +27,18 @@ fun IWidgetAddController.startWidgetWiring(
     }
 }
 
-/** Looks up [widget]'s provider and starts its configuration; false when it cannot be reconfigured now. */
-fun IWidgetReconfigure.startForWidget(widget: PlacedWidget.AppWidget, appWidgetHost: IAppWidgetHostSource): Boolean =
-    start(widget = widget, info = appWidgetHost.providerInfoFor(widget = widget))
-
-/** Runs [IWidgetReconfigure.onResult] and reports the failure it raises to [events]. */
-fun IWidgetReconfigure.reportReconfigureResult(ok: Boolean, scope: CoroutineScope, events: EventChannel<WidgetEvent>) {
-    scope.launch {
-        onResult(ok = ok)?.let { event -> events.send(event) }
+/** Starts [widget]'s configuration, clears its menu and reports its launch event. */
+suspend fun IWidgetReconfigure.startReconfigure(
+    widget: PlacedWidget.AppWidget,
+    appWidgetHost: IAppWidgetHostSource,
+    clearMenu: () -> Unit,
+    onEvent: suspend (WidgetEvent) -> Unit
+) {
+    if (!start(widget = widget, info = appWidgetHost.providerInfoFor(widget = widget))) {
+        return
     }
+    clearMenu()
+    onEvent(WidgetEvent.LaunchReconfigure(id = AppWidgetId(widget.appWidgetId)))
 }
 
 /** Leaves Resize, stores its height and reports the new size; false when no Resize was active. */

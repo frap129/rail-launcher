@@ -33,7 +33,6 @@ import core.data.popups.targetFor
 import core.data.shortcuts.IShortcutSource
 import core.data.shortcuts.ShortcutsResult
 import core.data.time.IClockSource
-import core.data.widgets.AppWidgetId
 import core.data.widgets.IAppWidgetHostSource
 import core.data.widgets.IRemoveAppWidget
 import core.data.widgets.IWidgetAreaRepository
@@ -76,8 +75,7 @@ import core.ui.widgets.WidgetSizeReport
 import core.ui.widgets.appWidgetMenuCapabilities
 import core.ui.widgets.finishResizeAndReport
 import core.ui.widgets.removeWidgetAndReport
-import core.ui.widgets.reportReconfigureResult
-import core.ui.widgets.startForWidget
+import core.ui.widgets.startReconfigure
 import core.ui.widgets.startWidgetWiring
 import core.ui.widgets.toAppWidgetModel
 import core.ui.widgets.toWidgetEvent
@@ -672,27 +670,26 @@ class PopupCardViewModel(
     internal fun reconfigureWidget() {
         val page: PopupWidgetPage = widgetPageForMenu() ?: return
         val widget: PlacedWidget.AppWidget = findAppWidget(widgetId = page.widgetId) ?: return
-        if (!widgetReconfigure.startForWidget(widget = widget, appWidgetHost = appWidgetHost)) {
-            return
-        }
-        menuTarget.value = null
         viewModelScope.launch {
-            widgetEvents.send(WidgetEvent.LaunchReconfigure(id = AppWidgetId(widget.appWidgetId)))
+            widgetReconfigure.startReconfigure(
+                widget = widget,
+                appWidgetHost = appWidgetHost,
+                clearMenu = { menuTarget.value = null },
+                onEvent = { event -> widgetEvents.send(event) }
+            )
         }
     }
 
-    private fun onReconfigureResult(ok: Boolean) =
-        widgetReconfigure.reportReconfigureResult(ok = ok, scope = viewModelScope, events = widgetEvents)
+    private fun onReconfigureResult(ok: Boolean) {
+        val event: WidgetEvent = widgetReconfigure.onResult(ok = ok) ?: return
+        viewModelScope.launch { widgetEvents.send(event) }
+    }
 
     /** Starts allowing bind consent for a restored Widget that could not bind at startup. */
     internal fun bindRestoredWidget(widgetId: Long) {
         val widget: PlacedWidget.AppWidget = findAppWidget(widgetId = widgetId) ?: return
-        if (!addFlowController.canRebind(widget = widget)) {
-            return
-        }
-        menuTarget.value = null
         viewModelScope.launch {
-            addFlowController.rebind(widget = widget)
+            addFlowController.rebind(widget = widget, onAccepted = { menuTarget.value = null })
         }
     }
 

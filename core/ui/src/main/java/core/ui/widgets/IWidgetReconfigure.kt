@@ -15,5 +15,5 @@ interface IWidgetReconfigure {
      * Clears the marked Widget after its configuration activity succeeds, or returns the
      * failure message to show. Null when there is nothing to report.
      */
-    suspend fun onResult(ok: Boolean): WidgetEvent?
+    fun onResult(ok: Boolean): WidgetEvent?
 }
