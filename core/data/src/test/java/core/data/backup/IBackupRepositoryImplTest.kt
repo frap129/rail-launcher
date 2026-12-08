@@ -112,6 +112,8 @@ private const val INPUT_TRUNCATED_SEED: Long = 1L
 private const val INPUT_TOTAL_SIZE_LIMIT_SLACK: Long = 16L
 private const val INPUT_MAX_ENTRY_COUNT: Int = 4
 private const val INPUT_HIGHLY_COMPRESSED_ENTRY_SIZE: Int = 64 * 1024
+private const val INPUT_DATABASE_PAGE_SIZE: Int = 4096
+private const val INPUT_DATABASE_CHANGE_COUNTER: Int = 1
 private const val INPUT_MALFORMED_MANIFEST: String = """{"format_version":1}"""
 private const val INPUT_ZIP_SIGNATURE_SIZE: Int = 4
 private const val END_OF_CENTRAL_DIRECTORY_SIZE: Int = 22
@@ -410,36 +412,46 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `rejects a highly compressed Backup file before writing it to staging`() = databaseTest {
-        val stagingOutput: ByteArrayOutputStream = ByteArrayOutputStream()
-
-        val actualRead: BackupFileRead = createBackupFileReader().read(
-            input = ByteArrayInputStream(
-                createBackupFile(extraEntries = listOf("icons/bomb.png" to ByteArray(INPUT_HIGHLY_COMPRESSED_ENTRY_SIZE)))
-            ),
-            extractor = databaseStagingExtractor(output = stagingOutput)
+        assertRejectedBeforeStaging(
+            bytes = createBackupFile(extraEntries = listOf("icons/bomb.png" to ByteArray(INPUT_HIGHLY_COMPRESSED_ENTRY_SIZE)))
         )
-
-        assertEquals(BackupFileRead.Rejected(rejection = BackupRejection.TOO_LARGE), actualRead)
-        assertEquals(0, stagingOutput.size())
     }
 
     @Test
-    fun `restores a database entry that compresses past the asset ratio bound`() = databaseTest {
-        val stagingOutput: ByteArrayOutputStream = ByteArrayOutputStream()
+    fun `rejects a highly compressed database entry before writing it to staging`() = databaseTest {
+        assertRejectedBeforeStaging(bytes = createBackupFile(databaseContent = ByteArray(INPUT_HIGHLY_COMPRESSED_ENTRY_SIZE)))
+    }
 
-        val actualRead: BackupFileRead = createBackupFileReader().read(
-            input = ByteArrayInputStream(createBackupFile(databaseContent = ByteArray(INPUT_HIGHLY_COMPRESSED_ENTRY_SIZE))),
-            extractor = databaseStagingExtractor(output = stagingOutput)
-        )
+    @Test
+    fun `stops staging a database entry at the page count its SQLite header declares`() = databaseTest {
+        val staging: RestoreStaging = createSwapper().createStaging()
+        try {
+            val actualRead: BackupFileRead = createBackupFileReader().read(
+                input = ByteArrayInputStream(
+                    createBackupFile(
+                        databaseContent = createDatabaseContent(pageCount = 1, contentSize = INPUT_HIGHLY_COMPRESSED_ENTRY_SIZE)
+                    )
+                ),
+                extractor = staging.extractor()
+            )
 
-        assertEquals(
-            BackupFileRead.Ready(
-                databaseSchemaVersion = database.openHelper.readableDatabase.version,
-                preview = TEST_BACKUP_PREVIEW
-            ),
-            actualRead
-        )
-        assertEquals(INPUT_HIGHLY_COMPRESSED_ENTRY_SIZE, stagingOutput.size())
+            assertEquals(BackupFileRead.Rejected(rejection = BackupRejection.ENTRY_TOO_LARGE), actualRead)
+            assertTrue(stagedBytes() <= INPUT_DATABASE_PAGE_SIZE)
+        } finally {
+            staging.delete()
+        }
+    }
+
+    @Test
+    fun `reads an exported database copy of an empty setup`() = databaseTest {
+        assertExportedDatabaseReads()
+    }
+
+    @Test
+    fun `reads an exported database copy of a seeded setup`() = databaseTest {
+        seedRestoredSetup()
+
+        assertExportedDatabaseReads()
     }
 
     @Test
@@ -1543,9 +1555,58 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         maxTotalSizeBytes = maxTotalSizeBytes
     )
 
-    /** An extractor writing the Backup file's database entry to [output], as a Restore stages it. */
-    private fun databaseStagingExtractor(output: ByteArrayOutputStream): BackupEntryExtractor =
-        BackupEntryExtractor { entryName: String -> if (entryName == BackupFileFormat.DATABASE_ENTRY) output else null }
+    /** Asserts [bytes] is rejected as too large before any entry reaches staging. */
+    private fun assertRejectedBeforeStaging(bytes: ByteArray) {
+        val staging: RestoreStaging = createSwapper().createStaging()
+        try {
+            val actualRead: BackupFileRead = createBackupFileReader().read(
+                input = ByteArrayInputStream(bytes),
+                extractor = staging.extractor()
+            )
+
+            assertEquals(BackupFileRead.Rejected(rejection = BackupRejection.TOO_LARGE), actualRead)
+            assertEquals(0L, stagedBytes())
+        } finally {
+            staging.delete()
+        }
+    }
+
+    /** Every byte written to Restore staging: the staging directories, the staged database and its sidecars. */
+    private fun stagedBytes(): Long {
+        val stagingDatabaseFile: File = BackupRestoreFiles.stagingDatabaseFile(context)
+        val stagedFiles: Sequence<File> = BackupRestoreFiles.stagingRoot(context).walkTopDown() +
+            stagingDatabaseFile +
+            databaseSidecarFiles(databaseFile = stagingDatabaseFile)
+        return stagedFiles.filter { file -> file.isFile }.sumOf { file -> file.length() }
+    }
+
+    /** Exports the stored setup and asserts the reader accepts the database copy it wrote. */
+    private fun TestScope.assertExportedDatabaseReads() {
+        exportBackup(storedDisplayName = INPUT_REQUESTED_FILE_NAME)
+        val staging: RestoreStaging = createSwapper().createStaging()
+        try {
+            val actualRead: BackupFileRead = createBackupFileReader().read(
+                input = output.toByteArray().inputStream(),
+                extractor = staging.extractor()
+            )
+
+            assertTrue(actualRead is BackupFileRead.Ready)
+        } finally {
+            staging.delete()
+        }
+    }
+
+    /** A SQLite database file of [contentSize] bytes whose header declares [pageCount] pages. */
+    private fun createDatabaseContent(pageCount: Int, contentSize: Int): ByteArray {
+        val content: ByteArray = ByteArray(contentSize).also { bytes -> Random(INPUT_TRUNCATED_SEED).nextBytes(bytes) }
+        SQLITE_HEADER_SIGNATURE.copyInto(content)
+        val fields: ByteBuffer = ByteBuffer.wrap(content).order(ByteOrder.BIG_ENDIAN)
+        fields.putShort(SQLITE_PAGE_SIZE_OFFSET, INPUT_DATABASE_PAGE_SIZE.toShort())
+        fields.putInt(SQLITE_CHANGE_COUNTER_OFFSET, INPUT_DATABASE_CHANGE_COUNTER)
+        fields.putInt(SQLITE_PAGE_COUNT_OFFSET, pageCount)
+        fields.putInt(SQLITE_VERSION_VALID_FOR_OFFSET, INPUT_DATABASE_CHANGE_COUNTER)
+        return content
+    }
 
     /** A stream over a valid Backup file that fails after [successfulReads] reads. */
     private fun failingInputStream(successfulReads: Int): InputStream {

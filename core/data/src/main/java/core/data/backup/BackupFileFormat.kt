@@ -31,8 +31,17 @@ object BackupFileFormat {
     /** The most compressed bytes Rail reads from a Backup file. */
     const val MAX_FILE_SIZE_BYTES: Long = MAX_TOTAL_SIZE_BYTES + MAX_ENTRY_COUNT * MAX_ENTRY_OVERHEAD_BYTES
 
-    /** The most uncompressed bytes Rail reads for each compressed byte of an entry other than the database copy. */
+    /** The most uncompressed bytes Rail reads for each compressed byte of an asset entry. */
     const val MAX_COMPRESSION_RATIO: Long = 200L
+
+    /**
+     * The most uncompressed bytes Rail reads for each compressed byte of the database copy. A
+     * `VACUUM INTO` snapshot of an empty schema compresses at about 53:1 because most of every page
+     * is empty, so the database needs a bound tighter than an asset's, with room for the schema to
+     * grow. A Backup file under 1 MB therefore stages at most 64 MB of database copy before Rail
+     * refuses it, and staging also stops at the size the copy's SQLite header declares.
+     */
+    const val MAX_DATABASE_COMPRESSION_RATIO: Long = 64L
 
     internal const val MANIFEST_ENTRY: String = "manifest.json"
     internal const val DATABASE_ENTRY: String = "database/${AppDatabase.DATABASE_NAME}"

@@ -74,9 +74,17 @@ confirming the preview replaces the current setup:
   any entry is extracted or anything is replaced. A newer format or schema
   version, a path that escapes the Backup file or holds a control character, a
   duplicate or unknown entry, an entry that expands past Rail's
-  compression-ratio bound (the database copy, already capped by size, is
-  exempt), a truncated zip or one whose data differs from its declared size is
-  refused.
+  compression-ratio bound (200 staged bytes per compressed byte, or 64 for the
+  database copy), a truncated zip or one whose data differs from its declared
+  size is refused. The database copy is also read through its SQLite header:
+  staging never holds more than the smaller of its declared size and the
+  header's page size x page count, so a lying central directory cannot stage
+  more than the header describes. A Backup file under
+  1 MB therefore stages at most 64 MB of database copy before it is refused,
+  and a `VACUUM INTO` snapshot of the current schema (about 53:1 compressed
+  when empty) stays inside that bound. Each new table adds a mostly empty page
+  and raises that ratio; the empty-setup export test fails when a schema change
+  crosses the bound, which must then be raised.
 - The database copy and the assets are staged in app-private temporary files.
   The staged database is opened with Room using `APP_DATABASE_MIGRATIONS` and
   no destructive fallback, so Room migrates it to the current version or the
