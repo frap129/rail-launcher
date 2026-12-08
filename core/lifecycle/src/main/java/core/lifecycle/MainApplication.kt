@@ -7,6 +7,7 @@ import android.content.Context
 import android.os.Bundle
 import android.util.Log
 import android.view.Window
+import android.view.accessibility.AccessibilityManager
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.SavedStateHandle
 import androidx.room.Room
@@ -206,6 +207,8 @@ import core.ui.widgets.IWidgetReconfigure
 import core.ui.widgets.IWidgetReconfigureImpl
 import core.ui.widgets.IWidgetResizeController
 import core.ui.widgets.IWidgetResizeControllerImpl
+import core.util.IAnnouncementDelay
+import core.util.IAnnouncementDelayImpl
 import core.util.IRailProcess
 import core.util.IRailProcessImpl
 import core.util.readAppVersionCode
@@ -281,9 +284,13 @@ class MainApplication :
     private val appModule = module {
         single<MainApplication> { this@MainApplication }
         single<IRailProcess> { IRailProcessImpl(context = androidContext()) }
+        single<IAnnouncementDelay> {
+            IAnnouncementDelayImpl(accessibilityManager = androidContext().getSystemService(AccessibilityManager::class.java))
+        }
         single<IRestoreRestarter> {
             IRestoreRestarterImpl(
                 backupRepository = get(),
+                announcementDelay = get(),
                 railProcess = get(),
                 scope = get(named(APP_SCOPE_QUALIFIER))
             )

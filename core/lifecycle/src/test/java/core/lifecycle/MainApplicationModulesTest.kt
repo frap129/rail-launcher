@@ -20,6 +20,7 @@ import core.data.shortcuts.IStandaloneShortcutPinSource
 import core.data.shortcuts.IStandaloneShortcutRepository
 import core.data.shortcuts.IStandaloneShortcutSource
 import core.ui.IHomeIconsDrawn
+import core.util.IAnnouncementDelay
 import core.util.IRailProcess
 import io.mockk.every
 import io.mockk.mockk
@@ -72,6 +73,7 @@ class MainApplicationModulesTest {
         assertNotNull(koin.get<IStaleKeyCleanup>())
         assertNotNull(koin.get<IHomeIconsDrawn>())
         assertNotNull(koin.get<IRailProcess>())
+        assertNotNull(koin.get<IAnnouncementDelay>())
         assertNotNull(koin.get<IRestoreRestarter>())
     }
 
