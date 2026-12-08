@@ -123,7 +123,8 @@ class IRestoreSetupSwapperImpl internal constructor(
             directories.forEach { directory -> directory.replaceWith() }
         }
         swapOrRollBack(directories = directories) { deleteAsideDatabase(asideDatabaseFile = asideDatabaseFile) }
-        directories.forEach { directory -> directory.deleteAside() }
+        runCatching { deleteAsideDirectories(context = context) }
+            .onFailure { exception -> Timber.w(exception, "Could not remove the Restore aside directories") }
         deleteRestoreJournal(context = context)
     }
 
@@ -203,9 +204,9 @@ private class RestoreDirectory(
     private val failureMessage: String,
     private val fileMover: RestoreFileMover
 ) {
-    /** Moves [live] aside and [staged] in, so [rollBack] can put the old directory back. */
+    /** Moves [live] aside and [staged] in, so [rollBack] can put the old directory back or leave none. */
     fun replaceWith() {
-        if (live.exists()) fileMover.move(source = live, target = aside)
+        if (live.exists()) fileMover.move(source = live, target = aside) else markAsideAbsent(aside = aside)
         fileMover.move(source = staged, target = live)
     }
 
@@ -213,10 +214,6 @@ private class RestoreDirectory(
     fun rollBack(): Boolean = runCatching {
         restoreAsideDirectory(live = live, aside = aside)
     }.onFailure { exception -> Timber.e(exception, failureMessage) }.isSuccess
-
-    fun deleteAside() {
-        aside.deleteRecursively()
-    }
 }
 
 /** Moves a Restore file or directory to its next place. */

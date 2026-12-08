@@ -9,6 +9,7 @@ import timber.log.Timber
 
 internal const val RESTORE_DIRECTORY: String = "rail-restore"
 internal const val RESTORE_ASIDE_SUFFIX: String = ".restore-old"
+internal const val RESTORE_ABSENT_MARKER_SUFFIX: String = ".absent"
 internal const val STAGING_DATABASE_NAME: String = "${AppDatabase.DATABASE_NAME}-restore"
 internal const val RESTORE_JOURNAL_FILE_NAME: String = "rail-restore.journal"
 private const val RESTORE_JOURNAL_FORMAT_VERSION: Int = 1
@@ -89,8 +90,10 @@ private fun finishInterruptedRestore(context: Context) {
 internal fun deleteAsideDirectories(context: Context) {
     BackupAssetDirectory.entries.forEach { asset ->
         val asideDirectory: File = asset.asideDirectory(context)
+        val marker: File = absentMarker(aside = asideDirectory)
         asideDirectory.deleteRecursively()
-        if (asideDirectory.exists()) throw IOException("Could not remove a Restore aside directory")
+        marker.delete()
+        if (asideDirectory.exists() || marker.exists()) throw IOException("Could not remove a Restore aside directory")
     }
 }
 
@@ -127,12 +130,32 @@ internal fun restoreAsideDatabase(context: Context) {
     moveFile(source = asideDatabase, target = liveDatabase)
 }
 
-/** Replaces the partial or new [live] directory with the old [aside] one, if the swap moved it aside. */
+/**
+ * Replaces the partial or new [live] directory with the old [aside] one, if the swap moved it aside.
+ * An aside marked by [markAsideAbsent] leaves [live] absent, because the old setup had no directory.
+ */
 internal fun restoreAsideDirectory(live: File, aside: File) {
-    if (!aside.exists()) return
+    val marker: File = absentMarker(aside = aside)
+    val isAbsent: Boolean = marker.exists()
+    if (!isAbsent && !aside.exists()) return
     live.deleteRecursively()
     if (live.exists()) throw IOException("Could not remove the live directory")
-    moveFile(source = aside, target = live)
+    if (!isAbsent) {
+        moveFile(source = aside, target = live)
+    } else if (!marker.delete()) {
+        throw IOException("Could not remove the absent directory marker")
+    }
+}
+
+/** The file beside [aside] recording that the old setup had no directory, so it is never mistaken for an aside copy. */
+internal fun absentMarker(aside: File): File = File(aside.path + RESTORE_ABSENT_MARKER_SUFFIX)
+
+/** Marks [aside] as holding no old directory, so rolling back removes the live directory instead of restoring one. */
+internal fun markAsideAbsent(aside: File) {
+    val marker: File = absentMarker(aside = aside)
+    marker.parentFile?.mkdirs()
+    marker.createNewFile()
+    if (!marker.isFile) throw IOException("Could not mark the absent directory")
 }
 
 /** Deletes every SQLite sidecar of [databaseFile], failing rather than leaving one behind. */

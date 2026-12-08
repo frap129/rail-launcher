@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-04
-- Ticket: rail-quf.2, rail-quf.3, rail-quf.5, rail-quf.8, rail-quf.12, rail-quf.15, rail-quf.24
+- Ticket: rail-quf.2, rail-quf.3, rail-quf.5, rail-quf.8, rail-quf.12, rail-quf.15, rail-quf.24, rail-quf.26
 
 ## Context
 
@@ -128,23 +128,28 @@ confirming the preview replaces the current setup:
   the old database or leave a WAL file behind. Rail then removes the live
   database's sidecars, moves the live database aside into no-backup storage,
   and renames the staged database into its place. Only after that are the live
-  icons and fonts directories moved aside and the staged ones moved in.
-  Deleting the aside database is the commit point; the icons and fonts asides
-  are then removed and the journal last.
+  icons and fonts directories moved aside and the staged ones moved in. A live
+  icons or fonts directory that does not exist is recorded with a marker file
+  beside its aside path instead, so a rollback leaves it absent rather than
+  keeping the Backup file's directory. Deleting the aside database is the commit
+  point; the icons and fonts asides and markers are then removed and the journal
+  last.
 - Startup recovery runs before the live database first opens. While the aside
   database still exists the commit never happened, so recovery restores the
-  aside icons and fonts, puts the aside database back and deletes the staged
-  setup. Once the aside database is gone but the staged database still exists,
-  nothing was swapped, so recovery deletes the staged setup. Once both are gone
-  the commit happened, so recovery keeps the new database and assets and
-  deletes the asides. It then removes the journal.
+  aside icons and fonts, removing a directory its marker records as absent,
+  puts the aside database back and deletes the staged setup. Once the
+  aside database is gone but the staged database still exists, nothing was
+  swapped, so recovery deletes the staged setup. Once both are gone the commit
+  happened, so recovery keeps the new database and assets and deletes the
+  asides. It then removes the journal.
 - A failure before the swap starts (while the database copy is staged and
   migrated) reports Failed without restarting, so the live setup stays
   untouched. A failure once the live database is closed reports SwapFailed. A
-  failed swap puts the icons and fonts back from
-  their aside directories and then the database from its aside copy, in that
-  order, so an interrupted rollback still has the aside database recovery can
-  retry. A successful Restore reports Restored, and the screen announces it.
+  failed swap puts the icons and fonts back from their aside directories,
+  removing the ones the old setup never had, and then the database from its
+  aside copy, in that order, so an interrupted rollback still has the aside
+  database recovery can retry. A successful Restore reports Restored, and the
+  screen announces it.
   Settings only displays the Restore state; an application-scoped
   `IRestoreRestarter` in `core:lifecycle` restarts Rail through the existing
   Restart Rail path at most once per Restore, after a bounded wait for Restored
