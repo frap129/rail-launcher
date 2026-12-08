@@ -147,9 +147,18 @@ confirming the preview replaces the current setup:
   retry. A successful Restore reports Restored, and the screen announces it.
   Settings only displays the Restore state; an application-scoped
   `IRestoreRestarter` in `core:lifecycle` restarts Rail through the existing
-  Restart Rail path at most once per Restore, after the announcement delay for
-  Restored and at once for SwapFailed, so leaving Settings while a Restore runs
-  does not strand the closed database.
+  Restart Rail path at most once per Restore, after a bounded wait for Restored
+  and at once for SwapFailed, so leaving Settings while a Restore runs does not
+  strand the closed database. Android reports nothing when an announcement
+  finishes, so the wait for Restored is a bound rather than a delivery callback:
+  Rail skips it when no accessibility service is enabled, and otherwise asks
+  `AccessibilityManager.getRecommendedTimeoutMillis` for the timeout the
+  listening service recommends. The 2 s base covers speaking the four-word
+  result at a typical rate, and the recommended timeout is capped at 5 s
+  because it reflects the user's Time to take action preference, which can be
+  minutes, and a restart must not wait that long. The wait still applies when
+  Settings is closed and the result is never announced, because the restarter
+  cannot know which screen is showing.
 - Once a Restore has closed the live database, Rail refuses to create a Backup
   file or to start another Restore until it restarts, because an
   `SQLiteOpenHelper` access could reopen the closed database outside Room's
