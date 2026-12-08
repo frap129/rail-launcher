@@ -128,6 +128,20 @@ class BackupRestoreRecoveryTest {
     }
 
     @Test
+    fun `removes the swapped-in assets when a Restore with no old assets stopped mid-swap`() {
+        writePreparedRestore()
+        writeStagedAssets(icon = INPUT_NEW_ICON, font = INPUT_NEW_FONT)
+        swapDatabase()
+        swapAssets(absentAsides = true)
+
+        recoverInterruptedBackupRestore(context = context)
+
+        assertDatabase(content = INPUT_OLD_DATABASE)
+        assertNoLiveAssetDirectories(context = context)
+        assertRestoreFilesRemoved()
+    }
+
+    @Test
     fun `keeps the new setup when a Restore stopped after committing the database`() {
         writePreparedRestore()
         writeLiveAssets(icon = INPUT_NEW_ICON, font = INPUT_NEW_FONT)
@@ -182,17 +196,25 @@ class BackupRestoreRecoveryTest {
         moveFile(source = BackupRestoreFiles.stagingDatabaseFile(context), target = BackupRestoreFiles.liveDatabaseFile(context))
     }
 
-    private fun swapAssets() {
+    private fun swapAssets(absentAsides: Boolean = false) {
         BackupAssetDirectory.entries.forEach { asset ->
-            moveFile(source = asset.liveDirectory(context), target = asset.asideDirectory(context))
+            if (absentAsides) {
+                markAsideAbsent(aside = asset.asideDirectory(context))
+            } else {
+                moveFile(source = asset.liveDirectory(context), target = asset.asideDirectory(context))
+            }
             moveFile(source = asset.stagingDirectory(context), target = asset.liveDirectory(context))
         }
     }
 
     private fun assertSetup(database: String, icon: String, font: String) {
-        assertEquals(database, BackupRestoreFiles.liveDatabaseFile(context).readText())
+        assertDatabase(content = database)
         assertEquals(icon, File(BackupAssetDirectory.ICONS.liveDirectory(context), TEST_ICON_FILE_NAME).readText())
         assertEquals(font, File(BackupAssetDirectory.FONTS.liveDirectory(context), TEST_FONT_FILE_NAME).readText())
+    }
+
+    private fun assertDatabase(content: String) {
+        assertEquals(content, BackupRestoreFiles.liveDatabaseFile(context).readText())
     }
 
     private fun assertRestoreFilesRemoved() {
@@ -200,7 +222,9 @@ class BackupRestoreRecoveryTest {
         assertFalse(BackupRestoreFiles.asideDatabaseFile(context).exists())
         assertFalse(BackupRestoreFiles.stagingDatabaseFile(context).exists())
         assertFalse(BackupRestoreFiles.stagingRoot(context).exists())
-        assertFalse(BackupAssetDirectory.ICONS.asideDirectory(context).exists())
-        assertFalse(BackupAssetDirectory.FONTS.asideDirectory(context).exists())
+        BackupAssetDirectory.entries.forEach { asset ->
+            assertFalse(asset.asideDirectory(context).exists())
+            assertFalse(absentMarker(aside = asset.asideDirectory(context)).exists())
+        }
     }
 }
