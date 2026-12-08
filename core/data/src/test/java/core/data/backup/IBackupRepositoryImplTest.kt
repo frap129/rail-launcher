@@ -39,6 +39,7 @@ import core.data.testing.createClockSourceMock
 import core.data.testing.createVersionedDatabase
 import core.data.testing.privateFontDirectory
 import core.data.testing.writeAssetFile
+import core.data.testing.writeFile
 import core.data.time.IClockSource
 import core.data.widgets.PendingAppWidgetRecord
 import core.data.widgets.WidgetKind
@@ -120,11 +121,8 @@ private const val INPUT_HIGHLY_COMPRESSED_ENTRY_SIZE: Int = 64 * 1024
 private const val INPUT_DATABASE_PAGE_SIZE: Int = 4096
 private const val INPUT_DATABASE_CHANGE_COUNTER: Int = 1
 private const val INPUT_MALFORMED_MANIFEST: String = """{"format_version":1}"""
-private const val INPUT_ZIP_SIGNATURE_SIZE: Int = 4
-private const val END_OF_CENTRAL_DIRECTORY_SIZE: Int = 22
 private const val END_OF_CENTRAL_DIRECTORY_TOTAL_ENTRIES_FIELD: Int = 10
 private const val CENTRAL_DIRECTORY_OFFSET_FIELD: Int = 16
-private const val CENTRAL_DIRECTORY_ENTRY_HEADER_SIZE: Int = 46
 private const val CENTRAL_DIRECTORY_UNCOMPRESSED_SIZE_FIELD: Int = 24
 private val INPUT_RAIL_VERSION_CODE: Long = TEST_BACKUP_PREVIEW.railVersionCode
 private val INPUT_CREATED_AT: Instant = TEST_BACKUP_PREVIEW.createdAt
@@ -418,7 +416,9 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     @Test
     fun `rejects a highly compressed Backup file before writing it to staging`() = databaseTest {
         assertRejectedBeforeStaging(
-            bytes = createBackupFile(extraEntries = listOf("icons/bomb.png" to ByteArray(INPUT_HIGHLY_COMPRESSED_ENTRY_SIZE)))
+            bytes = createBackupFile(
+                extraEntries = listOf(BackupAssetDirectory.ICONS.entryPrefix + "bomb.png" to ByteArray(INPUT_HIGHLY_COMPRESSED_ENTRY_SIZE))
+            )
         )
     }
 
@@ -448,6 +448,20 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
+    fun `removes the staging root when a staged sidecar cannot be deleted`() = databaseTest {
+        val staging: RestoreStaging = createSwapper().createStaging()
+        writeFile(file = staging.databaseFile, content = INPUT_DATABASE_CONTENT)
+        val inputBlockingSidecar: File = createBlockingSidecar(databaseFile = staging.databaseFile)
+
+        staging.delete()
+
+        assertTrue(inputBlockingSidecar.exists())
+        assertFalse(staging.databaseFile.exists())
+        assertFalse(BackupRestoreFiles.stagingRoot(context).exists())
+        inputBlockingSidecar.deleteRecursively()
+    }
+
+    @Test
     fun `reads an exported database copy of an empty setup`() = databaseTest {
         assertExportedDatabaseReads()
     }
@@ -473,10 +487,13 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         assertRejected(
             bytes = createBackupFile(
                 extraEntries = listOf(
-                    "icons/first.png" to INPUT_ICON_CONTENT.toByteArray(),
-                    "icons/other.png" to INPUT_ICON_CONTENT.toByteArray()
+                    BackupAssetDirectory.ICONS.entryPrefix + "first.png" to INPUT_ICON_CONTENT.toByteArray(),
+                    BackupAssetDirectory.ICONS.entryPrefix + "other.png" to INPUT_ICON_CONTENT.toByteArray()
                 )
-            ).withRenamedEntry(entryName = "icons/other.png", newName = "icons/first.png"),
+            ).withRenamedEntry(
+                entryName = BackupAssetDirectory.ICONS.entryPrefix + "other.png",
+                newName = BackupAssetDirectory.ICONS.entryPrefix + "first.png"
+            ),
             expectedRejection = BackupRejection.NOT_A_BACKUP
         )
     }
@@ -508,7 +525,9 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     @Test
     fun `rejects a Backup file with an entry holding a control character`() = databaseTest {
         assertRejected(
-            bytes = createBackupFile(extraEntries = listOf("icons/\u0000.png" to INPUT_ICON_CONTENT.toByteArray())),
+            bytes = createBackupFile(
+                extraEntries = listOf(BackupAssetDirectory.ICONS.entryPrefix + "\u0000.png" to INPUT_ICON_CONTENT.toByteArray())
+            ),
             expectedRejection = BackupRejection.UNSAFE_PATH
         )
     }
@@ -597,7 +616,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         val actualRead: BackupFileRead = createBackupFileReader().read(input = input, extractor = null)
 
         assertEquals(BackupFileRead.Rejected(rejection = BackupRejection.NOT_A_BACKUP), actualRead)
-        assertEquals(INPUT_ZIP_SIGNATURE_SIZE, totalRead)
+        assertEquals(ZIP_SIGNATURE_SIZE, totalRead)
     }
 
     @Test
@@ -611,7 +630,11 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     @Test
     fun `rejects a Backup file with an entry larger than the cap`() = databaseTest {
         assertRejected(
-            bytes = createBackupFile(extraEntries = listOf("icons/big.png" to ByteArray(INPUT_OVERSIZED_ENTRY_SIZE))),
+            bytes = createBackupFile(
+                extraEntries = listOf(
+                    BackupAssetDirectory.ICONS.entryPrefix + "big.png" to ByteArray(INPUT_OVERSIZED_ENTRY_SIZE)
+                )
+            ),
             expectedRejection = BackupRejection.ENTRY_TOO_LARGE,
             maxEntrySizeBytes = INPUT_OVERSIZED_ENTRY_SIZE / 2L
         )
@@ -626,7 +649,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             bytes = createBackupFile(
                 manifest = manifest,
                 databaseContent = databaseContent,
-                extraEntries = listOf("icons/big.png" to ByteArray(INPUT_OVERSIZED_ENTRY_SIZE))
+                extraEntries = listOf(BackupAssetDirectory.ICONS.entryPrefix + "big.png" to ByteArray(INPUT_OVERSIZED_ENTRY_SIZE))
             ),
             expectedRejection = BackupRejection.TOO_LARGE,
             maxTotalSizeBytes = totalSizeLimit
@@ -636,7 +659,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     @Test
     fun `rejects a Backup file with more entries than Rail reads`() = databaseTest {
         assertRejected(
-            bytes = createBackupFile(extraEntries = listOf("icons/extra.png" to ByteArray(0))),
+            bytes = createBackupFile(extraEntries = listOf(BackupAssetDirectory.ICONS.entryPrefix + "extra.png" to ByteArray(0))),
             expectedRejection = BackupRejection.TOO_LARGE,
             maxEntryCount = INPUT_MAX_ENTRY_COUNT
         )
@@ -765,8 +788,8 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         stubBackupFile(
             bytes = createBackupFile(
                 extraEntries = listOf(
-                    "icons/collision" to INPUT_ICON_CONTENT.toByteArray(),
-                    "icons/collision/child.png" to INPUT_ICON_CONTENT.toByteArray()
+                    BackupAssetDirectory.ICONS.entryPrefix + "collision" to INPUT_ICON_CONTENT.toByteArray(),
+                    BackupAssetDirectory.ICONS.entryPrefix + "collision/child.png" to INPUT_ICON_CONTENT.toByteArray()
                 )
             )
         )
@@ -908,7 +931,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         val liveDatabase: AppDatabase = openRestoredDatabase(journalMode = RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
         liveDatabase.getFavoriteDao().add(INPUT_FAVORITE_KEY)
         val liveDatabaseFile: File = BackupRestoreFiles.liveDatabaseFile(context)
-        assertTrue(walFile(databaseFile = liveDatabaseFile).exists())
+        assertTrue(databaseWalFile(databaseFile = liveDatabaseFile).exists())
         liveDatabase.close()
 
         val actualException: Throwable? = runCatching {
@@ -916,7 +939,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         }.exceptionOrNull()
 
         assertNotNull(actualException)
-        assertFalse(walFile(databaseFile = liveDatabaseFile).exists())
+        assertFalse(databaseWalFile(databaseFile = liveDatabaseFile).exists())
         val actualReopenedDatabase: AppDatabase = openRestoredDatabase()
         try {
             assertEquals(
@@ -1468,12 +1491,8 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
                 actualReopenedDatabase.close()
             }
         }
-        walFile(databaseFile = liveDatabaseFile).deleteRecursively()
-        context.deleteDatabase(AppDatabase.DATABASE_NAME)
-        context.deleteDatabase(STAGING_DATABASE_NAME)
-        BackupRestoreFiles.journalFile(context).delete()
-        BackupRestoreFiles.stagingRoot(context).deleteRecursively()
-        BackupRestoreFiles.asideDatabaseFile(context).delete()
+        databaseWalFile(databaseFile = liveDatabaseFile).deleteRecursively()
+        cleanRestoreFiles(context = context)
     }
 
     /** A Backup file holding a database at [schemaVersion], created from the exported schema with [insertRows]. */
@@ -1492,11 +1511,8 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         )
     }
 
-    /** [databaseFile]'s WAL sidecar, which an open database keeps and a closed one removes. */
-    private fun walFile(databaseFile: File): File = File(databaseFile.path + "-wal")
-
     /** A non-empty directory where [databaseFile]'s WAL sidecar belongs, so removing the sidecar fails. */
-    private fun createBlockingSidecar(databaseFile: File): File = walFile(databaseFile = databaseFile).apply {
+    private fun createBlockingSidecar(databaseFile: File): File = databaseWalFile(databaseFile = databaseFile).apply {
         mkdirs()
         File(this, "blocker").writeText(INPUT_DATABASE_CONTENT)
     }

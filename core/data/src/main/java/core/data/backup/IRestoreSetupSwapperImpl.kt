@@ -34,10 +34,10 @@ class IRestoreSetupSwapperImpl internal constructor(
 
     override fun createStaging(): RestoreStaging {
         val stagingRoot: File = BackupRestoreFiles.stagingRoot(context)
-        stagingRoot.deleteRecursively()
-        context.deleteDatabase(STAGING_DATABASE_NAME)
+        val stagingDatabaseFile: File = BackupRestoreFiles.stagingDatabaseFile(context)
+        deleteStaging(databaseFile = stagingDatabaseFile, stagingRoot = stagingRoot)
         val staging: RestoreStaging = RestoreStaging(
-            databaseFile = BackupRestoreFiles.stagingDatabaseFile(context),
+            databaseFile = stagingDatabaseFile,
             assetDirectories = BackupAssetDirectory.entries.associateWith { asset -> asset.stagingDirectory(context) },
             stagingRoot = stagingRoot
         )
@@ -94,13 +94,8 @@ class IRestoreSetupSwapperImpl internal constructor(
 
     /** Removes aside copies a previous Restore left, so recovery can never mistake one for this swap's. */
     private fun deleteStaleAsides() {
-        BackupAssetDirectory.entries.forEach { asset ->
-            val asideDirectory: File = asset.asideDirectory(context)
-            asideDirectory.deleteRecursively()
-            if (asideDirectory.exists()) throw IOException("Could not remove a Restore aside directory")
-        }
-        val asideDatabaseFile: File = BackupRestoreFiles.asideDatabaseFile(context)
-        if (asideDatabaseFile.exists() && !asideDatabaseFile.delete()) throw IOException("Could not remove the old database copy")
+        deleteAsideDirectories(context = context)
+        deleteAsideDatabase(asideDatabaseFile = BackupRestoreFiles.asideDatabaseFile(context))
     }
 
     /** Closes the live database, replaces it, then replaces the assets, and commits by removing the old database. */
@@ -195,10 +190,8 @@ class RestoreStaging internal constructor(
     private fun String.isAssetEntry(prefix: String): Boolean = startsWith(prefix) && this != prefix
 
     internal fun delete() {
-        runCatching { deleteDatabaseSidecars(databaseFile = databaseFile) }
-            .onFailure { exception -> Timber.w(exception, "Could not remove the staged database sidecars") }
-        databaseFile.delete()
-        stagingRoot.deleteRecursively()
+        runCatching { deleteStaging(databaseFile = databaseFile, stagingRoot = stagingRoot) }
+            .onFailure { exception -> Timber.w(exception, "Could not remove the Restore staging") }
     }
 }
 

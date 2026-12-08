@@ -1,7 +1,6 @@
 package core.data.backup
 
 import android.content.Context
-import core.data.room.AppDatabase
 import core.data.testing.TEST_FONT_FILE_NAME
 import core.data.testing.TEST_ICON_FILE_NAME
 import core.data.testing.TEST_SDK
@@ -31,10 +30,10 @@ class BackupRestoreRecoveryTest {
     private val context: Context = RuntimeEnvironment.getApplication()
 
     @Before
-    fun cleanBefore() = cleanRestoreFiles()
+    fun cleanBefore() = cleanRestoreFiles(context = context)
 
     @After
-    fun cleanAfter() = cleanRestoreFiles()
+    fun cleanAfter() = cleanRestoreFiles(context = context)
 
     @Test
     fun `keeps the old setup when a Restore stopped before moving anything`() {
@@ -203,17 +202,5 @@ class BackupRestoreRecoveryTest {
         assertFalse(BackupRestoreFiles.stagingRoot(context).exists())
         assertFalse(BackupAssetDirectory.ICONS.asideDirectory(context).exists())
         assertFalse(BackupAssetDirectory.FONTS.asideDirectory(context).exists())
-    }
-
-    private fun cleanRestoreFiles() {
-        context.deleteDatabase(AppDatabase.DATABASE_NAME)
-        context.deleteDatabase(STAGING_DATABASE_NAME)
-        BackupRestoreFiles.journalFile(context).delete()
-        BackupRestoreFiles.asideDatabaseFile(context).delete()
-        BackupRestoreFiles.stagingRoot(context).deleteRecursively()
-        BackupAssetDirectory.entries.forEach { asset ->
-            asset.asideDirectory(context).deleteRecursively()
-            asset.liveDirectory(context).deleteRecursively()
-        }
     }
 }
