@@ -18,10 +18,10 @@ import timber.log.Timber
 
 private const val ENTRY_BUFFER_SIZE: Int = 8 * 1024
 private const val MAX_MANIFEST_SIZE_BYTES: Long = 1024L * 1024L
-private const val ZIP_SIGNATURE_SIZE: Int = 4
-private const val END_OF_CENTRAL_DIRECTORY_SIZE: Int = 22
+internal const val ZIP_SIGNATURE_SIZE: Int = 4
+internal const val END_OF_CENTRAL_DIRECTORY_SIZE: Int = 22
 private const val MAX_ZIP_COMMENT_SIZE: Int = 0xFFFF
-private const val MIN_CENTRAL_DIRECTORY_ENTRY_SIZE: Int = 46
+internal const val CENTRAL_DIRECTORY_ENTRY_HEADER_SIZE: Int = 46
 private const val ZIP64_SIZE: Long = 0xFFFFFFFFL
 private const val UNSIGNED_SHORT_MASK: Int = 0xFFFF
 private const val UNSIGNED_INT_MASK: Long = 0xFFFFFFFFL
@@ -147,7 +147,7 @@ class IBackupFileReaderImpl(
         if (record.isZip64()) return BackupRejection.NOT_A_BACKUP
         if (record.diskNumber != 0 || record.centralDirectoryDiskNumber != 0) return BackupRejection.NOT_A_BACKUP
         if (record.entriesOnDisk != record.totalEntries) return BackupRejection.TRUNCATED
-        if (record.centralDirectorySize < record.totalEntries.toLong() * MIN_CENTRAL_DIRECTORY_ENTRY_SIZE) {
+        if (record.centralDirectorySize < record.totalEntries.toLong() * CENTRAL_DIRECTORY_ENTRY_HEADER_SIZE) {
             return BackupRejection.TRUNCATED
         }
         val recordEnd: Long = record.centralDirectoryOffset + record.centralDirectorySize +
@@ -445,8 +445,7 @@ private fun ZipEntry.compressionRatioLimit(): Long = if (name == BackupFileForma
 private fun List<ZipEntry>.hasRequiredEntries(): Boolean {
     val names: List<String> = map { entry -> entry.name }
     return BackupFileFormat.DATABASE_ENTRY in names &&
-        names.any { name -> name.startsWith(BackupAssetDirectory.ICONS.entryPrefix) } &&
-        names.any { name -> name.startsWith(BackupAssetDirectory.FONTS.entryPrefix) }
+        BackupAssetDirectory.entries.all { asset -> names.any { name -> name.startsWith(asset.entryPrefix) } }
 }
 
 /** The bytes a Backup file's entries declare so far, checked against its per-entry and total limits. */
@@ -490,5 +489,4 @@ private fun String.isSafeEntryName(): Boolean {
 /** Whether this entry name is a part a Backup file may hold. */
 private fun String.isBackupEntry(): Boolean = this == BackupFileFormat.MANIFEST_ENTRY ||
     this == BackupFileFormat.DATABASE_ENTRY ||
-    startsWith(BackupAssetDirectory.ICONS.entryPrefix) ||
-    startsWith(BackupAssetDirectory.FONTS.entryPrefix)
+    BackupAssetDirectory.entries.any { asset -> startsWith(asset.entryPrefix) }

@@ -81,19 +81,40 @@ private fun rollBackInterruptedRestore(context: Context) {
 
 /** Keeps the new database and icons and fonts the commit already made live, and removes the old aside copies. */
 private fun finishInterruptedRestore(context: Context) {
-    BackupAssetDirectory.entries.forEach { asset -> asset.asideDirectory(context).deleteRecursively() }
+    deleteAsideDirectories(context = context)
     BackupRestoreFiles.stagingRoot(context).deleteRecursively()
-    if (BackupAssetDirectory.entries.any { asset -> asset.asideDirectory(context).exists() }) {
-        throw IOException("Could not remove the Restore's aside directories")
+}
+
+/** Removes every asset directory's aside copy, failing if one remains. */
+internal fun deleteAsideDirectories(context: Context) {
+    BackupAssetDirectory.entries.forEach { asset ->
+        val asideDirectory: File = asset.asideDirectory(context)
+        asideDirectory.deleteRecursively()
+        if (asideDirectory.exists()) throw IOException("Could not remove a Restore aside directory")
     }
 }
 
 /** Removes the staged database and everything staged with it. */
 private fun deleteStagedSetup(context: Context) {
-    val stagingDatabase: File = BackupRestoreFiles.stagingDatabaseFile(context)
-    deleteDatabaseSidecars(databaseFile = stagingDatabase)
-    if (stagingDatabase.exists() && !stagingDatabase.delete()) throw IOException("Could not remove the staged database")
-    BackupRestoreFiles.stagingRoot(context).deleteRecursively()
+    deleteStaging(
+        databaseFile = BackupRestoreFiles.stagingDatabaseFile(context),
+        stagingRoot = BackupRestoreFiles.stagingRoot(context)
+    )
+}
+
+/**
+ * Removes the staged database, its sidecars and the staging root, attempting every step and
+ * throwing the first database or sidecar failure once the staging root is removed.
+ */
+internal fun deleteStaging(databaseFile: File, stagingRoot: File) {
+    val sidecarFailure: Throwable? = runCatching { deleteDatabaseSidecars(databaseFile = databaseFile) }.exceptionOrNull()
+    val databaseFailure: Throwable? = if (databaseFile.exists() && !databaseFile.delete()) {
+        IOException("Could not remove the staged database")
+    } else {
+        null
+    }
+    stagingRoot.deleteRecursively()
+    (sidecarFailure ?: databaseFailure)?.let { failure -> throw failure }
 }
 
 /** Puts the old database back from its aside copy, if the swap moved it aside. */
@@ -125,9 +146,13 @@ internal fun deleteDatabaseSidecars(databaseFile: File) {
 internal fun databaseSidecarFiles(databaseFile: File): List<File> =
     DATABASE_SIDECAR_SUFFIXES.map { suffix -> File(databaseFile.path + suffix) }
 
+/** [databaseFile]'s WAL sidecar, which an open database keeps and a closed one removes. */
+internal fun databaseWalFile(databaseFile: File): File = File(databaseFile.path + DATABASE_WAL_SUFFIX)
+
 /** Moves this file or directory to [target], failing rather than continuing a half-done swap. */
 internal fun moveFile(source: File, target: File) {
     if (!source.renameTo(target)) throw IOException("Could not move ${source.name} to ${target.name}")
 }
 
-private val DATABASE_SIDECAR_SUFFIXES: List<String> = listOf("-wal", "-shm", "-journal")
+private const val DATABASE_WAL_SUFFIX: String = "-wal"
+private val DATABASE_SIDECAR_SUFFIXES: List<String> = listOf(DATABASE_WAL_SUFFIX, "-shm", "-journal")
