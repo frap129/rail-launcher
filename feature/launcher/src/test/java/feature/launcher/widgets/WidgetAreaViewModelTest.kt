@@ -1885,7 +1885,7 @@ class WidgetAreaViewModelTest {
         viewModel.onReconfigureResult(ok = false)
 
         runCurrent()
-        coVerify(exactly = 1) { mockWidgetReconfigure.onResult(ok = false) }
+        verify(exactly = 1) { mockWidgetReconfigure.onResult(ok = false) }
         assertEquals(2, mockRepository.places.first().size)
         coVerify(exactly = 0) { mockRepository.addAppWidget(any()) }
     }
@@ -1934,7 +1934,7 @@ class WidgetAreaViewModelTest {
         viewModel.onReconfigureResult(ok = true)
 
         runCurrent()
-        coVerify(exactly = 1) { mockWidgetReconfigure.onResult(ok = true) }
+        verify(exactly = 1) { mockWidgetReconfigure.onResult(ok = true) }
     }
 
     @Test

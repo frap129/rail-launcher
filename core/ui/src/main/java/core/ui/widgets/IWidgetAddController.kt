@@ -119,13 +119,10 @@ interface IWidgetAddController {
 
     /**
      * Binds the id stored on a restored [widget], asking the system for bind consent through
-     * the same flow as an add, then configuring it if it needs it. False when [widget] does not
-     * need binding or another flow runs.
+     * the same flow as an add, then configuring it if it needs it. Runs [onAccepted] once the
+     * rebind starts. False when [widget] does not need binding or another flow runs.
      */
-    suspend fun rebind(widget: PlacedWidget.AppWidget): Boolean
-
-    /** Whether [widget] is a restored Widget whose stored id still needs binding. */
-    fun canRebind(widget: PlacedWidget.AppWidget): Boolean
+    suspend fun rebind(widget: PlacedWidget.AppWidget, onAccepted: () -> Unit): Boolean
 
     suspend fun cancel()
 

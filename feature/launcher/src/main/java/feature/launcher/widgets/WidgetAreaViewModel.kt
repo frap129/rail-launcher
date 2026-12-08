@@ -92,8 +92,7 @@ import core.ui.widgets.finishResizeAndReport
 import core.ui.widgets.labelResource
 import core.ui.widgets.reconciledWith
 import core.ui.widgets.removeWidgetAndReport
-import core.ui.widgets.reportReconfigureResult
-import core.ui.widgets.startForWidget
+import core.ui.widgets.startReconfigure
 import core.ui.widgets.startWidgetWiring
 import core.ui.widgets.toAppWidgetModel
 import core.ui.widgets.toLayout
@@ -1077,25 +1076,25 @@ class WidgetAreaViewModel(
     fun reconfigure(widgetId: Long) {
         viewModelScope.launch {
             val widget: PlacedWidget.AppWidget = findAppWidget(widgetId = widgetId) ?: return@launch
-            if (!widgetReconfigure.startForWidget(widget = widget, appWidgetHost = appWidgetHost)) {
-                return@launch
-            }
-            menuTarget.value = null
-            eventChannel.send(WidgetEvent.LaunchReconfigure(id = AppWidgetId(widget.appWidgetId)))
+            widgetReconfigure.startReconfigure(
+                widget = widget,
+                appWidgetHost = appWidgetHost,
+                clearMenu = { menuTarget.value = null },
+                onEvent = { event -> eventChannel.send(event) }
+            )
         }
     }
 
-    fun onReconfigureResult(ok: Boolean) = widgetReconfigure.reportReconfigureResult(ok = ok, scope = viewModelScope, events = eventChannel)
+    fun onReconfigureResult(ok: Boolean) {
+        val event: WidgetEvent = widgetReconfigure.onResult(ok = ok) ?: return
+        viewModelScope.launch { eventChannel.send(event) }
+    }
 
     /** Starts allowing bind consent for a restored Widget that could not bind at startup. */
     fun bindRestoredWidget(widgetId: Long) {
         viewModelScope.launch {
             val widget: PlacedWidget.AppWidget = findAppWidget(widgetId = widgetId) ?: return@launch
-            if (!addFlowController.canRebind(widget = widget)) {
-                return@launch
-            }
-            menuTarget.value = null
-            addFlowController.rebind(widget = widget)
+            addFlowController.rebind(widget = widget, onAccepted = { menuTarget.value = null })
         }
     }
 

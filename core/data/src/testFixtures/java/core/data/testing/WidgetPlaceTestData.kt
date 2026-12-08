@@ -15,6 +15,25 @@ val headerPlace: WidgetPlace = WidgetPlace(
     widgets = listOf(PlacedWidget.Header(id = 1L))
 )
 
+/** An App Widget in a place, marked for configuration when its [availability] says it still needs it. */
+fun appWidget(
+    widgetId: Long,
+    appWidgetId: Int = TEST_APP_WIDGET_ID,
+    profileSerial: Long = 0L,
+    availability: WidgetAvailability = WidgetAvailability.Available,
+    defaultHeightDp: Int? = null,
+    needsConfiguration: Boolean = availability == WidgetAvailability.NeedsConfiguration
+): PlacedWidget.AppWidget = PlacedWidget.AppWidget(
+    id = widgetId,
+    appWidgetId = appWidgetId,
+    provider = WidgetProvider(packageName = "com.example", className = "ExampleWidget"),
+    profileSerial = profileSerial,
+    extendsUnderRail = false,
+    availability = availability,
+    defaultHeightDp = defaultHeightDp,
+    needsConfiguration = needsConfiguration
+)
+
 fun appWidgetPlace(
     placeId: Long,
     widgetId: Long,
@@ -29,12 +48,10 @@ fun appWidgetPlace(
     heightDp = heightDp,
     currentPage = 0,
     widgets = listOf(
-        PlacedWidget.AppWidget(
-            id = widgetId,
+        appWidget(
+            widgetId = widgetId,
             appWidgetId = appWidgetId,
-            provider = WidgetProvider(packageName = "com.example", className = "ExampleWidget"),
             profileSerial = profileSerial,
-            extendsUnderRail = false,
             availability = availability,
             defaultHeightDp = defaultHeightDp
         )
@@ -48,7 +65,7 @@ fun stackPlace(): WidgetPlace = WidgetPlace(
     currentPage = 0,
     widgets = listOf(
         PlacedWidget.Header(id = 1L),
-        appWidgetPlace(placeId = 2L, widgetId = 2L).widgets.single()
+        appWidget(widgetId = 2L)
     )
 )
 
