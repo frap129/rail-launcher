@@ -42,8 +42,16 @@ fun attemptLaunch(launch: () -> Unit): Boolean = runCatching { launch() }.fold(
     }
 )
 
-/** Starts [intent], returning whether an app accepted it. */
-fun Context.tryStartActivity(intent: Intent): Boolean = attemptLaunch { startActivity(intent) }
+/**
+ * Starts [intent], falling back to [fallbackIntent] when no app accepts it.
+ * Returns whether an app accepted [intent] or [fallbackIntent].
+ */
+fun Context.tryStartActivity(intent: Intent, fallbackIntent: Intent? = null): Boolean {
+    if (attemptLaunch { startActivity(intent) }) {
+        return true
+    }
+    return fallbackIntent?.let { fallback -> attemptLaunch { startActivity(fallback) } } ?: false
+}
 
 /**
  * Activity options for opening a system screen or store page Rail reaches through one of the

@@ -33,6 +33,7 @@ import core.data.prefs.Settings
 import core.data.profiles.PrivateSpaceStatus
 import core.data.profiles.ProfileKind
 import core.data.search.IStoppedSuggestionRepository
+import core.data.testing.FakeLockScreenSource
 import core.data.testing.MainDispatcherRule
 import core.data.testing.PRIVATE_USER_ID
 import core.data.testing.TEST_ACCENT_COLOR
@@ -840,6 +841,97 @@ class SettingsViewModelTest {
         assertPersists(
             persist = { setShowRail(false) },
             verifyCall = { setShowRail(false) }
+        )
+    }
+
+    @Test
+    fun `defaults Double-tap to sleep to off`() = runTest {
+        val viewModel: SettingsViewModel = createSettingsViewModel()
+
+        assertFalse(viewModel.uiState.value.doubleTapToSleep)
+    }
+
+    @Test
+    fun `shows no setup needed while Double-tap to sleep is off and the service is disabled`() = runTest {
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockPreferencesRepository = createPreferencesRepositoryMock(settings = Settings(doubleTapToSleep = false)),
+            mockLockScreenSource = FakeLockScreenSource(isServiceEnabled = false)
+        )
+
+        viewModel.uiState.test {
+            val actualState: SettingsUiState = expectMostRecentItem()
+            assertFalse(actualState.doubleTapToSleep)
+            assertFalse(actualState.isLockScreenServiceEnabled)
+            assertFalse(actualState.isDoubleTapToSleepSetupRequired)
+        }
+    }
+
+    @Test
+    fun `shows no setup needed while Double-tap to sleep is off and the service is enabled`() = runTest {
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockPreferencesRepository = createPreferencesRepositoryMock(settings = Settings(doubleTapToSleep = false)),
+            mockLockScreenSource = FakeLockScreenSource(isServiceEnabled = true)
+        )
+
+        viewModel.uiState.test {
+            val actualState: SettingsUiState = expectMostRecentItem()
+            assertFalse(actualState.doubleTapToSleep)
+            assertTrue(actualState.isLockScreenServiceEnabled)
+            assertFalse(actualState.isDoubleTapToSleepSetupRequired)
+        }
+    }
+
+    @Test
+    fun `needs setup while Double-tap to sleep is on and the service is disabled`() = runTest {
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockPreferencesRepository = createPreferencesRepositoryMock(settings = Settings(doubleTapToSleep = true)),
+            mockLockScreenSource = FakeLockScreenSource(isServiceEnabled = false)
+        )
+
+        viewModel.uiState.test {
+            val actualState: SettingsUiState = expectMostRecentItem()
+            assertTrue(actualState.doubleTapToSleep)
+            assertFalse(actualState.isLockScreenServiceEnabled)
+            assertTrue(actualState.isDoubleTapToSleepSetupRequired)
+        }
+    }
+
+    @Test
+    fun `shows no setup needed while Double-tap to sleep is on and the service is enabled`() = runTest {
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockPreferencesRepository = createPreferencesRepositoryMock(settings = Settings(doubleTapToSleep = true)),
+            mockLockScreenSource = FakeLockScreenSource(isServiceEnabled = true)
+        )
+
+        viewModel.uiState.test {
+            val actualState: SettingsUiState = expectMostRecentItem()
+            assertTrue(actualState.doubleTapToSleep)
+            assertTrue(actualState.isLockScreenServiceEnabled)
+            assertFalse(actualState.isDoubleTapToSleepSetupRequired)
+        }
+    }
+
+    @Test
+    fun `follows the service being toggled while Double-tap to sleep is on`() = runTest {
+        val mockLockScreenSource: FakeLockScreenSource = FakeLockScreenSource(isServiceEnabled = false)
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockPreferencesRepository = createPreferencesRepositoryMock(settings = Settings(doubleTapToSleep = true)),
+            mockLockScreenSource = mockLockScreenSource
+        )
+
+        viewModel.uiState.test {
+            assertTrue(expectMostRecentItem().isDoubleTapToSleepSetupRequired)
+            mockLockScreenSource.setServiceEnabled(true)
+            runCurrent()
+            assertFalse(expectMostRecentItem().isDoubleTapToSleepSetupRequired)
+        }
+    }
+
+    @Test
+    fun `persists Double-tap to sleep`() = runTest {
+        assertPersists(
+            persist = { setDoubleTapToSleep(true) },
+            verifyCall = { setDoubleTapToSleep(true) }
         )
     }
 

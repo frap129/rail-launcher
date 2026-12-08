@@ -26,11 +26,11 @@ import core.util.tryStartActivity
 /** Opens the system's notification-access page for Rail's listener. */
 fun Context.openRailNotificationListenerSettings() {
     val component: ComponentName = ComponentName(this, RailNotificationListener::class.java)
-    val detailIntent: Intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
-        .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, component.flattenToString())
-    if (!tryStartActivity(detailIntent)) {
-        tryStartActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-    }
+    tryStartActivity(
+        intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+            .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, component.flattenToString()),
+        fallbackIntent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+    )
 }
 
 /** True when no installer of record owns [packageName], which hides restricted settings. */

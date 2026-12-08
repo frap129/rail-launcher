@@ -1313,6 +1313,21 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
+    fun `adds Double-tap to sleep defaulting to off and keeps the settings row`() {
+        assertAddsBooleanSettingColumn(
+            migration = MIGRATION_47_48,
+            version = 47,
+            column = Settings.COLUMN_DOUBLE_TAP_TO_SLEEP,
+            expected = false
+        )
+    }
+
+    @Test
+    fun `opens a version 47 database with Room after adding the Double-tap to sleep preference`() {
+        assertOpensAfterMigration(version = 47)
+    }
+
+    @Test
     fun `opens a main database with Room after migrating it to the current version`() {
         assertOpensAfterMigration(version = SEARCH_ENTRIES_DATABASE_VERSION)
     }

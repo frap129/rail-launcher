@@ -178,6 +178,9 @@
     <string name="save">Save</string>
     <string name="swipe_down_notifications">Swipe down on Home</string>
     <string name="swipe_down_notifications_summary">Open notifications with a swipe down</string>
+    <string name="double_tap_to_sleep">Double-tap to sleep</string>
+    <string name="double_tap_to_sleep_summary">Lock the screen by double-tapping the Rail, a Rail scrub strip or an empty area of Home, the App List or Search</string>
+    <string name="double_tap_to_sleep_needs_setup">Needs setup: turn on Rail\'s accessibility service</string>
     <string name="hide_private_space_when_locked">Hide Private Space when locked</string>
     <string name="hide_private_space_when_locked_summary">Unlocking Private Space shows it again</string>
     <string name="advanced">Advanced</string>

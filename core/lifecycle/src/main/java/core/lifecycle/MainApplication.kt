@@ -3,6 +3,7 @@ package core.lifecycle
 import android.app.Activity
 import android.app.Application
 import android.appwidget.AppWidgetHost
+import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
 import android.util.Log
@@ -14,6 +15,8 @@ import androidx.room.Room
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import core.data.accessibility.ILockScreenSource
+import core.data.accessibility.ILockScreenSourceImpl
 import core.data.appearance.IAppearanceSettingsRepository
 import core.data.appearance.IAppearanceSettingsRepositoryImpl
 import core.data.apps.IAppRepository
@@ -400,6 +403,12 @@ class MainApplication :
             IAppearanceSettingsRepositoryImpl(appearanceSettingsDao = get(), scope = get(named(APP_SCOPE_QUALIFIER)))
         }
         single<IHomeRoleSource> { IHomeRoleSourceImpl(androidContext()) }
+        single<ILockScreenSource> {
+            ILockScreenSourceImpl(
+                context = androidContext(),
+                serviceComponent = ComponentName(androidContext(), LockScreenAccessibilityService::class.java)
+            )
+        }
         single<IShortcutListener> { IShortcutListenerImpl(context = androidContext()) }
         single<IShortcutSource> {
             IShortcutSourceImpl(context = androidContext(), shortcutListener = get(), homeRoleSource = get())
@@ -724,7 +733,8 @@ class MainApplication :
                 appearanceSettingsRepository = get(),
                 importedFontStore = get(),
                 importedFontImporter = get(),
-                backupRepository = get()
+                backupRepository = get(),
+                lockScreenSource = get()
             )
         }
         viewModel { (session: IPopupSession) ->

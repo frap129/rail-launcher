@@ -81,6 +81,9 @@ interface IPreferencesRepository {
     /** Sets whether App List rows show Notification previews, while Home Notifications is on. */
     fun setShowNotificationsInAppList(enabled: Boolean)
 
+    /** Sets whether double-tapping the Rail, a Rail scrub strip or an empty area of Home, the App List or Search locks the screen. */
+    fun setDoubleTapToSleep(enabled: Boolean)
+
     /** Sets whether pressing Home on Home opens Search. */
     fun setOpenSearchOnHomePress(enabled: Boolean)
 

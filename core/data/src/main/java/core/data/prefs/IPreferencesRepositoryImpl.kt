@@ -236,6 +236,12 @@ class IPreferencesRepositoryImpl(
         }
     }
 
+    override fun setDoubleTapToSleep(enabled: Boolean) {
+        scope.launch(dispatcher) {
+            settingsDao.update { settings -> settings.copy(doubleTapToSleep = enabled) }
+        }
+    }
+
     override fun setSearchSuggestions(enabled: Boolean) {
         scope.launch(dispatcher) {
             settingsDao.update { settings -> settings.copy(searchSuggestions = enabled) }
