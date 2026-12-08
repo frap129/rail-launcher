@@ -12,3 +12,7 @@ const val BACKUP_OPEN_REQUEST_KEY: String = "backupOpenRequested"
 /** The one-shot request that carries the opened Backup file's URI into Settings. */
 fun createBackupOpenRequest(savedStateHandle: SavedStateHandle): OneShotValueRequest<Uri> =
     OneShotValueRequest(savedStateHandle = savedStateHandle, key = BACKUP_OPEN_REQUEST_KEY)
+
+/** The one-shot request from Settings that asks Home to open the App Widget picker. */
+fun createHomeAddWidgetRequest(savedStateHandle: SavedStateHandle): OneShotValueRequest<Boolean> =
+    OneShotValueRequest(savedStateHandle = savedStateHandle, key = HOME_ADD_WIDGET_REQUEST_KEY)

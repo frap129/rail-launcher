@@ -29,12 +29,7 @@ class IStandaloneShortcutSourceImpl(
         val resolvedShortcuts: MutableMap<ShortcutKey, ShortcutLaunchable> = mutableMapOf()
         combine(
             standaloneShortcutDao.observeAll(),
-            profileSource.profiles.map { profiles ->
-                ShortcutProfiles(
-                    users = profiles.mapTo(mutableSetOf()) { profile -> profile.user },
-                    quietProfiles = profiles.filter { profile -> profile.isQuiet }.mapTo(mutableSetOf()) { profile -> profile.user }
-                )
-            },
+            profileSource.profiles.map { profiles -> profiles.toShortcutProfiles() },
             shortcutPlaceholderMarkDao.observeKeys()
         ) { records, profiles, markedKeys -> Triple(records, profiles, markedKeys.toSet()) }
             .flatMapLatest { (records, profiles, markedKeys) ->

@@ -1,8 +1,14 @@
 package core.data.shortcuts
 
 import android.os.UserHandle
+import core.data.profiles.ProfileInfo
+import core.data.profiles.ProfileKind
+import core.data.testing.PERSONAL_USER_ID
 import core.data.testing.TEST_SDK
+import core.data.testing.WORK_USER_ID
+import core.data.testing.createProfileInfo
 import core.data.testing.createUserHandle
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -73,5 +79,16 @@ class ShortcutPlaceholderTest {
         )
 
         assertFalse(actualIsPlaceholder)
+    }
+
+    @Test
+    fun `shortcut Profiles hold every seen user and only the Paused ones`() {
+        val inputPersonalProfile: ProfileInfo = createProfileInfo(userId = PERSONAL_USER_ID)
+        val inputQuietWorkProfile: ProfileInfo = createProfileInfo(userId = WORK_USER_ID, kind = ProfileKind.Work, isQuiet = true)
+
+        val actualProfiles: ShortcutProfiles = listOf(inputPersonalProfile, inputQuietWorkProfile).toShortcutProfiles()
+
+        assertEquals(setOf(inputPersonalProfile.user, inputQuietWorkProfile.user), actualProfiles.users)
+        assertEquals(setOf(inputQuietWorkProfile.user), actualProfiles.quietProfiles)
     }
 }

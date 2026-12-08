@@ -1527,12 +1527,14 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         execSQL("INSERT INTO ${FolderRecord.TABLE_NAME} (id) VALUES ($INPUT_FOLDER_ID)")
         INPUT_POPUP_ITEMS.forEach { item ->
             execSQL(
-                "INSERT INTO ${PopupItemRecord.TABLE_NAME} (owner_key, item_key, position) " +
+                "INSERT INTO ${PopupItemRecord.TABLE_NAME} " +
+                    "(${PopupItemRecord.COLUMN_OWNER_KEY}, ${PopupItemRecord.COLUMN_ITEM_KEY}, position) " +
                     "VALUES ('${item.ownerKey}', '${item.itemKey}', ${item.position})"
             )
         }
         execSQL(
-            "INSERT INTO popup_hidden_shortcuts (owner_key, shortcut_id) " +
+            "INSERT INTO ${PopupHiddenShortcut.TABLE_NAME} " +
+                "(${PopupHiddenShortcut.COLUMN_OWNER_KEY}, ${PopupHiddenShortcut.COLUMN_SHORTCUT_ID}) " +
                 "VALUES ('$INPUT_FAVORITE_KEY', '$INPUT_HIDDEN_SHORTCUT_ID')"
         )
         execSQL("INSERT INTO popup_settings (id, notifications_enabled) VALUES (0, ${BooleanColumnDefault.TRUE})")
@@ -1546,7 +1548,8 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
                 "'${INPUT_RESTORED_WIDGET.kind.name}', $INPUT_APP_WIDGET_ID, '${INPUT_RESTORED_WIDGET.provider}')"
         )
         execSQL(
-            "INSERT INTO ${StandaloneShortcutRecord.TABLE_NAME} (key, added_at) " +
+            "INSERT INTO ${StandaloneShortcutRecord.TABLE_NAME} " +
+                "(${StandaloneShortcutRecord.COLUMN_KEY}, ${StandaloneShortcutRecord.COLUMN_ADDED_AT}) " +
                 "VALUES ('$INPUT_STANDALONE_SHORTCUT_KEY', $INPUT_STANDALONE_SHORTCUT_ADDED_AT)"
         )
     }
