@@ -140,8 +140,8 @@ confirming the preview replaces the current setup:
   deletes the asides. It then removes the journal.
 - A failure before the swap starts (while the database copy is staged and
   migrated) reports Failed without restarting, so the live setup stays
-  untouched. A failure once the live database is closed, or a rollback that
-  failed, reports SwapFailed. A failed swap puts the icons and fonts back from
+  untouched. A failure once the live database is closed reports SwapFailed. A
+  failed swap puts the icons and fonts back from
   their aside directories and then the database from its aside copy, in that
   order, so an interrupted rollback still has the aside database recovery can
   retry. A successful Restore reports Restored, and the screen announces it.

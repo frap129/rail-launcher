@@ -166,9 +166,9 @@ class IBackupRepositoryImpl(
                 RestoreOutcome.Failed -> backupRestoreState.value = BackupRestoreState.Failed
             }
         } catch (exception: RestoreSwapException) {
-            if (exception.isDatabaseClosed) isDatabaseClosedAfterRestore.set(true)
+            isDatabaseClosedAfterRestore.set(true)
             Timber.e(exception, "Could not swap in the restored setup")
-            backupRestoreState.value = exception.toRestoreState()
+            backupRestoreState.value = BackupRestoreState.SwapFailed
         }
     }
 
@@ -290,10 +290,6 @@ private fun BackupFileRead.toPreviewResult(): BackupPreviewResult = when (this) 
     is BackupFileRead.Ready -> BackupPreviewResult.Ready(preview = preview)
     is BackupFileRead.Rejected -> BackupPreviewResult.Rejected(rejection = rejection)
 }
-
-/** The terminal Restore state for a failed swap, distinguishing a safe failure from one that needs a restart. */
-internal fun RestoreSwapException.toRestoreState(): BackupRestoreState =
-    if (isDatabaseClosed || !isRolledBack) BackupRestoreState.SwapFailed else BackupRestoreState.Failed
 
 /** The Downloads name of a Backup file created at [createdAt], including its extension. */
 private fun backupFileName(createdAt: Instant, zoneId: ZoneId): String =

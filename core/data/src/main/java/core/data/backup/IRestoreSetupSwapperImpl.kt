@@ -137,20 +137,19 @@ class IRestoreSetupSwapperImpl internal constructor(
         try {
             step()
         } catch (exception: Exception) {
-            failSwap(exception = exception, isDatabaseClosed = true, directories = directories)
+            failSwap(exception = exception, directories = directories)
         }
     }
 
     /**
      * Rolls the asset directories back first and the database after them, so an interrupted rollback
-     * still keeps the aside database that recovery needs. Reports whether Rail must restart to
-     * reopen the live database.
+     * still keeps the aside database that recovery needs. Keeps the journal when the rollback fails.
      */
-    private fun failSwap(exception: Exception, isDatabaseClosed: Boolean, directories: List<RestoreDirectory>): Nothing {
+    private fun failSwap(exception: Exception, directories: List<RestoreDirectory>): Nothing {
         val rollBacks: List<Boolean> = directories.map { directory -> directory.rollBack() }
         val isRolledBack: Boolean = rollBacks.all { wasRolledBack -> wasRolledBack } && rollBackDatabase()
         if (isRolledBack) deleteRestoreJournal(context = context)
-        throw RestoreSwapException(cause = exception, isDatabaseClosed = isDatabaseClosed, isRolledBack = isRolledBack)
+        throw RestoreSwapException(cause = exception)
     }
 
     /** Puts the old database back from its aside copy, if the swap already moved it. */
@@ -232,5 +231,5 @@ internal fun interface RestoreFileMover {
     fun move(source: File, target: File)
 }
 
-/** A swap failure, saying whether the live database closed and whether the old setup was rolled back. */
-internal class RestoreSwapException(cause: Throwable, val isDatabaseClosed: Boolean, val isRolledBack: Boolean) : Exception(cause)
+/** A swap failure, wrapping the exception of the step that failed. */
+internal class RestoreSwapException(cause: Throwable) : Exception(cause)

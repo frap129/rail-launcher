@@ -65,8 +65,8 @@ sealed interface BackupRestoreState {
     data object Failed : BackupRestoreState
 
     /**
-     * The swap failed after the live database may have closed, or after a failed rollback. Rail puts
-     * the old setup back where it can, but must restart to reopen the database and run recovery.
+     * The swap failed after the live database closed. Rail puts the old setup back where it can, but
+     * must restart to reopen the database and run recovery.
      */
     data object SwapFailed : BackupRestoreState
 }
