@@ -882,8 +882,6 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         }.exceptionOrNull()
 
         assertTrue(actualException is RestoreSwapException)
-        assertTrue((actualException as RestoreSwapException).isDatabaseClosed)
-        assertTrue(actualException.isRolledBack)
         assertFalse(BackupRestoreFiles.journalFile(context).exists())
         val actualReopenedDatabase: AppDatabase = openRestoredDatabase()
         try {
@@ -962,10 +960,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         liveDatabase.getFavoriteDao().add(INPUT_FAVORITE_KEY)
         val currentSchemaVersion: Int = liveDatabase.openHelper.readableDatabase.version
         val liveDatabaseFile: File = context.getDatabasePath(AppDatabase.DATABASE_NAME)
-        val inputBlockingSidecar: File = File(liveDatabaseFile.path + "-wal").apply {
-            mkdirs()
-            File(this, "blocker").writeText(INPUT_DATABASE_CONTENT)
-        }
+        val inputBlockingSidecar: File = createBlockingSidecar(databaseFile = liveDatabaseFile)
         val swapper: IRestoreSetupSwapper = createSwapper(database = liveDatabase)
         val staging: RestoreStaging = swapper.createStaging()
         createAppDatabaseFromSchema(
@@ -999,8 +994,6 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         }.exceptionOrNull()
 
         assertTrue(actualException is RestoreSwapException)
-        assertTrue((actualException as RestoreSwapException).isDatabaseClosed)
-        assertTrue(actualException.isRolledBack)
         assertFalse(BackupRestoreFiles.journalFile(context).exists())
         inputBlockingSidecar.deleteRecursively()
         val actualReopenedDatabase: AppDatabase = openRestoredDatabase()
@@ -1064,31 +1057,13 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
-    fun `reports Failed when a swap failure rolled back before closing the database`() {
-        val actualState: BackupRestoreState = RestoreSwapException(
-            cause = IOException("Move failed"),
-            isDatabaseClosed = false,
-            isRolledBack = true
-        ).toRestoreState()
-
-        assertEquals(BackupRestoreState.Failed, actualState)
+    fun `reports SwapFailed and removes the journal when a swap failure rolls back`() = databaseTest {
+        restoreFailingSwap(canRollBack = true)
     }
 
     @Test
-    fun `reports SwapFailed when a swap failure closed the database or failed to roll back`() {
-        val actualClosedState: BackupRestoreState = RestoreSwapException(
-            cause = IOException("Close failed"),
-            isDatabaseClosed = true,
-            isRolledBack = true
-        ).toRestoreState()
-        val actualUnrolledBackState: BackupRestoreState = RestoreSwapException(
-            cause = IOException("Rollback failed"),
-            isDatabaseClosed = false,
-            isRolledBack = false
-        ).toRestoreState()
-
-        assertEquals(BackupRestoreState.SwapFailed, actualClosedState)
-        assertEquals(BackupRestoreState.SwapFailed, actualUnrolledBackState)
+    fun `reports SwapFailed and keeps the journal when a swap failure cannot roll back`() = databaseTest {
+        restoreFailingSwap(canRollBack = false)
     }
 
     private fun stubDownloadsEntry() {
@@ -1359,18 +1334,8 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
 
     /** Restores a Backup file made at [schemaVersion] from the shared old-schema fixture, then runs [assertRestored]. */
     private suspend fun TestScope.restoreOldSchemaBackup(schemaVersion: Int, assertRestored: suspend AppDatabase.() -> Unit) {
-        createAppDatabaseFromSchema(context = context, name = INPUT_OLD_SCHEMA_DATABASE_NAME, version = schemaVersion) { db ->
-            db.seedOldSchemaFixture()
-        }
-        val inputOlderDatabaseBytes: ByteArray = context.getDatabasePath(INPUT_OLD_SCHEMA_DATABASE_NAME).readBytes()
-        context.deleteDatabase(INPUT_OLD_SCHEMA_DATABASE_NAME)
+        stubBackupFile(bytes = createBackupFileWithDatabase(schemaVersion = schemaVersion) { db -> db.seedOldSchemaFixture() })
         val inputLastKnownFile: File = seedLastKnownAppList()
-        stubBackupFile(
-            bytes = createBackupFile(
-                manifest = createManifest(schemaVersion = schemaVersion).toJson(),
-                databaseContent = inputOlderDatabaseBytes
-            )
-        )
         val liveDatabase: AppDatabase = openLiveDatabase()
         val actualRepository: IBackupRepositoryImpl = createRepository(
             restoreSwapper = createSwapper(database = liveDatabase)
@@ -1390,6 +1355,76 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         }
         assertEquals(INPUT_LAST_KNOWN_CONTENT, inputLastKnownFile.readText())
         inputLastKnownFile.delete()
+    }
+
+    /**
+     * Restores a Backup file whose swap fails while installing the database, [canRollBack] deciding
+     * whether the rollback can put the old setup back, and asserts what production leaves behind.
+     */
+    private suspend fun TestScope.restoreFailingSwap(canRollBack: Boolean) {
+        val liveDatabase: AppDatabase = openRestoredDatabase()
+        liveDatabase.getFavoriteDao().add(INPUT_FAVORITE_KEY)
+        stubBackupFile(bytes = createBackupFileWithDatabase(schemaVersion = liveDatabase.openHelper.readableDatabase.version))
+        val liveDatabaseFile: File = BackupRestoreFiles.liveDatabaseFile(context)
+        val stagingDatabaseFile: File = BackupRestoreFiles.stagingDatabaseFile(context)
+        val swapper: IRestoreSetupSwapper = createSwapper(
+            database = liveDatabase,
+            fileMover = RestoreFileMover { source: File, target: File ->
+                if (source == stagingDatabaseFile && target == liveDatabaseFile) {
+                    if (!canRollBack) createBlockingSidecar(databaseFile = liveDatabaseFile)
+                    throw IOException("Blocked the database install")
+                }
+                moveFile(source = source, target = target)
+            }
+        )
+        val repository: IBackupRepositoryImpl = createRepository(restoreSwapper = swapper)
+
+        repository.restoreBackup(uri = inputBackupUri)
+        finishPendingWork()
+
+        assertEquals(BackupRestoreState.SwapFailed, repository.restoreState.value)
+        assertEquals(!canRollBack, BackupRestoreFiles.journalFile(context).exists())
+        assertEquals(!canRollBack, BackupRestoreFiles.stagingRoot(context).exists())
+        assertEquals(!canRollBack, BackupRestoreFiles.asideDatabaseFile(context).exists())
+        if (canRollBack) {
+            val actualReopenedDatabase: AppDatabase = openRestoredDatabase()
+            try {
+                assertEquals(
+                    listOf(FavoriteRecord(key = INPUT_FAVORITE_KEY, position = INPUT_FAVORITE_POSITION)),
+                    actualReopenedDatabase.favoriteRecords()
+                )
+            } finally {
+                actualReopenedDatabase.close()
+            }
+        }
+        File(liveDatabaseFile.path + "-wal").deleteRecursively()
+        context.deleteDatabase(AppDatabase.DATABASE_NAME)
+        context.deleteDatabase(STAGING_DATABASE_NAME)
+        BackupRestoreFiles.journalFile(context).delete()
+        BackupRestoreFiles.stagingRoot(context).deleteRecursively()
+        BackupRestoreFiles.asideDatabaseFile(context).delete()
+    }
+
+    /** A Backup file holding a database at [schemaVersion], created from the exported schema with [insertRows]. */
+    private fun createBackupFileWithDatabase(schemaVersion: Int, insertRows: (SupportSQLiteDatabase) -> Unit = {}): ByteArray {
+        createAppDatabaseFromSchema(
+            context = context,
+            name = INPUT_OLD_SCHEMA_DATABASE_NAME,
+            version = schemaVersion,
+            insertRows = insertRows
+        )
+        val inputDatabaseBytes: ByteArray = context.getDatabasePath(INPUT_OLD_SCHEMA_DATABASE_NAME).readBytes()
+        context.deleteDatabase(INPUT_OLD_SCHEMA_DATABASE_NAME)
+        return createBackupFile(
+            manifest = createManifest(schemaVersion = schemaVersion).toJson(),
+            databaseContent = inputDatabaseBytes
+        )
+    }
+
+    /** A non-empty directory where [databaseFile]'s WAL sidecar belongs, so removing the sidecar fails. */
+    private fun createBlockingSidecar(databaseFile: File): File = File(databaseFile.path + "-wal").apply {
+        mkdirs()
+        File(this, "blocker").writeText(INPUT_DATABASE_CONTENT)
     }
 
     /** Seeds every kind the old-schema Restore fixtures hold, in the columns schema 24 already has. */
