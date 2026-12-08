@@ -118,20 +118,18 @@ class IBackupRepositoryImpl(
         if (!shareRequestsStream.tryEmit(request)) Timber.w("Could not deliver the Backup file's share request")
     }
 
-    /** Refuses Backup work once a Restore closed the live database, which only a restart reopens. */
+    /**
+     * Whether Backup work must wait for a restart because a Restore closed the live database.
+     * This is the one check for every operation that touches the database; the Backup preview
+     * reads only the picked file, so it never asks.
+     */
     private fun isWaitingForRestart(): Boolean {
         if (!isDatabaseClosedAfterRestore.get()) return false
         Timber.w("The App Database is closed after a Restore; waiting for Rail to restart")
         return true
     }
 
-    /** Fails rather than letting a Backup operation reopen the database a Restore closed. */
-    private fun checkDatabaseIsOpen() {
-        if (isDatabaseClosedAfterRestore.get()) throw IllegalStateException("The App Database is closed after a Restore")
-    }
-
     override suspend fun previewBackup(uri: Uri): BackupPreviewResult {
-        checkDatabaseIsOpen()
         return withContext(dispatcher) {
             try {
                 val input: InputStream = context.contentResolver.openInputStream(uri)

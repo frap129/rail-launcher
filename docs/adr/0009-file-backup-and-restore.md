@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-04
-- Ticket: rail-quf.2, rail-quf.3, rail-quf.5, rail-quf.8, rail-quf.12, rail-quf.15
+- Ticket: rail-quf.2, rail-quf.3, rail-quf.5, rail-quf.8, rail-quf.12, rail-quf.15, rail-quf.24
 
 ## Context
 
@@ -150,11 +150,15 @@ confirming the preview replaces the current setup:
   Restart Rail path at most once per Restore, after the announcement delay for
   Restored and at once for SwapFailed, so leaving Settings while a Restore runs
   does not strand the closed database.
-- Once a Restore has closed the live database, Rail refuses to create or preview
-  a Backup file or to start another Restore until it restarts, because an
+- Once a Restore has closed the live database, Rail refuses to create a Backup
+  file or to start another Restore until it restarts, because an
   `SQLiteOpenHelper` access could reopen the closed database outside Room's
-  close barrier. Create backup reports Failed, previewing fails, and a second
-  Restore request is dropped.
+  close barrier. One check on the repository's closed-database flag decides
+  this for every operation that touches the database: Create backup and Share
+  backup report Failed, and a second Restore request is dropped. The Backup
+  preview stays available, because it never opens the live database: it checks
+  the Manifest's schema version against the version this Rail build declares,
+  not against the live database, so it cannot reopen the one a Restore closed.
 - The Last-known App list is a separate database and is never read or replaced;
   Rail rebuilds it from this device's Apps as usual. Restored Favorites,
   Folders, Pop-ups and customizations resolve through the existing Restored-key
