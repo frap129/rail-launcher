@@ -1,5 +1,6 @@
 package core.lifecycle
 
+import core.data.accessibility.ILockScreenSource
 import core.data.cleanup.IStaleKeyCleanup
 import core.data.cleanup.IStoredKeyClassifier
 import core.data.fonts.IImportedFontImporter
@@ -53,6 +54,7 @@ class MainApplicationModulesTest {
     fun `resolves the repository singletons without a dependency cycle`() {
         val koin = GlobalContext.get()
         assertNotNull(koin.get<IPreferencesRepository>())
+        assertNotNull(koin.get<ILockScreenSource>())
         assertNotNull(koin.get<IIconPackSource>())
         assertNotNull(koin.get<IIconImageStore>())
         assertNotNull(koin.get<IIconImageImporter>())

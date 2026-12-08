@@ -65,7 +65,9 @@ data class Settings(
     @ColumnInfo(name = Settings.COLUMN_HOME_NOTIFICATIONS_ENABLED, defaultValue = BooleanColumnDefault.TRUE)
     val homeNotificationsEnabled: Boolean = true,
     @ColumnInfo(name = Settings.COLUMN_SHOW_NOTIFICATIONS_IN_APP_LIST, defaultValue = BooleanColumnDefault.FALSE)
-    val showNotificationsInAppList: Boolean = false
+    val showNotificationsInAppList: Boolean = false,
+    @ColumnInfo(name = Settings.COLUMN_DOUBLE_TAP_TO_SLEEP, defaultValue = BooleanColumnDefault.FALSE)
+    val doubleTapToSleep: Boolean = false
 ) {
     companion object {
         const val TABLE_NAME: String = "settings"
@@ -98,5 +100,6 @@ data class Settings(
         const val COLUMN_ONBOARDING_COMPLETED: String = "onboarding_completed"
         const val COLUMN_HOME_NOTIFICATIONS_ENABLED: String = "home_notifications_enabled"
         const val COLUMN_SHOW_NOTIFICATIONS_IN_APP_LIST: String = "show_notifications_in_app_list"
+        const val COLUMN_DOUBLE_TAP_TO_SLEEP: String = "double_tap_to_sleep"
     }
 }

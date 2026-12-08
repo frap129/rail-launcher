@@ -35,9 +35,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import core.data.accessibility.ILockScreenSource
 import core.data.folders.Folder
 import core.data.homerole.IHomeRoleSource
 import core.ui.R as CoreUiR
+import core.ui.composables.DoubleTapToSleepDialog
 import core.ui.composables.NotificationAccessRow
 import core.ui.composables.SettingsActionRow
 import core.ui.composables.SettingsDestructiveRow
@@ -76,6 +78,7 @@ fun SettingsPopupsScreen(
     settingsViewModel: SettingsViewModel = koinViewModel(),
     popupSession: IPopupSession = koinInject(),
     homeRoleSource: IHomeRoleSource = koinInject(),
+    lockScreenSource: ILockScreenSource = koinInject(),
     viewModel: PopupSettingsViewModel = koinViewModel { parametersOf(popupSession) }
 ) {
     val popupEditor: IPopupEditor = viewModel.collaborators.editor
@@ -88,6 +91,8 @@ fun SettingsPopupsScreen(
     val onRequestHomeRole: () -> Unit = rememberHomeRoleRequest(homeRoleSource)
     val snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
     var showNotificationAccessDialog: Boolean by remember { mutableStateOf(false) }
+    var showDoubleTapToSleepDialog: Boolean by remember { mutableStateOf(false) }
+    val showDoubleTapToSleepDisclosure: () -> Unit = { showDoubleTapToSleepDialog = true }
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             if (event == WidgetSettingsEvent.RequestNotificationAccess) {
@@ -113,8 +118,18 @@ fun SettingsPopupsScreen(
             gestures = GestureSettings(
                 openSearchOnSwipeUp = settingsUiState.openSearchOnSwipeUp,
                 expandNotificationsOnSwipeDown = settingsUiState.expandNotificationsOnSwipeDown,
+                doubleTapToSleep = settingsUiState.doubleTapToSleep,
+                isDoubleTapToSleepSetupRequired = settingsUiState.isDoubleTapToSleepSetupRequired,
                 onOpenSearchOnSwipeUpChange = settingsViewModel::setOpenSearchOnSwipeUp,
-                onExpandNotificationsOnSwipeDownChange = settingsViewModel::setExpandNotificationsOnSwipeDown
+                onExpandNotificationsOnSwipeDownChange = settingsViewModel::setExpandNotificationsOnSwipeDown,
+                onDoubleTapToSleepChange = { enabled: Boolean ->
+                    if (enabled && !settingsUiState.isLockScreenServiceEnabled) {
+                        showDoubleTapToSleepDisclosure()
+                    } else {
+                        settingsViewModel.setDoubleTapToSleep(enabled)
+                    }
+                },
+                onDoubleTapToSleepSetupClick = showDoubleTapToSleepDisclosure
             ),
             homeNotificationsEnabled = uiState.homeNotificationsEnabled,
             showNotificationsInAppList = uiState.showNotificationsInAppList,
@@ -155,16 +170,30 @@ fun SettingsPopupsScreen(
     if (showNotificationAccessDialog) {
         NotificationAccessDialog(onDismiss = { showNotificationAccessDialog = false })
     }
+    if (showDoubleTapToSleepDialog) {
+        DoubleTapToSleepDialog(
+            serviceComponent = lockScreenSource.serviceComponent,
+            onConfirm = {
+                settingsViewModel.setDoubleTapToSleep(true)
+                showDoubleTapToSleepDialog = false
+            },
+            onDismiss = { showDoubleTapToSleepDialog = false }
+        )
+    }
     PopupEditorHost(editor = popupEditor, picker = popupPicker, onRequestHomeRole = onRequestHomeRole)
     IconPickerHost(iconPicker = popupIconPicker)
 }
 
-/** The Home swipe switches and their changes. */
+/** The Gesture switches and their changes. */
 private data class GestureSettings(
     val openSearchOnSwipeUp: Boolean,
     val expandNotificationsOnSwipeDown: Boolean,
+    val doubleTapToSleep: Boolean,
+    val isDoubleTapToSleepSetupRequired: Boolean,
     val onOpenSearchOnSwipeUpChange: (Boolean) -> Unit,
-    val onExpandNotificationsOnSwipeDownChange: (Boolean) -> Unit
+    val onExpandNotificationsOnSwipeDownChange: (Boolean) -> Unit,
+    val onDoubleTapToSleepChange: (Boolean) -> Unit,
+    val onDoubleTapToSleepSetupClick: () -> Unit
 )
 
 private fun LazyListScope.gestureSettingsRows(gestures: GestureSettings) {
@@ -183,6 +212,21 @@ private fun LazyListScope.gestureSettingsRows(gestures: GestureSettings) {
             checked = gestures.expandNotificationsOnSwipeDown,
             supportingText = stringResource(R.string.swipe_down_notifications_summary),
             onCheckedChange = gestures.onExpandNotificationsOnSwipeDownChange
+        )
+    }
+    item {
+        SettingsSwitchRow(
+            title = stringResource(R.string.double_tap_to_sleep),
+            checked = gestures.doubleTapToSleep,
+            supportingText = stringResource(
+                if (gestures.isDoubleTapToSleepSetupRequired) {
+                    R.string.double_tap_to_sleep_needs_setup
+                } else {
+                    R.string.double_tap_to_sleep_summary
+                }
+            ),
+            onCheckedChange = gestures.onDoubleTapToSleepChange,
+            onClick = if (gestures.isDoubleTapToSleepSetupRequired) gestures.onDoubleTapToSleepSetupClick else null
         )
     }
 }

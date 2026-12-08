@@ -1,5 +1,6 @@
 package feature.settings
 
+import core.data.accessibility.ILockScreenSource
 import core.data.appearance.IAppearanceSettingsRepository
 import core.data.backup.IBackupRepository
 import core.data.fonts.IImportedFontImporter
@@ -10,6 +11,7 @@ import core.data.prefs.IPreferencesRepository
 import core.data.profiles.IPrivateSpaceStatus
 import core.data.search.IContactSearchSource
 import core.data.search.IStoppedSuggestionRepository
+import core.data.testing.FakeLockScreenSource
 import core.data.testing.TEST_RAIL_ICON_RES_ID
 import core.data.testing.createAppearanceSettingsRepositoryMock
 import core.data.testing.createBackupRepositoryMock
@@ -33,7 +35,8 @@ fun createSettingsViewModel(
     mockAppearanceSettingsRepository: IAppearanceSettingsRepository = createAppearanceSettingsRepositoryMock(),
     mockImportedFontStore: IImportedFontStore = createImportedFontStoreMock(),
     mockImportedFontImporter: IImportedFontImporter = createImportedFontImporterMock(),
-    mockBackupRepository: IBackupRepository = createBackupRepositoryMock()
+    mockBackupRepository: IBackupRepository = createBackupRepositoryMock(),
+    mockLockScreenSource: ILockScreenSource = FakeLockScreenSource()
 ): SettingsViewModel = SettingsViewModel(
     prefsRepo = mockPreferencesRepository,
     iconRepo = createIconRepositoryMock(inputIcon = Icon.RailIcon(resId = TEST_RAIL_ICON_RES_ID)),
@@ -47,5 +50,6 @@ fun createSettingsViewModel(
     appearanceSettingsRepository = mockAppearanceSettingsRepository,
     importedFontStore = mockImportedFontStore,
     importedFontImporter = mockImportedFontImporter,
-    backupRepository = mockBackupRepository
+    backupRepository = mockBackupRepository,
+    lockScreenSource = mockLockScreenSource
 )

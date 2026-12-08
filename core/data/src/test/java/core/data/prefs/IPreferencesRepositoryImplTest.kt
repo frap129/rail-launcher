@@ -545,6 +545,23 @@ class IPreferencesRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
+    fun `defaults Double-tap to sleep to off`() = databaseTest {
+        assertFalse(defaultSettings().doubleTapToSleep)
+    }
+
+    @Test
+    fun `stores the Double-tap to sleep switch without clearing the icon pack`() = databaseTest {
+        val settingsDao: SettingsDao = database.getSettingsDao()
+        settingsDao.upsert(Settings(iconPack = TEST_ICON_PACK_PACKAGE))
+        val repository: IPreferencesRepository = createPreferencesRepository(settingsDao = settingsDao)
+
+        repository.setDoubleTapToSleep(true)
+
+        val actualSettings: Settings = awaitSettings(settingsDao) { stored -> stored.doubleTapToSleep }
+        assertEquals(Settings(iconPack = TEST_ICON_PACK_PACKAGE, doubleTapToSleep = true), actualSettings)
+    }
+
+    @Test
     fun `stores Rotate Home without clearing the icon pack`() = databaseTest {
         val settingsDao: SettingsDao = database.getSettingsDao()
         settingsDao.upsert(Settings(iconPack = TEST_ICON_PACK_PACKAGE))
@@ -824,7 +841,8 @@ class IPreferencesRepositoryImplTest : InMemoryDatabaseTest() {
             { repository.setSearchShowHiddenApps(enabled = false) },
             { repository.setSearchContacts(enabled = true) },
             { repository.setSearchEngine(engine = SearchEngine.Kagi) },
-            { repository.setCustomSearchEngineTemplate(template = TEST_CUSTOM_SEARCH_ENGINE_TEMPLATE) }
+            { repository.setCustomSearchEngineTemplate(template = TEST_CUSTOM_SEARCH_ENGINE_TEMPLATE) },
+            { repository.setDoubleTapToSleep(enabled = true) }
         )
 
         inputWrites.forEach { write -> write() }
@@ -858,7 +876,8 @@ class IPreferencesRepositoryImplTest : InMemoryDatabaseTest() {
                 searchShowHiddenApps = false,
                 searchContacts = true,
                 searchEngine = SearchEngine.Custom,
-                searchEngineTemplate = TEST_CUSTOM_SEARCH_ENGINE_TEMPLATE
+                searchEngineTemplate = TEST_CUSTOM_SEARCH_ENGINE_TEMPLATE,
+                doubleTapToSleep = true
             ),
             repository.settings.first()
         )

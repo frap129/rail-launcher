@@ -633,6 +633,14 @@ _Avoid_: Rail mirror strip, ghost Rail, invisible Rail, edge strip
 The move one mouse wheel notch over the Rail makes: one mark per notch, toward the last mark on a downward notch and the first on an upward one, stopping at the first and last mark. A hovering pointer never steps the Rail.
 _Avoid_: Wheel scroll, Rail scroll
 
+**Double-tap to sleep**:
+The Gestures setting that locks the screen when the user double-taps the Rail, a Rail scrub strip or an empty area of Home. It is off by default and only works while Rail's screen-lock service is enabled; while it is on without that service, the setting shows that it needs setup.
+_Avoid_: Quick lock, double-tap to lock
+
+**Screen-lock service**:
+Rail's minimal accessibility service. It receives no accessibility events and reads no window content: it only locks the screen when Double-tap to sleep asks, and its description is the disclosure shown before the user enables it.
+_Avoid_: Quick lock service, sleep service
+
 **Widget**:
 A self-contained panel shown on Home, either built into Rail (the Header, the Media Player) or an App Widget.
 _Avoid_: Card, glance

@@ -219,6 +219,8 @@
     <string name="notification_reply">Reply</string>
     <string name="notification_send">Send</string>
     <string name="notification_sent">Sent</string>
+    <string name="allow_screen_lock_title">Allow screen locking</string>
+    <string name="screen_lock_service_description">Rail uses this accessibility service only to lock the screen for Double-tap to sleep. It does not read screen content, receive accessibility events, or do anything else.</string>
     <string name="font_space_grotesk">Space Grotesk</string>
     <string name="font_fraunces">Fraunces</string>
     <string name="font_atkinson_hyperlegible">Atkinson Hyperlegible</string>
