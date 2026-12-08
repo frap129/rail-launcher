@@ -45,6 +45,9 @@ import core.data.widgets.WidgetAreaSettingsRecord
 import core.data.widgets.WidgetPlaceRecord
 import core.data.widgets.WidgetRecord
 
+/** The AppDatabase schema version this Rail build uses, which a Backup file's schema is checked against. */
+const val APP_DATABASE_SCHEMA_VERSION: Int = 47
+
 @Database(
     entities = [
         IconPack.CustomIconPack::class,
@@ -70,7 +73,7 @@ import core.data.widgets.WidgetRecord
         LaunchCountRecord::class,
         StoppedSuggestionRecord::class
     ],
-    version = 47
+    version = APP_DATABASE_SCHEMA_VERSION
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {

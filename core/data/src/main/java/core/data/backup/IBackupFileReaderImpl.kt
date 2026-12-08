@@ -1,7 +1,7 @@
 package core.data.backup
 
 import android.content.Context
-import core.data.room.AppDatabase
+import core.data.room.APP_DATABASE_SCHEMA_VERSION
 import java.io.ByteArrayOutputStream
 import java.io.EOFException
 import java.io.File
@@ -46,7 +46,6 @@ private val END_OF_CENTRAL_DIRECTORY_SIGNATURE: ByteArray = byteArrayOf(0x50, 0x
 /** Reads a Backup file's entries, checking their names, sizes and Manifest against this Rail. */
 class IBackupFileReaderImpl(
     private val context: Context,
-    private val database: AppDatabase,
     private val maxEntrySizeBytes: Long = BackupFileFormat.MAX_ENTRY_SIZE_BYTES,
     private val maxEntryCount: Int = BackupFileFormat.MAX_ENTRY_COUNT,
     private val maxTotalSizeBytes: Long = BackupFileFormat.MAX_TOTAL_SIZE_BYTES
@@ -199,12 +198,15 @@ class IBackupFileReaderImpl(
         return null
     }
 
-    /** Checks the Manifest against this Rail and that the Backup file holds every part a Restore needs. */
+    /**
+     * Checks the Manifest against this Rail and that the Backup file holds every part a Restore
+     * needs. The schema version comes from the build, never from the live database, so a preview
+     * cannot reopen the database a Restore closed.
+     */
     private fun validateManifest(manifest: BackupManifest, entries: List<ZipEntry>): BackupRejection? {
         if (!entries.hasRequiredEntries()) return BackupRejection.TRUNCATED
-        val currentSchemaVersion: Int = database.openHelper.readableDatabase.version
-        if (manifest.databaseSchemaVersion > currentSchemaVersion) return BackupRejection.MADE_BY_NEWER_RAIL
-        if (manifest.databaseSchemaVersion < oldestRestorableSchemaVersion(currentSchemaVersion)) {
+        if (manifest.databaseSchemaVersion > APP_DATABASE_SCHEMA_VERSION) return BackupRejection.MADE_BY_NEWER_RAIL
+        if (manifest.databaseSchemaVersion < oldestRestorableSchemaVersion(APP_DATABASE_SCHEMA_VERSION)) {
             return BackupRejection.TOO_OLD_TO_RESTORE
         }
         if (manifest.formatVersion != BackupManifest.CURRENT_FORMAT_VERSION) return BackupRejection.MALFORMED_MANIFEST
