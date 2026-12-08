@@ -21,7 +21,7 @@ rough estimates.
 |---|---|---|---|
 | 7 | ~~Notifications on Home (`rail-vae`)~~ | M | **Done.** Previews on Home and App List rows with open, swipe to dismiss and inline reply; reuses the notification source, actions and inline reply. |
 | 8 | ~~Appearance settings (`rail-v4e`)~~ | M–L | **Done.** Theme mode, accent and text colour, text size, bundled and imported fonts, two-font mode, icon size, hide status bar and dim wallpaper. Unblocks Themes and Large screens. |
-| 9 | Backup and restore (`rail-quf`) | M–L | Versioned format picks up themes later. |
+| 9 | ~~Backup and restore (`rail-quf`)~~ | M–L | **Done.** Create, preview and restore `.rlb` backups with a crash-safe staged swap and startup recovery; versioned format picks up themes later. |
 | 10 | Double-tap to sleep (`rail-t0v`) | S–M | Start the Play accessibility declaration early. |
 
 ## Phase 3: customization depth
