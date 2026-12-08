@@ -138,13 +138,12 @@ import core.ui.composables.rememberPermissionRequestState
 import core.ui.composables.settingsContentPadding
 import core.ui.composables.sheetContainerColor
 import core.ui.model.data.Destination
-import core.ui.model.data.HOME_ADD_WIDGET_REQUEST_KEY
 import core.ui.model.data.LAUNCHER_ROUTE
 import core.ui.model.data.ONBOARDING_ROUTE
-import core.ui.model.data.OneShotValueRequest
 import core.ui.model.data.POPUPS_SETTINGS_ROUTE
 import core.ui.model.data.SEARCH_SETTINGS_ROUTE
 import core.ui.model.data.SETTINGS_ROUTE
+import core.ui.model.data.createHomeAddWidgetRequest
 import core.ui.util.formatDpLabel
 import core.ui.widgets.HeaderClockStyleChooser
 import core.ui.widgets.HeaderTapTargetPart
@@ -231,10 +230,7 @@ private fun NavController.startAddWidgetOnHome() {
         }
         navigate(LAUNCHER_ROUTE)
     }
-    OneShotValueRequest<Boolean>(
-        savedStateHandle = getBackStackEntry(LAUNCHER_ROUTE).savedStateHandle,
-        key = HOME_ADD_WIDGET_REQUEST_KEY
-    ).request(value = true)
+    createHomeAddWidgetRequest(savedStateHandle = getBackStackEntry(LAUNCHER_ROUTE).savedStateHandle).request(value = true)
 }
 
 /** The opaque surface Rail Settings paints behind every screen, through which a preview can punch a hole. */
@@ -617,8 +613,7 @@ private fun BackupStatusRow(state: BackupState) {
             BackupState.ShareFailed -> stringResource(R.string.backup_share_failed)
         },
         isFailed = state == BackupState.Failed || state == BackupState.ShareFailed,
-        isRunning = state == BackupState.Running,
-        progressTestTag = BACKUP_PROGRESS_TEST_TAG
+        progress = if (state == BackupState.Running) StatusProgress(testTag = BACKUP_PROGRESS_TEST_TAG) else null
     )
 }
 
@@ -634,14 +629,16 @@ private fun RestoreStatusRow(state: BackupRestoreState) {
             BackupRestoreState.Failed, BackupRestoreState.SwapFailed -> stringResource(R.string.restore_failed)
         },
         isFailed = state == BackupRestoreState.Failed || state == BackupRestoreState.SwapFailed,
-        isRunning = state == BackupRestoreState.Running,
-        progressTestTag = RESTORE_PROGRESS_TEST_TAG
+        progress = if (state == BackupRestoreState.Running) StatusProgress(testTag = RESTORE_PROGRESS_TEST_TAG) else null
     )
 }
 
+/** The progress a running status row shows, with the tag its progress bar is tested by. */
+private data class StatusProgress(val testTag: String)
+
 /** The announced status line and optional progress bar a Backup or Restore reports through. */
 @Composable
-private fun StatusRow(text: String?, isFailed: Boolean = false, isRunning: Boolean = false, progressTestTag: String? = null) {
+private fun StatusRow(text: String?, isFailed: Boolean = false, progress: StatusProgress? = null) {
     text ?: return
     Column(
         modifier = Modifier
@@ -656,15 +653,13 @@ private fun StatusRow(text: String?, isFailed: Boolean = false, isRunning: Boole
                 .fillMaxWidth()
                 .semantics { liveRegion = LiveRegionMode.Polite }
         )
-        if (isRunning) {
-            progressTestTag?.let { testTag: String ->
-                LinearProgressIndicator(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = backupProgressTopPadding)
-                        .testTag(testTag)
-                )
-            }
+        progress?.let { runningProgress: StatusProgress ->
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = backupProgressTopPadding)
+                    .testTag(runningProgress.testTag)
+            )
         }
     }
 }

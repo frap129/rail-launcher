@@ -37,8 +37,10 @@ interface ShortcutPlaceholderMarkDao {
     @Query(
         "DELETE FROM ${ShortcutPlaceholderMark.TABLE_NAME} " +
             "WHERE ${ShortcutPlaceholderMark.COLUMN_KEY} IN (:keys) " +
-            "AND ${ShortcutPlaceholderMark.COLUMN_KEY} NOT IN (SELECT key FROM ${StandaloneShortcutRecord.TABLE_NAME}) " +
-            "AND ${ShortcutPlaceholderMark.COLUMN_KEY} NOT IN (SELECT item_key FROM ${PopupItemRecord.TABLE_NAME})"
+            "AND ${ShortcutPlaceholderMark.COLUMN_KEY} NOT IN " +
+            "(SELECT ${StandaloneShortcutRecord.COLUMN_KEY} FROM ${StandaloneShortcutRecord.TABLE_NAME}) " +
+            "AND ${ShortcutPlaceholderMark.COLUMN_KEY} NOT IN " +
+            "(SELECT ${PopupItemRecord.COLUMN_ITEM_KEY} FROM ${PopupItemRecord.TABLE_NAME})"
     )
     suspend fun clearMarksWithoutStoredShortcuts(keys: List<String>)
 }

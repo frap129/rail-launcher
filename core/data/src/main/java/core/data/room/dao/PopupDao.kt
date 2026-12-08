@@ -11,27 +11,38 @@ import core.data.popups.PopupItemRecord
 import core.data.popups.PopupSettingsRecord
 import kotlinx.coroutines.flow.Flow
 
-private const val ITEMS_FOR_OWNER_QUERY: String = "SELECT * FROM ${PopupItemRecord.TABLE_NAME} WHERE owner_key = :ownerKey"
+private const val ITEMS_FOR_OWNER_QUERY: String =
+    "SELECT * FROM ${PopupItemRecord.TABLE_NAME} WHERE ${PopupItemRecord.COLUMN_OWNER_KEY} = :ownerKey"
 private const val ALL_ITEMS_QUERY: String = "SELECT * FROM ${PopupItemRecord.TABLE_NAME}"
 
 @Dao
 interface PopupDao : TransactionalDao {
-    @Query("SELECT shortcut_id FROM popup_hidden_shortcuts WHERE owner_key = :ownerKey")
+    @Query(
+        "SELECT ${PopupHiddenShortcut.COLUMN_SHORTCUT_ID} FROM ${PopupHiddenShortcut.TABLE_NAME} " +
+            "WHERE ${PopupHiddenShortcut.COLUMN_OWNER_KEY} = :ownerKey"
+    )
     fun observeHiddenShortcuts(ownerKey: String): Flow<List<String>>
 
-    @Query("SELECT * FROM popup_hidden_shortcuts")
+    @Query("SELECT * FROM ${PopupHiddenShortcut.TABLE_NAME}")
     fun observeAllHiddenShortcuts(): Flow<List<PopupHiddenShortcut>>
 
-    @Query("SELECT DISTINCT owner_key FROM popup_hidden_shortcuts")
+    @Query("SELECT DISTINCT ${PopupHiddenShortcut.COLUMN_OWNER_KEY} FROM ${PopupHiddenShortcut.TABLE_NAME}")
     fun observeAllOwnerKeys(): Flow<List<String>>
 
-    @Query("INSERT OR IGNORE INTO popup_hidden_shortcuts (owner_key, shortcut_id) VALUES (:ownerKey, :shortcutId)")
+    @Query(
+        "INSERT OR IGNORE INTO ${PopupHiddenShortcut.TABLE_NAME} " +
+            "(${PopupHiddenShortcut.COLUMN_OWNER_KEY}, ${PopupHiddenShortcut.COLUMN_SHORTCUT_ID}) VALUES (:ownerKey, :shortcutId)"
+    )
     suspend fun insertHiddenShortcut(ownerKey: String, shortcutId: String)
 
-    @Query("DELETE FROM popup_hidden_shortcuts WHERE owner_key = :ownerKey AND shortcut_id = :shortcutId")
+    @Query(
+        "DELETE FROM ${PopupHiddenShortcut.TABLE_NAME} " +
+            "WHERE ${PopupHiddenShortcut.COLUMN_OWNER_KEY} = :ownerKey " +
+            "AND ${PopupHiddenShortcut.COLUMN_SHORTCUT_ID} = :shortcutId"
+    )
     suspend fun deleteHiddenShortcut(ownerKey: String, shortcutId: String)
 
-    @Query("DELETE FROM popup_hidden_shortcuts WHERE owner_key = :ownerKey")
+    @Query("DELETE FROM ${PopupHiddenShortcut.TABLE_NAME} WHERE ${PopupHiddenShortcut.COLUMN_OWNER_KEY} = :ownerKey")
     suspend fun deleteHiddenForOwner(ownerKey: String)
 
     @Transaction
@@ -57,7 +68,10 @@ interface PopupDao : TransactionalDao {
     @Query(ALL_ITEMS_QUERY)
     suspend fun getAllItems(): List<PopupItemRecord>
 
-    @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM ${PopupItemRecord.TABLE_NAME} WHERE owner_key = :ownerKey")
+    @Query(
+        "SELECT COALESCE(MAX(position), -1) + 1 FROM ${PopupItemRecord.TABLE_NAME} " +
+            "WHERE ${PopupItemRecord.COLUMN_OWNER_KEY} = :ownerKey"
+    )
     suspend fun nextItemPosition(ownerKey: String): Int
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -72,17 +86,21 @@ interface PopupDao : TransactionalDao {
         insertItems(itemKeys.mapIndexed { index, itemKey -> PopupItemRecord(ownerKey, itemKey, firstPosition + index) })
     }
 
-    @Query("DELETE FROM ${PopupItemRecord.TABLE_NAME} WHERE owner_key = :ownerKey AND item_key IN (:itemKeys)")
+    @Query(
+        "DELETE FROM ${PopupItemRecord.TABLE_NAME} " +
+            "WHERE ${PopupItemRecord.COLUMN_OWNER_KEY} = :ownerKey " +
+            "AND ${PopupItemRecord.COLUMN_ITEM_KEY} IN (:itemKeys)"
+    )
     suspend fun removeItems(ownerKey: String, itemKeys: List<String>)
 
     /** Rewrites the positions of [items] in one transaction. Records no longer stored are ignored. */
     @Update
     suspend fun updatePositions(items: List<PopupItemRecord>)
 
-    @Query("DELETE FROM ${PopupItemRecord.TABLE_NAME} WHERE owner_key = :ownerKey")
+    @Query("DELETE FROM ${PopupItemRecord.TABLE_NAME} WHERE ${PopupItemRecord.COLUMN_OWNER_KEY} = :ownerKey")
     suspend fun deleteItemsForOwner(ownerKey: String)
 
-    @Query("DELETE FROM ${PopupItemRecord.TABLE_NAME} WHERE item_key IN (:itemKeys)")
+    @Query("DELETE FROM ${PopupItemRecord.TABLE_NAME} WHERE ${PopupItemRecord.COLUMN_ITEM_KEY} IN (:itemKeys)")
     suspend fun deleteItemsByKey(itemKeys: List<String>)
 
     @Query("SELECT * FROM popup_settings WHERE id = 0")

@@ -75,7 +75,6 @@ import core.ui.gestures.revealStatusBarOnHold
 import core.ui.homerole.rememberHomeRoleRequest
 import core.ui.layout.HomeEditMode
 import core.ui.model.data.Destination
-import core.ui.model.data.HOME_ADD_WIDGET_REQUEST_KEY
 import core.ui.model.data.LAUNCHER_ROUTE
 import core.ui.model.data.LauncherInputState
 import core.ui.model.data.LauncherSignal
@@ -86,6 +85,7 @@ import core.ui.model.data.SEARCH_SETTINGS_ROUTE
 import core.ui.model.data.SETTINGS_MAIN_ROUTE
 import core.ui.model.data.WIDGETS_MEDIA_SETTINGS_ROUTE
 import core.ui.model.data.WIDGETS_SETTINGS_ROUTE
+import core.ui.model.data.createHomeAddWidgetRequest
 import core.ui.model.data.isStatusBarRevealEnabled
 import core.ui.popups.AddToFolderHost
 import core.ui.popups.FolderDeleteHost
@@ -216,7 +216,7 @@ fun LauncherScreen(
     }
     val requestOpenAgenda: () -> Unit = { launcherSignalRequest.request(signal = LauncherSignal.OpenAgenda) }
     val addWidgetRequest: OneShotValueRequest<Boolean> = remember(backStackEntry) {
-        OneShotValueRequest<Boolean>(savedStateHandle = backStackEntry.savedStateHandle, key = HOME_ADD_WIDGET_REQUEST_KEY)
+        createHomeAddWidgetRequest(savedStateHandle = backStackEntry.savedStateHandle)
     }
     val bindLauncher: ManagedActivityResultLauncher<Intent, ActivityResult> =
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->

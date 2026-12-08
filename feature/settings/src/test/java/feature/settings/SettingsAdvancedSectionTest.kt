@@ -200,6 +200,18 @@ class SettingsAdvancedSectionTest {
     }
 
     @Test
+    fun `given a saved backup, when Advanced settings load, then no progress is shown`() {
+        setMainContent(backupState = BackupState.Written(displayName = INPUT_BACKUP_FILE_NAME))
+        composeRule.onNodeWithTag(BACKUP_PROGRESS_TEST_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `given a failed backup, when Advanced settings load, then no progress is shown`() {
+        setMainContent(backupState = BackupState.Failed)
+        composeRule.onNodeWithTag(BACKUP_PROGRESS_TEST_TAG).assertDoesNotExist()
+    }
+
+    @Test
     fun `given a failed backup, when Advanced settings load, then the failure is shown and announced`() {
         setMainContent(backupState = BackupState.Failed)
         assertAnnouncedAsLiveRegion(text = getString(R.string.backup_failed))
@@ -243,6 +255,18 @@ class SettingsAdvancedSectionTest {
     fun `given a completed restore, when Advanced settings load, then the success is announced`() {
         setMainContent(restoreState = BackupRestoreState.Restored)
         assertAnnouncedAsLiveRegion(text = getString(R.string.restore_succeeded))
+    }
+
+    @Test
+    fun `given a completed restore, when Advanced settings load, then no progress is shown`() {
+        setMainContent(restoreState = BackupRestoreState.Restored)
+        composeRule.onNodeWithTag(RESTORE_PROGRESS_TEST_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `given a rejected restore, when Advanced settings load, then no progress is shown`() {
+        setMainContent(restoreState = BackupRestoreState.Rejected(rejection = BackupRejection.MADE_BY_NEWER_RAIL))
+        composeRule.onNodeWithTag(RESTORE_PROGRESS_TEST_TAG).assertDoesNotExist()
     }
 
     @Test

@@ -48,10 +48,7 @@ class IStandaloneShortcutRepositoryImpl(
                 shortcutPlaceholderMarkDao.observeKeys(),
                 profileSource.profiles
             ) { markKeys, profiles ->
-                markKeys.toSet() to ShortcutProfiles(
-                    users = profiles.mapTo(mutableSetOf()) { profile -> profile.user },
-                    quietProfiles = profiles.filter { profile -> profile.isQuiet }.mapTo(mutableSetOf()) { profile -> profile.user }
-                )
+                markKeys.toSet() to profiles.toShortcutProfiles()
             }
                 .distinctUntilChanged()
                 .flatMapLatest { (markKeys, profiles) -> resolutionOfMarks(markKeys = markKeys, profiles = profiles) }
