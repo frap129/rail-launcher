@@ -25,6 +25,15 @@ private const val MIN_CENTRAL_DIRECTORY_ENTRY_SIZE: Int = 46
 private const val ZIP64_SIZE: Long = 0xFFFFFFFFL
 private const val UNSIGNED_SHORT_MASK: Int = 0xFFFF
 private const val UNSIGNED_INT_MASK: Long = 0xFFFFFFFFL
+private const val SQLITE_HEADER_SIZE: Int = 100
+internal const val SQLITE_PAGE_SIZE_OFFSET: Int = 16
+internal const val SQLITE_CHANGE_COUNTER_OFFSET: Int = 24
+internal const val SQLITE_PAGE_COUNT_OFFSET: Int = 28
+internal const val SQLITE_VERSION_VALID_FOR_OFFSET: Int = 92
+private const val SQLITE_MIN_PAGE_SIZE: Int = 512
+private const val SQLITE_MAX_PAGE_SIZE: Int = 65536
+private const val SQLITE_ONE_BYTE_PAGE_SIZE_MARKER: Int = 1
+internal val SQLITE_HEADER_SIGNATURE: ByteArray = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
 
 /** The prefix of a Backup file Rail is reading, which also marks one a killed process left behind. */
 internal const val BACKUP_READ_FILE_PREFIX: String = "rail-backup-read-"
@@ -230,12 +239,49 @@ class IBackupFileReaderImpl(
             if (entry.name == BackupFileFormat.MANIFEST_ENTRY) continue
             val entryOutput: OutputStream = extractor.open(entryName = entry.name) ?: continue
             entryOutput.use { output ->
-                val bytesRead: Long? = zip.readEntry(entry = entry, output = output, limit = entry.size)
-                if (bytesRead == null) return BackupRejection.ENTRY_TOO_LARGE
-                if (bytesRead < entry.size) return BackupRejection.TRUNCATED
+                val rejection: BackupRejection? = if (entry.name == BackupFileFormat.DATABASE_ENTRY) {
+                    zip.extractDatabaseEntry(entry = entry, output = output)
+                } else {
+                    zip.extractAssetEntry(entry = entry, output = output)
+                }
+                if (rejection != null) return rejection
             }
         }
         return null
+    }
+
+    /** Copies an asset [entry] into [output], or returns why Rail rejects it. */
+    private fun ZipFile.extractAssetEntry(entry: ZipEntry, output: OutputStream): BackupRejection? =
+        rejectionFor(bytesRead = readEntry(entry = entry, output = output, limit = entry.size), declaredSize = entry.size)
+
+    /**
+     * Copies the database [entry] into [output], stopping at the size its own SQLite header
+     * declares, or returns why Rail rejects it. A valid header is checked before any page is
+     * staged, so a small, highly compressed entry cannot fill staging with data its header does
+     * not describe; an entry without one is bounded by its declared size as before.
+     */
+    private fun ZipFile.extractDatabaseEntry(entry: ZipEntry, output: OutputStream): BackupRejection? {
+        val input: InputStream = readOrTruncated { getInputStream(entry) }
+        return input.use { entryInput ->
+            val header: ByteArray = ByteArray(SQLITE_HEADER_SIZE)
+            val headerCount: Int = entryInput.readUpTo(header)
+            val declaredSize: Long? = if (headerCount == SQLITE_HEADER_SIZE) header.sqliteDeclaredSize() else null
+            val limit: Long = minOf(entry.size, declaredSize ?: entry.size)
+            if (limit < headerCount) {
+                output.write(header, 0, limit.toInt())
+                return BackupRejection.ENTRY_TOO_LARGE
+            }
+            output.write(header, 0, headerCount)
+            val bytesRead: Long? = entryInput.copyToLimited(output = output, limit = limit - headerCount)
+            rejectionFor(bytesRead = bytesRead?.plus(headerCount), declaredSize = entry.size)
+        }
+    }
+
+    /** Why a copy holding [bytesRead] of an entry that declares [declaredSize] is rejected, or null when it read it all. */
+    private fun rejectionFor(bytesRead: Long?, declaredSize: Long): BackupRejection? = when {
+        bytesRead == null -> BackupRejection.ENTRY_TOO_LARGE
+        bytesRead < declaredSize -> BackupRejection.TRUNCATED
+        else -> null
     }
 
     /**
@@ -349,6 +395,25 @@ private fun ByteArray.hasSignature(offset: Int, signature: ByteArray): Boolean =
     offset + signature.size <= size &&
     signature.indices.all { index -> this[offset + index] == signature[index] }
 
+/** Whether this buffer starts with SQLite's database header. */
+private fun ByteArray.hasSqliteHeader(): Boolean = hasSignature(offset = 0, signature = SQLITE_HEADER_SIGNATURE)
+
+/**
+ * The database size this SQLite header declares, or null when its page size, page count or change
+ * counter is unusable, so the caller falls back to the entry's declared size.
+ */
+private fun ByteArray.sqliteDeclaredSize(): Long? {
+    if (!hasSqliteHeader()) return null
+    val fields: ByteBuffer = ByteBuffer.wrap(this).order(ByteOrder.BIG_ENDIAN)
+    val rawPageSize: Int = fields.getShort(SQLITE_PAGE_SIZE_OFFSET).toInt() and UNSIGNED_SHORT_MASK
+    val pageSize: Int = if (rawPageSize == SQLITE_ONE_BYTE_PAGE_SIZE_MARKER) SQLITE_MAX_PAGE_SIZE else rawPageSize
+    if (pageSize < SQLITE_MIN_PAGE_SIZE || pageSize > SQLITE_MAX_PAGE_SIZE || pageSize and (pageSize - 1) != 0) return null
+    if (fields.getInt(SQLITE_CHANGE_COUNTER_OFFSET) != fields.getInt(SQLITE_VERSION_VALID_FOR_OFFSET)) return null
+    val pageCount: Long = fields.getInt(SQLITE_PAGE_COUNT_OFFSET).toLong() and UNSIGNED_INT_MASK
+    if (pageCount == 0L) return null
+    return pageSize.toLong() * pageCount
+}
+
 /** Whether these first bytes start a zip: a local file header or an empty zip's end record. */
 private fun ByteArray.isZipSignature(count: Int): Boolean = count == ZIP_SIGNATURE_SIZE &&
     (
@@ -363,14 +428,16 @@ private fun File.hasLocalFileHeader(): Boolean = inputStream().use { input ->
     count == header.size && header.hasSignature(offset = 0, signature = LOCAL_FILE_HEADER_SIGNATURE)
 }
 
-/**
- * Whether this entry declares far more content than its compressed bytes could hold. The database
- * copy is exempt: it is capped by size and a VACUUM INTO snapshot of mostly empty pages can
- * legitimately compress past any bound a real icon or font file stays under.
- */
-private fun ZipEntry.isCompressionBomb(): Boolean = name != BackupFileFormat.DATABASE_ENTRY &&
-    size > 0 &&
-    (compressedSize <= 0 || size > compressedSize * BackupFileFormat.MAX_COMPRESSION_RATIO)
+/** Whether this entry declares far more content than its compressed bytes could hold. */
+private fun ZipEntry.isCompressionBomb(): Boolean = size > 0 &&
+    (compressedSize <= 0 || size > compressedSize * compressionRatioLimit())
+
+/** The most uncompressed bytes this entry may hold for each compressed byte, by entry kind. */
+private fun ZipEntry.compressionRatioLimit(): Long = if (name == BackupFileFormat.DATABASE_ENTRY) {
+    BackupFileFormat.MAX_DATABASE_COMPRESSION_RATIO
+} else {
+    BackupFileFormat.MAX_COMPRESSION_RATIO
+}
 
 /** Whether every part a Restore needs is among these entries. */
 private fun List<ZipEntry>.hasRequiredEntries(): Boolean {

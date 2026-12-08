@@ -122,7 +122,7 @@ internal fun deleteDatabaseSidecars(databaseFile: File) {
 }
 
 /** This file's SQLite sidecars, which must never outlive a database file swap. */
-private fun databaseSidecarFiles(databaseFile: File): List<File> =
+internal fun databaseSidecarFiles(databaseFile: File): List<File> =
     DATABASE_SIDECAR_SUFFIXES.map { suffix -> File(databaseFile.path + suffix) }
 
 /** Moves this file or directory to [target], failing rather than continuing a half-done swap. */
