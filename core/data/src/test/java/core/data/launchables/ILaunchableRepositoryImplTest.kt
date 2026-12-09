@@ -22,6 +22,7 @@ import core.data.icons.model.Icon
 import core.data.icons.model.IconAppearance
 import core.data.icons.model.IconShape
 import core.data.icons.model.IconStyle
+import core.data.icons.model.SYSTEM_ICON_PACK_KEY
 import core.data.icons.model.UNKNOWN_APP_UPDATE_TIME
 import core.data.icons.model.shapedFor
 import core.data.launchables.model.Launchable
@@ -38,6 +39,7 @@ import core.data.prefs.HeaderSettings
 import core.data.prefs.HeaderTapSetting
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.LaunchableCustomization
+import core.data.prefs.LaunchablePackCustomIconRecord
 import core.data.prefs.Settings
 import core.data.profiles.IPrivateSpaceLock
 import core.data.profiles.IPrivateSpaceStatus
@@ -78,6 +80,7 @@ import core.data.testing.SECOND_SHORTCUT_ID
 import core.data.testing.TEST_ACCENT_COLOR
 import core.data.testing.TEST_CUSTOM_ICON_DRAWABLE_NAME
 import core.data.testing.TEST_FOURTEEN_DAYS_MS
+import core.data.testing.TEST_GALLERY_ICON_FILE_NAME
 import core.data.testing.TEST_ICON_PACK_PACKAGE
 import core.data.testing.TEST_NOW_EPOCH_MS
 import core.data.testing.WORK_USER_ID
@@ -116,6 +119,7 @@ import core.data.widgets.IWidgetSettingsRepositoryImpl
 import core.util.MILLIS_PER_MINUTE
 import core.util.MILLIS_PER_WEEK
 import core.util.RECENT_INSTALL_WINDOW_MS
+import io.mockk.clearMocks
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
@@ -192,14 +196,14 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         )
         finishPendingWork()
 
-        assertEquals(2, inputCustomizationDao.observeAll().first().size)
+        assertEquals(2, inputCustomizationDao.getAll().size)
 
         inputProfileState.profiles.value = emptyList()
         finishPendingWork()
 
         assertEquals(
             listOf(LaunchableCustomization(key = inputPersonalApp.key, name = "Personal name")),
-            inputCustomizationDao.observeAll().first()
+            inputCustomizationDao.getAll()
         )
     }
 
@@ -314,14 +318,20 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         val expectedCustomIcon: Icon = PACK_CUSTOM_ICON.resolvedIcon
         val mockIconRepository: IIconRepository = createIconRepositoryMock(
             inputIcon = inputShortcut.defaultIcon,
-            customIcon = expectedCustomIcon
+            availableCustomIcons = setOf(inputCustomIcon)
         )
         val launchableRepository: ILaunchableRepository = createStandaloneShortcutRepository(
             inputKey = inputKey,
             inputResolution = MutableStateFlow(ShortcutResolution(shortcuts = mapOf(inputKey to inputShortcut))),
             mockProfileSource = createProfileSourceMock(profile = inputProfile),
             mockPreferencesRepository = createPreferencesRepositoryMock(
-                customizations = listOf(LaunchableCustomization(key = inputKey.format(), icon = inputCustomIcon))
+                packCustomIcons = listOf(
+                    LaunchablePackCustomIconRecord(
+                        key = inputKey.format(),
+                        iconPack = SYSTEM_ICON_PACK_KEY,
+                        icon = inputCustomIcon
+                    )
+                )
             ),
             mockIconRepository = mockIconRepository
         )
@@ -332,7 +342,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
                 .launchableFor(inputKey.format()) ?: throw AssertionError("Missing shortcut")
 
             assertEquals(expectedCustomIcon, actualShortcut.icon)
-            coVerify(exactly = 1) { mockIconRepository.getCustomIcon(inputCustomIcon, inputProfile) }
+            coVerify(exactly = 1) { mockIconRepository.getAvailableCustomIcons(setOf(inputCustomIcon)) }
         } finally {
             collection.cancel()
         }
@@ -365,7 +375,6 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
                 .launchableFor(inputKey.format()) ?: throw AssertionError("Missing shortcut")
 
             assertEquals(inputShortcut.defaultIcon, actualShortcut.icon)
-            coVerify(exactly = 0) { mockIconRepository.getCustomIcon(any(), any()) }
         } finally {
             collection.cancel()
         }
@@ -1744,14 +1753,20 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         val expectedCustomIcon: Icon = PACK_CUSTOM_ICON.resolvedIcon
         val mockIconRepository: IIconRepository = createIconRepositoryMock(
             inputIcon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME),
-            customIcon = expectedCustomIcon
+            availableCustomIcons = setOf(inputCustomIcon)
         )
         val inputSettings: MutableStateFlow<Settings> = MutableStateFlow(
             Settings(appListOrder = AppListOrder.MOST_USED, iconPack = TEST_ICON_PACK_PACKAGE)
         )
         val fixture: AppListRankingFixture = createAppListRankingFixture(
             inputFolders = listOf(inputFolder),
-            inputCustomizations = listOf(LaunchableCustomization(key = inputFolder.key, icon = inputCustomIcon)),
+            inputPackCustomIcons = listOf(
+                LaunchablePackCustomIconRecord(
+                    key = inputFolder.key,
+                    iconPack = TEST_ICON_PACK_PACKAGE,
+                    icon = inputCustomIcon
+                )
+            ),
             inputSettings = inputSettings,
             mockIconRepository = mockIconRepository
         )
@@ -1773,7 +1788,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
                     apps = listOf(fixture.firstApp, fixture.secondApp)
                 )
             }
-            coVerify(exactly = 1) { mockIconRepository.getCustomIcon(inputCustomIcon, profile = null) }
+            coVerify(exactly = 1) { mockIconRepository.getAvailableCustomIcons(setOf(inputCustomIcon)) }
         } finally {
             collection.cancel()
         }
@@ -1928,7 +1943,13 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputAppState = inputAppState),
             preferencesRepository = createPreferencesRepositoryMock(
-                customizations = listOf(LaunchableCustomization(key = inputCustomApp.key, icon = PACK_CUSTOM_ICON.customIcon)),
+                packCustomIcons = listOf(
+                    LaunchablePackCustomIconRecord(
+                        key = inputCustomApp.key,
+                        iconPack = TEST_ICON_PACK_PACKAGE,
+                        icon = PACK_CUSTOM_ICON.customIcon
+                    )
+                ),
                 settings = createSettings(iconPack = TEST_ICON_PACK_PACKAGE)
             ),
             mockIconRepository = createIconRepository(iconPackSource = mockIconPackSource, packIconDao = mockPackIconDao)
@@ -1975,7 +1996,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
-    fun `keeps a Custom icon when the global icon pack changes`() = databaseTest {
+    fun `restores a Custom icon when switching packs away and back`() = databaseTest {
         val fixture: CustomIconFixture = createCustomIconFixture()
         val collection: Job = backgroundScope.launch { fixture.repository.launchableState.collect() }
         try {
@@ -1988,10 +2009,68 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             val actualAfterChange: LaunchableState = fixture.repository.launchableState.first()
             assertEquals(fixture.expectedCustomIcon, actualBeforeChange.app(key = fixture.customApp.key).icon)
             assertEquals(fixture.expectedFirstPackPlainIcon, actualBeforeChange.app(key = fixture.plainApp.key).icon)
-            assertEquals(fixture.expectedCustomIcon, actualAfterChange.app(key = fixture.customApp.key).icon)
+            assertEquals(fixture.customApp.defaultIcon, actualAfterChange.app(key = fixture.customApp.key).icon)
             assertEquals(fixture.expectedSecondPackPlainIcon, actualAfterChange.app(key = fixture.plainApp.key).icon)
+
+            fixture.settings.value = createSettings(iconPack = TEST_ICON_PACK_PACKAGE)
+            finishPendingWork()
+
+            val actualRestoredState: LaunchableState = fixture.repository.launchableState.first()
+            assertEquals(fixture.expectedCustomIcon, actualRestoredState.app(key = fixture.customApp.key).icon)
+            assertEquals(fixture.expectedFirstPackPlainIcon, actualRestoredState.app(key = fixture.plainApp.key).icon)
         } finally {
             collection.cancel()
+        }
+    }
+
+    @Test
+    fun `switching packs never emits the new pack's icons with the old pack's Custom icon`() = databaseTest {
+        // Arrange
+        val fixture: CustomIconFixture = createCustomIconFixture()
+
+        // Act & Assert
+        fixture.repository.launchableState.test {
+            finishPendingWork()
+            val actualInitialState: LaunchableState = expectMostRecentItem()
+            assertEquals(fixture.expectedCustomIcon, actualInitialState.app(key = fixture.customApp.key).icon)
+            assertEquals(fixture.expectedFirstPackPlainIcon, actualInitialState.app(key = fixture.plainApp.key).icon)
+
+            fixture.settings.value = createSettings(iconPack = SECOND_ICON_PACK_PACKAGE)
+
+            val actualChangedState: LaunchableState = awaitItem()
+            assertEquals(fixture.customApp.defaultIcon, actualChangedState.app(key = fixture.customApp.key).icon)
+            assertEquals(fixture.expectedSecondPackPlainIcon, actualChangedState.app(key = fixture.plainApp.key).icon)
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `a gallery pick under an active pack choice resolves once with the gallery icon`() = databaseTest {
+        // Arrange
+        val fixture: PackChoiceFixture = createPackChoiceFixture()
+        // Act & Assert
+        assertResolvesOnce(fixture = fixture, expectedIcon = Icon.ImageIcon(fileName = TEST_GALLERY_ICON_FILE_NAME)) {
+            fixture.preferencesRepository.setCustomIcon(item = fixture.app, icon = CustomIcon.Image(fileName = TEST_GALLERY_ICON_FILE_NAME))
+        }
+    }
+
+    @Test
+    fun `resetting a Custom icon under an active pack choice resolves once with the normal icon`() = databaseTest {
+        // Arrange
+        val fixture: PackChoiceFixture = createPackChoiceFixture(galleryIcon = CustomIcon.Image(fileName = TEST_GALLERY_ICON_FILE_NAME))
+        // Act & Assert
+        assertResolvesOnce(fixture = fixture, expectedIcon = fixture.app.defaultIcon) {
+            fixture.preferencesRepository.resetCustomIcon(item = fixture.app)
+        }
+    }
+
+    @Test
+    fun `resetting every Custom icon under an active pack choice resolves once with the normal icon`() = databaseTest {
+        // Arrange
+        val fixture: PackChoiceFixture = createPackChoiceFixture(galleryIcon = CustomIcon.Image(fileName = TEST_GALLERY_ICON_FILE_NAME))
+        // Act & Assert
+        assertResolvesOnce(fixture = fixture, expectedIcon = fixture.app.defaultIcon) {
+            fixture.preferencesRepository.resetCustomIcons()
         }
     }
 
@@ -2005,22 +2084,23 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             resId = ICON_PACK_RES_ID
         )
         val mockIconRepository: IIconRepository = createIconRepositoryMock(
-            inputIcon = expectedGlobalIcon,
-            customIcon = null
+            inputIcon = expectedGlobalIcon
         )
-        val launchableCustomizationDao: LaunchableCustomizationDao = database.getLaunchableCustomizationDao()
-        launchableCustomizationDao.setIcon(key = inputApp.key, icon = inputCustomIcon)
+        seedPackCustomIcon(key = inputApp.key, iconPack = TEST_ICON_PACK_PACKAGE, icon = inputCustomIcon)
         database.getSettingsDao().upsert(createSettings(iconPack = TEST_ICON_PACK_PACKAGE))
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp)),
-            preferencesRepository = createPreferencesRepository(launchableCustomizationDao = launchableCustomizationDao),
+            preferencesRepository = createPreferencesRepository(),
             mockIconRepository = mockIconRepository
         )
 
         val actualApp: App = loadedState(repository).launchables.filterIsInstance<App>().single()
 
         assertEquals(expectedGlobalIcon, actualApp.icon)
-        assertEquals(inputCustomIcon, customizations().single().icon)
+        assertEquals(
+            LaunchablePackCustomIconRecord(key = inputApp.key, iconPack = TEST_ICON_PACK_PACKAGE, icon = inputCustomIcon),
+            database.getLaunchablePackCustomIconDao().getAll().single()
+        )
     }
 
     @Test
@@ -2028,21 +2108,22 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         val inputApp: App = createApp(name = ORIGINAL_NAME, packageName = APP_PACKAGE_NAME)
         val inputCustomIcon: CustomIcon = PACK_CUSTOM_ICON.customIcon
         val mockIconRepository: IIconRepository = createIconRepositoryMock(
-            inputIcon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME),
-            customIcon = null
+            inputIcon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME)
         )
-        val launchableCustomizationDao: LaunchableCustomizationDao = database.getLaunchableCustomizationDao()
-        launchableCustomizationDao.setIcon(key = inputApp.key, icon = inputCustomIcon)
+        seedPackCustomIcon(key = inputApp.key, iconPack = SYSTEM_ICON_PACK_KEY, icon = inputCustomIcon)
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp)),
-            preferencesRepository = createPreferencesRepository(launchableCustomizationDao = launchableCustomizationDao),
+            preferencesRepository = createPreferencesRepository(),
             mockIconRepository = mockIconRepository
         )
 
         val actualApp: App = loadedState(repository).launchables.filterIsInstance<App>().single()
 
         assertEquals(inputApp.defaultIcon, actualApp.icon)
-        assertEquals(inputCustomIcon, customizations().single().icon)
+        assertEquals(
+            LaunchablePackCustomIconRecord(key = inputApp.key, iconPack = SYSTEM_ICON_PACK_KEY, icon = inputCustomIcon),
+            database.getLaunchablePackCustomIconDao().getAll().single()
+        )
     }
 
     @Test
@@ -2081,16 +2162,15 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             profileSource = mockProfileSource
         )
         database.getFolderDao().insert(FolderRecord(id = inputFolder.folderId))
-        val inputCustomizationDao: LaunchableCustomizationDao = database.getLaunchableCustomizationDao()
-        inputCustomizationDao.setIcon(key = inputApp.key, icon = inputCustomIcon)
-        inputCustomizationDao.setIcon(key = inputKey.format(), icon = inputCustomIcon)
-        inputCustomizationDao.setIcon(key = inputFolder.key, icon = inputCustomIcon)
+        seedPackCustomIcon(key = inputApp.key, iconPack = TEST_ICON_PACK_PACKAGE, icon = inputCustomIcon)
+        seedPackCustomIcon(key = inputKey.format(), iconPack = TEST_ICON_PACK_PACKAGE, icon = inputCustomIcon)
+        seedPackCustomIcon(key = inputFolder.key, iconPack = TEST_ICON_PACK_PACKAGE, icon = inputCustomIcon)
         database.getSettingsDao().upsert(createSettings(iconPack = TEST_ICON_PACK_PACKAGE))
         val launchableRepository: ILaunchableRepository = createStandaloneShortcutRepository(
             inputKey = inputKey,
             inputResolution = inputResolution,
             mockProfileSource = mockProfileSource,
-            mockPreferencesRepository = createPreferencesRepository(launchableCustomizationDao = inputCustomizationDao),
+            mockPreferencesRepository = createPreferencesRepository(),
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp)),
             mockIconRepository = iconRepository
         )
@@ -2102,9 +2182,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             assertEquals(expectedCustomIcon, actualInitialState.launchableFor(inputKey.format())?.icon)
             assertEquals(expectedCustomIcon, actualInitialState.launchableFor(inputFolder.key)?.icon)
 
-            every {
-                mockIconPackSource.hasDrawable(TEST_ICON_PACK_PACKAGE, TEST_CUSTOM_ICON_DRAWABLE_NAME)
-            } returns false
+            every { mockIconPackSource.availableDrawableNames(TEST_ICON_PACK_PACKAGE, any()) } returns emptySet()
             inputProfileState.changes.emit(
                 ProfileChange.PackageChanged(user = inputProfile.user, packageName = TEST_ICON_PACK_PACKAGE)
             )
@@ -2117,7 +2195,11 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
                 Icon.ShortcutIcon(packageName = APP_PACKAGE_NAME, shortcutId = FIRST_SHORTCUT_ID, profile = inputProfile.user),
                 actualGlobalFallbackState.launchableFor(inputKey.format())?.icon
             )
-            assertEquals(listOf(inputCustomIcon, inputCustomIcon, inputCustomIcon), customizations().map { row -> row.icon })
+            assertEquals(
+                listOf(inputCustomIcon, inputCustomIcon, inputCustomIcon),
+                database.getLaunchablePackCustomIconDao().getAll().sortedBy { record: LaunchablePackCustomIconRecord -> record.key }
+                    .map { record: LaunchablePackCustomIconRecord -> record.icon }
+            )
 
             every { mockIconPackSource.appIcons(packPackageName = TEST_ICON_PACK_PACKAGE) } returns emptySet()
             inputProfileState.changes.emit(
@@ -2127,11 +2209,15 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
 
             val actualDefaultFallbackState: LaunchableState = launchableRepository.launchableState.first()
             assertEquals(inputApp.defaultIcon, actualDefaultFallbackState.launchableFor(inputApp.key)?.icon)
-            assertEquals(listOf(inputCustomIcon, inputCustomIcon, inputCustomIcon), customizations().map { row -> row.icon })
+            assertEquals(
+                listOf(inputCustomIcon, inputCustomIcon, inputCustomIcon),
+                database.getLaunchablePackCustomIconDao().getAll().sortedBy { record: LaunchablePackCustomIconRecord -> record.key }
+                    .map { record: LaunchablePackCustomIconRecord -> record.icon }
+            )
 
             every {
-                mockIconPackSource.hasDrawable(TEST_ICON_PACK_PACKAGE, TEST_CUSTOM_ICON_DRAWABLE_NAME)
-            } returns true
+                mockIconPackSource.availableDrawableNames(TEST_ICON_PACK_PACKAGE, any())
+            } returns setOf(TEST_CUSTOM_ICON_DRAWABLE_NAME)
             inputProfileState.changes.emit(
                 ProfileChange.PackageChanged(user = inputProfile.user, packageName = TEST_ICON_PACK_PACKAGE)
             )
@@ -2157,12 +2243,18 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         )
         val mockIconRepository: IIconRepository = createIconRepositoryMock(
             inputIcon = inputApp.defaultIcon,
-            customIcon = expectedCustomIcon
+            availableCustomIcons = setOf(inputCustomIcon)
         )
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp)),
             preferencesRepository = createPreferencesRepositoryMock(
-                customizations = listOf(LaunchableCustomization(key = inputApp.key, icon = inputCustomIcon))
+                packCustomIcons = listOf(
+                    LaunchablePackCustomIconRecord(
+                        key = inputApp.key,
+                        iconPack = SYSTEM_ICON_PACK_KEY,
+                        icon = inputCustomIcon
+                    )
+                )
             ),
             mockIconRepository = mockIconRepository
         )
@@ -2244,14 +2336,14 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         val expectedCustomIcon: Icon = PACK_CUSTOM_ICON.resolvedIcon
         val inputCustomizationDao: LaunchableCustomizationDao = database.getLaunchableCustomizationDao()
         inputCustomizationDao.setName(key = inputApp.key, name = RENAMED_NAME)
-        inputCustomizationDao.setIcon(key = inputApp.key, icon = inputCustomIcon)
+        seedPackCustomIcon(key = inputApp.key, iconPack = SYSTEM_ICON_PACK_KEY, icon = inputCustomIcon)
         inputCustomizationDao.setHidden(key = inputApp.key, hidden = true)
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp)),
             preferencesRepository = createPreferencesRepository(launchableCustomizationDao = inputCustomizationDao),
             mockIconRepository = createIconRepositoryMock(
                 inputIcon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME),
-                customIcon = expectedCustomIcon
+                availableCustomIcons = setOf(inputCustomIcon)
             )
         )
 
@@ -2422,12 +2514,12 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         val collection: Job = backgroundScope.launch { repository.launchableState.collect() }
         try {
             finishPendingWork()
-            assertEquals(1, inputCustomizationDao.observeAll().first().size)
+            assertEquals(1, inputCustomizationDao.getAll().size)
 
             inputAppState.value = emptyList()
             finishPendingWork()
 
-            assertTrue(inputCustomizationDao.observeAll().first().isEmpty())
+            assertTrue(inputCustomizationDao.getAll().isEmpty())
         } finally {
             collection.cancel()
         }
@@ -2444,11 +2536,14 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         inputCustomizationDao.setHidden(key = inputApp.key, hidden = true)
         inputCustomizationDao.setHidden(key = inputRenamedApp.key, hidden = true)
         inputCustomizationDao.setName(key = inputRenamedApp.key, name = "Alpha")
-        inputCustomizationDao.setIcon(key = inputApp.key, icon = inputCustomIcon)
+        seedPackCustomIcon(key = inputApp.key, iconPack = SYSTEM_ICON_PACK_KEY, icon = inputCustomIcon)
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp, inputRenamedApp, inputVisibleApp)),
             preferencesRepository = createPreferencesRepository(launchableCustomizationDao = inputCustomizationDao),
-            mockIconRepository = createIconRepositoryMock(inputIcon = inputRenamedApp.defaultIcon, customIcon = expectedCustomIcon)
+            mockIconRepository = createIconRepositoryMock(
+                inputIcon = inputRenamedApp.defaultIcon,
+                availableCustomIcons = setOf(inputCustomIcon)
+            )
         )
 
         val actualHiddenApps: List<Launchable> = loadedState(repository).hiddenApps
@@ -2584,12 +2679,18 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         val expectedCustomIcon: Icon = PACK_CUSTOM_ICON.resolvedIcon
         val mockIconRepository: IIconRepository = createIconRepositoryMock(
             inputIcon = Icon.FolderIcon(shade = 1),
-            customIcon = expectedCustomIcon
+            availableCustomIcons = setOf(inputCustomIcon)
         )
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(),
             preferencesRepository = createPreferencesRepositoryMock(
-                customizations = listOf(LaunchableCustomization(key = Folder(folderId = 1L).key, icon = inputCustomIcon))
+                packCustomIcons = listOf(
+                    LaunchablePackCustomIconRecord(
+                        key = Folder(folderId = 1L).key,
+                        iconPack = SYSTEM_ICON_PACK_KEY,
+                        icon = inputCustomIcon
+                    )
+                )
             ),
             mockIconRepository = mockIconRepository,
             folderDao = folderDao
@@ -2599,7 +2700,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
 
         assertEquals(expectedCustomIcon, actualFolder.icon)
         assertEquals(Icon.FolderIcon(shade = 1), actualFolder.defaultIcon)
-        coVerify(exactly = 1) { mockIconRepository.getCustomIcon(inputCustomIcon, profile = null) }
+        coVerify(exactly = 1) { mockIconRepository.getAvailableCustomIcons(setOf(inputCustomIcon)) }
     }
 
     @Test
@@ -3254,6 +3355,57 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
     private fun createLastKnownHomeApps(inputApps: List<App>): MutableStateFlow<HomeApps?> =
         MutableStateFlow(HomeApps.LastKnown(apps = inputApps))
 
+    /**
+     * An App with a pack Custom icon chosen under the active Icon pack and the gallery Custom icon
+     * [galleryIcon], over real preferences and icon repositories.
+     */
+    private suspend fun TestScope.createPackChoiceFixture(galleryIcon: CustomIcon.Image? = null): PackChoiceFixture {
+        createImageStoreWithFiles(TEST_GALLERY_ICON_FILE_NAME)
+        val inputApp: App = createApp(name = ORIGINAL_NAME, packageName = APP_PACKAGE_NAME)
+        database.getSettingsDao().upsert(createSettings(iconPack = TEST_ICON_PACK_PACKAGE))
+        seedPackCustomIcon(key = inputApp.key, iconPack = TEST_ICON_PACK_PACKAGE, icon = PACK_CUSTOM_ICON.customIcon)
+        galleryIcon?.let { icon: CustomIcon.Image -> database.getLaunchableCustomizationDao().setIcon(key = inputApp.key, icon = icon) }
+        val preferencesRepository: IPreferencesRepository = createPreferencesRepository()
+        val mockIconRepository: IIconRepository = spyk(
+            createIconRepository(
+                iconPackSource = createIconPackSourceMock(
+                    packPackageName = TEST_ICON_PACK_PACKAGE,
+                    drawableNames = setOf(TEST_CUSTOM_ICON_DRAWABLE_NAME)
+                )
+            )
+        )
+        val repository: ILaunchableRepository = createRepository(
+            mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp)),
+            preferencesRepository = preferencesRepository,
+            mockIconRepository = mockIconRepository
+        )
+        return PackChoiceFixture(
+            app = inputApp,
+            preferencesRepository = preferencesRepository,
+            mockIconRepository = mockIconRepository,
+            repository = repository
+        )
+    }
+
+    /**
+     * Asserts that [changeCustomIcon] on [fixture], drawn with its pack Custom icon first, resolves
+     * once: one more state, showing [expectedIcon], from one read of the pack's App icons.
+     */
+    private suspend fun TestScope.assertResolvesOnce(fixture: PackChoiceFixture, expectedIcon: Icon, changeCustomIcon: () -> Unit) {
+        fixture.repository.launchableState.test {
+            finishPendingWork()
+            assertEquals(PACK_CUSTOM_ICON.resolvedIcon, expectMostRecentItem().app(key = fixture.app.key).icon)
+            clearMocks(fixture.mockIconRepository, answers = false, recordedCalls = true)
+            changeCustomIcon()
+            finishPendingWork()
+            assertEquals(expectedIcon, awaitItem().app(key = fixture.app.key).icon)
+            expectNoEvents()
+            coVerify(exactly = 1) {
+                fixture.mockIconRepository.getAppIcons(packPackageName = TEST_ICON_PACK_PACKAGE, apps = any())
+            }
+        }
+    }
+
     private fun TestScope.createCustomIconFixture(): CustomIconFixture {
         val inputCustomApp: App = createApp(name = ORIGINAL_NAME, packageName = APP_PACKAGE_NAME)
         val inputPlainApp: App = createApp(packageName = PLAIN_APP_PACKAGE_NAME)
@@ -3288,7 +3440,13 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputCustomApp, inputPlainApp)),
             preferencesRepository = createPreferencesRepositoryMock(
-                customizations = listOf(LaunchableCustomization(key = inputCustomApp.key, icon = inputCustomIcon)),
+                packCustomIcons = listOf(
+                    LaunchablePackCustomIconRecord(
+                        key = inputCustomApp.key,
+                        iconPack = TEST_ICON_PACK_PACKAGE,
+                        icon = inputCustomIcon
+                    )
+                ),
                 settingsFlow = inputSettings
             ),
             mockIconRepository = createIconRepository(iconPackSource = mockIconPackSource)
@@ -3310,6 +3468,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         inputSecondApp: App = createApp(name = "Alpine", packageName = "com.example.alpine"),
         inputFolders: List<Folder> = emptyList(),
         inputCustomizations: List<LaunchableCustomization> = emptyList(),
+        inputPackCustomIcons: List<LaunchablePackCustomIconRecord> = emptyList(),
         inputSettings: MutableStateFlow<Settings>? = null,
         mockIconRepository: IIconRepository =
             createIconRepositoryMock(inputIcon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME))
@@ -3324,6 +3483,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputFirstApp, inputSecondApp)),
             preferencesRepository = createPreferencesRepositoryMock(
                 customizations = inputCustomizations,
+                packCustomIcons = inputPackCustomIcons,
                 settingsFlow = inputSettings ?: MutableStateFlow(Settings())
             ),
             launchCountRepository = launchCountRepository,
@@ -3507,7 +3667,7 @@ private fun IIconPackSource.provideIconPack(
     label: String = "Icon pack"
 ) {
     every { appIcons(packPackageName = packPackageName) } returns icons
-    drawableNames.forEach { drawableName -> every { hasDrawable(packPackageName, drawableName) } returns true }
+    every { availableDrawableNames(packPackageName, any()) } answers { secondArg<Set<String>>() intersect drawableNames }
     addIconPackActivity(packageName = packPackageName, label = label)
 }
 
@@ -3515,6 +3675,13 @@ private data class AppListRankingFixture(
     val firstApp: App,
     val secondApp: App,
     val launchCountRepository: ILaunchCountRepository,
+    val repository: ILaunchableRepository
+)
+
+private data class PackChoiceFixture(
+    val app: App,
+    val preferencesRepository: IPreferencesRepository,
+    val mockIconRepository: IIconRepository,
     val repository: ILaunchableRepository
 )
 

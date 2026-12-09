@@ -206,9 +206,14 @@ fun getIconsFromPack(context: Context, packPackageName: String): Set<Triple<Comp
 
 operator fun XmlPullParser.get(key: String): String? = this.getAttributeValue(null, key)
 
-/** Whether [packPackageName] provides [drawableName], tolerating a missing pack. */
-fun hasDrawable(context: Context, drawableName: String, packPackageName: String): Boolean =
-    resolveIconPack(context = context, packPackageName = packPackageName)?.hasDrawable(drawableName = drawableName) ?: false
+/**
+ * The names among [drawableNames] that [packPackageName] still provides, or none when the pack is
+ * not installed. The pack's resources are loaded once for the whole batch.
+ */
+fun getAvailableDrawableNames(context: Context, drawableNames: Set<String>, packPackageName: String): Set<String> {
+    val pack: IconPackResources = resolveIconPack(context = context, packPackageName = packPackageName) ?: return emptySet()
+    return drawableNames.filterTo(mutableSetOf()) { drawableName -> pack.hasDrawable(drawableName = drawableName) }
+}
 
 /** The drawable name [resId] resolves to in [packPackageName], or null when the pack no longer provides it. */
 fun getDrawableName(context: Context, resId: Int, packPackageName: String): String? =

@@ -15,10 +15,12 @@ import core.data.favorites.FavoriteRecord
 import core.data.folders.FolderRecord
 import core.data.fonts.FONT_TEMP_FILE_SUFFIX
 import core.data.fonts.ImportedFontFileName
+import core.data.icons.model.CustomIcon
 import core.data.popups.PopupHiddenShortcut
 import core.data.popups.PopupItemRecord
 import core.data.popups.PopupSettingsRecord
 import core.data.prefs.LaunchableCustomization
+import core.data.prefs.LaunchablePackCustomIconRecord
 import core.data.prefs.Settings
 import core.data.room.APP_DATABASE_MIGRATIONS
 import core.data.room.APP_DATABASE_SCHEMA_VERSION
@@ -100,6 +102,9 @@ private const val INPUT_HIDDEN_SHORTCUT_ID: String = "com.example.shortcut/.Acti
 private const val INPUT_WIDGET_PROVIDER: String = "com.example.widget/.Provider"
 private const val INPUT_SETTING_ICON_PACK: String = TEST_ICON_PACK_PACKAGE
 private const val INPUT_CUSTOM_NAME: String = "Custom name"
+private const val INPUT_PACK_CUSTOM_ICON_DRAWABLE_NAME: String = "calendar"
+private const val INPUT_SECOND_ICON_PACK_PACKAGE: String = "com.example.othericonpack"
+private const val INPUT_GALLERY_ICON_FILE_NAME: String = "gallery-icon.png"
 private const val INPUT_WIDGET_HEIGHT_DP: Int = 120
 private const val INPUT_APP_WIDGET_ID: Int = 9876
 private const val INPUT_PROFILE_SERIAL: Long = 0L
@@ -754,7 +759,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             )
             assertEquals(
                 listOf(LaunchableCustomization(key = INPUT_FAVORITE_KEY, name = INPUT_CUSTOM_NAME)),
-                actualRestoredDatabase.getLaunchableCustomizationDao().observeAll().first()
+                actualRestoredDatabase.getLaunchableCustomizationDao().getAll()
             )
             actualRestoredDatabase.assertRestoredPopupRows()
             assertTrue(actualRestoredDatabase.getPendingAppWidgetDao().getIds().isEmpty())
@@ -767,6 +772,86 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         assertFalse(File(BackupAssetDirectory.ICONS.liveDirectory(context), INPUT_EXTRA_ICON_FILE_NAME).exists())
         assertFalse(File(privateFontDirectory(context = context), INPUT_EXTRA_FONT_FILE_NAME).exists())
         assertFalse(File(privateFontDirectory(context = context), INPUT_FONT_TEMP_FILE_NAME).exists())
+    }
+
+    @Test
+    fun `round-trips per-pack Custom icons and a gallery icon through a Backup file`() = databaseTest {
+        seedRestoredSetup()
+        database.getLaunchableCustomizationDao().setIcon(
+            key = INPUT_FAVORITE_KEY,
+            icon = CustomIcon.Image(fileName = INPUT_GALLERY_ICON_FILE_NAME)
+        )
+        seedPackCustomIcon(
+            key = INPUT_FAVORITE_KEY,
+            iconPack = INPUT_SETTING_ICON_PACK,
+            icon = CustomIcon.PackDrawable(
+                packPackageName = INPUT_SETTING_ICON_PACK,
+                drawableName = INPUT_PACK_CUSTOM_ICON_DRAWABLE_NAME
+            )
+        )
+        seedPackCustomIcon(
+            key = INPUT_FAVORITE_KEY,
+            iconPack = INPUT_SECOND_ICON_PACK_PACKAGE,
+            icon = CustomIcon.PackDrawable(
+                packPackageName = INPUT_SECOND_ICON_PACK_PACKAGE,
+                drawableName = INPUT_PACK_CUSTOM_ICON_DRAWABLE_NAME
+            )
+        )
+        writeAssetFile(
+            directory = BackupAssetDirectory.ICONS.liveDirectory(context),
+            fileName = INPUT_GALLERY_ICON_FILE_NAME,
+            content = INPUT_ICON_CONTENT
+        )
+        exportBackup(storedDisplayName = INPUT_REQUESTED_FILE_NAME)
+        val inputBackupFile: ByteArray = output.toByteArray()
+        wipeLiveDatabase()
+        val liveDatabase: AppDatabase = openLiveDatabase()
+        stubBackupFile(bytes = inputBackupFile)
+        val actualRepository: IBackupRepositoryImpl = createRepository(
+            restoreSwapper = createSwapper(database = liveDatabase)
+        )
+
+        actualRepository.restoreBackup(uri = inputBackupUri)
+        finishPendingWork()
+
+        assertEquals(BackupRestoreState.Restored, actualRepository.restoreState.value)
+        val actualRestoredDatabase: AppDatabase = openRestoredDatabase()
+        try {
+            assertEquals(
+                setOf(
+                    LaunchablePackCustomIconRecord(
+                        key = INPUT_FAVORITE_KEY,
+                        iconPack = INPUT_SETTING_ICON_PACK,
+                        icon = CustomIcon.PackDrawable(
+                            packPackageName = INPUT_SETTING_ICON_PACK,
+                            drawableName = INPUT_PACK_CUSTOM_ICON_DRAWABLE_NAME
+                        )
+                    ),
+                    LaunchablePackCustomIconRecord(
+                        key = INPUT_FAVORITE_KEY,
+                        iconPack = INPUT_SECOND_ICON_PACK_PACKAGE,
+                        icon = CustomIcon.PackDrawable(
+                            packPackageName = INPUT_SECOND_ICON_PACK_PACKAGE,
+                            drawableName = INPUT_PACK_CUSTOM_ICON_DRAWABLE_NAME
+                        )
+                    )
+                ),
+                actualRestoredDatabase.getLaunchablePackCustomIconDao().getAll().toSet()
+            )
+            assertEquals(
+                listOf(
+                    LaunchableCustomization(
+                        key = INPUT_FAVORITE_KEY,
+                        name = INPUT_CUSTOM_NAME,
+                        icon = CustomIcon.Image(fileName = INPUT_GALLERY_ICON_FILE_NAME)
+                    )
+                ),
+                actualRestoredDatabase.getLaunchableCustomizationDao().getAll()
+            )
+        } finally {
+            actualRestoredDatabase.close()
+            context.deleteDatabase(AppDatabase.DATABASE_NAME)
+        }
     }
 
     @Test
@@ -1535,6 +1620,10 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         )
         execSQL("INSERT INTO popup_settings (id, notifications_enabled) VALUES (0, ${BooleanColumnDefault.TRUE})")
         execSQL(
+            "INSERT INTO ${LaunchableCustomization.TABLE_NAME} (key, name, icon) " +
+                "VALUES ('$INPUT_FAVORITE_KEY', NULL, '${CustomIcon.PackDrawable.ENCODING_PREFIX}$INPUT_SETTING_ICON_PACK:$INPUT_PACK_CUSTOM_ICON_DRAWABLE_NAME')"
+        )
+        execSQL(
             "INSERT INTO widget_places (id, position, height_dp) " +
                 "VALUES (${INPUT_WIDGET_PLACE.id}, ${INPUT_WIDGET_PLACE.position}, ${INPUT_WIDGET_PLACE.heightDp})"
         )
@@ -1559,6 +1648,20 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             expectedOnboardingCompleted = expectedOnboardingCompleted
         )
         assertRestoredPopupRows()
+        assertEquals(
+            listOf(
+                LaunchablePackCustomIconRecord(
+                    key = INPUT_FAVORITE_KEY,
+                    iconPack = INPUT_SETTING_ICON_PACK,
+                    icon = CustomIcon.PackDrawable(
+                        packPackageName = INPUT_SETTING_ICON_PACK,
+                        drawableName = INPUT_PACK_CUSTOM_ICON_DRAWABLE_NAME
+                    )
+                )
+            ),
+            getLaunchablePackCustomIconDao().getAll()
+        )
+        assertEquals(emptyList<LaunchableCustomization>(), getLaunchableCustomizationDao().getAll())
     }
 
     /** Asserts the Pop-up rows, Standalone shortcut and Shortcut placeholder marks [this] restored database holds. */

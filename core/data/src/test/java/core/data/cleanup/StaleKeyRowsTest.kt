@@ -2,12 +2,15 @@ package core.data.cleanup
 
 import core.data.favorites.FavoriteRecord
 import core.data.folders.Folder
+import core.data.icons.model.CustomIcon
 import core.data.popups.IPopupRepository
 import core.data.popups.PopupItemRecord
 import core.data.prefs.HeaderSettings
 import core.data.prefs.HeaderTapSetting
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.LaunchableCustomization
+import core.data.prefs.LaunchableCustomizations
+import core.data.prefs.LaunchablePackCustomIconRecord
 import core.data.room.dao.FavoriteDao
 import core.data.room.dao.HeaderSettingsDao
 import core.data.room.dao.PopupDao
@@ -35,11 +38,20 @@ class StaleKeyRowsTest {
     fun `maps and deletes Launchable customizations`() = runTest {
         val mockPreferencesRepository: IPreferencesRepository = mockk(relaxed = true)
         every { mockPreferencesRepository.launchableCustomizations } returns MutableStateFlow(
-            listOf(LaunchableCustomization(key = "first"), LaunchableCustomization(key = "second"))
+            LaunchableCustomizations(
+                customizations = listOf(LaunchableCustomization(key = "first"), LaunchableCustomization(key = "second")),
+                packCustomIcons = listOf(
+                    LaunchablePackCustomIconRecord(
+                        key = "third",
+                        iconPack = "com.example.iconpack",
+                        icon = CustomIcon.PackDrawable(packPackageName = "com.example.iconpack", drawableName = "calendar")
+                    )
+                )
+            )
         )
         val row = launchableCustomizationCleanupRow(preferencesRepository = mockPreferencesRepository)
 
-        assertEquals(setOf("first", "second"), row.keys.first())
+        assertEquals(setOf("first", "second", "third"), row.keys.first())
         row.delete(setOf("second"))
 
         coVerify(exactly = 1) { mockPreferencesRepository.removeLaunchableCustomizations(keys = listOf("second")) }

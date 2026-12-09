@@ -28,10 +28,10 @@ interface IIconRepository {
     suspend fun getAppIcons(packPackageName: String, apps: List<App>): Map<String, Icon>
 
     /**
-     * The unshaped icon [customIcon] resolves to, badged for [profile] when it is not null, or null
-     * when it is gone; resolution draws it in the Icon appearance.
+     * The Custom icons among [customIcons] that are still available, unshaped and unbadged: pack
+     * Custom icons in one read per Icon pack, gallery Custom icons by their stored image.
      */
-    suspend fun getCustomIcon(customIcon: CustomIcon, profile: ProfileInfo? = null): Icon?
+    suspend fun getAvailableCustomIcons(customIcons: Set<CustomIcon>): Set<CustomIcon>
 
     /** The categories [packPackageName] lists, in pack order; a pack without headings has one untitled category. */
     suspend fun getPackCategories(packPackageName: String): List<IconPackCategory>

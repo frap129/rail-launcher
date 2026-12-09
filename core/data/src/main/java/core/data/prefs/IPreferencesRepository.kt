@@ -12,7 +12,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 interface IPreferencesRepository {
-    val launchableCustomizations: Flow<List<LaunchableCustomization>>
+    /**
+     * The Launchable customizations with the Custom icons chosen from an Icon pack, one row per
+     * Launchable and Icon pack, emitting one consistent snapshot per change to either.
+     */
+    val launchableCustomizations: Flow<LaunchableCustomizations>
     val settings: Flow<Settings>
 
     /** The stored settings with how every icon draws from them, resolved from the same emission. */
@@ -26,13 +30,21 @@ interface IPreferencesRepository {
     /** Removes [item]'s stored name so it uses its default name again. */
     fun resetItemName(item: Launchable)
 
-    /** Stores [icon] as [item]'s Custom icon, keeping its stored name and deleting the image it replaces. */
+    /**
+     * Stores [icon] as [item]'s Custom icon, keeping its stored name and deleting the image it replaces.
+     * A pack icon is stored under the active Icon pack, or the System pack when the System pack is
+     * active, keeping every other pack's choice; a gallery icon replaces the stored gallery icon and
+     * clears the active Icon pack's choice, keeping every other pack's choice.
+     */
     fun setCustomIcon(item: Launchable, icon: CustomIcon)
 
-    /** Removes [item]'s Custom icon so it uses its normal icon again, deleting its image. */
+    /**
+     * Removes [item]'s Custom icon for the active Icon pack and its gallery icon, so it uses its normal
+     * icon again, deleting its image; choices made under other Icon packs are kept.
+     */
     fun resetCustomIcon(item: Launchable)
 
-    /** Removes every Custom icon, keeping custom names, and deletes every stored image. */
+    /** Removes every Custom icon of every Icon pack, keeping custom names, and deletes every stored image. */
     fun resetCustomIcons()
 
     /** Hides [item] from the App List, or shows it there again, keeping its name and Custom icon. */

@@ -6,12 +6,14 @@ import core.data.icons.model.DotColor
 import core.data.icons.model.Icon
 import core.data.icons.model.IconPack
 import core.data.icons.model.IconStyle
+import core.data.icons.model.SYSTEM_ICON_PACK_KEY
 import core.data.launchables.model.Launchable
 import core.data.launchables.model.RailLaunchable
 import core.data.room.TransactionEffects
 import core.data.room.dao.LaunchableCustomizationDao
 import core.data.room.dao.SettingsDao
 import core.data.testing.InMemoryDatabaseTest
+import core.data.testing.SECOND_ICON_PACK_PACKAGE
 import core.data.testing.TEST_CUSTOM_ICON_DRAWABLE_NAME
 import core.data.testing.TEST_CUSTOM_SEARCH_ENGINE_TEMPLATE
 import core.data.testing.TEST_GOOGLE_SETTINGS
@@ -22,6 +24,7 @@ import core.data.testing.createSettings
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
@@ -39,6 +42,11 @@ private val CUSTOM_ICON: CustomIcon = CustomIcon.PackDrawable(
     packPackageName = TEST_ICON_PACK_PACKAGE,
     drawableName = TEST_CUSTOM_ICON_DRAWABLE_NAME
 )
+private val SECOND_CUSTOM_ICON: CustomIcon = CustomIcon.PackDrawable(
+    packPackageName = SECOND_ICON_PACK_PACKAGE,
+    drawableName = TEST_CUSTOM_ICON_DRAWABLE_NAME
+)
+private val GALLERY_CUSTOM_ICON: CustomIcon.Image = CustomIcon.Image(fileName = "gallery.png")
 
 class IPreferencesRepositoryImplTest : InMemoryDatabaseTest() {
     @Test
@@ -51,7 +59,7 @@ class IPreferencesRepositoryImplTest : InMemoryDatabaseTest() {
         launchableCustomizationDao.setName(key = "first", name = "First")
         launchableCustomizationDao.setName(key = "second", name = "Second")
         val repository: IPreferencesRepository = createPreferencesRepository(launchableCustomizationDao = launchableCustomizationDao)
-        val actualCustomizations: List<LaunchableCustomization> = repository.launchableCustomizations.first()
+        val actualCustomizations: List<LaunchableCustomization> = repository.launchableCustomizations.first().customizations
         assertEquals(
             expectedCustomizations.sortedBy(LaunchableCustomization::key),
             actualCustomizations.sortedBy(LaunchableCustomization::key)
@@ -112,7 +120,7 @@ class IPreferencesRepositoryImplTest : InMemoryDatabaseTest() {
         )
         repository.setItemName(item = inputItem, name = RENAMED_ITEM_NAME)
         awaitRenamedCustomization(key = inputItem.key, previousName = ORIGINAL_ITEM_NAME)
-        val actualCustomizations: List<LaunchableCustomization> = repository.launchableCustomizations.first()
+        val actualCustomizations: List<LaunchableCustomization> = repository.launchableCustomizations.first().customizations
         assertEquals(expectedCustomizations.size, actualCustomizations.size)
         assertEquals(expectedCustomizations, actualCustomizations.toSet())
     }
@@ -125,7 +133,7 @@ class IPreferencesRepositoryImplTest : InMemoryDatabaseTest() {
         awaitCustomization(key = inputItem.key)
         repository.setItemName(item = inputItem, name = SECOND_RENAMED_ITEM_NAME)
         awaitRenamedCustomization(key = inputItem.key, previousName = RENAMED_ITEM_NAME)
-        val actualCustomization: LaunchableCustomization = repository.launchableCustomizations.first().single()
+        val actualCustomization: LaunchableCustomization = repository.launchableCustomizations.first().customizations.single()
         assertEquals(SECOND_RENAMED_ITEM_NAME, actualCustomization.name)
     }
 
@@ -144,14 +152,25 @@ class IPreferencesRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
-    fun `stores a Custom icon without a name`() = databaseTest {
+    fun `stores a pack Custom icon under the System pack`() = databaseTest {
         val repository: IPreferencesRepository = createPreferencesRepository()
         val inputItem: Launchable = createLaunchable()
 
         repository.setCustomIcon(item = inputItem, icon = CUSTOM_ICON)
+        finishPendingWork()
 
-        val actualCustomization: LaunchableCustomization = awaitCustomization(key = inputItem.key)
-        assertEquals(LaunchableCustomization(key = inputItem.key, icon = CUSTOM_ICON), actualCustomization)
+        val actualPackCustomIcons: List<LaunchablePackCustomIconRecord> = awaitPackCustomIcons(key = inputItem.key)
+        assertEquals(
+            listOf(
+                LaunchablePackCustomIconRecord(
+                    key = inputItem.key,
+                    iconPack = SYSTEM_ICON_PACK_KEY,
+                    icon = CUSTOM_ICON
+                )
+            ),
+            actualPackCustomIcons
+        )
+        assertTrue(customizations().isEmpty())
     }
 
     @Test
@@ -163,9 +182,155 @@ class IPreferencesRepositoryImplTest : InMemoryDatabaseTest() {
 
         repository.setCustomIcon(item = inputItem, icon = CUSTOM_ICON)
 
-        val actualCustomization: LaunchableCustomization =
-            awaitCustomization(key = inputItem.key) { customization -> customization.icon == CUSTOM_ICON }
+        val actualCustomization: LaunchableCustomization = awaitCustomization(key = inputItem.key)
         assertEquals(RENAMED_ITEM_NAME, actualCustomization.name)
+        assertEquals(
+            listOf(LaunchablePackCustomIconRecord(key = inputItem.key, iconPack = SYSTEM_ICON_PACK_KEY, icon = CUSTOM_ICON)),
+            awaitPackCustomIcons(key = inputItem.key)
+        )
+    }
+
+    @Test
+    fun `stores a Custom icon for each Icon pack without replacing the others`() = databaseTest {
+        val inputItem: Launchable = createLaunchable()
+        val repository: IPreferencesRepository = createPreferencesRepository()
+
+        repository.setIconPack(iconPack = createCustomIconPack())
+        finishPendingWork()
+        repository.setCustomIcon(item = inputItem, icon = CUSTOM_ICON)
+        awaitPackCustomIcons(key = inputItem.key)
+        storeSecondPackCustomIcon(repository = repository, item = inputItem)
+
+        assertEquals(
+            setOf(
+                LaunchablePackCustomIconRecord(key = inputItem.key, iconPack = TEST_ICON_PACK_PACKAGE, icon = CUSTOM_ICON),
+                LaunchablePackCustomIconRecord(
+                    key = inputItem.key,
+                    iconPack = SECOND_ICON_PACK_PACKAGE,
+                    icon = SECOND_CUSTOM_ICON
+                )
+            ),
+            awaitPackCustomIcons(key = inputItem.key).toSet()
+        )
+    }
+
+    @Test
+    fun `stores a gallery Custom icon apart from pack Custom icons`() = databaseTest {
+        val inputItem: Launchable = createLaunchable()
+        val inputGalleryIcon: CustomIcon = CustomIcon.Image(fileName = "gallery.png")
+        val repository: IPreferencesRepository = createPreferencesRepository()
+
+        repository.setCustomIcon(item = inputItem, icon = inputGalleryIcon)
+        val actualCustomization: LaunchableCustomization = awaitCustomization(key = inputItem.key)
+        assertEquals(inputGalleryIcon, actualCustomization.icon)
+        repository.setIconPack(iconPack = createCustomIconPack())
+        finishPendingWork()
+        repository.setCustomIcon(item = inputItem, icon = CUSTOM_ICON)
+        finishPendingWork()
+
+        assertEquals(
+            listOf(LaunchablePackCustomIconRecord(key = inputItem.key, iconPack = TEST_ICON_PACK_PACKAGE, icon = CUSTOM_ICON)),
+            awaitPackCustomIcons(key = inputItem.key)
+        )
+        assertEquals(inputGalleryIcon, awaitCustomization(key = inputItem.key).icon)
+    }
+
+    @Test
+    fun `picking a gallery Custom icon clears the active pack's choice and keeps other packs' choices`() = databaseTest {
+        // Arrange
+        val inputItem: Launchable = createLaunchable()
+        val repository: IPreferencesRepository = createPreferencesRepository()
+
+        repository.setIconPack(iconPack = createCustomIconPack())
+        finishPendingWork()
+        repository.setCustomIcon(item = inputItem, icon = CUSTOM_ICON)
+        storeSecondPackCustomIcon(repository = repository, item = inputItem)
+        awaitPackCustomIcons(key = inputItem.key) { records -> records.size == 2 }
+        repository.setIconPack(iconPack = createCustomIconPack())
+        finishPendingWork()
+
+        // Act
+        repository.setCustomIcon(item = inputItem, icon = GALLERY_CUSTOM_ICON)
+
+        // Assert
+        assertEquals(
+            listOf(
+                LaunchablePackCustomIconRecord(
+                    key = inputItem.key,
+                    iconPack = SECOND_ICON_PACK_PACKAGE,
+                    icon = SECOND_CUSTOM_ICON
+                )
+            ),
+            awaitPackCustomIcons(key = inputItem.key) { records ->
+                records.none { record -> record.iconPack == TEST_ICON_PACK_PACKAGE }
+            }
+        )
+        assertEquals(GALLERY_CUSTOM_ICON, awaitCustomization(key = inputItem.key).icon)
+    }
+
+    @Test
+    fun `resetting a Custom icon clears the active pack's choice and the gallery icon but keeps other packs' choices`() = databaseTest {
+        val inputItem: Launchable = createLaunchable()
+        val repository: IPreferencesRepository = createPreferencesRepository()
+
+        repository.setIconPack(iconPack = createCustomIconPack())
+        finishPendingWork()
+        repository.setCustomIcon(item = inputItem, icon = CUSTOM_ICON)
+        repository.setCustomIcon(item = inputItem, icon = GALLERY_CUSTOM_ICON)
+        awaitPackCustomIcons(key = inputItem.key)
+        storeSecondPackCustomIcon(repository = repository, item = inputItem)
+        awaitPackCustomIcons(key = inputItem.key) { records ->
+            records.any { record -> record.iconPack == SECOND_ICON_PACK_PACKAGE }
+        }
+        repository.setIconPack(iconPack = createCustomIconPack())
+        finishPendingWork()
+        repository.resetCustomIcon(item = inputItem)
+
+        assertEquals(
+            listOf(
+                LaunchablePackCustomIconRecord(
+                    key = inputItem.key,
+                    iconPack = SECOND_ICON_PACK_PACKAGE,
+                    icon = SECOND_CUSTOM_ICON
+                )
+            ),
+            awaitPackCustomIcons(key = inputItem.key) { records ->
+                records.none { record -> record.iconPack == TEST_ICON_PACK_PACKAGE }
+            }
+        )
+        assertTrue(awaitNoCustomization(key = inputItem.key).isEmpty())
+    }
+
+    @Test
+    fun `resetting every Custom icon clears every pack's choices`() = databaseTest {
+        val inputItem: Launchable = createLaunchable()
+        val repository: IPreferencesRepository = createPreferencesRepository()
+
+        repository.setIconPack(iconPack = createCustomIconPack())
+        finishPendingWork()
+        repository.setCustomIcon(item = inputItem, icon = CUSTOM_ICON)
+        storeSecondPackCustomIcon(repository = repository, item = inputItem)
+        awaitPackCustomIcons(key = inputItem.key) { records -> records.size == 2 }
+        repository.resetCustomIcons()
+        finishPendingWork()
+
+        assertTrue(database.getLaunchablePackCustomIconDao().getAll().isEmpty())
+    }
+
+    @Test
+    fun `removing customizations deletes every pack Custom icon`() = databaseTest {
+        val inputItem: Launchable = createLaunchable()
+        val repository: IPreferencesRepository = createPreferencesRepository()
+
+        repository.setIconPack(iconPack = createCustomIconPack())
+        finishPendingWork()
+        repository.setCustomIcon(item = inputItem, icon = CUSTOM_ICON)
+        storeSecondPackCustomIcon(repository = repository, item = inputItem)
+        awaitPackCustomIcons(key = inputItem.key) { records -> records.size == 2 }
+
+        repository.removeLaunchableCustomizations(keys = listOf(inputItem.key))
+
+        assertTrue(database.getLaunchablePackCustomIconDao().getAll().isEmpty())
     }
 
     @Test
@@ -173,14 +338,14 @@ class IPreferencesRepositoryImplTest : InMemoryDatabaseTest() {
         val inputItem: Launchable = createLaunchable()
         val launchableCustomizationDao: LaunchableCustomizationDao = database.getLaunchableCustomizationDao()
         launchableCustomizationDao.setName(key = inputItem.key, name = RENAMED_ITEM_NAME)
-        launchableCustomizationDao.setIcon(key = inputItem.key, icon = CUSTOM_ICON)
+        launchableCustomizationDao.setIcon(key = inputItem.key, icon = GALLERY_CUSTOM_ICON)
         val repository: IPreferencesRepository = createPreferencesRepository(launchableCustomizationDao = launchableCustomizationDao)
 
         repository.resetItemName(item = inputItem)
 
         val actualCustomization: LaunchableCustomization =
             awaitCustomization(key = inputItem.key) { customization -> customization.name == null }
-        assertEquals(CUSTOM_ICON, actualCustomization.icon)
+        assertEquals(GALLERY_CUSTOM_ICON, actualCustomization.icon)
     }
 
     @Test
@@ -188,7 +353,7 @@ class IPreferencesRepositoryImplTest : InMemoryDatabaseTest() {
         val inputItem: Launchable = createLaunchable()
         val launchableCustomizationDao: LaunchableCustomizationDao = database.getLaunchableCustomizationDao()
         launchableCustomizationDao.setName(key = inputItem.key, name = RENAMED_ITEM_NAME)
-        launchableCustomizationDao.setIcon(key = inputItem.key, icon = CUSTOM_ICON)
+        launchableCustomizationDao.setIcon(key = inputItem.key, icon = GALLERY_CUSTOM_ICON)
         val repository: IPreferencesRepository = createPreferencesRepository(launchableCustomizationDao = launchableCustomizationDao)
 
         repository.resetCustomIcon(item = inputItem)
@@ -202,7 +367,7 @@ class IPreferencesRepositoryImplTest : InMemoryDatabaseTest() {
     fun `resetting the last customization removes its row`() = databaseTest {
         val inputItem: Launchable = createLaunchable()
         val launchableCustomizationDao: LaunchableCustomizationDao = database.getLaunchableCustomizationDao()
-        launchableCustomizationDao.setIcon(key = inputItem.key, icon = CUSTOM_ICON)
+        launchableCustomizationDao.setIcon(key = inputItem.key, icon = GALLERY_CUSTOM_ICON)
         val repository: IPreferencesRepository = createPreferencesRepository(launchableCustomizationDao = launchableCustomizationDao)
 
         repository.resetCustomIcon(item = inputItem)
@@ -211,7 +376,7 @@ class IPreferencesRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
-    fun `replacing an image Custom icon deletes its file`() = databaseTest {
+    fun `setting a pack Custom icon keeps the gallery image it falls back to`() = databaseTest {
         val inputItem: Launchable = createLaunchable()
         val inputFileName: String = "old-image.png"
         val inputImageStore: IIconImageStore = createImageStoreWithFiles(inputFileName)
@@ -223,10 +388,14 @@ class IPreferencesRepositoryImplTest : InMemoryDatabaseTest() {
         )
 
         repository.setCustomIcon(item = inputItem, icon = CUSTOM_ICON)
-
-        awaitCustomization(key = inputItem.key) { customization -> customization.icon == CUSTOM_ICON }
         finishPendingWork()
-        assertFalse(inputImageStore.hasImage(fileName = inputFileName))
+
+        assertEquals(
+            listOf(LaunchablePackCustomIconRecord(key = inputItem.key, iconPack = SYSTEM_ICON_PACK_KEY, icon = CUSTOM_ICON)),
+            awaitPackCustomIcons(key = inputItem.key)
+        )
+        assertEquals(CustomIcon.Image(fileName = inputFileName), awaitCustomization(key = inputItem.key).icon)
+        assertTrue(inputImageStore.hasImage(fileName = inputFileName))
     }
 
     @Test
@@ -274,8 +443,8 @@ class IPreferencesRepositoryImplTest : InMemoryDatabaseTest() {
     fun `resetting every Custom icon clears them and keeps custom names`() = databaseTest {
         val launchableCustomizationDao: LaunchableCustomizationDao = database.getLaunchableCustomizationDao()
         launchableCustomizationDao.setName(key = "named", name = RENAMED_ITEM_NAME)
-        launchableCustomizationDao.setIcon(key = "named", icon = CUSTOM_ICON)
-        launchableCustomizationDao.setIcon(key = "icon-only", icon = CUSTOM_ICON)
+        launchableCustomizationDao.setIcon(key = "named", icon = GALLERY_CUSTOM_ICON)
+        launchableCustomizationDao.setIcon(key = "icon-only", icon = GALLERY_CUSTOM_ICON)
         val repository: IPreferencesRepository = createPreferencesRepository(launchableCustomizationDao = launchableCustomizationDao)
         repository.resetCustomIcons()
         val actualCustomizations: List<LaunchableCustomization> = customizations { stored ->
@@ -344,14 +513,14 @@ class IPreferencesRepositoryImplTest : InMemoryDatabaseTest() {
         val inputItem: Launchable = createLaunchable()
         val launchableCustomizationDao: LaunchableCustomizationDao = database.getLaunchableCustomizationDao()
         launchableCustomizationDao.setName(key = inputItem.key, name = RENAMED_ITEM_NAME)
-        launchableCustomizationDao.setIcon(key = inputItem.key, icon = CUSTOM_ICON)
+        launchableCustomizationDao.setIcon(key = inputItem.key, icon = GALLERY_CUSTOM_ICON)
         val repository: IPreferencesRepository = createPreferencesRepository(launchableCustomizationDao = launchableCustomizationDao)
 
         repository.setItemName(item = inputItem, name = "   ")
 
         val actualCustomization: LaunchableCustomization =
             awaitCustomization(key = inputItem.key) { customization -> customization.name == null }
-        assertEquals(CUSTOM_ICON, actualCustomization.icon)
+        assertEquals(GALLERY_CUSTOM_ICON, actualCustomization.icon)
     }
 
     @Test
@@ -382,7 +551,7 @@ class IPreferencesRepositoryImplTest : InMemoryDatabaseTest() {
         val inputItem: Launchable = createLaunchable()
         val launchableCustomizationDao: LaunchableCustomizationDao = database.getLaunchableCustomizationDao()
         launchableCustomizationDao.setName(key = inputItem.key, name = RENAMED_ITEM_NAME)
-        launchableCustomizationDao.setIcon(key = inputItem.key, icon = CUSTOM_ICON)
+        launchableCustomizationDao.setIcon(key = inputItem.key, icon = GALLERY_CUSTOM_ICON)
         launchableCustomizationDao.setHidden(key = inputItem.key, hidden = true)
         val repository: IPreferencesRepository = createPreferencesRepository(launchableCustomizationDao = launchableCustomizationDao)
 
@@ -390,14 +559,17 @@ class IPreferencesRepositoryImplTest : InMemoryDatabaseTest() {
 
         val actualCustomization: LaunchableCustomization =
             awaitCustomization(key = inputItem.key) { customization -> !customization.isHidden }
-        assertEquals(LaunchableCustomization(key = inputItem.key, name = RENAMED_ITEM_NAME, icon = CUSTOM_ICON), actualCustomization)
+        assertEquals(
+            LaunchableCustomization(key = inputItem.key, name = RENAMED_ITEM_NAME, icon = GALLERY_CUSTOM_ICON),
+            actualCustomization
+        )
     }
 
     @Test
     fun `resetting every Custom icon keeps a Hidden row`() = databaseTest {
         val inputItem: Launchable = createLaunchable()
         val launchableCustomizationDao: LaunchableCustomizationDao = database.getLaunchableCustomizationDao()
-        launchableCustomizationDao.setIcon(key = inputItem.key, icon = CUSTOM_ICON)
+        launchableCustomizationDao.setIcon(key = inputItem.key, icon = GALLERY_CUSTOM_ICON)
         launchableCustomizationDao.setHidden(key = inputItem.key, hidden = true)
         val repository: IPreferencesRepository = createPreferencesRepository(launchableCustomizationDao = launchableCustomizationDao)
 
@@ -913,6 +1085,23 @@ class IPreferencesRepositoryImplTest : InMemoryDatabaseTest() {
 
     private suspend fun awaitRenamedCustomization(key: String, previousName: String): LaunchableCustomization =
         awaitCustomization(key = key) { customization -> customization.name != previousName }
+
+    private suspend fun TestScope.storeSecondPackCustomIcon(repository: IPreferencesRepository, item: Launchable) {
+        repository.setIconPack(iconPack = createCustomIconPack(packageName = SECOND_ICON_PACK_PACKAGE))
+        finishPendingWork()
+        repository.setCustomIcon(item = item, icon = SECOND_CUSTOM_ICON)
+        finishPendingWork()
+    }
+
+    private suspend fun awaitPackCustomIcons(
+        key: String,
+        predicate: (List<LaunchablePackCustomIconRecord>) -> Boolean = { true }
+    ): List<LaunchablePackCustomIconRecord> =
+        database.getLaunchableCustomizationDao().observeAllWithPackCustomIcons().map { customizations: LaunchableCustomizations ->
+            customizations.packCustomIcons
+        }.first { records: List<LaunchablePackCustomIconRecord> ->
+            records.filter { record: LaunchablePackCustomIconRecord -> record.key == key }.let(predicate)
+        }.filter { record: LaunchablePackCustomIconRecord -> record.key == key }
 
     private suspend fun TestScope.defaultSettings(): Settings = createPreferencesRepository().settings.first()
 

@@ -7,7 +7,7 @@ import core.data.popups.IPopupRepository
 import core.data.popups.PopupItemRecord
 import core.data.prefs.HeaderTapSetting
 import core.data.prefs.IPreferencesRepository
-import core.data.prefs.LaunchableCustomization
+import core.data.prefs.LaunchableCustomizations
 import core.data.prefs.withoutTapTargets
 import core.data.room.dao.FavoriteDao
 import core.data.room.dao.HeaderSettingsDao
@@ -34,9 +34,9 @@ class KeyedCleanupRow(override val keys: Flow<Set<String>>, private val deleteKe
     }
 }
 
-/** The customizations stored for Launchable keys. */
+/** The customizations and per-pack Custom icons stored for Launchable keys. */
 fun launchableCustomizationCleanupRow(preferencesRepository: IPreferencesRepository): IStaleKeyRow = KeyedCleanupRow(
-    keys = preferencesRepository.launchableCustomizations.mapToKeySet(LaunchableCustomization::key),
+    keys = preferencesRepository.launchableCustomizations.map { customizations: LaunchableCustomizations -> customizations.keys },
     deleteKeys = { keys -> preferencesRepository.removeLaunchableCustomizations(keys = keys.toList()) }
 )
 
