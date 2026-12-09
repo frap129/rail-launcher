@@ -36,8 +36,16 @@ _Avoid_: Theme, icon theme
 A heading in an Icon pack's drawable list that groups the icons under it in the Icon picker; a pack without headings shows one untitled category.
 _Avoid_: Group, section
 
+**Icon shape**:
+The Appearance setting, stored in Room next to the Icon pack, that chooses the outline every App, Icon pack, gallery Custom, Shortcut and Folder icon draws in on Home, the App List, Search and the pickers: the system default, circle, squircle, rounded square or square. It defaults to the system default, which keeps today's look, and a chosen shape applies live because it is part of Coil's memory key; it draws over the Home icon cache's raw icon and never joins that cache's key.
+_Avoid_: Icon style (when meaning the outline), shape mode
+
+**Icons section**:
+The section of the Appearance screen holding the Icon pack and Icon shape rows and the Reset custom icons action.
+_Avoid_: Icons settings, Icon settings
+
 **Home icon cache**:
-The rendered App icons Rail keeps on disk for every icon it draws (Home, the App List, Search and the pickers), keyed by the icon's identity, the App's update time, density and request size, so an icon draws without loading its App's resources; a background revalidation replaces a stored icon whose system icon changed, and the icons drawn from it reload in place.
+The raw App icons Rail keeps on disk for every icon it draws (Home, the App List, Search and the pickers), keyed by the raw icon's identity, the App's update time, density and request size, so an icon draws without loading its App's resources; an adaptive icon is stored unmasked, the Icon shape and Profile badge draw over the stored icon and never join its key, and the cache is not versioned; a background revalidation replaces a stored icon whose system icon changed, and the icons drawn from it reload in place.
 _Avoid_: Icon disk cache, bitmap cache
 
 **App key**:
@@ -265,7 +273,7 @@ The launcher's default state, showing the Widget Area and Favorites.
 _Avoid_: Favorites screen, home page, dashboard
 
 **Appearance screen**:
-The Rail Settings screen holding the Appearance settings, reached from the main Settings screen. It holds the colour, text, font and icon settings, the Icon pack and Reset appearance actions, and the App List and Rail settings.
+The Rail Settings screen holding the Appearance settings, reached from the main Settings screen. It holds the colour, text, font and icon settings, the Icons section and Reset appearance action, and the App List and Rail settings.
 _Avoid_: Appearance section, theme settings screen
 
 **Appearance settings**:
@@ -353,7 +361,7 @@ The wallpaper-derived colour scheme Rail uses while the Accent colour is Materia
 _Avoid_: Dynamic colour, Monet
 
 **Reset appearance**:
-The Appearance settings action that restores the Theme mode, Accent colour, Text colour, Text size, Font, Two-font mode, Decorative font, Icon size, Hide status bar and Dim wallpaper to their defaults, while keeping the Icon pack, Custom icons, names, Imported fonts and every other setting on the Appearance screen.
+The Appearance settings action that restores the Theme mode, Accent colour, Text colour, Text size, Font, Two-font mode, Decorative font, Icon size, Hide status bar and Dim wallpaper to their defaults, while keeping the Icon pack, Icon shape, Custom icons, names, Imported fonts and every other setting on the Appearance screen.
 _Avoid_: Reset theme, restore look
 
 **Rotate Home**:

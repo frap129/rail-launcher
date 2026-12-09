@@ -34,6 +34,9 @@ sealed class Icon {
     /** [icon] carrying the system badge of a non-personal [profile]. */
     data class ProfileIcon(val icon: Icon, val profile: UserHandle) : Icon()
 
+    /** [icon] drawn clipped to [shape]. */
+    data class ShapedIcon(val icon: Icon, val shape: IconShape) : Icon()
+
     @Entity(
         tableName = "icons",
         primaryKeys = [PackIcon.COLUMN_COMPONENT_NAME, PackIcon.COLUMN_PACK_PACKAGE_NAME]
@@ -50,6 +53,37 @@ sealed class Icon {
         }
     }
 }
+
+/**
+ * This icon drawn in [iconShape]: the system default leaves it unchanged, and any other shape
+ * wraps it only, so a Profile badge stays outside the shape.
+ */
+fun Icon.shapedFor(iconShape: IconShape): Icon = when (this) {
+    is Icon.ShapedIcon -> icon.shapedFor(iconShape = iconShape)
+
+    is Icon.ProfileIcon -> icon.shapedFor(iconShape = iconShape).takeIf { shapedIcon -> shapedIcon !== icon }
+        ?.let { shapedIcon -> Icon.ProfileIcon(icon = shapedIcon, profile = profile) } ?: this
+
+    is Icon.RailIcon -> this
+
+    else -> if (iconShape == IconShape.SYSTEM_DEFAULT) {
+        this
+    } else {
+        Icon.ShapedIcon(icon = this, shape = iconShape)
+    }
+}
+
+/** This icon as a pack drawable, unwrapping any [Icon.ShapedIcon], or null when it is not one. */
+val Icon.packDrawableIconOrNull: Icon.PackDrawableIcon?
+    get() = when (this) {
+        is Icon.ShapedIcon -> icon.packDrawableIconOrNull
+        is Icon.PackDrawableIcon -> this
+        else -> null
+    }
+
+/** The drawable name of this icon as a pack drawable, unwrapping any [Icon.ShapedIcon], or null when it is not one. */
+val Icon.packDrawableNameOrNull: String?
+    get() = packDrawableIconOrNull?.drawableName
 
 /** The system-badged form of this icon for [profile], or this icon for the personal Profile. */
 fun Icon.badgedFor(profile: ProfileInfo): Icon =

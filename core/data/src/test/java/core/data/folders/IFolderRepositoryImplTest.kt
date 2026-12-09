@@ -7,6 +7,7 @@ import core.data.icons.IIconRepository
 import core.data.icons.model.CustomIcon
 import core.data.icons.model.Icon
 import core.data.icons.model.IconPack
+import core.data.icons.model.IconShape
 import core.data.popups.IPopupRepository
 import core.data.popups.IPopupRepositoryImpl
 import core.data.prefs.IPreferencesRepository
@@ -173,6 +174,24 @@ class IFolderRepositoryImplTest : InMemoryDatabaseTest() {
             assertEquals(Icon.FolderIcon(shade = 1), actualFallbackFolder.icon)
             assertEquals(Icon.FolderIcon(shade = 1), actualFallbackFolder.defaultIcon)
         }
+    }
+
+    @Test
+    fun `shapes a Folder icon with the stored Icon shape`() = databaseTest {
+        setIconShape(shape = IconShape.CIRCLE)
+        val folderId: Long = database.getFolderDao().insert(FolderRecord())
+        val repository: IFolderRepository = createRepository(
+            preferencesRepository = createPreferencesRepository()
+        )
+
+        val actualFolder: Folder = repository.folders.first().single()
+
+        assertEquals(Icon.FolderIcon(shade = 1), actualFolder.defaultIcon)
+        assertEquals(
+            Icon.ShapedIcon(icon = Icon.FolderIcon(shade = 1), shape = IconShape.CIRCLE),
+            actualFolder.icon
+        )
+        assertEquals(folderId, actualFolder.folderId)
     }
 
     @Test

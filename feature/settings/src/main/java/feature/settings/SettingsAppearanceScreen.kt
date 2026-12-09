@@ -79,6 +79,7 @@ import core.data.appearance.formatAccentColorHex
 import core.data.appearance.parseAccentColorHex
 import core.data.fonts.ImportedFont
 import core.data.icons.model.IconPack
+import core.data.icons.model.IconShape
 import core.data.prefs.AppListOrder
 import core.data.prefs.RailSide
 import core.data.prefs.ScrubEdges
@@ -180,6 +181,15 @@ private fun TextColor.labelResource(): Int = when (this) {
 }
 
 @StringRes
+private fun IconShape.labelResource(): Int = when (this) {
+    IconShape.SYSTEM_DEFAULT -> CoreUiR.string.system_default
+    IconShape.CIRCLE -> R.string.icon_shape_circle
+    IconShape.SQUIRCLE -> R.string.icon_shape_squircle
+    IconShape.ROUNDED_SQUARE -> R.string.icon_shape_rounded_square
+    IconShape.SQUARE -> R.string.icon_shape_square
+}
+
+@StringRes
 private fun IconSize.labelResource(): Int = when (this) {
     IconSize.SMALL -> R.string.size_small
     IconSize.DEFAULT -> R.string.size_default
@@ -190,6 +200,7 @@ private fun IconSize.labelResource(): Int = when (this) {
 /** What the Appearance screen asks its host to change. */
 class SettingsAppearanceActions(
     val onIconPackSelected: (IconPack) -> Unit,
+    val onIconShapeSelected: (IconShape) -> Unit,
     val onThemeModeSelected: (ThemeMode) -> Unit,
     val onTextColorSelected: (TextColor) -> Unit,
     val onTextSizeChange: (TextSize) -> Unit,
@@ -220,6 +231,7 @@ class SettingsAppearanceActions(
 fun SettingsAppearanceScreen(
     iconPacks: Set<IconPack>,
     selectedIconPack: IconPack,
+    iconShape: IconShape,
     appearance: AppearanceUiState?,
     railSide: RailSide,
     scrubEdges: ScrubEdges,
@@ -255,11 +267,21 @@ fun SettingsAppearanceScreen(
                 onConfirm = actions.onResetAppearance
             )
         }
+        item { SettingsSectionTitle(R.string.icons) }
         item {
             IconPackRow(
                 iconPacks = iconPacks,
                 selectedIconPack = selectedIconPack,
                 onIconPackSelected = actions.onIconPackSelected
+            )
+        }
+        item {
+            AppearanceChoiceRow(
+                title = stringResource(R.string.icon_shape),
+                selected = iconShape,
+                options = IconShape.entries,
+                label = { shape -> stringResource(shape.labelResource()) },
+                onSelect = actions.onIconShapeSelected
             )
         }
         item {

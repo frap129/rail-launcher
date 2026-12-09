@@ -18,6 +18,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -39,6 +40,7 @@ import core.data.appearance.ThemeMode
 import core.data.folders.Folder
 import core.data.fonts.ImportedFont
 import core.data.icons.model.IconPack
+import core.data.icons.model.IconShape
 import core.data.prefs.AppListOrder
 import core.data.prefs.RailSide
 import core.data.prefs.ScrubEdges
@@ -392,6 +394,32 @@ class SettingsSheetRowsTest {
 
         composeRule.showSettingsLabel(getString(R.string.icon_size))
         composeRule.onNodeWithText(getString(R.string.size_extra_large)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `shows the Icon shape choices and reports the chosen shape`() {
+        assertSingleChoiceRow(
+            title = getString(R.string.icon_shape),
+            selectedLabel = getString(R.string.icon_shape_circle),
+            optionLabel = getString(R.string.icon_shape_squircle),
+            expectedValue = IconShape.SQUIRCLE,
+            setContent = { onIconShapeSelected ->
+                setAppearanceContent(
+                    iconShape = IconShape.CIRCLE,
+                    onIconShapeSelected = onIconShapeSelected
+                )
+            }
+        )
+    }
+
+    @Test
+    fun `shows the chosen Icon shape in the Icons section`() {
+        setAppearanceContent(iconShape = IconShape.ROUNDED_SQUARE)
+
+        composeRule.showSettingsLabel(getString(R.string.icons))
+        composeRule.onNodeWithText(getString(R.string.icons)).assertIsDisplayed()
+        composeRule.showSettingsLabel(getString(R.string.icon_shape))
+        composeRule.onNodeWithText(getString(R.string.icon_shape_rounded_square)).assertIsDisplayed()
     }
 
     @Test
@@ -795,7 +823,8 @@ class SettingsSheetRowsTest {
         setContent()
 
         composeRule.showSettingsLabel(title)
-        composeRule.onNodeWithText(getString(CoreUiR.string.system_default)).assertIsDisplayed()
+        // The Icon shape row also reads "System default", so take the first match: the Font rows compose first.
+        composeRule.onAllNodesWithText(getString(CoreUiR.string.system_default))[0].assertIsDisplayed()
         composeRule.showSettingsLabel(getString(R.string.font_unavailable))
     }
 
@@ -822,7 +851,9 @@ class SettingsSheetRowsTest {
         rotateHome: Boolean? = null,
         smallestScreenWidthDp: Int = 411,
         hasStoppedSuggestions: Boolean = false,
+        iconShape: IconShape = IconShape.SYSTEM_DEFAULT,
         onThemeModeSelected: (ThemeMode) -> Unit = {},
+        onIconShapeSelected: (IconShape) -> Unit = {},
         onTextColorSelected: (TextColor) -> Unit = {},
         onTextSizeChange: (TextSize) -> Unit = {},
         onIconSizeSelected: (IconSize) -> Unit = {},
@@ -849,6 +880,7 @@ class SettingsSheetRowsTest {
                 SettingsAppearanceScreen(
                     iconPacks = setOf(IconPack.SystemIconPack),
                     selectedIconPack = IconPack.SystemIconPack,
+                    iconShape = iconShape,
                     appearance = AppearanceUiState(
                         settings = AppearanceSettings(
                             themeMode = themeMode,
@@ -877,6 +909,7 @@ class SettingsSheetRowsTest {
                     hasStoppedSuggestions = hasStoppedSuggestions,
                     actions = SettingsAppearanceActions(
                         onIconPackSelected = {},
+                        onIconShapeSelected = onIconShapeSelected,
                         onThemeModeSelected = onThemeModeSelected,
                         onTextColorSelected = onTextColorSelected,
                         onTextSizeChange = onTextSizeChange,

@@ -10,6 +10,7 @@ import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
 import core.data.folders.FolderRecord
+import core.data.icons.model.IconShape
 import core.data.launches.LaunchCountRecord
 import core.data.prefs.AppListOrder
 import core.data.prefs.LaunchableCustomization
@@ -441,6 +442,17 @@ val MIGRATION_47_48: Migration = object : Migration(47, 48) {
     }
 }
 
+/** Adds the Icon shape setting, defaulting to the system default so every icon keeps today's look. */
+val MIGRATION_48_49: Migration = object : Migration(48, 49) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.addColumn(
+            table = Settings.TABLE_NAME,
+            column = Settings.COLUMN_ICON_SHAPE,
+            definition = "TEXT NOT NULL DEFAULT '${IconShape.DEFAULT_NAME}'"
+        )
+    }
+}
+
 /** Every migration Rail applies, so [core.data.room.AppDatabase] can open any database Rail shipped. */
 val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_11_12,
@@ -479,7 +491,8 @@ val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_44_45,
     MIGRATION_45_46,
     MIGRATION_46_47,
-    MIGRATION_47_48
+    MIGRATION_47_48,
+    MIGRATION_48_49
 )
 
 /** Adds [column] to [table] with [definition], keeping every other column. */

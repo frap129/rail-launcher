@@ -28,6 +28,7 @@ fun createPreferencesRepositoryMock(
     every { mockPreferencesRepository.resetCustomIcons() } just Runs
     every { mockPreferencesRepository.setHidden(any(), any()) } just Runs
     every { mockPreferencesRepository.setIconPack(any()) } just Runs
+    every { mockPreferencesRepository.setIconShape(any()) } just Runs
     every { mockPreferencesRepository.setHidePrivateSpaceWhenLocked(any()) } just Runs
     every { mockPreferencesRepository.setScrubEdges(any()) } just Runs
     every { mockPreferencesRepository.setRailSide(any()) } just Runs

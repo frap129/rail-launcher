@@ -2,6 +2,7 @@ package core.data.prefs
 
 import core.data.icons.model.CustomIcon
 import core.data.icons.model.IconPack
+import core.data.icons.model.IconShape
 import core.data.launchables.model.Launchable
 import kotlinx.coroutines.flow.Flow
 
@@ -32,6 +33,9 @@ interface IPreferencesRepository {
     /** Removes the stored customizations for [keys]. */
     suspend fun removeLaunchableCustomizations(keys: List<String>)
     fun setIconPack(iconPack: IconPack)
+
+    /** Sets the Icon shape every icon draws in, or the system default to keep each icon's own look. */
+    fun setIconShape(iconShape: IconShape)
 
     /** Sets whether Rail hides a Locked Private Space container. */
     fun setHidePrivateSpaceWhenLocked(hide: Boolean)

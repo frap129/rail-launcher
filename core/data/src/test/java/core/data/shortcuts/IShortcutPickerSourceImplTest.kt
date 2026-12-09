@@ -10,7 +10,9 @@ import core.data.testing.PRIVATE_USER_ID
 import core.data.testing.TEST_SDK
 import core.data.testing.createApp
 import core.data.testing.createLaunchableRepositoryMock
+import core.data.testing.createPreferencesRepositoryMock
 import core.data.testing.createProfileInfo
+import core.data.testing.createProfileSourceMock
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -32,7 +34,9 @@ class IShortcutPickerSourceImplTest {
     private val shortcutSource: IShortcutSource = IShortcutSourceImpl(
         context = context,
         shortcutListener = IShortcutListenerImpl(context = context),
-        homeRoleSource = FakeHomeRoleSource()
+        homeRoleSource = FakeHomeRoleSource(),
+        preferencesRepository = createPreferencesRepositoryMock(),
+        profileSource = createProfileSourceMock()
     )
 
     @Before

@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items as listItems
@@ -44,6 +45,8 @@ import coil3.compose.AsyncImage
 import core.data.icons.model.Icon
 import core.data.icons.model.IconPack
 import core.data.icons.model.IconPackCategory
+import core.data.icons.model.packDrawableIconOrNull
+import core.data.icons.model.packDrawableNameOrNull
 import core.ui.R
 import core.ui.composables.sheetHorizontalPadding
 import core.ui.composables.sheetVerticalPadding
@@ -182,9 +185,7 @@ private fun IconPickerPackSheet(
                 horizontalArrangement = Arrangement.spacedBy(packGridSpacing)
             ) {
                 if (isSearching) {
-                    gridItems(items = state.results, key = { icon -> icon.drawableName }) { icon ->
-                        PickerIcon(icon = icon, contentDescription = describePickerIcon(icon), onClick = { onIcon(icon) })
-                    }
+                    packIconItems(icons = state.results, onIcon = onIcon)
                 } else {
                     categories.forEachIndexed { index, category ->
                         val categoryName: String? = category.name
@@ -200,9 +201,7 @@ private fun IconPickerPackSheet(
                                 )
                             }
                         }
-                        gridItems(items = category.icons, key = { icon -> icon.drawableName }) { icon ->
-                            PickerIcon(icon = icon, contentDescription = describePickerIcon(icon), onClick = { onIcon(icon) })
-                        }
+                        packIconItems(icons = category.icons, onIcon = onIcon)
                     }
                 }
             }
@@ -223,7 +222,7 @@ private fun SuggestedIconsRow(suggestions: List<Icon>, onOriginal: () -> Unit, o
             horizontalArrangement = Arrangement.spacedBy(packGridSpacing)
         ) {
             listItems(items = suggestions) { icon ->
-                val packIcon: Icon.PackDrawableIcon? = icon as? Icon.PackDrawableIcon
+                val packIcon: Icon.PackDrawableIcon? = icon.packDrawableIconOrNull
                 PickerIcon(
                     icon = icon,
                     contentDescription = describePickerIcon(icon),
@@ -279,10 +278,21 @@ private fun PickerRow(icon: Icon, label: String, onClick: () -> Unit) {
     }
 }
 
+/** The grid items for [icons], keyed by drawable name and applying the tapped pack icon. */
+private fun LazyGridScope.packIconItems(icons: List<Icon>, onIcon: (Icon.PackDrawableIcon) -> Unit) {
+    gridItems(items = icons, key = { icon -> icon.packDrawableNameOrNull.orEmpty() }) { icon ->
+        PickerIcon(
+            icon = icon,
+            contentDescription = describePickerIcon(icon),
+            onClick = { icon.packDrawableIconOrNull?.let(onIcon) }
+        )
+    }
+}
+
 /** [icon]'s accessible name, reading a drawable name without underscores and naming the original icon. */
 @Composable
 private fun describePickerIcon(icon: Icon): String =
-    (icon as? Icon.PackDrawableIcon)?.drawableName?.toNormalizedDrawableName() ?: stringResource(R.string.original_icon)
+    icon.packDrawableNameOrNull?.toNormalizedDrawableName() ?: stringResource(R.string.original_icon)
 
 @Composable
 private fun PickerIcon(icon: Icon, contentDescription: String, onClick: () -> Unit) {

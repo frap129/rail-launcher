@@ -1,6 +1,7 @@
 package core.data.folders
 
 import core.data.icons.model.Icon
+import core.data.icons.model.IconShape
 import core.data.launchables.model.LaunchableIcons
 import core.data.prefs.LaunchableCustomization
 import core.data.prefs.toLaunchableNames
@@ -29,7 +30,8 @@ class FolderResolutionTest {
         val actualFolders: List<Folder> = inputRecords.resolveFolders(
             names = inputCustomizations.toLaunchableNames(),
             icons = LaunchableIcons(emptyMap()),
-            iconRepository = createIconRepositoryMock(inputIcon = Icon.FolderIcon(shade = 0))
+            iconRepository = createIconRepositoryMock(inputIcon = Icon.FolderIcon(shade = 0)),
+            iconShape = IconShape.SYSTEM_DEFAULT
         )
 
         assertEquals(listOf(RENAMED_FOLDER_NAME, DEFAULT_FOLDER_NAME), actualFolders.map { folder -> folder.name })

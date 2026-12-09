@@ -11,6 +11,7 @@ import android.graphics.drawable.Drawable
 import android.os.UserHandle
 import androidx.core.content.ContextCompat
 import core.data.icons.model.Icon
+import core.data.icons.model.IconShape
 import core.data.icons.model.toCustomIcon
 import core.data.profiles.IProfileSource
 import core.data.shortcuts.SHORTCUT_RESOLVE_FLAGS
@@ -34,15 +35,17 @@ private class RailIconSource(private val resId: Int) : IconSource {
     override fun loadDrawable(context: Context): Drawable? = ContextCompat.getDrawable(context, resId)
 }
 
+/** An App's launcher activity icon: [rawDrawable] when the Home icon cache already holds it, else the system's. */
 private class ActivityIconSource(
     private val icon: Icon.ActivityIcon,
     private val profile: UserHandle?,
-    private val profileSource: IProfileSource?
+    private val profileSource: IProfileSource?,
+    private val rawDrawable: Drawable?
 ) : IconSource {
     override val identity: String = "activity:${icon.componentName.flattenToString()}"
     override val cacheKey: String = "$identity:${icon.lastUpdateTime}"
 
-    override fun loadDrawable(context: Context): Drawable? = if (profile != null && profileSource != null) {
+    override fun loadDrawable(context: Context): Drawable? = rawDrawable ?: if (profile != null && profileSource != null) {
         profileSource.activityIcon(componentName = icon.componentName, user = profile)
     } else {
         context.packageManager.getActivityIcon(icon.componentName)
@@ -79,24 +82,51 @@ private class PackDrawableIconSource(private val icon: Icon.PackDrawableIcon) : 
     }.getOrNull()
 }
 
-private class ImageIconSource(private val icon: Icon.ImageIcon) : IconSource {
+private class ImageIconSource(private val icon: Icon.ImageIcon, private val iconShape: IconShape) : IconSource {
     override val cacheKey: String = icon.toCustomIcon().format()
 
     override fun loadDrawable(context: Context): Drawable? {
         val file: File = iconImageFile(context = context, fileName = icon.fileName)?.takeIf { candidate -> candidate.isFile } ?: return null
         val bitmap: Bitmap? = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inScaled = false })
-        return bitmap?.let { decoded -> SystemMaskedDrawable(BitmapDrawable(context.resources, decoded)) }
+        return bitmap?.let { decoded -> ShapeMaskedDrawable(BitmapDrawable(context.resources, decoded), iconShape) }
     }
 }
 
-private class FolderIconSource(private val shade: Int) : IconSource {
+private class FolderIconSource(private val shade: Int, private val iconShape: IconShape) : IconSource {
     override val cacheKey: String = "folder:$shade"
 
-    override fun loadDrawable(context: Context): Drawable = FolderIconDrawable(context = context, shade = shade)
+    override fun loadDrawable(context: Context): Drawable = FolderIconDrawable(context = context, shade = shade, iconShape = iconShape)
 }
 
-private class ProfileIconSource(private val icon: Icon, private val profile: UserHandle, profileSource: IProfileSource?) : IconSource {
-    private val source: IconSource = icon.toSource(profileSource = profileSource, profile = profile)
+private class ShapedIconSource(
+    private val icon: Icon,
+    private val shape: IconShape,
+    profileSource: IProfileSource?,
+    profile: UserHandle?,
+    rawDrawable: Drawable?
+) : IconSource {
+    private val source: IconSource =
+        icon.toSource(profileSource = profileSource, profile = profile, iconShape = shape, rawDrawable = rawDrawable)
+    override val cacheKey: String = "${source.cacheKey}:shape:${shape.name}"
+
+    override fun loadDrawable(context: Context): Drawable? {
+        val drawable: Drawable = source.loadDrawable(context) ?: return null
+        // A Folder draws its own tile in the shape and a gallery image already clips to it.
+        return if (icon is Icon.FolderIcon || icon is Icon.ImageIcon) {
+            drawable
+        } else {
+            ShapeMaskedDrawable(icon = drawable, iconShape = shape)
+        }
+    }
+}
+
+private class ProfileIconSource(
+    private val icon: Icon,
+    private val profile: UserHandle,
+    profileSource: IProfileSource?,
+    rawDrawable: Drawable?
+) : IconSource {
+    private val source: IconSource = icon.toSource(profileSource = profileSource, profile = profile, rawDrawable = rawDrawable)
     override val identity: String = "${source.identity}:profile:$profile"
     override val cacheKey: String = "${source.cacheKey}:profile:$profile"
 
@@ -134,17 +164,40 @@ private class ShortcutIconSource(private val packageName: String, private val sh
     }
 }
 
-internal fun Icon.toSource(profileSource: IProfileSource? = null, profile: UserHandle? = null): IconSource = when (this) {
-    is Icon.ActivityIcon -> ActivityIconSource(icon = this, profile = profile, profileSource = profileSource)
+/**
+ * This icon's source. [rawDrawable], when given, is the raw App icon the Home icon cache read for
+ * the Activity icon under any shape and badge, which then draws over it instead of loading it.
+ */
+internal fun Icon.toSource(
+    profileSource: IProfileSource? = null,
+    profile: UserHandle? = null,
+    iconShape: IconShape = IconShape.SYSTEM_DEFAULT,
+    rawDrawable: Drawable? = null
+): IconSource = when (this) {
+    is Icon.ActivityIcon -> ActivityIconSource(icon = this, profile = profile, profileSource = profileSource, rawDrawable = rawDrawable)
+
     is Icon.ApplicationIcon -> ApplicationIconSource(packageName = packageName, profile = profile, profileSource = profileSource)
-    is Icon.FolderIcon -> FolderIconSource(shade)
-    is Icon.ImageIcon -> ImageIconSource(icon = this)
+
+    is Icon.FolderIcon -> FolderIconSource(shade = shade, iconShape = iconShape)
+
+    is Icon.ImageIcon -> ImageIconSource(icon = this, iconShape = iconShape)
+
     is Icon.PackIcon -> PackIconSource(componentName, packPackageName, resId)
+
     is Icon.PackDrawableIcon -> PackDrawableIconSource(icon = this)
-    is Icon.ProfileIcon -> ProfileIconSource(icon = icon, profile = this.profile, profileSource = profileSource)
+
+    is Icon.ProfileIcon -> ProfileIconSource(icon = icon, profile = this.profile, profileSource = profileSource, rawDrawable = rawDrawable)
+
     is Icon.RailIcon -> RailIconSource(resId)
+
+    is Icon.ShapedIcon ->
+        ShapedIconSource(icon = icon, shape = shape, profileSource = profileSource, profile = profile, rawDrawable = rawDrawable)
+
     is Icon.ShortcutIcon -> ShortcutIconSource(packageName = packageName, shortcutId = shortcutId, profile = this.profile)
 }
 
-/** The identity of this icon across App updates: what the Home icon cache keys its stored bitmaps and revalidations on. */
-val Icon.identity: String get() = toSource().identity
+/**
+ * The identity across App updates of the raw icon under this icon's shape: what the Home icon cache
+ * keys its stored icons and revalidations on.
+ */
+val Icon.identity: String get() = unshaped().toSource().identity
