@@ -11,8 +11,8 @@ interface IIconPackSource {
     /** The names among [drawableNames] that [packPackageName] still provides, read in one load of the pack. */
     fun availableDrawableNames(packPackageName: String, drawableNames: Set<String>): Set<String>
 
-    /** The drawable name [resId] resolves to in [packPackageName], or null when the pack no longer provides it. */
-    fun resolveDrawableName(packPackageName: String, resId: Int): String?
+    /** The drawable names [resIds] resolve to in [packPackageName], dropping any the pack no longer provides. */
+    fun resolveDrawableNames(packPackageName: String, resIds: List<Int>): Map<Int, String>
 
     /** The App icons [packPackageName] maps, dropping any names that do not resolve. */
     fun appIcons(packPackageName: String): Set<Icon.PackIcon>

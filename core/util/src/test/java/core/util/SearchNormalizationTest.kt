@@ -38,6 +38,19 @@ class SearchNormalizationTest {
     }
 
     @Test
+    fun `folds and splits words for search in one step`() {
+        // Arrange
+        val inputText: String = "Café Maps!"
+        val expectedWords: List<String> = listOf("cafe", "maps")
+
+        // Act
+        val actualWords: List<String> = inputText.normalizedWordsForSearch()
+
+        // Assert
+        assertEquals(expectedWords, actualWords)
+    }
+
+    @Test
     fun `matches a candidate that contains the folded query`() {
         assertTrue(SearchQuery("CAFÉ").matches(candidate = "Café Maps"))
         assertTrue(SearchQuery("map").matches(candidate = "Google Maps"))

@@ -23,6 +23,12 @@ fun String.normalizedForSearch(): String =
     Normalizer.normalize(this, Normalizer.Form.NFD).replace(COMBINING_MARKS_REGEX, "").lowercase(Locale.ROOT)
 
 /**
+ * This text folded with [normalizedForSearch] and split into words with [wordsForSearch], in
+ * one step, keeping letters and digits in words. Duplicate words are kept.
+ */
+fun String.normalizedWordsForSearch(): List<String> = normalizedForSearch().wordsForSearch()
+
+/**
  * A query folded once with [normalizedForSearch], matching candidate text that contains it. A
  * blank query matches every candidate.
  */
