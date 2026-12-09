@@ -717,6 +717,103 @@ class LauncherRailTest {
     }
 
     @Test
+    fun `reports a double tap from the scrub strip`() {
+        var actualDoubleTapCount: Int = 0
+        setRailContent(scrubEdges = ScrubEdges.BOTH, onRailDoubleTapped = { actualDoubleTapCount++ })
+
+        doubleTapOn(tag = railScrubStripTestTag(side = RailSide.START))
+        composeRule.waitForIdle()
+
+        assertEquals(1, actualDoubleTapCount)
+    }
+
+    @Test
+    fun `does not report a double tap from the scrub strip when Double-tap to sleep is not armed`() {
+        var actualDoubleTapCount: Int = 0
+        val actualRail: RailCallbackRecorder = RailCallbackRecorder()
+        setRecordedRailContent(
+            recorder = actualRail,
+            scrubEdges = ScrubEdges.BOTH,
+            isArmed = false,
+            onRailDoubleTapped = { actualDoubleTapCount++ }
+        )
+
+        doubleTapOn(tag = railScrubStripTestTag(side = RailSide.START))
+        composeRule.waitForIdle()
+
+        assertEquals(0, actualDoubleTapCount)
+        assertEquals(listOf(1, 1), actualRail.previewIndices)
+        assertEquals(listOf(1, 1), actualRail.releaseIndices)
+    }
+
+    @Test
+    fun `does not report a double tap on an edge excluded by Scrub edges`() {
+        var actualDoubleTapCount: Int = 0
+        setRailContent(
+            scrubEdges = ScrubEdges.START,
+            railSide = RailSide.DEFAULT,
+            onRailDoubleTapped = { actualDoubleTapCount++ }
+        )
+
+        composeRule.onNodeWithTag(railScrubStripTestTag(side = RailSide.END)).assertDoesNotExist()
+        doubleTapOn(tag = SCROLL_RAIL_TEST_TAG)
+        composeRule.waitForIdle()
+
+        assertEquals(0, actualDoubleTapCount)
+    }
+
+    @Test
+    fun `does not report a double tap when a scrub strip touch becomes a scrub`() {
+        var actualDoubleTapCount: Int = 0
+        setRailContent(scrubEdges = ScrubEdges.BOTH, onRailDoubleTapped = { actualDoubleTapCount++ })
+
+        val inputStripTag: String = railScrubStripTestTag(side = RailSide.START)
+        tapThenScrubOn(tag = inputStripTag)
+        tapOn(tag = inputStripTag)
+        composeRule.waitForIdle()
+
+        assertEquals(0, actualDoubleTapCount)
+    }
+
+    @Test
+    fun `does not report a double tap while scrubbing a scrub strip`() {
+        var actualDoubleTapCount: Int = 0
+        setRailContent(scrubEdges = ScrubEdges.BOTH, onRailDoubleTapped = { actualDoubleTapCount++ })
+
+        dragScrubStrip(side = RailSide.START)
+
+        assertEquals(0, actualDoubleTapCount)
+    }
+
+    @Test
+    fun `does not pair taps on different scrub strips`() {
+        var actualDoubleTapCount: Int = 0
+        setRailContent(
+            scrubEdges = ScrubEdges.BOTH,
+            showRail = { false },
+            onRailDoubleTapped = { actualDoubleTapCount++ }
+        )
+
+        tapOn(tag = railScrubStripTestTag(side = RailSide.START))
+        tapOn(tag = railScrubStripTestTag(side = RailSide.END))
+        composeRule.waitForIdle()
+
+        assertEquals(0, actualDoubleTapCount)
+    }
+
+    @Test
+    fun `does not pair a Rail tap with a scrub strip tap`() {
+        var actualDoubleTapCount: Int = 0
+        setRailContent(scrubEdges = ScrubEdges.BOTH, onRailDoubleTapped = { actualDoubleTapCount++ })
+
+        tapOn(tag = SCROLL_RAIL_TEST_TAG)
+        tapOn(tag = railScrubStripTestTag(side = RailSide.START))
+        composeRule.waitForIdle()
+
+        assertEquals(0, actualDoubleTapCount)
+    }
+
+    @Test
     fun `does not report a double tap when the second touch slides onto the next mark`() {
         var actualDoubleTapCount: Int = 0
         val actualRail: RailCallbackRecorder = RailCallbackRecorder()

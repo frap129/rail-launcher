@@ -138,7 +138,7 @@ class RailScrubState internal constructor(
         pointer: Offset,
         isPressed: Boolean,
         nowMillis: Long,
-        tapTracker: RailTapTracker?
+        tapTracker: RailTapTracker
     ) {
         // A mouse hovering the Rail sends moves with no button pressed; only a press scrubs.
         if (eventType == PointerEventType.Move && !isPressed) {
@@ -157,19 +157,22 @@ class RailScrubState internal constructor(
             PointerEventType.Press -> startScrub(
                 pointer = pointer,
                 markIndex = markIndex,
-                isDoubleTapCandidate = tapTracker
-                    ?.pressCanCompleteDoubleTap(markIndex = markIndex, position = pointer, nowMillis = nowMillis) == true
+                isDoubleTapCandidate = tapTracker.pressCanCompleteDoubleTap(
+                    markIndex = markIndex,
+                    position = pointer,
+                    nowMillis = nowMillis
+                )
             )
 
             PointerEventType.Move -> moveScrub(
                 pointer = pointer,
                 markIndex = markIndex,
-                isHeldPreviewDue = tapTracker?.moveCancelsDoubleTap(markIndex = markIndex, position = pointer) == true
+                isHeldPreviewDue = tapTracker.moveCancelsDoubleTap(markIndex = markIndex, position = pointer)
             )
 
             PointerEventType.Unknown, PointerEventType.Release -> endScrub(
                 markIndex = markIndex,
-                isDoubleTap = tapTracker?.releaseCompletesDoubleTap(markIndex = markIndex, nowMillis = nowMillis) == true
+                isDoubleTap = tapTracker.releaseCompletesDoubleTap(markIndex = markIndex, nowMillis = nowMillis)
             )
 
             else -> Unit
@@ -295,7 +298,7 @@ fun Modifier.railScrubStripInput(state: RailScrubState, railSide: RailSide): Mod
     val isRtl: Boolean = LocalLayoutDirection.current == LayoutDirection.Rtl
     val isRailOnLeft: Boolean = railSide.isOnLeft(isRtl = isRtl)
     return pointerInput(state, isRailOnLeft) {
-        collectRailPointers(state = state) { position, nodeWidthPx ->
+        collectRailPointers(state = state, tapTracker = railTapTracker(state = state)) { position, nodeWidthPx ->
             Offset(
                 x = if (isRailOnLeft) nodeWidthPx - position.x else railWidth.toPx() - position.x,
                 y = position.y
@@ -314,7 +317,7 @@ private fun PointerInputScope.railTapTracker(state: RailScrubState): RailTapTrac
 
 private suspend fun PointerInputScope.collectRailPointers(
     state: RailScrubState,
-    tapTracker: RailTapTracker? = null,
+    tapTracker: RailTapTracker,
     mapPointer: (position: Offset, nodeWidthPx: Float) -> Offset
 ) {
     if (!state.isEnabled) {

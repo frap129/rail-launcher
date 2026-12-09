@@ -642,7 +642,7 @@ Double-tap to sleep's state of being able to lock: its setting is on, Rail's scr
 _Avoid_: Enabled (when meaning Armed), active
 
 **Rail tap**:
-A touch on the drawn Rail that presses and releases on the same mark without becoming a scrub or being held for the system's long-press timeout. Two Rail taps that land on the same mark within the system's double-tap timeout are a double tap, which locks the screen only while Double-tap to sleep is Armed; a touch that becomes a scrub never completes one, and the Rail scrub strip never pairs taps.
+A touch on the drawn Rail or a Rail scrub strip that presses and releases on the same mark without becoming a scrub or being held for the system's long-press timeout. Two Rail taps on the drawn Rail, or two on the same Rail scrub strip, that land on the same mark within the system's double-tap timeout are a double tap, which locks the screen only while Double-tap to sleep is Armed; a touch that becomes a scrub never completes one, and the drawn Rail and each Rail scrub strip pair only their own taps.
 _Avoid_: Click, press, single tap
 
 **Screen-lock service**:
