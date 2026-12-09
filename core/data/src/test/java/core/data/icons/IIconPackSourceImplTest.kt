@@ -166,12 +166,32 @@ class IIconPackSourceImplTest {
     }
 
     @Test
-    fun `reports whether a pack still provides a drawable`() {
+    fun `reads which drawables a pack still provides in one resources load`() {
         every { mockResources.getIdentifier("calendar", "drawable", TEST_ICON_PACK_PACKAGE) } returns DRAWABLE_RES_ID
+        every { mockResources.getIdentifier("mail", "drawable", TEST_ICON_PACK_PACKAGE) } returns DRAWABLE_RES_ID
         every { mockResources.getIdentifier("missing", "drawable", TEST_ICON_PACK_PACKAGE) } returns 0
 
-        assertEquals(true, source.hasDrawable(TEST_ICON_PACK_PACKAGE, "calendar"))
-        assertEquals(false, source.hasDrawable(TEST_ICON_PACK_PACKAGE, "missing"))
+        val actualNames: Set<String> = source.availableDrawableNames(
+            packPackageName = TEST_ICON_PACK_PACKAGE,
+            drawableNames = setOf("calendar", "mail", "missing")
+        )
+
+        assertEquals(setOf("calendar", "mail"), actualNames)
+        verify(exactly = 1) { mockPackageManager.getResourcesForApplication(TEST_ICON_PACK_PACKAGE) }
+    }
+
+    @Test
+    fun `reads no available drawables for a missing pack`() {
+        every {
+            mockPackageManager.getResourcesForApplication(MISSING_ICON_PACK_PACKAGE)
+        } throws PackageManager.NameNotFoundException()
+
+        val actualNames: Set<String> = source.availableDrawableNames(
+            packPackageName = MISSING_ICON_PACK_PACKAGE,
+            drawableNames = setOf("calendar")
+        )
+
+        assertEquals(emptySet<String>(), actualNames)
     }
 
     @Test

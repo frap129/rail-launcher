@@ -162,20 +162,21 @@ class IIconRepositoryImpl(
         }.toMap()
     }
 
-    override suspend fun getCustomIcon(customIcon: CustomIcon, profile: ProfileInfo?): Icon? = withContext(dispatcher) {
-        val isAvailable: Boolean = when (customIcon) {
-            is CustomIcon.Image -> imageStore.hasImage(fileName = customIcon.fileName)
-
-            is CustomIcon.PackDrawable -> iconPackSource.hasDrawable(
-                packPackageName = customIcon.packPackageName,
-                drawableName = customIcon.drawableName
-            )
-        }
-        if (!isAvailable) {
-            return@withContext null
-        }
-        val icon: Icon = customIcon.toIcon()
-        if (profile == null) icon else icon.badgedFor(profile = profile)
+    override suspend fun getAvailableCustomIcons(customIcons: Set<CustomIcon>): Set<CustomIcon> = withContext(dispatcher) {
+        val availablePackIcons: List<CustomIcon> = customIcons
+            .filterIsInstance<CustomIcon.PackDrawable>()
+            .groupBy(CustomIcon.PackDrawable::packPackageName)
+            .flatMap { (packPackageName, packIcons) ->
+                val availableNames: Set<String> = iconPackSource.availableDrawableNames(
+                    packPackageName = packPackageName,
+                    drawableNames = packIcons.mapTo(mutableSetOf(), CustomIcon.PackDrawable::drawableName)
+                )
+                packIcons.filter { packIcon -> packIcon.drawableName in availableNames }
+            }
+        val availableImages: List<CustomIcon> = customIcons
+            .filterIsInstance<CustomIcon.Image>()
+            .filter { image -> imageStore.hasImage(fileName = image.fileName) }
+        (availablePackIcons + availableImages).toSet()
     }
 
     override suspend fun getPackCategories(packPackageName: String): List<IconPackCategory> = withContext(dispatcher) {

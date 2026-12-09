@@ -7,6 +7,7 @@ import core.data.cleanup.favoriteCleanupRow
 import core.data.cleanup.standaloneShortcutCleanupRow
 import core.data.favorites.FavoriteRecord
 import core.data.icons.model.CustomIcon
+import core.data.icons.model.SYSTEM_ICON_PACK_KEY
 import core.data.launchables.ILaunchableRepository
 import core.data.launchables.LaunchableState
 import core.data.popups.IPopupRepository
@@ -370,8 +371,9 @@ class IStandaloneShortcutRepositoryImplTest : InMemoryDatabaseTest() {
     fun `removing a customized Standalone shortcut deletes its customizations`() = databaseTest {
         database.getStandaloneShortcutDao().insert(StandaloneShortcutRecord(key = inputKey.format(), addedAt = 1L))
         database.getLaunchableCustomizationDao().setName(key = inputKey.format(), name = "Renamed shortcut")
-        database.getLaunchableCustomizationDao().setIcon(
+        seedPackCustomIcon(
             key = inputKey.format(),
+            iconPack = SYSTEM_ICON_PACK_KEY,
             icon = CustomIcon.PackDrawable(packPackageName = TEST_ICON_PACK_PACKAGE, drawableName = TEST_CUSTOM_ICON_DRAWABLE_NAME)
         )
         val repositories: StandaloneShortcutRepositories = createRepositories(
@@ -383,6 +385,7 @@ class IStandaloneShortcutRepositoryImplTest : InMemoryDatabaseTest() {
         finishPendingWork()
 
         assertTrue(customizations().isEmpty())
+        assertTrue(database.getLaunchablePackCustomIconDao().getAll().isEmpty())
         assertTrue(repositories.standaloneShortcuts.add(inputKey) { true })
         finishPendingWork()
         assertTrue(customizations().isEmpty())
