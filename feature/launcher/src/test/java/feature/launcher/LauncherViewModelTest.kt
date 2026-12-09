@@ -157,6 +157,7 @@ import core.ui.notifications.NotificationPreviews
 import core.ui.notifications.NotificationReply
 import core.ui.search.SearchOptions
 import core.ui.testing.createFavorite
+import core.ui.widgets.WidgetAreaLayout
 import core.ui.widgets.WidgetEvent
 import core.util.MILLIS_PER_MINUTE
 import core.util.WHILE_SUBSCRIBED_TIMEOUT_MS
@@ -212,6 +213,9 @@ import org.robolectric.annotation.Config
 
 private const val START_OFFSET_PX: Int = 200
 private const val END_OFFSET_PX: Int = 800
+private const val EMPTY_AREA_EDGE_INSET_PX: Float = 24f
+private const val EMPTY_WIDGET_AREA_TAP_FRACTION: Float = 0.1f
+private const val CAPPED_HOME_FRACTION: Float = 0.5f
 private const val RENAMED_NAME: String = "Renamed Launchable"
 private const val FAVORITE_FOLDER_ID: Long = 42L
 private const val LAUNCH_RECORD_DELAY_MS: Long = 50L
@@ -610,8 +614,41 @@ class LauncherViewModelTest {
     }
 
     @Test
+    fun `does not lock the screen on a Rail double tap when Double-tap to sleep is off`() = runTest {
+        val actualLockRequests: Int = countDoubleTapLockRequests(
+            tag = SCROLL_RAIL_TEST_TAG,
+            settings = Settings(doubleTapToSleep = false)
+        )
+
+        assertEquals(0, actualLockRequests)
+    }
+
+    @Test
+    fun `does not lock the screen on a Rail double tap when the screen-lock service is disabled`() = runTest {
+        val actualLockRequests: Int = countDoubleTapLockRequests(
+            tag = SCROLL_RAIL_TEST_TAG,
+            mockLockScreenSource = FakeLockScreenSource(isServiceEnabled = false)
+        )
+
+        assertEquals(0, actualLockRequests)
+    }
+
+    @Test
+    fun `does not lock the screen on two quick taps on different marks`() = runTest {
+        val actualLockRequests: Int = countDoubleTapLockRequests(
+            tag = SCROLL_RAIL_TEST_TAG,
+            doubleTap = {
+                tapAtHeightFraction(fraction = 0.1f)
+                tapAtHeightFraction(fraction = 0.6f)
+            }
+        )
+
+        assertEquals(0, actualLockRequests)
+    }
+
+    @Test
     fun `locks the screen on a Rail double tap with Double-tap to sleep on`() = runTest {
-        val actualLockRequests: Int = countDoubleTapLockRequests()
+        val actualLockRequests: Int = countDoubleTapLockRequests(tag = SCROLL_RAIL_TEST_TAG)
 
         assertEquals(1, actualLockRequests)
     }
@@ -624,31 +661,73 @@ class LauncherViewModelTest {
     }
 
     @Test
-    fun `does not lock the screen on a Rail double tap when Double-tap to sleep is off`() = runTest {
-        val actualLockRequests: Int = countDoubleTapLockRequests(settings = Settings(doubleTapToSleep = false))
+    fun `locks the screen on a Home empty-area double tap with Double-tap to sleep on`() = runTest {
+        val actualLockRequests: Int = countDoubleTapLockRequests(tag = LAUNCHER_HOME_TEST_TAG)
 
-        assertEquals(0, actualLockRequests)
+        assertEquals(1, actualLockRequests)
     }
 
     @Test
-    fun `does not lock the screen on a Rail double tap when the screen-lock service is disabled`() = runTest {
+    fun `locks the screen on a Capped Home empty-area double tap with Double-tap to sleep on`() = runTest {
         val actualLockRequests: Int = countDoubleTapLockRequests(
-            mockLockScreenSource = FakeLockScreenSource(isServiceEnabled = false)
+            tag = LAUNCHER_HOME_TEST_TAG,
+            widgetAreaLayout = WidgetAreaLayout.Capped(fraction = CAPPED_HOME_FRACTION)
         )
 
-        assertEquals(0, actualLockRequests)
+        assertEquals(1, actualLockRequests)
     }
 
     @Test
-    fun `does not lock the screen on two quick taps on different marks`() = runTest {
+    fun `locks the screen on a Home empty-area double tap while editing Favorites`() = runTest {
         val actualLockRequests: Int = countDoubleTapLockRequests(
-            doubleTap = {
-                tapAtHeightFraction(fraction = 0.1f)
-                tapAtHeightFraction(fraction = 0.6f)
-            }
+            tag = LAUNCHER_HOME_TEST_TAG,
+            inputHomeEditState = HomeEditState().apply { tryEnter(HomeEditMode.Favorites) }
         )
 
-        assertEquals(0, actualLockRequests)
+        assertEquals(1, actualLockRequests)
+    }
+
+    @Test
+    fun `locks the screen on an empty Widget Area double tap with Double-tap to sleep on`() = runTest {
+        val actualLockRequests: Int = countDoubleTapLockRequests(
+            tag = LAUNCHER_HOME_TEST_TAG,
+            doubleTap = { doubleClick(position = Offset(x = center.x, y = height * EMPTY_WIDGET_AREA_TAP_FRACTION)) }
+        )
+
+        assertEquals(1, actualLockRequests)
+    }
+
+    @Test
+    fun `locks the screen on an empty Widget Area double tap while editing Favorites`() = runTest {
+        val actualLockRequests: Int = countDoubleTapLockRequests(
+            tag = LAUNCHER_HOME_TEST_TAG,
+            doubleTap = { doubleClick(position = Offset(x = center.x, y = height * EMPTY_WIDGET_AREA_TAP_FRACTION)) },
+            inputHomeEditState = HomeEditState().apply { tryEnter(HomeEditMode.Favorites) }
+        )
+
+        assertEquals(1, actualLockRequests)
+    }
+
+    @Test
+    fun `locks the screen on an App List empty-area double tap with Double-tap to sleep on`() = runTest {
+        val actualLockRequests: Int = countDoubleTapLockRequests(
+            tag = APP_LIST_TEST_TAG,
+            prepareLauncher = { viewModel -> viewModel.toggleAppList() },
+            doubleTap = { doubleClick(position = Offset(x = center.x, y = EMPTY_AREA_EDGE_INSET_PX)) }
+        )
+
+        assertEquals(1, actualLockRequests)
+    }
+
+    @Test
+    fun `locks the screen on a Search empty-area double tap with Double-tap to sleep on`() = runTest {
+        val actualLockRequests: Int = countDoubleTapLockRequests(
+            tag = SEARCH_RESULTS_TEST_TAG,
+            prepareLauncher = { viewModel -> viewModel.openSearch() },
+            doubleTap = { doubleClick(position = Offset(x = center.x, y = height - EMPTY_AREA_EDGE_INSET_PX)) }
+        )
+
+        assertEquals(1, actualLockRequests)
     }
 
     @Test
@@ -6400,22 +6479,30 @@ class LauncherViewModelTest {
         return mockLockScreenSource.lockRequestCount
     }
 
-    /** The lock requests a double tap on the Rail with [tag] sends with [settings] and [mockLockScreenSource]. */
+    /** The lock requests a double tap on the launcher surface with [tag] sends while Double-tap to sleep is on. */
     private fun TestScope.countDoubleTapLockRequests(
-        tag: String = SCROLL_RAIL_TEST_TAG,
+        tag: String,
+        prepareLauncher: (LauncherViewModel) -> Unit = {},
         doubleTap: TouchInjectionScope.() -> Unit = { doubleClick() },
+        widgetAreaLayout: WidgetAreaLayout = WidgetAreaLayout.Uncapped,
+        inputHomeEditState: HomeEditState = HomeEditState(),
         settings: Settings = Settings(doubleTapToSleep = true),
         mockLockScreenSource: FakeLockScreenSource = FakeLockScreenSource(isServiceEnabled = true)
     ): Int {
         val viewModel: LauncherViewModel = createViewModelWithSettings(
             settings = settings,
+            inputHomeEditState = inputHomeEditState,
             mockLockScreenSource = mockLockScreenSource
         )
+        prepareLauncher(viewModel)
+        runCurrent()
         composeRule.setLauncherContent(
             viewModel = viewModel,
             showRail = true,
+            widgetAreaLayout = widgetAreaLayout,
             isArmed = viewModel.doubleTapToSleepState.value.isArmed,
-            scrubEdges = settings.scrubEdges
+            scrubEdges = settings.scrubEdges,
+            homeEditMode = viewModel.homeEditMode.value
         )
         composeRule.onNodeWithTag(tag).performTouchInput(doubleTap)
         composeRule.waitForIdle()

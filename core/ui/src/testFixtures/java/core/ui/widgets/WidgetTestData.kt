@@ -5,6 +5,7 @@ import core.data.testing.TEST_APP_WIDGET_ID
 import core.data.testing.WIDGET_LABEL
 import core.data.testing.WIDGET_PROVIDER_PACKAGE
 import core.data.widgets.WidgetAvailability
+import core.ui.gestures.EmptyAreaActions
 
 /** An App Widget model with the defaults shared by Widget Area and Pop-up tests. */
 fun createAppWidgetModel(
@@ -35,7 +36,7 @@ fun widgetAreaActions(): WidgetAreaActions = WidgetAreaActions(
     onAppWidgetUnpause = {},
     onAppWidgetBind = {},
     onPageSettled = { _, _ -> },
-    onEmptyAreaLongPress = {},
+    emptyAreaActions = EmptyAreaActions(onDoubleTap = {}),
     onFinishResize = {},
     onDragResize = {},
     onResetResize = {},

@@ -10,7 +10,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import core.data.launchables.model.Launchable
@@ -30,6 +34,7 @@ import core.ui.composables.LauncherItemActions
 import core.ui.composables.rowTestBackgroundColor
 import core.ui.composables.scrollrail.RailBounds
 import core.ui.composables.setLauncherRowTestContent
+import core.ui.gestures.EmptyAreaActions
 import core.ui.layout.HomeEditMode
 import core.ui.notifications.NotificationPreviews
 import core.ui.popups.PopupAnchor
@@ -52,6 +57,10 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import org.junit.Assert.assertEquals
+
+/** The empty-area actions a launcher-content test composes without counting double taps. */
+internal val defaultEmptyAreaActions: EmptyAreaActions = EmptyAreaActions(onDoubleTap = {})
 
 /** Composes [content] with the Appearance AppTheme provides, for launcher content tests. */
 @Composable
@@ -80,10 +89,15 @@ fun ComposeContentTestRule.setLauncherContent(
     homeEditMode: HomeEditMode = HomeEditMode.None,
     showRail: Boolean = false,
     wallpaperScrimAlpha: Float = 0f,
+    widgetAreaLayout: WidgetAreaLayout = WidgetAreaLayout.Uncapped,
     isArmed: Boolean = true,
     scrubEdges: ScrubEdges = ScrubEdges.BOTH
 ) {
-    val mockWidgetAreaViewModel: WidgetAreaViewModel = createWidgetAreaViewModelMock()
+    val mockWidgetAreaViewModel: WidgetAreaViewModel = createWidgetAreaViewModelMock(
+        createTestWidgetAreaUi(
+            state = WidgetAreaState(isLoaded = true, layout = widgetAreaLayout, listState = LazyListState())
+        )
+    )
     val mockHomeIconsDrawn: IHomeIconsDrawn = mockk(relaxed = true)
     setContent {
         ProvideLauncherTestAppearance(wallpaperScrimAlpha = wallpaperScrimAlpha) {
@@ -109,7 +123,8 @@ fun ComposeContentTestRule.setLauncherContent(
                     homeIconsDrawn = mockHomeIconsDrawn,
                     isResizing = isResizing,
                     isEditingWidgets = isEditingWidgets,
-                    homeEditMode = homeEditMode
+                    homeEditMode = homeEditMode,
+                    isDoubleTapToSleepArmed = isArmed
                 )
                 if (showRail) {
                     val railItems: List<GroupMark> by viewModel.railItems.collectAsState()
@@ -152,6 +167,7 @@ fun ComposeContentTestRule.setLauncherAppListContent(
     appList: List<LaunchableGroup.Listed> = createTestAppList(),
     lazyListState: LazyListState = LazyListState(),
     folderSummaryLines: Map<String, String> = emptyMap(),
+    emptyAreaActions: EmptyAreaActions = defaultEmptyAreaActions,
     notifications: NotificationPreviews = NotificationPreviews()
 ) {
     setLauncherRowTestContent { modifier ->
@@ -163,6 +179,7 @@ fun ComposeContentTestRule.setLauncherAppListContent(
             rowState = createAppListRowState(),
             itemActions = itemActions,
             folderSummaryLines = folderSummaryLines,
+            emptyAreaActions = emptyAreaActions,
             notifications = notifications
         )
     }
@@ -181,6 +198,7 @@ fun ComposeContentTestRule.setHomeFavoriteRows(
     sentNotifications: Set<NotificationIdentity> = emptySet(),
     nowMillis: Long = 0L,
     onFavoriteMoved: (fromIndex: Int, toIndex: Int) -> Unit = { _, _ -> },
+    emptyAreaActions: EmptyAreaActions = defaultEmptyAreaActions,
     lazyListState: LazyListState = LazyListState()
 ) {
     val home: LauncherUiState.Home = createHomeState(
@@ -200,7 +218,8 @@ fun ComposeContentTestRule.setHomeFavoriteRows(
             isPopupSwipeEnabled = isPopupSwipeEnabled,
             isResizing = isResizing,
             isEditingWidgets = isEditingWidgets,
-            onFavoriteMoved = onFavoriteMoved
+            onFavoriteMoved = onFavoriteMoved,
+            emptyAreaActions = emptyAreaActions
         )
     }
 }
@@ -314,17 +333,19 @@ fun LauncherHomeTestContent(
     isRowFocusEnabled: Boolean = true,
     onFavoriteIconSettled: (Launchable) -> Unit = {},
     onFavoriteMoved: (fromIndex: Int, toIndex: Int) -> Unit = { _, _ -> },
+    emptyAreaActions: EmptyAreaActions = defaultEmptyAreaActions,
     defaultLauncherPromptActions: DefaultLauncherPromptActions = createDefaultLauncherPromptActions(),
     layout: WidgetAreaLayout = WidgetAreaLayout.Uncapped,
     widgetAreaState: WidgetAreaState = WidgetAreaState(isLoaded = true, layout = layout, listState = LazyListState()),
+    widgetAreaActions: WidgetAreaActions = widgetAreaActions(),
     scrollToPlaceId: Long? = null,
     onScrolledToPlace: () -> Unit = {}
 ) {
-    val widgetArea: WidgetAreaUi = remember(layout, widgetAreaState, scrollToPlaceId, onScrolledToPlace) {
+    val widgetArea: WidgetAreaUi = remember(layout, widgetAreaState, widgetAreaActions, scrollToPlaceId, onScrolledToPlace) {
         createTestWidgetAreaUi(
             state = widgetAreaState,
             scrollToPlaceId = scrollToPlaceId,
-            actions = widgetAreaActions().copy(onScrolledToPlace = onScrolledToPlace)
+            actions = widgetAreaActions.copy(onScrolledToPlace = onScrolledToPlace)
         )
     }
     ProvideLauncherTestAppearance {
@@ -337,7 +358,7 @@ fun LauncherHomeTestContent(
             defaultLauncherPromptActions = defaultLauncherPromptActions,
             onFavoriteIconSettled = onFavoriteIconSettled,
             onFavoriteMoved = onFavoriteMoved,
-            onEmptyAreaLongPress = {},
+            emptyAreaActions = emptyAreaActions,
             onSwipeUp = {},
             isSwipeUpEnabled = false,
             onSwipeDown = {},
@@ -364,6 +385,7 @@ fun LauncherAppListTestContent(
     railSide: RailSide = RailSide.END,
     showRail: Boolean = true,
     folderSummaryLines: Map<String, String> = emptyMap(),
+    emptyAreaActions: EmptyAreaActions = defaultEmptyAreaActions,
     notifications: NotificationPreviews = NotificationPreviews()
 ) {
     ProvideLauncherTestAppearance {
@@ -379,7 +401,29 @@ fun LauncherAppListTestContent(
             bottomOffset = 0.dp,
             railSide = railSide,
             showRail = showRail,
+            emptyAreaActions = emptyAreaActions,
             notifications = notifications
         )
     }
+}
+
+/** Counts the taps a row runs and the empty-area double taps that leak past it. */
+class RowGestureRecorder {
+    var tapCount: Int = 0
+        private set
+    var emptyAreaDoubleTapCount: Int = 0
+        private set
+    val emptyAreaActions: EmptyAreaActions = EmptyAreaActions(onDoubleTap = { emptyAreaDoubleTapCount++ })
+
+    fun recordTap() {
+        tapCount++
+    }
+}
+
+/** Asserts [row] runs a single tap but a double tap on it never reaches the empty area. */
+fun ComposeContentTestRule.assertRowTakesDoubleTap(row: () -> SemanticsNodeInteraction, recorder: RowGestureRecorder) {
+    row().performTouchInput { click() }
+    runOnIdle { assertEquals(1, recorder.tapCount) }
+    row().performTouchInput { doubleClick() }
+    runOnIdle { assertEquals(0, recorder.emptyAreaDoubleTapCount) }
 }

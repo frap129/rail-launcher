@@ -66,6 +66,7 @@ import core.data.prefs.RailSide
 import core.data.widgets.WidgetWidth
 import core.ui.R as CoreUiR
 import core.ui.composables.focusIndicator
+import core.ui.gestures.claimsEmptyAreaTouches
 
 private val mediaArtworkSize: Dp = 80.dp
 private val mediaArtworkShape: RoundedCornerShape = RoundedCornerShape(2.dp)
@@ -122,7 +123,11 @@ fun MediaPlayerSlot(ui: WidgetAreaUi, topSpacing: Dp, bottomSpacing: Dp, railSid
     ) {
         val shown: MediaPlayerUiState.Visible? = mediaPlayer as? MediaPlayerUiState.Visible ?: retained
         if (shown != null) {
-            Column(modifier = Modifier.insetWidgetWidth(railSide = railSide, widthMode = mediaPlayerWidthMode)) {
+            Column(
+                modifier = Modifier
+                    .insetWidgetWidth(railSide = railSide, widthMode = mediaPlayerWidthMode)
+                    .claimsEmptyAreaTouches()
+            ) {
                 Spacer(modifier = Modifier.height(topSpacing))
                 MediaPlayer(
                     state = shown,

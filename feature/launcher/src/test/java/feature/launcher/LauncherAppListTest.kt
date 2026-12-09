@@ -7,11 +7,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import core.data.launchables.model.LaunchableGroup
@@ -132,6 +136,33 @@ class LauncherAppListTest {
         }
 
         composeRule.onNodeWithText(expectedTitle, useUnmergedTree = true).assert(isHeading())
+    }
+
+    @Test
+    fun `an App List row takes a double tap instead of the empty area`() {
+        val actualRecorder: RowGestureRecorder = RowGestureRecorder()
+        composeRule.setLauncherAppListContent(
+            itemActions = createLauncherItemActions().copy(onItemTap = { _, _ -> actualRecorder.recordTap() }),
+            emptyAreaActions = actualRecorder.emptyAreaActions
+        )
+
+        composeRule.assertRowTakesDoubleTap(
+            row = { composeRule.onAllNodesWithText("Alpha").onFirst() },
+            recorder = actualRecorder
+        )
+    }
+
+    @Test
+    fun `ignores a double tap on the App List empty area while the empty-area double tap is disabled`() {
+        val actualRecorder: RowGestureRecorder = RowGestureRecorder()
+        composeRule.setLauncherAppListContent(
+            itemActions = createLauncherItemActions(),
+            emptyAreaActions = actualRecorder.emptyAreaActions.copy(isDoubleTapArmed = false)
+        )
+
+        composeRule.onNodeWithTag(APP_LIST_TEST_TAG).performTouchInput { doubleClick() }
+
+        assertEquals(0, actualRecorder.emptyAreaDoubleTapCount)
     }
 
     private fun groupOf(label: String, name: String): LaunchableGroup.InitialGroup =

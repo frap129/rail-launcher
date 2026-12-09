@@ -77,7 +77,8 @@ class PopupRowAnchorTest : PopupSessionTestBase() {
                     topOffset = 0.dp,
                     bottomOffset = 0.dp,
                     railSide = inputItemActions.railSide,
-                    showRail = true
+                    showRail = true,
+                    emptyAreaActions = defaultEmptyAreaActions
                 )
             }
         }

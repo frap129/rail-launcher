@@ -9,6 +9,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import core.data.launchables.model.Launchable
+import core.ui.gestures.EmptyAreaActions
 import core.ui.util.performLongPressHaptic
 import core.ui.widgets.MediaPlayerUiState
 import core.ui.widgets.ResizeState
@@ -24,6 +25,7 @@ fun rememberWidgetAreaUi(
     viewModel: WidgetAreaViewModel,
     onLaunch: (Launchable) -> Unit,
     onOpenAgenda: () -> Unit,
+    emptyAreaActions: EmptyAreaActions,
     menuEnabled: Boolean = true
 ): WidgetAreaUi {
     val state: WidgetAreaState by viewModel.widgetAreaState.collectAsState()
@@ -33,7 +35,7 @@ fun rememberWidgetAreaUi(
     val scrollToPlaceId: Long? by viewModel.scrollToPlaceId.collectAsState()
     val context: Context = LocalContext.current
     val hapticFeedback: HapticFeedback = LocalHapticFeedback.current
-    val actions: WidgetAreaActions = remember(viewModel, onLaunch, onOpenAgenda, menuEnabled, context, hapticFeedback) {
+    val actions: WidgetAreaActions = remember(viewModel, onLaunch, onOpenAgenda, emptyAreaActions, menuEnabled, context, hapticFeedback) {
         WidgetAreaActions(
             menuEnabled = menuEnabled,
             onHomeHeight = viewModel::setHomeHeight,
@@ -55,11 +57,7 @@ fun rememberWidgetAreaUi(
             onAppWidgetUnpause = viewModel::unpauseWorkProfile,
             onAppWidgetBind = viewModel::bindRestoredWidget,
             onPageSettled = viewModel::onPageSettled,
-            onEmptyAreaLongPress = {
-                hapticFeedback.performLongPressHaptic(menuEnabled = menuEnabled) {
-                    viewModel.openEmptyAreaMenu()
-                }
-            },
+            emptyAreaActions = emptyAreaActions,
             onFinishResize = viewModel::finishResize,
             onDragResize = viewModel::dragResize,
             onResetResize = viewModel::resetResize,

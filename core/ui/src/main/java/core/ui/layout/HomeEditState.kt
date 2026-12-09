@@ -17,6 +17,9 @@ sealed interface HomeEditMode {
     data object MovingWidgetArea : HomeEditMode
 }
 
+/** Whether the Rail takes touches in this edit mode; the empty-area double tap follows the same rule. */
+fun HomeEditMode.allowsRailTouches(): Boolean = this == HomeEditMode.None || this == HomeEditMode.Favorites
+
 /** Holds the one active Home edit mode. */
 class HomeEditState {
     private val currentMode: MutableStateFlow<HomeEditMode> = MutableStateFlow(HomeEditMode.None)

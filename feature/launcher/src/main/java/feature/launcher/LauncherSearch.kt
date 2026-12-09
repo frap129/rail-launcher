@@ -37,6 +37,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.hideFromAccessibility
@@ -67,6 +68,8 @@ import core.ui.composables.RequestFocusedWindow
 import core.ui.composables.RequestKeyboardFocus
 import core.ui.composables.toTextFieldValueAtEnd
 import core.ui.composables.tracksTextFieldFocus
+import core.ui.gestures.EmptyAreaActions
+import core.ui.gestures.emptyAreaGestures
 import core.ui.layout.compactIconSize
 import core.ui.layout.homeRailContentPaddingValues
 import core.ui.popups.PopupAnchor
@@ -82,6 +85,9 @@ private val searchFieldPadding: Dp = 16.dp
 private val searchFieldVerticalPadding: Dp = 8.dp
 private val topResultPadding: Dp = 16.dp
 private val resultsBottomPadding: Dp = 16.dp
+
+/** The test tag on the Search results list. */
+internal const val SEARCH_RESULTS_TEST_TAG: String = "launcherSearchResults"
 
 private class SearchAnchors {
     val byKey: MutableMap<String, PopupAnchor> = mutableMapOf()
@@ -107,7 +113,8 @@ internal fun LauncherSearch(
     onSearchGo: (String) -> SearchResult?,
     onCopyCalculatorRow: (String) -> Unit,
     onOpenSearchRow: (SearchResult.ExternalRow) -> Unit,
-    onContactRowAction: (SearchResult.ContactRow, ContactRowAction) -> Unit
+    onContactRowAction: (SearchResult.ContactRow, ContactRowAction) -> Unit,
+    emptyAreaActions: EmptyAreaActions
 ) {
     val focusRequester: FocusRequester = remember { FocusRequester() }
     // The field owns the query while typing, so each Typed character shows and reaches the
@@ -278,7 +285,8 @@ internal fun LauncherSearch(
             resultMenuSuggestion = if (search.isShowingSuggestions) MenuSuggestion.Search else MenuSuggestion.None,
             isBottomAnchored = search.isBottomAnchored,
             onResultTap = onResultTap,
-            onContactRowAction = onContactRowAction
+            onContactRowAction = onContactRowAction,
+            emptyAreaActions = emptyAreaActions
         )
     }
     if (isShowingOptions) {
@@ -302,7 +310,8 @@ private fun LauncherSearchResults(
     resultMenuSuggestion: MenuSuggestion,
     isBottomAnchored: Boolean,
     onResultTap: (SearchResult) -> Unit,
-    onContactRowAction: (SearchResult.ContactRow, ContactRowAction) -> Unit
+    onContactRowAction: (SearchResult.ContactRow, ContactRowAction) -> Unit,
+    emptyAreaActions: EmptyAreaActions
 ) {
     val listState: LazyListState = rememberLazyListState()
     val topResultLabel: String = stringResource(R.string.top_result)
@@ -314,7 +323,10 @@ private fun LauncherSearchResults(
         }
     }
     LazyColumn(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .emptyAreaGestures(actions = emptyAreaActions)
+            .testTag(SEARCH_RESULTS_TEST_TAG),
         state = listState,
         reverseLayout = isBottomAnchored,
         contentPadding = homeRailContentPaddingValues(railSide = railSide, bottom = resultsBottomPadding)

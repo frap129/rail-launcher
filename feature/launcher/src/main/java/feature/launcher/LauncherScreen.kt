@@ -520,7 +520,8 @@ fun LauncherScreen(
                 homeIconsDrawn = homeIconsDrawn,
                 isResizing = isResizing,
                 isEditingWidgets = isEditingWidgets,
-                homeEditMode = homeEditMode
+                homeEditMode = homeEditMode,
+                isDoubleTapToSleepArmed = doubleTapToSleepState.isArmed
             )
         }
         if (agendaState.isOpen) {

@@ -100,7 +100,6 @@ class CappedWidgetAreaTest {
 
     private companion object {
         const val PLACE_ID: Long = 1L
-        const val HEADER_TIME_TEXT: String = "12:34"
         const val HEADER_PLACE_COUNT: Int = 10
         const val ANIMATION_SETTLE_MILLIS: Long = 1_000L
         const val POSITION_TOLERANCE_DP: Float = 1f

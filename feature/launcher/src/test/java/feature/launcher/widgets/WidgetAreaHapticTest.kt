@@ -31,6 +31,7 @@ import core.ui.testing.createResolvedAppearance
 import core.ui.theme.LocalResolvedAppearance
 import core.ui.widgets.AppWidgetModel
 import core.ui.widgets.CappedWidgetArea
+import core.ui.widgets.HEADER_TIME_TEXT
 import core.ui.widgets.HeaderModel
 import core.ui.widgets.IAppWidgetViewCache
 import core.ui.widgets.MediaPlayerUiState
@@ -39,6 +40,8 @@ import core.ui.widgets.WidgetAreaUi
 import core.ui.widgets.WidgetPlaceModel
 import core.ui.widgets.createAppWidgetModel
 import core.ui.widgets.createHeaderModel
+import feature.launcher.LauncherViewModel
+import feature.launcher.createEmptyAreaActions
 import feature.launcher.createTestWidgetAreaUi
 import io.mockk.clearMocks
 import io.mockk.mockk
@@ -140,6 +143,7 @@ class WidgetAreaHapticTest {
             mediaPlayer = inputMediaPlayer
         )
         val mockViewModel: WidgetAreaViewModel = createWidgetAreaViewModelMock(inputWidgetAreaUi)
+        val mockLauncherViewModel: LauncherViewModel = mockk(relaxed = true)
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalHapticFeedback provides mockHapticFeedback,
@@ -149,6 +153,11 @@ class WidgetAreaHapticTest {
                     viewModel = mockViewModel,
                     onLaunch = {},
                     onOpenAgenda = {},
+                    emptyAreaActions = createEmptyAreaActions(
+                        viewModel = mockLauncherViewModel,
+                        widgetViewModel = mockViewModel,
+                        isEmptyAreaDoubleTapArmed = true
+                    ),
                     menuEnabled = menuEnabled
                 )
                 val emptyWidgetArea: WidgetAreaUi = remember(widgetArea.actions) {
@@ -204,7 +213,6 @@ class WidgetAreaHapticTest {
         const val APP_WIDGET_ID: Long = 2L
         const val APP_WIDGET_PLACE_ID: Long = 2L
         const val APP_WIDGET_HEIGHT_DP: Int = 96
-        const val HEADER_TIME_TEXT: String = "12:34"
         const val MEDIA_TITLE: String = "Morning"
         val POPULATED_WIDGET_AREA_MAX_HEIGHT: Dp = 320.dp
         val EMPTY_WIDGET_AREA_MAX_HEIGHT: Dp = 160.dp
