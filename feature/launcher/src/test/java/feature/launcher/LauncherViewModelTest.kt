@@ -617,6 +617,13 @@ class LauncherViewModelTest {
     }
 
     @Test
+    fun `locks the screen on a scrub strip double tap with Double-tap to sleep on`() = runTest {
+        val actualLockRequests: Int = countDoubleTapLockRequests(tag = railScrubStripTestTag(side = RailSide.START))
+
+        assertEquals(1, actualLockRequests)
+    }
+
+    @Test
     fun `does not lock the screen on a Rail double tap when Double-tap to sleep is off`() = runTest {
         val actualLockRequests: Int = countDoubleTapLockRequests(settings = Settings(doubleTapToSleep = false))
 
