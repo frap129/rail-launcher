@@ -25,9 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -44,8 +42,10 @@ import core.ui.composables.MenuSuggestion
 import core.ui.composables.OutlinedText
 import core.ui.composables.rememberFavoriteKeys
 import core.ui.composables.scrollrail.RailDragHandle
+import core.ui.gestures.EmptyAreaActions
 import core.ui.gestures.LocalWidgetSwipeState
 import core.ui.gestures.WidgetSwipeState
+import core.ui.gestures.emptyAreaGestures
 import core.ui.gestures.homeSwipes
 import core.ui.layout.DragHandlePlacement
 import core.ui.layout.HomeReorder
@@ -61,7 +61,6 @@ import core.ui.model.data.suggestionKey
 import core.ui.theme.LocalResolvedAppearance
 import core.ui.theme.ResolvedAppearance
 import core.ui.util.consumeTouches
-import core.ui.util.performLongPressHaptic
 import core.ui.widgets.CappedWidgetArea
 import core.ui.widgets.EditMergeState
 import core.ui.widgets.RESIZE_DIMMED_ALPHA
@@ -78,7 +77,7 @@ import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.ReorderableLazyListState
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
-private const val LAUNCHER_HOME_TEST_TAG: String = "launcherHome"
+internal const val LAUNCHER_HOME_TEST_TAG: String = "launcherHome"
 private const val DEFAULT_LAUNCHER_PROMPT_KEY: String = "defaultLauncherPrompt"
 private val defaultLauncherPromptPadding: Dp = 16.dp
 private val defaultLauncherPromptSpacing: Dp = 8.dp
@@ -103,7 +102,7 @@ fun LauncherHome(
     defaultLauncherPromptActions: DefaultLauncherPromptActions,
     onFavoriteIconSettled: (Launchable) -> Unit,
     onFavoriteMoved: (fromIndex: Int, toIndex: Int) -> Unit,
-    onEmptyAreaLongPress: () -> Unit,
+    emptyAreaActions: EmptyAreaActions,
     onSwipeUp: () -> Unit,
     isSwipeUpEnabled: Boolean,
     onSwipeDown: () -> Unit,
@@ -114,7 +113,6 @@ fun LauncherHome(
     isPopupSwipeEnabled: Boolean,
     onResizeOutsideTap: () -> Unit
 ) {
-    val hapticFeedback: HapticFeedback = LocalHapticFeedback.current
     val widgetSwipeState: WidgetSwipeState = remember { WidgetSwipeState() }
     val layout: WidgetAreaLayout = widgetArea.state.layout
     val layoutMode: Boolean = layout is WidgetAreaLayout.Capped
@@ -166,7 +164,7 @@ fun LauncherHome(
                             defaultLauncherPromptActions = defaultLauncherPromptActions,
                             onFavoriteIconSettled = onFavoriteIconSettled,
                             onFavoriteMoved = onFavoriteMoved,
-                            onEmptyAreaLongPress = onEmptyAreaLongPress,
+                            emptyAreaActions = emptyAreaActions,
                             isRowFocusEnabled = isRowFocusEnabled,
                             isPopupSwipeEnabled = isPopupSwipeEnabled,
                             interaction = interaction
@@ -200,10 +198,9 @@ fun LauncherHome(
                                     detectTapGestures(onTap = { interaction.onResizeOutsideTap() })
                                 }
                             }
-                            .homeEmptyAreaLongPress(
-                                hapticFeedback = hapticFeedback,
-                                enabled = menuEnabled && !interaction.isResizing,
-                                onLongPress = onEmptyAreaLongPress
+                            .emptyAreaGestures(
+                                actions = emptyAreaActions,
+                                enabled = menuEnabled && !interaction.isResizing
                             )
                             .testTag(LAUNCHER_HOME_TEST_TAG),
                         state = home.lazyListState,
@@ -299,18 +296,6 @@ private fun LazyListScope.defaultLauncherPromptItem(home: LauncherUiState.Home, 
     }
 }
 
-private fun Modifier.homeEmptyAreaLongPress(hapticFeedback: HapticFeedback, enabled: Boolean, onLongPress: () -> Unit): Modifier =
-    pointerInput(enabled) {
-        if (enabled) {
-            detectTapGestures(
-                onLongPress = {
-                    hapticFeedback.performLongPressHaptic()
-                    onLongPress()
-                }
-            )
-        }
-    }
-
 @Composable
 private fun FavoritesBottomArea(
     modifier: Modifier,
@@ -320,12 +305,11 @@ private fun FavoritesBottomArea(
     defaultLauncherPromptActions: DefaultLauncherPromptActions,
     onFavoriteIconSettled: (Launchable) -> Unit,
     onFavoriteMoved: (fromIndex: Int, toIndex: Int) -> Unit,
-    onEmptyAreaLongPress: () -> Unit,
+    emptyAreaActions: EmptyAreaActions,
     isRowFocusEnabled: Boolean,
     isPopupSwipeEnabled: Boolean,
     interaction: HomeInteraction
 ) {
-    val hapticFeedback: HapticFeedback = LocalHapticFeedback.current
     val favoriteKeys: List<String> = rememberFavoriteKeys(home.favorites)
     val reorderState: ReorderableLazyListState = rememberHomeReorderState(
         listState = home.lazyListState,
@@ -334,10 +318,9 @@ private fun FavoritesBottomArea(
     )
     Box(
         modifier = modifier
-            .homeEmptyAreaLongPress(
-                hapticFeedback = hapticFeedback,
-                enabled = interaction.menuEnabled,
-                onLongPress = onEmptyAreaLongPress
+            .emptyAreaGestures(
+                actions = emptyAreaActions,
+                enabled = interaction.menuEnabled
             )
             .then(
                 if (interaction.isResizing) {

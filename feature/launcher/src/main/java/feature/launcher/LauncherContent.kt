@@ -80,7 +80,9 @@ import core.ui.composables.scrollrail.railScrubInput
 import core.ui.composables.scrollrail.railScrubStripInput
 import core.ui.composables.scrollrail.railWidth
 import core.ui.composables.scrollrail.rememberRailScrubState
+import core.ui.gestures.EmptyAreaActions
 import core.ui.layout.HomeEditMode
+import core.ui.layout.allowsRailTouches
 import core.ui.layout.appListStartInset
 import core.ui.layout.homeEdgePadding
 import core.ui.popups.IPopupEditor
@@ -115,6 +117,17 @@ private const val REVEAL_FADE_OUT_DELAY_MILLIS: Int = 275
 /** The test tag on the Rail scrub strip on [side]. */
 internal fun railScrubStripTestTag(side: RailSide): String = if (side.isStart) "railScrubStripStart" else "railScrubStripEnd"
 
+/** Builds the one empty-area action set shared by Home, the App List and Search. */
+internal fun createEmptyAreaActions(
+    viewModel: LauncherViewModel,
+    widgetViewModel: WidgetAreaViewModel,
+    isEmptyAreaDoubleTapArmed: Boolean
+): EmptyAreaActions = EmptyAreaActions(
+    onDoubleTap = viewModel::onDoubleTapToSleep,
+    onLongPress = widgetViewModel::openEmptyAreaMenu,
+    isDoubleTapArmed = isEmptyAreaDoubleTapArmed
+)
+
 @Composable
 internal fun LauncherContent(
     modifier: Modifier,
@@ -136,7 +149,8 @@ internal fun LauncherContent(
     homeIconsDrawn: IHomeIconsDrawn,
     isResizing: Boolean,
     isEditingWidgets: Boolean,
-    homeEditMode: HomeEditMode
+    homeEditMode: HomeEditMode,
+    isDoubleTapToSleepArmed: Boolean
 ) {
     val uiState: LauncherUiState by viewModel.uiState.collectAsState()
     val privateSpaceSettingsIntent: IntentSender? by viewModel.privateSpaceSettingsIntent.collectAsState()
@@ -149,6 +163,17 @@ internal fun LauncherContent(
             onDismiss = viewModel::dismissDefaultLauncherPrompt,
             onTurnOff = viewModel::turnOffDefaultLauncherPrompt
         )
+    }
+    val isEmptyAreaDoubleTapArmed: Boolean = isDoubleTapToSleepArmed && homeEditMode.allowsRailTouches()
+    val emptyAreaActions: EmptyAreaActions = remember(viewModel, widgetViewModel, isEmptyAreaDoubleTapArmed) {
+        createEmptyAreaActions(
+            viewModel = viewModel,
+            widgetViewModel = widgetViewModel,
+            isEmptyAreaDoubleTapArmed = isEmptyAreaDoubleTapArmed
+        )
+    }
+    val doubleTapOnlyEmptyAreaActions: EmptyAreaActions = remember(emptyAreaActions) {
+        emptyAreaActions.copy(onLongPress = null)
     }
     val itemActions: LauncherItemActions =
         remember(viewModel, onRowTap, onItemOpenPopup, onItemAnchorChanged, railBounds, railSide, context, privateSpaceSettingsIntent) {
@@ -214,6 +239,7 @@ internal fun LauncherContent(
                 viewModel = widgetViewModel,
                 onLaunch = onItemLaunch,
                 onOpenAgenda = onOpenAgenda,
+                emptyAreaActions = emptyAreaActions,
                 menuEnabled = !isEditingHome
             )
             val isHomeDrawable: Boolean = isHomeVisible && home.isFavoritesLoaded && widgetArea.state.isLoaded
@@ -246,7 +272,7 @@ internal fun LauncherContent(
                 defaultLauncherPromptActions = defaultLauncherPromptActions,
                 onFavoriteIconSettled = homeIconsDrawnReport.settledIcons::settle,
                 onFavoriteMoved = viewModel::moveFavorite,
-                onEmptyAreaLongPress = widgetViewModel::openEmptyAreaMenu,
+                emptyAreaActions = emptyAreaActions,
                 onSwipeUp = viewModel::onHomeSwipeUp,
                 isSwipeUpEnabled = isSwipeUpEnabled,
                 onSwipeDown = viewModel::onHomeSwipeDown,
@@ -305,6 +331,7 @@ internal fun LauncherContent(
                             bottomOffset = viewModel.listEndOffsetPx.toDp(context).dp,
                             railSide = railSide,
                             showRail = showRail,
+                            emptyAreaActions = doubleTapOnlyEmptyAreaActions,
                             notifications = state.notifications
                         )
                     }
@@ -341,7 +368,8 @@ internal fun LauncherContent(
                             onSearchGo = viewModel::onSearchGo,
                             onCopyCalculatorRow = onCopyCalculatorRow,
                             onOpenSearchRow = onOpenSearchRow,
-                            onContactRowAction = onContactRowAction
+                            onContactRowAction = onContactRowAction,
+                            emptyAreaActions = doubleTapOnlyEmptyAreaActions
                         )
                     }
                 }
@@ -441,7 +469,7 @@ internal fun BoxScope.LauncherRail(
 ) {
     val railGesture: RailGesture = remember { RailGesture() }
     // Edit Favorites keeps the Rail so Apps can be found in the App List and added.
-    val isEnabled: Boolean = homeEditMode == HomeEditMode.None || homeEditMode == HomeEditMode.Favorites
+    val isEnabled: Boolean = homeEditMode.allowsRailTouches()
     // Re-arms the policy whenever ScrollRail restarts its pointer input mid-gesture.
     LaunchedEffect(railItems.size, isEnabled, railSide, scrubEdges, showRail) {
         railGesture.reset()

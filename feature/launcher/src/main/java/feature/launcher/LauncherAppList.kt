@@ -31,6 +31,8 @@ import core.ui.composables.LaunchableSectionHeader
 import core.ui.composables.LauncherAppListRow
 import core.ui.composables.LauncherItemActions
 import core.ui.composables.LauncherItemGroup
+import core.ui.gestures.EmptyAreaActions
+import core.ui.gestures.emptyAreaGestures
 import core.ui.layout.appListStartInset
 import core.ui.layout.homeEdgePadding
 import core.ui.notifications.NotificationPreviews
@@ -55,6 +57,7 @@ fun LauncherAppList(
     bottomOffset: Dp,
     railSide: RailSide,
     showRail: Boolean,
+    emptyAreaActions: EmptyAreaActions,
     notifications: NotificationPreviews = NotificationPreviews()
 ) {
     val defaultBuffer: Dp = 100.dp
@@ -69,6 +72,7 @@ fun LauncherAppList(
     )
     LazyColumn(
         modifier = modifier
+            .emptyAreaGestures(actions = emptyAreaActions)
             .padding(start = appListStartInset(railSide = railSide, showRail = showRail), end = homeEdgePadding)
             .testTag(APP_LIST_TEST_TAG),
         state = lazyListState,

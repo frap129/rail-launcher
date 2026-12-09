@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.assertTouchWidthIsEqualTo
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -28,6 +29,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
@@ -36,6 +38,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
@@ -63,6 +66,7 @@ import core.data.testing.createWebSuggestionRow
 import core.ui.R as CoreUiR
 import core.ui.composables.LauncherItemActions
 import core.ui.composables.LocalLauncherInputState
+import core.ui.gestures.EmptyAreaActions
 import core.ui.layout.homeEdgePadding
 import core.ui.layout.homeRailStartInset
 import core.ui.layout.minTouchTargetSize
@@ -340,6 +344,32 @@ class LauncherSearchTest {
         )
 
         composeRule.runOnIdle { assertEquals(1, actualTapCount) }
+    }
+
+    @Test
+    fun `a Search row takes a double tap instead of the empty area`() {
+        val actualRecorder: RowGestureRecorder = RowGestureRecorder()
+        val inputLaunchable: Launchable = createRailLaunchable("Alpha")
+        setSearchContent(
+            results = listOf(createLaunchableResult(inputLaunchable)),
+            itemActions = createLauncherItemActions().copy(onItemTap = { _, _ -> actualRecorder.recordTap() }),
+            emptyAreaActions = actualRecorder.emptyAreaActions
+        )
+
+        composeRule.assertRowTakesDoubleTap(
+            row = { composeRule.onAllNodesWithText(inputLaunchable.name).onFirst() },
+            recorder = actualRecorder
+        )
+    }
+
+    @Test
+    fun `ignores a double tap on the Search empty area while the empty-area double tap is disabled`() {
+        val actualRecorder: RowGestureRecorder = RowGestureRecorder()
+        setSearchContent(emptyAreaActions = actualRecorder.emptyAreaActions.copy(isDoubleTapArmed = false))
+
+        composeRule.onNodeWithTag(SEARCH_RESULTS_TEST_TAG).performTouchInput { doubleClick() }
+
+        assertEquals(0, actualRecorder.emptyAreaDoubleTapCount)
     }
 
     @Test
@@ -778,7 +808,8 @@ class LauncherSearchTest {
         searchOptionsActions: SearchOptionsActions = inputSearchOptionsActions,
         launcherInputState: LauncherInputState = LauncherInputState(),
         onQueryChange: (String) -> Unit = { text -> query.value = text },
-        onSearchGo: (String) -> SearchResult? = { null }
+        onSearchGo: (String) -> SearchResult? = { null },
+        emptyAreaActions: EmptyAreaActions = defaultEmptyAreaActions
     ) {
         composeRule.setContent {
             val inputResults: List<SearchResult> = resultsState.value
@@ -803,7 +834,8 @@ class LauncherSearchTest {
                     onSearchGo = onSearchGo,
                     onCopyCalculatorRow = {},
                     onOpenSearchRow = onOpenSearchRow,
-                    onContactRowAction = onContactRowAction
+                    onContactRowAction = onContactRowAction,
+                    emptyAreaActions = emptyAreaActions
                 )
             }
         }

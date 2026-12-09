@@ -7,7 +7,6 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -48,7 +47,6 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -70,6 +68,9 @@ import core.ui.calendar.openCalendarEvent
 import core.ui.calendar.openSystemCalendar
 import core.ui.calendar.openSystemIntent
 import core.ui.composables.OutlinedText
+import core.ui.gestures.EmptyAreaActions
+import core.ui.gestures.claimsEmptyAreaTouches
+import core.ui.gestures.emptyAreaGestures
 import core.ui.layout.HomeReorder
 import core.ui.layout.ReorderRow
 import core.ui.layout.homeContentPaddingValues
@@ -109,7 +110,7 @@ data class WidgetAreaActions(
     val onAppWidgetUnpause: (Long) -> Unit,
     val onAppWidgetBind: (Long) -> Unit,
     val onPageSettled: (Long, Int) -> Unit,
-    val onEmptyAreaLongPress: () -> Unit,
+    val emptyAreaActions: EmptyAreaActions,
     val onFinishResize: () -> Unit,
     val onDragResize: (Float) -> Unit,
     val onResetResize: () -> Unit,
@@ -332,7 +333,7 @@ fun LazyListScope.widgetAreaItems(
             EmptyWidgetArea(
                 menuEnabled = ui.actions.menuEnabled && ui.resize == null && !state.isEditing,
                 showNoWidgets = state.isEditing,
-                onLongPress = ui.actions.onEmptyAreaLongPress,
+                emptyAreaActions = ui.actions.emptyAreaActions,
                 railSide = railSide
             )
         }
@@ -578,16 +579,12 @@ private fun DrawScope.drawWidgetAreaFade(listState: LazyListState) {
 }
 
 @Composable
-private fun EmptyWidgetArea(menuEnabled: Boolean, showNoWidgets: Boolean, onLongPress: () -> Unit, railSide: RailSide) {
+private fun EmptyWidgetArea(menuEnabled: Boolean, showNoWidgets: Boolean, emptyAreaActions: EmptyAreaActions, railSide: RailSide) {
     Box(
         modifier = Modifier
             .insetWidgetWidth(railSide = railSide)
             .height(emptyWidgetAreaHeight)
-            .pointerInput(menuEnabled) {
-                if (menuEnabled) {
-                    detectTapGestures(onLongPress = { onLongPress() })
-                }
-            }
+            .emptyAreaGestures(actions = emptyAreaActions, enabled = menuEnabled)
     ) {
         if (showNoWidgets) {
             OutlinedText(
@@ -625,7 +622,9 @@ private fun WidgetPlaceContent(
             indicatorVisible = stackIndicatorVisible,
             pageKey = { page -> place.widgets[page].id },
             onPageSettled = { page -> onPageSettled(place.id, page) },
-            modifier = modifier.insetWidgetWidth(railSide = railSide, widthMode = place.widthMode),
+            modifier = modifier
+                .insetWidgetWidth(railSide = railSide, widthMode = place.widthMode)
+                .claimsEmptyAreaTouches(),
             userScrollEnabled = menuEnabled && !isResizing
         ) { page, pageHeightDp ->
             WidgetPageContent(
@@ -687,7 +686,8 @@ private fun WidgetPageContent(
                     menuEnabled = menuEnabled,
                     interactive = menuEnabled,
                     onTapTarget = onTapTarget,
-                    onLongPress = { onHeaderLongPress(widget.id) }
+                    onLongPress = { onHeaderLongPress(widget.id) },
+                    modifier = Modifier.claimsEmptyAreaTouches()
                 )
             }
         }

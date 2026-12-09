@@ -4,6 +4,9 @@ import core.data.prefs.ClockStyle
 import core.data.prefs.HeaderAlignment
 import core.data.prefs.HeaderSize
 
+/** The Header time text shared by Header tests. */
+const val HEADER_TIME_TEXT: String = "12:34"
+
 fun createHeaderModel(
     id: Long,
     timeText: String,

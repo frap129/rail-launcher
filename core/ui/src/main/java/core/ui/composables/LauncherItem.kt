@@ -53,6 +53,7 @@ import core.data.launchables.model.Launchable
 import core.data.notifications.identity
 import core.data.prefs.RailSide
 import core.ui.R
+import core.ui.gestures.claimsEmptyAreaTouches
 import core.ui.layout.UNAVAILABLE_ALPHA
 import core.ui.layout.minTouchTargetSize
 import core.ui.notifications.NotificationPreviewLine
@@ -221,6 +222,7 @@ fun LauncherItem(
             horizontalArrangement = Arrangement.Start,
             modifier = modifier
                 .fillMaxWidth()
+                .claimsEmptyAreaTouches()
                 .alpha(if (isUnavailable) UNAVAILABLE_ALPHA else 1f)
                 .rowHoverAndFocusIndicator(isRowFocusEnabled = canFocusRow)
                 .then(if (canFocusRow) Modifier.tracksRowFocus(onOpen = openRow) else Modifier)

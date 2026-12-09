@@ -2,6 +2,8 @@ package core.ui.widgets
 
 import android.os.Build
 import android.util.SparseIntArray
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
@@ -25,6 +27,7 @@ import core.data.widgets.AppWidgetId
 import core.data.widgets.WidgetAvailability
 import core.ui.gestures.LocalWidgetSwipeState
 import core.ui.gestures.WidgetSwipeState
+import core.ui.gestures.claimsEmptyAreaTouches
 import kotlin.math.roundToInt
 import org.koin.compose.koinInject
 
@@ -92,17 +95,23 @@ fun AppWidgetContent(
         val widthDp: Int = with(density) { measuredWidthPx.toDp().value.roundToInt() }
         cache.reportSizeIfChanged(id = appWidgetId, widthDp = widthDp, heightDp = height)
     }
-    AndroidView(
-        factory = { cache.takeForAttach(appWidgetId) ?: view },
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .height(height.dp)
-            .clipToBounds()
-            .pointerInteropFilter(requestDisallowInterceptTouchEvent = disallowInterceptTouchEvent) { false }
-            .onSizeChanged { size -> measuredWidthPx = size.width },
-        update = { hostView ->
-            hostView.onLongPress = { onLongPress(widget.id) }
-            hostView.onGestureClaimed = widgetSwipeState?.let { state -> { state.markWidgetTookSwipe() } }
-        }
-    )
+            .claimsEmptyAreaTouches()
+    ) {
+        AndroidView(
+            factory = { cache.takeForAttach(appWidgetId) ?: view },
+            modifier = Modifier
+                .fillMaxSize()
+                .clipToBounds()
+                .pointerInteropFilter(requestDisallowInterceptTouchEvent = disallowInterceptTouchEvent) { false }
+                .onSizeChanged { size -> measuredWidthPx = size.width },
+            update = { hostView ->
+                hostView.onLongPress = { onLongPress(widget.id) }
+                hostView.onGestureClaimed = widgetSwipeState?.let { state -> { state.markWidgetTookSwipe() } }
+            }
+        )
+    }
 }
