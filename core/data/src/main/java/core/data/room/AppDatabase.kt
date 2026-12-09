@@ -15,6 +15,7 @@ import core.data.popups.PopupSettingsRecord
 import core.data.prefs.EventSettings
 import core.data.prefs.HeaderSettings
 import core.data.prefs.LaunchableCustomization
+import core.data.prefs.LaunchablePackCustomIconRecord
 import core.data.prefs.Settings
 import core.data.room.dao.AppearanceSettingsDao
 import core.data.room.dao.CustomIconPackDao
@@ -24,6 +25,7 @@ import core.data.room.dao.FolderDao
 import core.data.room.dao.HeaderSettingsDao
 import core.data.room.dao.LaunchCountDao
 import core.data.room.dao.LaunchableCustomizationDao
+import core.data.room.dao.LaunchablePackCustomIconDao
 import core.data.room.dao.MediaPlayerSettingsDao
 import core.data.room.dao.PackIconDao
 import core.data.room.dao.PendingAppWidgetDao
@@ -46,13 +48,14 @@ import core.data.widgets.WidgetPlaceRecord
 import core.data.widgets.WidgetRecord
 
 /** The AppDatabase schema version this Rail build uses, which a Backup file's schema is checked against. */
-const val APP_DATABASE_SCHEMA_VERSION: Int = 51
+const val APP_DATABASE_SCHEMA_VERSION: Int = 52
 
 @Database(
     entities = [
         IconPack.CustomIconPack::class,
         Icon.PackIcon::class,
         LaunchableCustomization::class,
+        LaunchablePackCustomIconRecord::class,
         Settings::class,
         AppearanceSettings::class,
         HeaderSettings::class,
@@ -80,6 +83,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun getCachedIconPackDao(): CustomIconPackDao
     abstract fun getPackIconDao(): PackIconDao
     abstract fun getLaunchableCustomizationDao(): LaunchableCustomizationDao
+    abstract fun getLaunchablePackCustomIconDao(): LaunchablePackCustomIconDao
     abstract fun getSettingsDao(): SettingsDao
     abstract fun getAppearanceSettingsDao(): AppearanceSettingsDao
     abstract fun getHeaderSettingsDao(): HeaderSettingsDao

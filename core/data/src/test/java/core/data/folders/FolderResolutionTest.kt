@@ -1,12 +1,10 @@
 package core.data.folders
 
-import core.data.icons.model.Icon
 import core.data.icons.model.IconAppearance
+import core.data.icons.model.SYSTEM_ICON_PACK_KEY
 import core.data.launchables.model.LaunchableIcons
 import core.data.prefs.LaunchableCustomization
 import core.data.prefs.toLaunchableNames
-import core.data.testing.createIconRepositoryMock
-import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -18,7 +16,7 @@ private const val DEFAULT_FOLDER_NAME: String = "Folder"
 
 class FolderResolutionTest {
     @Test
-    fun `resolves customization names and keeps the default for a new Folder`() = runTest {
+    fun `resolves customization names and keeps the default for a new Folder`() {
         val inputRecords: List<FolderRecord> = listOf(
             FolderRecord(id = RENAMED_FOLDER_ID),
             FolderRecord(id = NEW_FOLDER_ID)
@@ -29,8 +27,7 @@ class FolderResolutionTest {
 
         val actualFolders: List<Folder> = inputRecords.resolveFolders(
             names = inputCustomizations.toLaunchableNames(),
-            icons = LaunchableIcons(emptyMap()),
-            iconRepository = createIconRepositoryMock(inputIcon = Icon.FolderIcon(shade = 0)),
+            icons = LaunchableIcons(iconsByKey = emptyMap(), currentIconPackKey = SYSTEM_ICON_PACK_KEY, availableCustomIcons = emptySet()),
             iconAppearance = IconAppearance.DEFAULT
         )
 

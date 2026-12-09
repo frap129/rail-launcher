@@ -13,6 +13,10 @@ import core.data.icons.model.IconShape
 import core.data.icons.model.IconStyle
 import core.data.icons.model.UNKNOWN_APP_UPDATE_TIME
 import core.data.launchables.model.Launchable
+import core.data.launchables.model.LaunchableIcons
+import core.data.launchables.model.resolveCustomIcon
+import core.data.prefs.IPreferencesRepository
+import core.data.prefs.toLaunchableIcons
 import core.data.profiles.ProfileChange
 import core.data.profiles.ProfileInfo
 import core.data.profiles.ProfileKind
@@ -26,6 +30,7 @@ import core.data.testing.TEST_GALLERY_ICON_FILE_NAME
 import core.data.testing.WORK_USER_ID
 import core.data.testing.addIconPackActivity
 import core.data.testing.createApp
+import core.data.testing.createCustomIconPack
 import core.data.testing.createProfileInfo
 import core.data.testing.createProfileSourceMock
 import core.data.testing.createUserHandle
@@ -33,6 +38,7 @@ import core.data.testing.removeIconPackActivity
 import core.util.DrawableCategory
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -70,6 +76,7 @@ class IIconRepositoryImplTest : InMemoryDatabaseTest() {
 
     init {
         every { mockIconPackSource.appIcons(any()) } returns emptySet()
+        every { mockIconPackSource.availableDrawableNames(any(), any()) } returns emptySet()
     }
 
     @Test
@@ -286,83 +293,54 @@ class IIconRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
-    fun `resolves a pack drawable Custom icon and badges it for every non-personal Profile`() = databaseTest {
-        val inputCustomIcon: CustomIcon = CustomIcon.PackDrawable(
-            packPackageName = ICON_PACK_PACKAGE_NAME,
-            drawableName = "calendar"
-        )
-        every { mockIconPackSource.hasDrawable(ICON_PACK_PACKAGE_NAME, "calendar") } returns true
-        val inputProfiles: List<ProfileInfo> = listOf(
-            createProfileInfo(userId = WORK_USER_ID, kind = ProfileKind.Work),
-            createProfileInfo(userId = PRIVATE_USER_ID, kind = ProfileKind.Private)
-        )
-        val repository: IIconRepositoryImpl =
-            createRepository(state = ProfileSourceState(profiles = inputProfiles))
-
-        inputProfiles.forEach { inputProfile ->
-            val actualIcon: Icon? = repository.getCustomIcon(customIcon = inputCustomIcon, profile = inputProfile)
-
-            assertEquals(
-                Icon.ProfileIcon(
-                    icon = Icon.PackDrawableIcon(packPackageName = ICON_PACK_PACKAGE_NAME, drawableName = "calendar"),
-                    profile = inputProfile.user
-                ),
-                actualIcon
-            )
-        }
-    }
-
-    @Test
-    fun `resolves an image Custom icon and badges it for every non-personal Profile`() = databaseTest {
+    fun `reads Custom icon availability in one batch read per Icon pack`() = databaseTest {
+        // Arrange
         val inputFileName: String = TEST_GALLERY_ICON_FILE_NAME
         createImageStoreWithFiles(inputFileName)
-        val inputProfiles: List<ProfileInfo> = listOf(
-            createProfileInfo(userId = WORK_USER_ID, kind = ProfileKind.Work),
-            createProfileInfo(userId = PRIVATE_USER_ID, kind = ProfileKind.Private)
+        val inputCalendarIcon: CustomIcon = CustomIcon.PackDrawable(packPackageName = ICON_PACK_PACKAGE_NAME, drawableName = "calendar")
+        val inputMailIcon: CustomIcon = CustomIcon.PackDrawable(packPackageName = ICON_PACK_PACKAGE_NAME, drawableName = "mail")
+        val inputDroppedIcon: CustomIcon = CustomIcon.PackDrawable(packPackageName = ICON_PACK_PACKAGE_NAME, drawableName = "phone")
+        val inputSecondPackIcon: CustomIcon = CustomIcon.PackDrawable(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableName = "mail")
+        val inputGalleryIcon: CustomIcon = CustomIcon.Image(fileName = inputFileName)
+        val inputMissingGalleryIcon: CustomIcon = CustomIcon.Image(fileName = "missing.png")
+        stubAvailableDrawables(packPackageName = ICON_PACK_PACKAGE_NAME, drawableNames = setOf("calendar", "mail"))
+        stubAvailableDrawables(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableNames = setOf("mail"))
+        val repository: IIconRepositoryImpl = createRepository(state = ProfileSourceState())
+
+        // Act
+        val actualIcons: Set<CustomIcon> = repository.getAvailableCustomIcons(
+            customIcons = setOf(
+                inputCalendarIcon,
+                inputGalleryIcon,
+                inputMailIcon,
+                inputMissingGalleryIcon,
+                inputDroppedIcon,
+                inputSecondPackIcon
+            )
         )
-        val repository: IIconRepositoryImpl =
-            createRepository(state = ProfileSourceState(profiles = inputProfiles))
 
-        inputProfiles.forEach { inputProfile ->
-            val actualIcon: Icon? = repository.getCustomIcon(
-                customIcon = CustomIcon.Image(fileName = inputFileName),
-                profile = inputProfile
-            )
-
-            assertEquals(
-                Icon.ProfileIcon(icon = Icon.ImageIcon(fileName = inputFileName), profile = inputProfile.user),
-                actualIcon
-            )
+        // Assert
+        assertEquals(setOf(inputCalendarIcon, inputMailIcon, inputSecondPackIcon, inputGalleryIcon), actualIcons)
+        verify(exactly = 1) {
+            mockIconPackSource.availableDrawableNames(ICON_PACK_PACKAGE_NAME, setOf("calendar", "mail", "phone"))
         }
+        verify(exactly = 1) { mockIconPackSource.availableDrawableNames(SECOND_ICON_PACK_PACKAGE, setOf("mail")) }
     }
 
     @Test
-    fun `returns no Custom icon when its image file is gone`() = databaseTest {
+    fun `finds no Custom icon available when its pack dropped the drawable or its image is gone`() = databaseTest {
+        // Arrange
+        val inputCustomIcons: Set<CustomIcon> = setOf(
+            CustomIcon.PackDrawable(packPackageName = ICON_PACK_PACKAGE_NAME, drawableName = "calendar"),
+            CustomIcon.Image(fileName = "missing.png")
+        )
         val repository: IIconRepositoryImpl = createRepository(state = ProfileSourceState())
 
-        val actualIcon: Icon? = repository.getCustomIcon(
-            customIcon = CustomIcon.Image(fileName = "missing.png"),
-            profile = createProfileInfo(userId = PERSONAL_USER_ID)
-        )
+        // Act
+        val actualIcons: Set<CustomIcon> = repository.getAvailableCustomIcons(customIcons = inputCustomIcons)
 
-        assertNull(actualIcon)
-    }
-
-    @Test
-    fun `returns no Custom icon when its pack dropped the drawable`() = databaseTest {
-        val inputCustomIcon: CustomIcon = CustomIcon.PackDrawable(
-            packPackageName = ICON_PACK_PACKAGE_NAME,
-            drawableName = "calendar"
-        )
-        every { mockIconPackSource.hasDrawable(ICON_PACK_PACKAGE_NAME, "calendar") } returns false
-        val repository: IIconRepositoryImpl = createRepository(state = ProfileSourceState())
-
-        val actualIcon: Icon? = repository.getCustomIcon(
-            customIcon = inputCustomIcon,
-            profile = createProfileInfo(userId = PERSONAL_USER_ID)
-        )
-
-        assertNull(actualIcon)
+        // Assert
+        assertEquals(emptySet<CustomIcon>(), actualIcons)
     }
 
     @Test
@@ -462,11 +440,9 @@ class IIconRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
-    fun `leaves pack and Custom icons unshaped for Launchable resolution to draw in the Icon appearance`() = databaseTest {
+    fun `leaves pack icons unshaped for Launchable resolution to draw in the Icon appearance`() = databaseTest {
         // Arrange
         setIconShape(shape = IconShape.CIRCLE)
-        val inputFileName: String = TEST_GALLERY_ICON_FILE_NAME
-        createImageStoreWithFiles(inputFileName)
         val inputProfile: ProfileInfo = createProfileInfo(userId = WORK_USER_ID, kind = ProfileKind.Work)
         val inputApp: App = createApp(name = "Mapped", packageName = APP_PACKAGE_NAME, profileInfo = inputProfile)
         addIconPackActivity(packageName = ICON_PACK_PACKAGE_NAME, label = ICON_PACK_LABEL)
@@ -476,14 +452,9 @@ class IIconRepositoryImplTest : InMemoryDatabaseTest() {
 
         // Act
         val actualPackIcons: Map<String, Icon> = repository.getAppIcons(packPackageName = ICON_PACK_PACKAGE_NAME, apps = listOf(inputApp))
-        val actualCustomIcon: Icon? = repository.getCustomIcon(
-            customIcon = CustomIcon.Image(fileName = inputFileName),
-            profile = inputProfile
-        )
 
         // Assert
         assertEquals(Icon.ProfileIcon(icon = PACK_ICON, profile = inputWorkUser), actualPackIcons[inputApp.key])
-        assertEquals(Icon.ProfileIcon(icon = Icon.ImageIcon(fileName = inputFileName), profile = inputWorkUser), actualCustomIcon)
     }
 
     @Test
@@ -559,6 +530,252 @@ class IIconRepositoryImplTest : InMemoryDatabaseTest() {
             )
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @Test
+    fun `restores each pack's Custom icon when switching away and back`() = databaseTest {
+        // Arrange
+        stubAvailableDrawables(packPackageName = ICON_PACK_PACKAGE_NAME, drawableNames = setOf("calendar"))
+        stubAvailableDrawables(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableNames = setOf("mail"))
+        val inputApp: App = createApp(name = "Example", packageName = APP_PACKAGE_NAME)
+        val preferencesRepository: IPreferencesRepository = createPreferencesRepository()
+        val repository: IIconRepositoryImpl = createRepository(state = ProfileSourceState())
+        setActivePackCustomIcon(
+            preferencesRepository = preferencesRepository,
+            item = inputApp,
+            activeIconPackPackageName = ICON_PACK_PACKAGE_NAME,
+            icon = CustomIcon.PackDrawable(packPackageName = ICON_PACK_PACKAGE_NAME, drawableName = "calendar")
+        )
+        setActivePackCustomIcon(
+            preferencesRepository = preferencesRepository,
+            item = inputApp,
+            activeIconPackPackageName = SECOND_ICON_PACK_PACKAGE,
+            icon = CustomIcon.PackDrawable(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableName = "mail")
+        )
+
+        // Act & Assert
+        assertEquals(
+            Icon.PackDrawableIcon(packPackageName = ICON_PACK_PACKAGE_NAME, drawableName = "calendar"),
+            storedLaunchableIcons(repository = repository, currentIconPackPackageName = ICON_PACK_PACKAGE_NAME)
+                .resolveCustomIcon(key = inputApp.key)
+        )
+        assertEquals(
+            Icon.PackDrawableIcon(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableName = "mail"),
+            storedLaunchableIcons(repository = repository, currentIconPackPackageName = SECOND_ICON_PACK_PACKAGE)
+                .resolveCustomIcon(key = inputApp.key)
+        )
+        assertNull(
+            storedLaunchableIcons(repository = repository, currentIconPackPackageName = null)
+                .resolveCustomIcon(key = inputApp.key)
+        )
+        assertNull(
+            storedLaunchableIcons(repository = repository, currentIconPackPackageName = UNMAPPED_ICON_PACK_PACKAGE_NAME)
+                .resolveCustomIcon(key = inputApp.key)
+        )
+    }
+
+    @Test
+    fun `keeps a drawable chosen from another pack under the active pack`() = databaseTest {
+        // Arrange
+        stubAvailableDrawables(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableNames = setOf("mail"))
+        val inputApp: App = createApp(name = "Example", packageName = APP_PACKAGE_NAME)
+        val preferencesRepository: IPreferencesRepository = createPreferencesRepository()
+        val repository: IIconRepositoryImpl = createRepository(state = ProfileSourceState())
+        setActivePackCustomIcon(
+            preferencesRepository = preferencesRepository,
+            item = inputApp,
+            activeIconPackPackageName = ICON_PACK_PACKAGE_NAME,
+            icon = CustomIcon.PackDrawable(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableName = "mail")
+        )
+
+        // Act & Assert
+        assertEquals(
+            Icon.PackDrawableIcon(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableName = "mail"),
+            storedLaunchableIcons(repository = repository, currentIconPackPackageName = ICON_PACK_PACKAGE_NAME)
+                .resolveCustomIcon(key = inputApp.key)
+        )
+        assertNull(
+            storedLaunchableIcons(repository = repository, currentIconPackPackageName = SECOND_ICON_PACK_PACKAGE)
+                .resolveCustomIcon(key = inputApp.key)
+        )
+        assertNull(
+            storedLaunchableIcons(repository = repository, currentIconPackPackageName = null)
+                .resolveCustomIcon(key = inputApp.key)
+        )
+    }
+
+    @Test
+    fun `restores another pack's choice after resetting under the active pack`() = databaseTest {
+        // Arrange
+        stubAvailableDrawables(packPackageName = ICON_PACK_PACKAGE_NAME, drawableNames = setOf("calendar"))
+        stubAvailableDrawables(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableNames = setOf("mail"))
+        val inputFileName: String = TEST_GALLERY_ICON_FILE_NAME
+        createImageStoreWithFiles(inputFileName)
+        val inputApp: App = createApp(name = "Example", packageName = APP_PACKAGE_NAME)
+        val preferencesRepository: IPreferencesRepository = createPreferencesRepository()
+        val repository: IIconRepositoryImpl = createRepository(state = ProfileSourceState())
+        preferencesRepository.setCustomIcon(item = inputApp, icon = CustomIcon.Image(fileName = inputFileName))
+        setActivePackCustomIcon(
+            preferencesRepository = preferencesRepository,
+            item = inputApp,
+            activeIconPackPackageName = ICON_PACK_PACKAGE_NAME,
+            icon = CustomIcon.PackDrawable(packPackageName = ICON_PACK_PACKAGE_NAME, drawableName = "calendar")
+        )
+        setActivePackCustomIcon(
+            preferencesRepository = preferencesRepository,
+            item = inputApp,
+            activeIconPackPackageName = SECOND_ICON_PACK_PACKAGE,
+            icon = CustomIcon.PackDrawable(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableName = "mail")
+        )
+        preferencesRepository.setIconPack(iconPack = createCustomIconPack(packageName = ICON_PACK_PACKAGE_NAME))
+        finishPendingWork()
+        preferencesRepository.resetCustomIcon(item = inputApp)
+        finishPendingWork()
+
+        // Act & Assert
+        assertNull(
+            storedLaunchableIcons(repository = repository, currentIconPackPackageName = ICON_PACK_PACKAGE_NAME)
+                .resolveCustomIcon(key = inputApp.key)
+        )
+        assertEquals(
+            Icon.PackDrawableIcon(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableName = "mail"),
+            storedLaunchableIcons(repository = repository, currentIconPackPackageName = SECOND_ICON_PACK_PACKAGE)
+                .resolveCustomIcon(key = inputApp.key)
+        )
+    }
+
+    @Test
+    fun `keeps a gallery Custom icon across pack switches behind each pack's choice`() = databaseTest {
+        // Arrange
+        stubAvailableDrawables(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableNames = setOf("mail"))
+        val inputFileName: String = TEST_GALLERY_ICON_FILE_NAME
+        createImageStoreWithFiles(inputFileName)
+        val inputApp: App = createApp(name = "Example", packageName = APP_PACKAGE_NAME)
+        val preferencesRepository: IPreferencesRepository = createPreferencesRepository()
+        val repository: IIconRepositoryImpl = createRepository(state = ProfileSourceState())
+        preferencesRepository.setCustomIcon(item = inputApp, icon = CustomIcon.Image(fileName = inputFileName))
+        setActivePackCustomIcon(
+            preferencesRepository = preferencesRepository,
+            item = inputApp,
+            activeIconPackPackageName = SECOND_ICON_PACK_PACKAGE,
+            icon = CustomIcon.PackDrawable(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableName = "mail")
+        )
+        val expectedGalleryIcon: Icon = Icon.ImageIcon(fileName = inputFileName)
+
+        // Act & Assert
+        assertEquals(
+            expectedGalleryIcon,
+            storedLaunchableIcons(repository = repository, currentIconPackPackageName = null)
+                .resolveCustomIcon(key = inputApp.key)
+        )
+        assertEquals(
+            expectedGalleryIcon,
+            storedLaunchableIcons(repository = repository, currentIconPackPackageName = ICON_PACK_PACKAGE_NAME)
+                .resolveCustomIcon(key = inputApp.key)
+        )
+        assertEquals(
+            Icon.PackDrawableIcon(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableName = "mail"),
+            storedLaunchableIcons(repository = repository, currentIconPackPackageName = SECOND_ICON_PACK_PACKAGE)
+                .resolveCustomIcon(key = inputApp.key)
+        )
+    }
+
+    @Test
+    fun `shows a gallery Custom icon picked after a pack choice under the same pack`() = databaseTest {
+        // Arrange
+        stubAvailableDrawables(packPackageName = ICON_PACK_PACKAGE_NAME, drawableNames = setOf("calendar"))
+        stubAvailableDrawables(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableNames = setOf("mail"))
+        val inputFileName: String = TEST_GALLERY_ICON_FILE_NAME
+        createImageStoreWithFiles(inputFileName)
+        val inputApp: App = createApp(name = "Example", packageName = APP_PACKAGE_NAME)
+        val preferencesRepository: IPreferencesRepository = createPreferencesRepository()
+        val repository: IIconRepositoryImpl = createRepository(state = ProfileSourceState())
+        setActivePackCustomIcon(
+            preferencesRepository = preferencesRepository,
+            item = inputApp,
+            activeIconPackPackageName = ICON_PACK_PACKAGE_NAME,
+            icon = CustomIcon.PackDrawable(packPackageName = ICON_PACK_PACKAGE_NAME, drawableName = "calendar")
+        )
+        setActivePackCustomIcon(
+            preferencesRepository = preferencesRepository,
+            item = inputApp,
+            activeIconPackPackageName = SECOND_ICON_PACK_PACKAGE,
+            icon = CustomIcon.PackDrawable(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableName = "mail")
+        )
+        preferencesRepository.setIconPack(iconPack = createCustomIconPack(packageName = ICON_PACK_PACKAGE_NAME))
+        finishPendingWork()
+
+        // Act
+        preferencesRepository.setCustomIcon(item = inputApp, icon = CustomIcon.Image(fileName = inputFileName))
+        finishPendingWork()
+        val expectedGalleryIcon: Icon = Icon.ImageIcon(fileName = inputFileName)
+
+        // Assert
+        assertEquals(
+            expectedGalleryIcon,
+            storedLaunchableIcons(repository = repository, currentIconPackPackageName = ICON_PACK_PACKAGE_NAME)
+                .resolveCustomIcon(key = inputApp.key)
+        )
+        assertEquals(
+            Icon.PackDrawableIcon(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableName = "mail"),
+            storedLaunchableIcons(repository = repository, currentIconPackPackageName = SECOND_ICON_PACK_PACKAGE)
+                .resolveCustomIcon(key = inputApp.key)
+        )
+        assertEquals(
+            expectedGalleryIcon,
+            storedLaunchableIcons(repository = repository, currentIconPackPackageName = null)
+                .resolveCustomIcon(key = inputApp.key)
+        )
+    }
+
+    @Test
+    fun `resolves a Custom icon chosen under the System pack only under the System pack`() = databaseTest {
+        // Arrange
+        stubAvailableDrawables(packPackageName = ICON_PACK_PACKAGE_NAME, drawableNames = setOf("calendar"))
+        val inputApp: App = createApp(name = "Example", packageName = APP_PACKAGE_NAME)
+        val preferencesRepository: IPreferencesRepository = createPreferencesRepository()
+        val repository: IIconRepositoryImpl = createRepository(state = ProfileSourceState())
+        preferencesRepository.setCustomIcon(
+            item = inputApp,
+            icon = CustomIcon.PackDrawable(packPackageName = ICON_PACK_PACKAGE_NAME, drawableName = "calendar")
+        )
+        finishPendingWork()
+
+        // Act & Assert
+        assertEquals(
+            Icon.PackDrawableIcon(packPackageName = ICON_PACK_PACKAGE_NAME, drawableName = "calendar"),
+            storedLaunchableIcons(repository = repository, currentIconPackPackageName = null)
+                .resolveCustomIcon(key = inputApp.key)
+        )
+        assertNull(
+            storedLaunchableIcons(repository = repository, currentIconPackPackageName = ICON_PACK_PACKAGE_NAME)
+                .resolveCustomIcon(key = inputApp.key)
+        )
+    }
+
+    private fun TestScope.setActivePackCustomIcon(
+        preferencesRepository: IPreferencesRepository,
+        item: Launchable,
+        activeIconPackPackageName: String,
+        icon: CustomIcon.PackDrawable
+    ) {
+        preferencesRepository.setIconPack(iconPack = createCustomIconPack(packageName = activeIconPackPackageName))
+        finishPendingWork()
+        preferencesRepository.setCustomIcon(item = item, icon = icon)
+        finishPendingWork()
+    }
+
+    private suspend fun TestScope.storedLaunchableIcons(repository: IIconRepository, currentIconPackPackageName: String?): LaunchableIcons =
+        customizations().toLaunchableIcons(
+            packCustomIcons = database.getLaunchablePackCustomIconDao().getAll(),
+            currentIconPackPackageName = currentIconPackPackageName,
+            iconRepository = repository
+        )
+
+    /** Stubs the pack source so [packPackageName] provides only [drawableNames]. */
+    private fun stubAvailableDrawables(packPackageName: String, drawableNames: Set<String>) {
+        every { mockIconPackSource.availableDrawableNames(packPackageName, any()) } answers
+            { secondArg<Set<String>>() intersect drawableNames }
     }
 
     private fun TestScope.createRepository(state: ProfileSourceState): IIconRepositoryImpl =

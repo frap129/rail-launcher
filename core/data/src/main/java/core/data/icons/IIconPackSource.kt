@@ -8,8 +8,8 @@ interface IIconPackSource {
     /** The drawable categories the pack lists, dropping any names that do not resolve. */
     fun drawableCategories(packPackageName: String): List<DrawableCategory>
 
-    /** Whether [packPackageName] still provides [drawableName]. */
-    fun hasDrawable(packPackageName: String, drawableName: String): Boolean
+    /** The names among [drawableNames] that [packPackageName] still provides, read in one load of the pack. */
+    fun availableDrawableNames(packPackageName: String, drawableNames: Set<String>): Set<String>
 
     /** The drawable name [resId] resolves to in [packPackageName], or null when the pack no longer provides it. */
     fun resolveDrawableName(packPackageName: String, resId: Int): String?

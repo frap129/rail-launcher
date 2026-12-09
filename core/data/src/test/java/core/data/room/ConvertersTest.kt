@@ -7,6 +7,7 @@ import core.data.appearance.IconSize
 import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
+import core.data.icons.model.CustomIcon
 import core.data.prefs.AppListOrder
 import core.data.prefs.BatteryVisibility
 import core.data.prefs.ClockStyle
@@ -256,5 +257,16 @@ class ConvertersTest {
     @Test
     fun `falls back to no Search engine for an unknown value`() {
         assertEquals(SearchEngine.None, converters.fromStringToSearchEngine("UNKNOWN"))
+    }
+
+    @Test
+    fun `round trips a gallery Custom icon and a null value`() {
+        val inputIcon: CustomIcon.Image = CustomIcon.Image(fileName = "gallery-icon.png")
+
+        val actualIcon: CustomIcon.Image? = converters.fromStringToCustomIconImage(converters.fromCustomIconImageToString(inputIcon))
+        val actualNullIcon: CustomIcon.Image? = converters.fromStringToCustomIconImage(converters.fromCustomIconImageToString(null))
+
+        assertEquals(inputIcon, actualIcon)
+        assertNull(actualNullIcon)
     }
 }

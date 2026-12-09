@@ -5,12 +5,31 @@ import androidx.room.Query
 import androidx.room.Transaction
 import core.data.icons.model.CustomIcon
 import core.data.prefs.LaunchableCustomization
+import core.data.prefs.LaunchableCustomizations
+import core.data.prefs.LaunchablePackCustomIconRecord
+import core.data.room.AppDatabase
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 @Dao
-abstract class LaunchableCustomizationDao {
+abstract class LaunchableCustomizationDao(private val database: AppDatabase) : TransactionalDao {
+    /**
+     * Every customization with every pack Custom icon, re-read in one transaction once per commit
+     * that changes either table, so one change emits once and never half-applied.
+     */
+    fun observeAllWithPackCustomIcons(): Flow<LaunchableCustomizations> = database.invalidationTracker
+        .createFlow(LaunchableCustomization.TABLE_NAME, LaunchablePackCustomIconRecord.TABLE_NAME)
+        .map { _: Set<String> -> getAllWithPackCustomIcons() }
+
+    @Transaction
+    open suspend fun getAllWithPackCustomIcons(): LaunchableCustomizations = LaunchableCustomizations(
+        customizations = getAll(),
+        packCustomIcons = database.getLaunchablePackCustomIconDao().getAll()
+    )
+
+    /** Every customization, for reads that must join a caller's transaction. */
     @Query("SELECT * FROM launchable_customizations")
-    abstract fun observeAll(): Flow<List<LaunchableCustomization>>
+    abstract suspend fun getAll(): List<LaunchableCustomization>
 
     @Query("SELECT * FROM launchable_customizations WHERE key = :key")
     abstract suspend fun get(key: String): LaunchableCustomization?
@@ -28,7 +47,7 @@ abstract class LaunchableCustomizationDao {
         "INSERT INTO launchable_customizations (key, icon) VALUES (:key, :icon) " +
             "ON CONFLICT(key) DO UPDATE SET icon = :icon"
     )
-    abstract suspend fun setIcon(key: String, icon: CustomIcon)
+    abstract suspend fun setIcon(key: String, icon: CustomIcon.Image)
 
     @Query("UPDATE launchable_customizations SET name = NULL WHERE key = :key")
     protected abstract suspend fun clearName(key: String)

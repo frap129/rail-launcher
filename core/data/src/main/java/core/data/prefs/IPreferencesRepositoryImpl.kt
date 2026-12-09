@@ -6,10 +6,12 @@ import core.data.icons.model.DotColor
 import core.data.icons.model.IconPack
 import core.data.icons.model.IconShape
 import core.data.icons.model.IconStyle
+import core.data.icons.model.iconPackKeyFor
 import core.data.launchables.model.Launchable
 import core.data.room.DatabaseTransaction
 import core.data.room.TransactionEffects
 import core.data.room.dao.LaunchableCustomizationDao
+import core.data.room.dao.LaunchablePackCustomIconDao
 import core.data.room.dao.SettingsDao
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
@@ -22,6 +24,7 @@ import kotlinx.coroutines.sync.withLock
 
 class IPreferencesRepositoryImpl(
     private val launchableCustomizationDao: LaunchableCustomizationDao,
+    private val launchablePackCustomIconDao: LaunchablePackCustomIconDao,
     private val settingsDao: SettingsDao,
     private val imageStore: IIconImageStore,
     private val scope: CoroutineScope,
@@ -29,7 +32,7 @@ class IPreferencesRepositoryImpl(
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : IPreferencesRepository {
     private val iconWriteMutex: Mutex = Mutex()
-    override val launchableCustomizations: Flow<List<LaunchableCustomization>> = launchableCustomizationDao.observeAll()
+    override val launchableCustomizations: Flow<LaunchableCustomizations> = launchableCustomizationDao.observeAllWithPackCustomIcons()
     override val settings: Flow<Settings> = settingsDao.observe()
     override val settingsWithIconAppearance: Flow<SettingsWithIconAppearance> =
         settings.settingsWithIconAppearance(accentColorArgb = accentColorArgb)
@@ -54,9 +57,23 @@ class IPreferencesRepositoryImpl(
     override fun setCustomIcon(item: Launchable, icon: CustomIcon) {
         scope.launch(dispatcher) {
             withIconWriteLock {
-                val previousIcon: CustomIcon? = launchableCustomizationDao.get(key = item.key)?.icon
-                launchableCustomizationDao.setIcon(key = item.key, icon = icon)
-                deleteReplacedImage(previousIcon = previousIcon, icon = icon)
+                when (icon) {
+                    is CustomIcon.Image -> {
+                        val previousIcon: CustomIcon.Image? = launchableCustomizationDao.get(key = item.key)?.icon
+                        // One transaction, so a pick is never half-applied.
+                        launchableCustomizationDao.inTransaction {
+                            launchableCustomizationDao.setIcon(key = item.key, icon = icon)
+                            deleteActivePackCustomIcons(item = item)
+                        }
+                        deleteReplacedImage(previousIcon = previousIcon, icon = icon)
+                    }
+
+                    is CustomIcon.PackDrawable -> launchablePackCustomIconDao.set(
+                        key = item.key,
+                        iconPack = activeIconPackKey(),
+                        icon = icon
+                    )
+                }
             }
         }
     }
@@ -64,8 +81,11 @@ class IPreferencesRepositoryImpl(
     override fun resetCustomIcon(item: Launchable) {
         scope.launch(dispatcher) {
             withIconWriteLock {
-                val previousIcon: CustomIcon? = launchableCustomizationDao.get(key = item.key)?.icon
-                launchableCustomizationDao.resetIcon(key = item.key)
+                val previousIcon: CustomIcon.Image? = launchableCustomizationDao.get(key = item.key)?.icon
+                launchableCustomizationDao.inTransaction {
+                    launchableCustomizationDao.resetIcon(key = item.key)
+                    deleteActivePackCustomIcons(item = item)
+                }
                 deleteReplacedImage(previousIcon = previousIcon, icon = null)
             }
         }
@@ -74,10 +94,21 @@ class IPreferencesRepositoryImpl(
     override fun resetCustomIcons() {
         scope.launch(dispatcher) {
             withIconWriteLock {
-                launchableCustomizationDao.resetIcons()
+                launchableCustomizationDao.inTransaction {
+                    launchableCustomizationDao.resetIcons()
+                    launchablePackCustomIconDao.deleteAll()
+                }
                 imageStore.deleteAll()
             }
         }
+    }
+
+    /** The Icon pack key a pack Custom icon is chosen under now: the active pack's, or the System pack key. */
+    private suspend fun activeIconPackKey(): String = iconPackKeyFor(packageName = settingsDao.getRow()?.iconPack)
+
+    /** Deletes [item]'s Custom icon choice for the Icon pack active now, keeping every other pack's choice. */
+    private suspend fun deleteActivePackCustomIcons(item: Launchable) {
+        launchablePackCustomIconDao.delete(key = item.key, iconPack = activeIconPackKey())
     }
 
     override fun setHidden(item: Launchable, hidden: Boolean) {
@@ -92,16 +123,17 @@ class IPreferencesRepositoryImpl(
         }
         withIconWriteLock {
             val imageFiles: List<String> = launchableCustomizationDao.get(keys = keys).mapNotNull { customization ->
-                (customization.icon as? CustomIcon.Image)?.fileName
+                customization.icon?.fileName
             }
             launchableCustomizationDao.delete(keys = keys)
+            launchablePackCustomIconDao.delete(keys = keys)
             deleteImageFilesAfterCommit(imageFiles = imageFiles)
         }
     }
 
     /** Deletes the file of [previousIcon] when it is an image the [icon] write replaced. */
-    private fun deleteReplacedImage(previousIcon: CustomIcon?, icon: CustomIcon?) {
-        val previousImage: CustomIcon.Image = previousIcon as? CustomIcon.Image ?: return
+    private fun deleteReplacedImage(previousIcon: CustomIcon.Image?, icon: CustomIcon?) {
+        val previousImage: CustomIcon.Image = previousIcon ?: return
         if (previousImage == icon) {
             return
         }

@@ -5,6 +5,8 @@ import core.data.icons.model.IconShape
 import core.data.icons.model.IconStyle
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.LaunchableCustomization
+import core.data.prefs.LaunchableCustomizations
+import core.data.prefs.LaunchablePackCustomIconRecord
 import core.data.prefs.Settings
 import core.data.prefs.homeNotificationsEnabled
 import core.data.prefs.settingsWithIconAppearance
@@ -35,17 +37,20 @@ fun createSettings(
 )
 
 /**
- * A MockK [IPreferencesRepository] exposing [customizations], [settingsFlow] and the Home Notifications flow, with successful writes.
+ * A MockK [IPreferencesRepository] exposing [customizations], [packCustomIcons], [settingsFlow] and the Home Notifications flow, with successful writes.
  * Its default settings keep Reshape old icons off so tests that do not exercise it see icons as they wrote them.
  */
 fun createPreferencesRepositoryMock(
     customizations: List<LaunchableCustomization> = emptyList(),
+    packCustomIcons: List<LaunchablePackCustomIconRecord> = emptyList(),
     settings: Settings = createSettings(),
     settingsFlow: Flow<Settings> = MutableStateFlow(settings),
     accentColorArgbFlow: Flow<Int> = MutableStateFlow(value = TEST_MATERIAL_YOU_ACCENT_COLOR_ARGB)
 ): IPreferencesRepository {
     val mockPreferencesRepository: IPreferencesRepository = mockk()
-    every { mockPreferencesRepository.launchableCustomizations } returns MutableStateFlow(customizations)
+    every { mockPreferencesRepository.launchableCustomizations } returns MutableStateFlow(
+        LaunchableCustomizations(customizations = customizations, packCustomIcons = packCustomIcons)
+    )
     every { mockPreferencesRepository.settings } returns settingsFlow
     every { mockPreferencesRepository.settingsWithIconAppearance } returns
         settingsFlow.settingsWithIconAppearance(accentColorArgb = accentColorArgbFlow)

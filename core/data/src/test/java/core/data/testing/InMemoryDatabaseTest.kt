@@ -9,15 +9,18 @@ import core.data.icons.IIconImageStore
 import core.data.icons.IIconImageStoreImpl
 import core.data.icons.IIconPackSource
 import core.data.icons.IIconRepositoryImpl
+import core.data.icons.model.CustomIcon
 import core.data.icons.model.DotColor
 import core.data.icons.model.IconShape
 import core.data.icons.model.IconStyle
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.IPreferencesRepositoryImpl
 import core.data.prefs.LaunchableCustomization
+import core.data.prefs.LaunchableCustomizations
 import core.data.profiles.IProfileSource
 import core.data.room.AppDatabase
 import core.data.room.dao.LaunchableCustomizationDao
+import core.data.room.dao.LaunchablePackCustomIconDao
 import core.data.room.dao.PackIconDao
 import core.data.room.dao.SettingsDao
 import core.data.room.dao.WidgetAreaDao
@@ -31,6 +34,7 @@ import core.data.widgets.WidgetRecord
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.TestResult
@@ -108,17 +112,24 @@ abstract class InMemoryDatabaseTest {
     /** A real [IPreferencesRepository] over the test database, writing on this test scope. */
     fun TestScope.createPreferencesRepository(
         launchableCustomizationDao: LaunchableCustomizationDao = database.getLaunchableCustomizationDao(),
+        launchablePackCustomIconDao: LaunchablePackCustomIconDao = database.getLaunchablePackCustomIconDao(),
         settingsDao: SettingsDao = database.getSettingsDao(),
         iconImageStore: IIconImageStore = createIconImageStore(),
         dispatcher: CoroutineDispatcher = databaseDispatcher
     ): IPreferencesRepository = IPreferencesRepositoryImpl(
         launchableCustomizationDao = launchableCustomizationDao,
+        launchablePackCustomIconDao = launchablePackCustomIconDao,
         settingsDao = settingsDao,
         imageStore = iconImageStore,
         scope = this,
         accentColorArgb = createDatabaseAppearanceSettingsRepository().accentColorArgb,
         dispatcher = dispatcher
     )
+
+    /** Stores a pack Custom icon for [key] chosen under [iconPack], as the preferences repository would. */
+    suspend fun seedPackCustomIcon(key: String, iconPack: String, icon: CustomIcon) {
+        database.getLaunchablePackCustomIconDao().set(key = key, iconPack = iconPack, icon = icon)
+    }
 
     /** Stores the Icon shape [shape] in this test database's settings row. */
     suspend fun setIconShape(shape: IconShape) {
@@ -215,5 +226,7 @@ abstract class InMemoryDatabaseTest {
 
     /** The stored Launchable name customizations, optionally waiting for [predicate]. */
     suspend fun customizations(predicate: (List<LaunchableCustomization>) -> Boolean = { true }): List<LaunchableCustomization> =
-        database.getLaunchableCustomizationDao().observeAll().first(predicate)
+        database.getLaunchableCustomizationDao().observeAllWithPackCustomIcons().map { customizations: LaunchableCustomizations ->
+            customizations.customizations
+        }.first(predicate)
 }

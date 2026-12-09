@@ -28,8 +28,9 @@ import core.data.launches.LaunchCountRecord
 import core.data.launches.recentUseRank
 import core.data.prefs.AppListOrder
 import core.data.prefs.IPreferencesRepository
-import core.data.prefs.LaunchableCustomization
+import core.data.prefs.LaunchableCustomizations
 import core.data.prefs.Settings
+import core.data.prefs.SettingsWithIconAppearance
 import core.data.prefs.toHiddenKeys
 import core.data.prefs.toLaunchableIcons
 import core.data.prefs.toLaunchableNames
@@ -61,7 +62,12 @@ private data class FolderAppList(val records: List<FolderRecord>, val memberKeys
 
 private data class AppListSources(val folderAppList: FolderAppList, val standaloneShortcuts: StandaloneShortcuts)
 
-private data class AppState(val homeApps: HomeApps?, val privateSpaceStatus: PrivateSpaceStatus, val locale: Locale)
+private data class AppState(
+    val homeApps: HomeApps?,
+    val privateSpaceStatus: PrivateSpaceStatus,
+    val locale: Locale,
+    val profiles: List<ProfileInfo>
+)
 
 /** The Launch counts the App List order needs, or that they have not loaded yet. */
 private sealed interface LaunchCounts {
@@ -127,24 +133,28 @@ class ILaunchableRepositoryImpl(
         appRepository.homeApps,
         privateSpaceStatus.status,
         iconRepository.iconPacks,
-        clockSource.readings.map { reading -> reading.locale }.distinctUntilChanged()
-    ) { homeApps, status, _, locale ->
-        AppState(homeApps = homeApps, privateSpaceStatus = status, locale = locale)
+        clockSource.readings.map { reading -> reading.locale }.distinctUntilChanged(),
+        profileSource.profiles
+    ) { homeApps, status, _, locale, profiles ->
+        AppState(homeApps = homeApps, privateSpaceStatus = status, locale = locale, profiles = profiles)
     }
 
     private val unorderedLaunchableState: Flow<UnorderedLaunchableState> = combine(
         appState,
         preferencesRepository.launchableCustomizations,
         preferencesRepository.settingsWithIconAppearance,
-        profileSource.profiles,
         appListSources
-    ) { apps, customizations, settingsWithIconAppearance, profiles, sources ->
+    ) {
+            apps: AppState,
+            customizations: LaunchableCustomizations,
+            settingsWithIconAppearance: SettingsWithIconAppearance,
+            sources: AppListSources
+        ->
         resolve(
             appState = apps,
             customizations = customizations,
             settings = settingsWithIconAppearance.settings,
             iconAppearance = settingsWithIconAppearance.iconAppearance,
-            profiles = profiles,
             appListSources = sources
         )
     }
@@ -218,19 +228,22 @@ class ILaunchableRepositoryImpl(
 
     private suspend fun resolve(
         appState: AppState,
-        customizations: List<LaunchableCustomization>,
+        customizations: LaunchableCustomizations,
         settings: Settings,
         iconAppearance: IconAppearance,
-        profiles: List<ProfileInfo>,
         appListSources: AppListSources
     ): UnorderedLaunchableState {
         val homeApps: HomeApps? = appState.homeApps
         val apps: List<App> = homeApps?.apps.orEmpty()
         val isLastKnown: Boolean = homeApps is HomeApps.LastKnown
-        val profilesByUser: Map<UserHandle, ProfileInfo> = profiles.associateBy { profile -> profile.user }
-        val names: LaunchableNames = customizations.toLaunchableNames()
-        val icons: LaunchableIcons = customizations.toLaunchableIcons()
-        val hiddenKeys: Set<String> = customizations.toHiddenKeys()
+        val profilesByUser: Map<UserHandle, ProfileInfo> = appState.profiles.associateBy { profile -> profile.user }
+        val icons: LaunchableIcons = customizations.customizations.toLaunchableIcons(
+            packCustomIcons = customizations.packCustomIcons,
+            currentIconPackPackageName = settings.iconPack,
+            iconRepository = iconRepository
+        )
+        val names: LaunchableNames = customizations.customizations.toLaunchableNames()
+        val hiddenKeys: Set<String> = customizations.customizations.toHiddenKeys()
         val packageRepresentativeNames: Map<AppProfile, String> = apps.packageRepresentativeNames()
         // One read of the selected pack's icons, instead of one per App.
         val packIcons: Map<String, Icon> = settings.iconPack
@@ -274,7 +287,6 @@ class ILaunchableRepositoryImpl(
         val folders: List<Folder> = appListSources.folderAppList.records.resolveFolders(
             names = names,
             icons = icons,
-            iconRepository = iconRepository,
             iconAppearance = iconAppearance
         )
         val appListLaunchables: List<Launchable> = resolvedLaunchables
@@ -319,7 +331,7 @@ class ILaunchableRepositoryImpl(
         )
     }
 
-    private suspend fun Launchable.resolve(
+    private fun Launchable.resolve(
         names: LaunchableNames,
         icons: LaunchableIcons,
         packIcons: Map<String, Icon>,
@@ -338,12 +350,12 @@ class ILaunchableRepositoryImpl(
         }
     }
 
-    private suspend fun App.resolveIcon(icons: LaunchableIcons, packIcons: Map<String, Icon>, iconAppearance: IconAppearance): Icon {
-        val customIcon: Icon? = icons.resolveCustomIcon(key = key, iconRepository = iconRepository, profile = profileInfo)
+    private fun App.resolveIcon(icons: LaunchableIcons, packIcons: Map<String, Icon>, iconAppearance: IconAppearance): Icon {
+        val customIcon: Icon? = icons.resolveCustomIcon(key = key, profile = profileInfo)
         return (customIcon ?: packIcons[key] ?: defaultIcon).shapedFor(iconAppearance = iconAppearance)
     }
 
-    private suspend fun ShortcutLaunchable.resolve(
+    private fun ShortcutLaunchable.resolve(
         names: LaunchableNames,
         icons: LaunchableIcons,
         profileInfo: ProfileInfo,
@@ -352,7 +364,7 @@ class ILaunchableRepositoryImpl(
     ): ShortcutLaunchable {
         val labelledShortcut: ShortcutLaunchable = withRepresentedName(representedNames = representedNames)
         val name: String = labelledShortcut.resolveName(names)
-        val customIcon: Icon? = icons.resolveCustomIcon(key = key, iconRepository = iconRepository, profile = profileInfo)
+        val customIcon: Icon? = icons.resolveCustomIcon(key = key, profile = profileInfo)
         return labelledShortcut
             .withResolvedIcon(
                 profileInfo = profileInfo,

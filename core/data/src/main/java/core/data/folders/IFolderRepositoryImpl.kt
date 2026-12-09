@@ -2,9 +2,11 @@ package core.data.folders
 
 import core.data.favorites.IFavoritesRepository
 import core.data.icons.IIconRepository
+import core.data.icons.model.IconPack
 import core.data.popups.IPopupRepository
 import core.data.prefs.IPreferencesRepository
-import core.data.prefs.iconAppearance
+import core.data.prefs.LaunchableCustomizations
+import core.data.prefs.SettingsWithIconAppearance
 import core.data.prefs.toLaunchableIcons
 import core.data.prefs.toLaunchableNames
 import core.data.room.TransactionEffects
@@ -51,13 +53,21 @@ class IFolderRepositoryImpl(
         folderDao.observeAll(),
         preferencesRepository.launchableCustomizations,
         iconRepository.iconPacks,
-        preferencesRepository.iconAppearance
-    ) { records, customizations, _, iconAppearance ->
+        preferencesRepository.settingsWithIconAppearance
+    ) {
+            records: List<FolderRecord>,
+            customizations: LaunchableCustomizations,
+            _: Set<IconPack>,
+            settingsWithIconAppearance: SettingsWithIconAppearance
+        ->
         records.resolveFolders(
-            names = customizations.toLaunchableNames(),
-            icons = customizations.toLaunchableIcons(),
-            iconRepository = iconRepository,
-            iconAppearance = iconAppearance
+            names = customizations.customizations.toLaunchableNames(),
+            icons = customizations.customizations.toLaunchableIcons(
+                packCustomIcons = customizations.packCustomIcons,
+                currentIconPackPackageName = settingsWithIconAppearance.settings.iconPack,
+                iconRepository = iconRepository
+            ),
+            iconAppearance = settingsWithIconAppearance.iconAppearance
         )
     }
 

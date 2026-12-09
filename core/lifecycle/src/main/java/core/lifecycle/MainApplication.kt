@@ -114,6 +114,7 @@ import core.data.room.dao.HeaderSettingsDao
 import core.data.room.dao.LastKnownAppDao
 import core.data.room.dao.LaunchCountDao
 import core.data.room.dao.LaunchableCustomizationDao
+import core.data.room.dao.LaunchablePackCustomIconDao
 import core.data.room.dao.MediaPlayerSettingsDao
 import core.data.room.dao.PackIconDao
 import core.data.room.dao.PendingAppWidgetDao
@@ -313,6 +314,7 @@ class MainApplication :
         single<CustomIconPackDao> { database.getCachedIconPackDao() }
         single<PackIconDao> { database.getPackIconDao() }
         single<LaunchableCustomizationDao> { database.getLaunchableCustomizationDao() }
+        single<LaunchablePackCustomIconDao> { database.getLaunchablePackCustomIconDao() }
         single<SettingsDao> { database.getSettingsDao() }
         single<AppearanceSettingsDao> { database.getAppearanceSettingsDao() }
         single<HeaderSettingsDao> { database.getHeaderSettingsDao() }
@@ -407,6 +409,7 @@ class MainApplication :
         }
         single<IPreferencesRepository> {
             IPreferencesRepositoryImpl(
+                get(),
                 get(),
                 get(),
                 get(),

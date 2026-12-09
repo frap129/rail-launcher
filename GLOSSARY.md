@@ -13,7 +13,7 @@ The overrides the user stores for a Launchable key, such as its custom name or C
 _Avoid_: Name customization (when meaning the whole stored row), app customization
 
 **Custom icon**:
-A user-chosen icon for a Launchable that replaces its normal icon: either an icon-pack drawable name, stored by name so pack updates keep it, or a copy of a gallery image stored in Rail's private icons directory.
+A user-chosen icon for a Launchable that replaces its normal icon: either an icon-pack drawable name, stored by name so pack updates keep it, or a copy of a gallery image stored in Rail's private icons directory. A pack Custom icon is remembered under the Icon pack active when it was chosen — under the System pack when the System pack is active — whichever Icon pack the chosen drawable came from, and draws only while that pack is active, ahead of the Launchable's gallery Custom icon, which draws under every Icon pack while the active pack has no choice of its own; with neither, the normal icon draws. Picking a gallery Custom icon clears the active Icon pack's choice for that Launchable, so the gallery icon draws under that pack while every other pack keeps its choice. Switching Icon packs never deletes a choice, so switching back restores it, and a choice made under the System pack draws only while the System pack is active. Resetting a Custom icon in the Icon picker clears the active pack's choice and the gallery icon and keeps every other pack's choice; Reset custom icons clears every pack's choices and every gallery icon.
 _Avoid_: Themed icon, custom image
 
 **Icon picker**:
@@ -31,6 +31,10 @@ _Avoid_: Recommended icons, AI suggestions
 **Icon pack**:
 An installed app that publishes themed icons through a launcher icon-pack intent; Rail may use one globally or read its drawables as Custom icons.
 _Avoid_: Theme, icon theme
+
+**System pack**:
+The Icon pack choice that uses the system's own icons instead of an installed Icon pack. A pack Custom icon chosen while it is active is remembered under it and draws only while it is active again.
+_Avoid_: No Icon pack, default pack
 
 **Icon pack category**:
 A heading in an Icon pack's drawable list that groups the icons under it in the Icon picker; a pack without headings shows one untitled category.

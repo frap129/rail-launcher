@@ -234,6 +234,12 @@ class Converters {
     fun fromStringToCustomIcon(value: String?): CustomIcon? = CustomIcon.parse(value = value)
 
     @TypeConverter
+    fun fromCustomIconImageToString(icon: CustomIcon.Image?): String? = icon?.format()
+
+    @TypeConverter
+    fun fromStringToCustomIconImage(value: String?): CustomIcon.Image? = CustomIcon.parse(value = value) as? CustomIcon.Image
+
+    @TypeConverter
     fun fromCalendarIdSetToString(ids: Set<String>): String = ids.joinToString(separator = CALENDAR_ID_SEPARATOR)
 
     @TypeConverter
