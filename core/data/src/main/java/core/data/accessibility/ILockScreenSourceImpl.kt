@@ -7,6 +7,7 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -24,9 +25,18 @@ private const val ENABLED_SERVICES_SEPARATOR: Char = ':'
 
 class ILockScreenSourceImpl(context: Context, override val serviceComponent: ComponentName) : ILockScreenSource {
     private val appContext: Context = context.applicationContext
+    private val accessibilityManager: AccessibilityManager = appContext.getSystemService(AccessibilityManager::class.java)
 
     @Volatile
     private var lockScreen: (() -> Boolean)? = null
+
+    override val isTouchExplorationEnabled: Flow<Boolean> = callbackFlow {
+        val listener: AccessibilityManager.TouchExplorationStateChangeListener =
+            AccessibilityManager.TouchExplorationStateChangeListener { isEnabled -> trySend(isEnabled) }
+        accessibilityManager.addTouchExplorationStateChangeListener(listener)
+        trySend(accessibilityManager.isTouchExplorationEnabled)
+        awaitClose { accessibilityManager.removeTouchExplorationStateChangeListener(listener) }
+    }
 
     override val isServiceEnabled: Flow<Boolean> = callbackFlow {
         val observer: ContentObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {

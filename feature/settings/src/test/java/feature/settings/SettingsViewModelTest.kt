@@ -848,7 +848,7 @@ class SettingsViewModelTest {
     fun `defaults Double-tap to sleep to off`() = runTest {
         val viewModel: SettingsViewModel = createSettingsViewModel()
 
-        assertFalse(viewModel.uiState.value.doubleTapToSleep)
+        assertFalse(viewModel.uiState.value.doubleTapToSleep.isEnabled)
     }
 
     @Test
@@ -860,9 +860,9 @@ class SettingsViewModelTest {
 
         viewModel.uiState.test {
             val actualState: SettingsUiState = expectMostRecentItem()
-            assertFalse(actualState.doubleTapToSleep)
-            assertFalse(actualState.isLockScreenServiceEnabled)
-            assertFalse(actualState.isDoubleTapToSleepSetupRequired)
+            assertFalse(actualState.doubleTapToSleep.isEnabled)
+            assertFalse(actualState.doubleTapToSleep.isServiceEnabled)
+            assertFalse(actualState.doubleTapToSleep.isSetupRequired)
         }
     }
 
@@ -875,9 +875,9 @@ class SettingsViewModelTest {
 
         viewModel.uiState.test {
             val actualState: SettingsUiState = expectMostRecentItem()
-            assertFalse(actualState.doubleTapToSleep)
-            assertTrue(actualState.isLockScreenServiceEnabled)
-            assertFalse(actualState.isDoubleTapToSleepSetupRequired)
+            assertFalse(actualState.doubleTapToSleep.isEnabled)
+            assertTrue(actualState.doubleTapToSleep.isServiceEnabled)
+            assertFalse(actualState.doubleTapToSleep.isSetupRequired)
         }
     }
 
@@ -890,9 +890,9 @@ class SettingsViewModelTest {
 
         viewModel.uiState.test {
             val actualState: SettingsUiState = expectMostRecentItem()
-            assertTrue(actualState.doubleTapToSleep)
-            assertFalse(actualState.isLockScreenServiceEnabled)
-            assertTrue(actualState.isDoubleTapToSleepSetupRequired)
+            assertTrue(actualState.doubleTapToSleep.isEnabled)
+            assertFalse(actualState.doubleTapToSleep.isServiceEnabled)
+            assertTrue(actualState.doubleTapToSleep.isSetupRequired)
         }
     }
 
@@ -905,9 +905,9 @@ class SettingsViewModelTest {
 
         viewModel.uiState.test {
             val actualState: SettingsUiState = expectMostRecentItem()
-            assertTrue(actualState.doubleTapToSleep)
-            assertTrue(actualState.isLockScreenServiceEnabled)
-            assertFalse(actualState.isDoubleTapToSleepSetupRequired)
+            assertTrue(actualState.doubleTapToSleep.isEnabled)
+            assertTrue(actualState.doubleTapToSleep.isServiceEnabled)
+            assertFalse(actualState.doubleTapToSleep.isSetupRequired)
         }
     }
 
@@ -920,10 +920,10 @@ class SettingsViewModelTest {
         )
 
         viewModel.uiState.test {
-            assertTrue(expectMostRecentItem().isDoubleTapToSleepSetupRequired)
+            assertTrue(expectMostRecentItem().doubleTapToSleep.isSetupRequired)
             mockLockScreenSource.setServiceEnabled(true)
             runCurrent()
-            assertFalse(expectMostRecentItem().isDoubleTapToSleepSetupRequired)
+            assertFalse(expectMostRecentItem().doubleTapToSleep.isSetupRequired)
         }
     }
 

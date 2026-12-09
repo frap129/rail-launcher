@@ -1,7 +1,10 @@
 package feature.launcher
 
 import android.content.IntentSender
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.filterToOne
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -10,9 +13,11 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.viewModelScope
 import app.cash.turbine.TurbineTestContext
 import app.cash.turbine.test
+import core.data.accessibility.ILockScreenSource
 import core.data.apps.model.App
 import core.data.favorites.IFavoritesRepository
 import core.data.folders.Folder
@@ -70,6 +75,7 @@ import core.data.search.SearchShortcut
 import core.data.shortcuts.IStandaloneShortcutRepository
 import core.data.shortcuts.ShortcutLaunchable
 import core.data.testing.FakeHomeRoleSource
+import core.data.testing.FakeLockScreenSource
 import core.data.testing.FavoritesRepositoryFixture
 import core.data.testing.MainDispatcherRule
 import core.data.testing.MutableClockSource
@@ -142,6 +148,7 @@ import core.ui.GroupMark
 import core.ui.R as CoreUiR
 import core.ui.composables.FOLDER_SUMMARY_CHEVRON_TEST_TAG
 import core.ui.composables.MenuSuggestion
+import core.ui.composables.scrollrail.SCROLL_RAIL_TEST_TAG
 import core.ui.layout.HomeEditMode
 import core.ui.layout.HomeEditState
 import core.ui.layout.ListOffsets
@@ -566,6 +573,75 @@ class LauncherViewModelTest {
                 assertNull(actualAppList.recentlyInstalled)
             }
         }
+    }
+
+    @Test
+    fun `locks the screen on a double tap when Double-tap to sleep is on`() = runTest {
+        val actualLockRequests: Int = countLockRequests(settings = Settings(doubleTapToSleep = true))
+
+        assertEquals(1, actualLockRequests)
+    }
+
+    @Test
+    fun `does not lock the screen on a double tap when Double-tap to sleep is off`() = runTest {
+        val actualLockRequests: Int = countLockRequests(settings = Settings(doubleTapToSleep = false))
+
+        assertEquals(0, actualLockRequests)
+    }
+
+    @Test
+    fun `does not lock the screen on a double tap when the screen-lock service is disabled`() = runTest {
+        val actualLockRequests: Int = countLockRequests(
+            settings = Settings(doubleTapToSleep = true),
+            mockLockScreenSource = FakeLockScreenSource(isServiceEnabled = false)
+        )
+
+        assertEquals(0, actualLockRequests)
+    }
+
+    @Test
+    fun `does not lock the screen on a double tap while touch exploration is on`() = runTest {
+        val actualLockRequests: Int = countLockRequests(
+            settings = Settings(doubleTapToSleep = true),
+            mockLockScreenSource = FakeLockScreenSource(isServiceEnabled = true, isTouchExplorationEnabled = true)
+        )
+
+        assertEquals(0, actualLockRequests)
+    }
+
+    @Test
+    fun `locks the screen on a Rail double tap with Double-tap to sleep on`() = runTest {
+        val actualLockRequests: Int = countDoubleTapLockRequests()
+
+        assertEquals(1, actualLockRequests)
+    }
+
+    @Test
+    fun `does not lock the screen on a Rail double tap when Double-tap to sleep is off`() = runTest {
+        val actualLockRequests: Int = countDoubleTapLockRequests(settings = Settings(doubleTapToSleep = false))
+
+        assertEquals(0, actualLockRequests)
+    }
+
+    @Test
+    fun `does not lock the screen on a Rail double tap when the screen-lock service is disabled`() = runTest {
+        val actualLockRequests: Int = countDoubleTapLockRequests(
+            mockLockScreenSource = FakeLockScreenSource(isServiceEnabled = false)
+        )
+
+        assertEquals(0, actualLockRequests)
+    }
+
+    @Test
+    fun `does not lock the screen on two quick taps on different marks`() = runTest {
+        val actualLockRequests: Int = countDoubleTapLockRequests(
+            doubleTap = {
+                tapAtHeightFraction(fraction = 0.1f)
+                tapAtHeightFraction(fraction = 0.6f)
+            }
+        )
+
+        assertEquals(0, actualLockRequests)
     }
 
     @Test
@@ -6295,12 +6371,55 @@ class LauncherViewModelTest {
     private fun TestScope.createViewModelWithSettings(
         settings: Settings,
         inputHomeEditState: HomeEditState = HomeEditState(),
-        mockNotificationShade: INotificationShade = createNotificationShadeMock()
+        mockNotificationShade: INotificationShade = createNotificationShadeMock(),
+        mockLockScreenSource: ILockScreenSource = FakeLockScreenSource()
     ): LauncherViewModel = createViewModel(
         mockPreferencesRepository = createPreferencesRepositoryMock(settings = settings),
         inputHomeEditState = inputHomeEditState,
-        mockNotificationShade = mockNotificationShade
+        mockNotificationShade = mockNotificationShade,
+        mockLockScreenSource = mockLockScreenSource
     ).also { advanceUntilIdle() }
+
+    /** The lock requests the launcher sends on a Double-tap to sleep with [settings] and [mockLockScreenSource]. */
+    private fun TestScope.countLockRequests(
+        settings: Settings,
+        mockLockScreenSource: FakeLockScreenSource = FakeLockScreenSource(isServiceEnabled = true)
+    ): Int {
+        val viewModel: LauncherViewModel = createViewModelWithSettings(
+            settings = settings,
+            mockLockScreenSource = mockLockScreenSource
+        )
+        viewModel.onDoubleTapToSleep()
+        return mockLockScreenSource.lockRequestCount
+    }
+
+    /** The lock requests a double tap on the Rail with [tag] sends with [settings] and [mockLockScreenSource]. */
+    private fun TestScope.countDoubleTapLockRequests(
+        tag: String = SCROLL_RAIL_TEST_TAG,
+        doubleTap: TouchInjectionScope.() -> Unit = { doubleClick() },
+        settings: Settings = Settings(doubleTapToSleep = true),
+        mockLockScreenSource: FakeLockScreenSource = FakeLockScreenSource(isServiceEnabled = true)
+    ): Int {
+        val viewModel: LauncherViewModel = createViewModelWithSettings(
+            settings = settings,
+            mockLockScreenSource = mockLockScreenSource
+        )
+        composeRule.setLauncherContent(
+            viewModel = viewModel,
+            showRail = true,
+            isArmed = viewModel.doubleTapToSleepState.value.isArmed,
+            scrubEdges = settings.scrubEdges
+        )
+        composeRule.onNodeWithTag(tag).performTouchInput(doubleTap)
+        composeRule.waitForIdle()
+        return mockLockScreenSource.lockRequestCount
+    }
+
+    /** Taps the Rail or strip under the touch injection at [fraction] of its height. */
+    private fun TouchInjectionScope.tapAtHeightFraction(fraction: Float) {
+        down(position = Offset(x = center.x, y = height * fraction))
+        up()
+    }
 
     private fun TestScope.createHiddenSearchFixture(
         launchable: Launchable,
@@ -6536,7 +6655,8 @@ class LauncherViewModelTest {
             contactSearchSource = mockContactSearchSource,
             searchSettings = mockSearchSettings,
             webSuggestionSource = mockWebSuggestionSource
-        )
+        ),
+        mockLockScreenSource: ILockScreenSource = FakeLockScreenSource()
     ): LauncherViewModel = LauncherViewModel(
         listOffsets = ListOffsets(startPx = START_OFFSET_PX, endPx = END_OFFSET_PX),
         launcherItemRepo = mockLaunchableRepository,
@@ -6560,6 +6680,7 @@ class LauncherViewModelTest {
         searchProjectionSource = mockSearchProjectionSource,
         shortcutSearchSource = mockShortcutSearchSource,
         searchSettings = mockSearchSettings,
+        lockScreenSource = mockLockScreenSource,
         clockSource = mockClockSource
     ).also { viewModel -> createdViewModels += viewModel }
 

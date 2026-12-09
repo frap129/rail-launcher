@@ -3,7 +3,9 @@ package feature.settings
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import core.data.accessibility.DoubleTapToSleepState
 import core.data.accessibility.ILockScreenSource
+import core.data.accessibility.doubleTapToSleepState
 import core.data.appearance.AccentColor
 import core.data.appearance.AppearanceSettings
 import core.data.appearance.DimLevel
@@ -112,12 +114,8 @@ data class SettingsUiState(
     val searchContacts: Boolean,
     val searchEngine: SearchEngine,
     val searchEngineTemplate: String?,
-    val doubleTapToSleep: Boolean,
-    val isLockScreenServiceEnabled: Boolean
-) {
-    /** Whether Double-tap to sleep is on while Rail's screen-lock service is off, so it shows that it needs setup. */
-    val isDoubleTapToSleepSetupRequired: Boolean get() = doubleTapToSleep && !isLockScreenServiceEnabled
-}
+    val doubleTapToSleep: DoubleTapToSleepState
+)
 
 /** The icon packs the Appearance screen offers and the selected one. */
 private data class IconPacksInputs(val iconPacks: Set<IconPack>, val selectedIconPack: IconPack)
@@ -129,8 +127,8 @@ private data class SettingsAppearanceInputs(
     val fontImportFailure: FontImportFailure?
 )
 
-/** The stored Gesture settings, with whether Rail's screen-lock service is enabled. */
-private data class GestureInputs(val settings: Settings, val isLockScreenServiceEnabled: Boolean)
+/** The stored Gesture settings with Double-tap to sleep's armed state. */
+private data class GestureInputs(val settings: Settings, val doubleTapToSleep: DoubleTapToSleepState)
 
 /** These Settings as the screen state, with the icon packs, Private Space status and Contacts permission the screen also shows. */
 private fun Settings.toSettingsUiState(
@@ -138,7 +136,7 @@ private fun Settings.toSettingsUiState(
     appearanceInputs: SettingsAppearanceInputs,
     isPrivateSpaceAvailable: Boolean,
     hasContactPermission: Boolean,
-    isLockScreenServiceEnabled: Boolean
+    doubleTapToSleep: DoubleTapToSleepState
 ): SettingsUiState = SettingsUiState(
     iconPacks = iconPacks.iconPacks,
     selectedIconPack = iconPacks.selectedIconPack,
@@ -169,8 +167,7 @@ private fun Settings.toSettingsUiState(
     searchContacts = isContactResultsEnabled(hasContactsPermission = hasContactPermission),
     searchEngine = searchEngine,
     searchEngineTemplate = searchEngineTemplate,
-    doubleTapToSleep = doubleTapToSleep,
-    isLockScreenServiceEnabled = isLockScreenServiceEnabled
+    doubleTapToSleep = doubleTapToSleep
 )
 
 /** These inputs as the Appearance screen state, or null until the Appearance settings load. */
@@ -286,10 +283,9 @@ class SettingsViewModel(
 
     private val gestureInputs: Flow<GestureInputs> = combine(
         prefsRepo.settings,
-        lockScreenSource.isServiceEnabled
-    ) { settings, isLockScreenServiceEnabled ->
-        GestureInputs(settings = settings, isLockScreenServiceEnabled = isLockScreenServiceEnabled)
-    }
+        lockScreenSource.doubleTapToSleepState(settings = prefsRepo.settings),
+        ::GestureInputs
+    )
 
     val uiState: StateFlow<SettingsUiState> = combine(
         iconPacksInputs,
@@ -303,7 +299,7 @@ class SettingsViewModel(
             appearanceInputs = appearance,
             isPrivateSpaceAvailable = status.profile != null,
             hasContactPermission = hasContactPermission,
-            isLockScreenServiceEnabled = gestures.isLockScreenServiceEnabled
+            doubleTapToSleep = gestures.doubleTapToSleep
         )
     }.stateIn(
         viewModelScope,
@@ -317,7 +313,7 @@ class SettingsViewModel(
             ),
             isPrivateSpaceAvailable = privateSpaceStatus.currentStatus().profile != null,
             hasContactPermission = searchSettings.hasContactsPermission.value,
-            isLockScreenServiceEnabled = false
+            doubleTapToSleep = DoubleTapToSleepState.INITIAL
         )
     )
 

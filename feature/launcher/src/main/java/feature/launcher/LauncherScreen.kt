@@ -45,6 +45,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
+import core.data.accessibility.DoubleTapToSleepState
 import core.data.calendar.ICalendarPermissionGate
 import core.data.folders.Folder
 import core.data.homerole.IHomeRoleSource
@@ -211,6 +212,7 @@ fun LauncherScreen(
     val railHaptics: Boolean by viewModel.railHaptics.collectAsState()
     val showRail: Boolean by viewModel.showRail.collectAsState()
     val homeEditMode: HomeEditMode by viewModel.homeEditMode.collectAsState()
+    val doubleTapToSleepState: DoubleTapToSleepState by viewModel.doubleTapToSleepState.collectAsState()
     val launcherSignalRequest: LauncherSignalRequest = remember(backStackEntry) {
         LauncherSignalRequest(savedStateHandle = backStackEntry.savedStateHandle)
     }
@@ -559,6 +561,8 @@ fun LauncherScreen(
                 onRailPreview = viewModel::onRailPreview,
                 onRailReleased = viewModel::onRailReleased,
                 onRailScrubChanged = { isScrubbing -> isRailScrubbing = isScrubbing },
+                onRailDoubleTapped = viewModel::onDoubleTapToSleep,
+                isArmed = doubleTapToSleepState.isArmed,
                 homeEditMode = homeEditMode
             )
         }

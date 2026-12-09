@@ -1,6 +1,7 @@
 package feature.launcher
 
 import android.view.KeyEvent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +23,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -594,12 +596,165 @@ class LauncherRailTest {
             scrubEdges = ScrubEdges.END,
             onRailScrubChanged = { isScrubbing -> actualScrubs += isScrubbing }
         )
-        composeRule.onNodeWithTag(SCROLL_RAIL_TEST_TAG).performTouchInput { down(center) }
+        pressOn(tag = SCROLL_RAIL_TEST_TAG)
         composeRule.waitForIdle()
         assertEquals(true, actualScrubs.lastOrNull())
-        composeRule.onNodeWithTag(SCROLL_RAIL_TEST_TAG).performTouchInput { up() }
+        releaseOn(tag = SCROLL_RAIL_TEST_TAG)
         composeRule.waitForIdle()
         assertEquals(false, actualScrubs.lastOrNull())
+    }
+
+    @Test
+    fun `reports a double tap on the Rail`() {
+        var actualDoubleTapCount: Int = 0
+        setRailContent(scrubEdges = ScrubEdges.END, onRailDoubleTapped = { actualDoubleTapCount++ })
+
+        doubleTapOn(tag = SCROLL_RAIL_TEST_TAG)
+        composeRule.waitForIdle()
+
+        assertEquals(1, actualDoubleTapCount)
+    }
+
+    @Test
+    fun `releases the Rail only once for a double tap`() {
+        val actualRail: RailCallbackRecorder = RailCallbackRecorder()
+        setRecordedRailContent(recorder = actualRail, scrubEdges = ScrubEdges.END)
+
+        doubleTapOn(tag = SCROLL_RAIL_TEST_TAG)
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(1), actualRail.previewIndices)
+        assertEquals(listOf(1), actualRail.releaseIndices)
+    }
+
+    @Test
+    fun `does not hold the second tap when Double-tap to sleep is not armed`() {
+        val actualRail: RailCallbackRecorder = RailCallbackRecorder()
+        setRecordedRailContent(recorder = actualRail, scrubEdges = ScrubEdges.END, isArmed = false)
+
+        doubleTapOn(tag = SCROLL_RAIL_TEST_TAG)
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(1, 1), actualRail.previewIndices)
+        assertEquals(listOf(1, 1), actualRail.releaseIndices)
+    }
+
+    @Test
+    fun `does not pair two taps on different marks`() {
+        var actualDoubleTapCount: Int = 0
+        val actualRail: RailCallbackRecorder = RailCallbackRecorder()
+        setRecordedRailContent(
+            recorder = actualRail,
+            scrubEdges = ScrubEdges.END,
+            onRailDoubleTapped = { actualDoubleTapCount++ }
+        )
+
+        tapMarkOn(tag = SCROLL_RAIL_TEST_TAG, markIndex = 0)
+        tapMarkOn(tag = SCROLL_RAIL_TEST_TAG, markIndex = 1)
+        composeRule.waitForIdle()
+
+        assertEquals(0, actualDoubleTapCount)
+        assertEquals(listOf(0, 1), actualRail.releaseIndices)
+    }
+
+    @Test
+    fun `pairs two taps on the same mark`() {
+        var actualDoubleTapCount: Int = 0
+        setRailContent(scrubEdges = ScrubEdges.END, onRailDoubleTapped = { actualDoubleTapCount++ })
+
+        tapMarkOn(tag = SCROLL_RAIL_TEST_TAG, markIndex = 1)
+        tapMarkOn(tag = SCROLL_RAIL_TEST_TAG, markIndex = 1)
+        composeRule.waitForIdle()
+
+        assertEquals(1, actualDoubleTapCount)
+    }
+
+    @Test
+    fun `does not report a double tap when the second touch scrubs`() {
+        var actualDoubleTapCount: Int = 0
+        setRailContent(scrubEdges = ScrubEdges.END, onRailDoubleTapped = { actualDoubleTapCount++ })
+
+        tapThenScrubOn(tag = SCROLL_RAIL_TEST_TAG)
+        composeRule.waitForIdle()
+
+        assertEquals(0, actualDoubleTapCount)
+    }
+
+    @Test
+    fun `does not report a double tap when the first touch scrubs`() {
+        var actualDoubleTapCount: Int = 0
+        setRailContent(scrubEdges = ScrubEdges.END, onRailDoubleTapped = { actualDoubleTapCount++ })
+
+        scrubOn(tag = SCROLL_RAIL_TEST_TAG)
+        tapOn(tag = SCROLL_RAIL_TEST_TAG)
+        composeRule.waitForIdle()
+
+        assertEquals(0, actualDoubleTapCount)
+    }
+
+    @Test
+    fun `previews a held mark when a quick second touch becomes a scrub`() {
+        val actualRail: RailCallbackRecorder = RailCallbackRecorder()
+        setRecordedRailContent(recorder = actualRail, scrubEdges = ScrubEdges.END)
+
+        tapThenDragWithinMarkOn(tag = SCROLL_RAIL_TEST_TAG)
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(1, 1), actualRail.previewIndices)
+        releaseOn(tag = SCROLL_RAIL_TEST_TAG)
+    }
+
+    @Test
+    fun `does not report a double tap when a touch drags within one mark`() {
+        var actualDoubleTapCount: Int = 0
+        setRailContent(scrubEdges = ScrubEdges.END, onRailDoubleTapped = { actualDoubleTapCount++ })
+
+        tapThenDragWithinMarkOn(tag = SCROLL_RAIL_TEST_TAG)
+        releaseOn(tag = SCROLL_RAIL_TEST_TAG)
+        composeRule.waitForIdle()
+
+        assertEquals(0, actualDoubleTapCount)
+    }
+
+    @Test
+    fun `does not report a double tap when the second touch slides onto the next mark`() {
+        var actualDoubleTapCount: Int = 0
+        val actualRail: RailCallbackRecorder = RailCallbackRecorder()
+        setRecordedRailContent(
+            recorder = actualRail,
+            scrubEdges = ScrubEdges.END,
+            onRailDoubleTapped = { actualDoubleTapCount++ }
+        )
+
+        tapThenSlideOntoNextMarkOn(tag = SCROLL_RAIL_TEST_TAG)
+        composeRule.waitForIdle()
+
+        assertEquals(0, actualDoubleTapCount)
+        assertEquals(listOf(0, 1), actualRail.releaseIndices)
+    }
+
+    @Test
+    fun `does not report a double tap from a row`() {
+        var actualDoubleTapCount: Int = 0
+        var actualRowTapCount: Int = 0
+        setRailContent(
+            scrubEdges = ScrubEdges.END,
+            onRailDoubleTapped = { actualDoubleTapCount++ },
+            rowContent = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag(ROW_TEST_TAG)
+                        .clickable { actualRowTapCount++ }
+                )
+            }
+        )
+
+        doubleTapOn(tag = ROW_TEST_TAG)
+        composeRule.waitForIdle()
+
+        assertEquals(0, actualDoubleTapCount)
+        assertEquals(2, actualRowTapCount)
     }
 
     @Test
@@ -709,6 +864,8 @@ class LauncherRailTest {
         onRailReleased: (Int) -> Unit = {},
         onHapticTick: () -> Unit = {},
         onRailScrubChanged: (Boolean) -> Unit = {},
+        onRailDoubleTapped: () -> Unit = {},
+        isArmed: Boolean = true,
         rowContent: @Composable BoxScope.(RailBounds) -> Unit = {}
     ): RailBounds {
         val railBounds: RailBounds = RailBounds()
@@ -740,6 +897,8 @@ class LauncherRailTest {
                         onRailPreview = onRailPreview,
                         onRailReleased = onRailReleased,
                         onRailScrubChanged = onRailScrubChanged,
+                        onRailDoubleTapped = onRailDoubleTapped,
+                        isArmed = isArmed,
                         homeEditMode = homeEditMode()
                     )
                 }
@@ -766,6 +925,8 @@ class LauncherRailTest {
         homeEditMode: () -> HomeEditMode = { HomeEditMode.None },
         onRailTouched: () -> Unit = {},
         onHapticTick: () -> Unit = {},
+        onRailDoubleTapped: () -> Unit = {},
+        isArmed: Boolean = true,
         railItems: () -> List<GroupMark> = { MARKS },
         uiState: () -> LauncherUiState = {
             recorder.releaseIndices.lastOrNull()?.let { index -> createAppListUiState(firstVisibleItemIndex = index) }
@@ -783,6 +944,7 @@ class LauncherRailTest {
         onRailPreview = { index -> recorder.previewIndices += index },
         onRailReleased = { index -> recorder.releaseIndices += index },
         onHapticTick = onHapticTick,
+        isArmed = isArmed,
         railItems = railItems,
         uiState = uiState
     )
@@ -857,13 +1019,95 @@ class LauncherRailTest {
     /** Drags the Rail scrub strip on [side] and returns how many marks it scrubbed. */
     private fun dragScrubStrip(side: RailSide): Int = dragScrubEdge(tag = railScrubStripTestTag(side = side))
 
+    /** Taps the Rail input surface with [tag] once. */
+    private fun tapOn(tag: String) {
+        composeRule.onNodeWithTag(tag).performTouchInput {
+            down(center)
+            up()
+        }
+    }
+
+    /** Taps the Rail input surface with [tag] once on the center of [markIndex]. */
+    private fun tapMarkOn(tag: String, markIndex: Int) {
+        composeRule.onNodeWithTag(tag).performTouchInput {
+            down(position = Offset(x = center.x, y = markCenterY(markIndex = markIndex)))
+            up()
+        }
+    }
+
+    /** The height of one mark on the Rail under the touch injection. */
+    private fun TouchInjectionScope.markHeight(markCount: Int = MARKS.size): Float = height.toFloat() / markCount
+
+    /** The vertical center of [markIndex] on the Rail under the touch injection. */
+    private fun TouchInjectionScope.markCenterY(markIndex: Int, markCount: Int = MARKS.size): Float =
+        markHeight(markCount = markCount) * (markIndex + 0.5f)
+
+    /** Taps the Rail input surface with [tag] twice, completing a double tap. */
+    private fun doubleTapOn(tag: String) {
+        tapOn(tag = tag)
+        tapOn(tag = tag)
+    }
+
+    /** Presses the Rail input surface with [tag] at its center without releasing. */
+    private fun pressOn(tag: String) {
+        composeRule.onNodeWithTag(tag).performTouchInput {
+            down(center)
+        }
+    }
+
+    /** Releases the Rail input surface with [tag] after [pressOn]. */
+    private fun releaseOn(tag: String) {
+        composeRule.onNodeWithTag(tag).performTouchInput {
+            up()
+        }
+    }
+
+    /** Scrubs the Rail input surface with [tag]: presses, moves past the touch slop and releases. */
+    private fun scrubOn(tag: String) {
+        pressOn(tag = tag)
+        composeRule.onNodeWithTag(tag).performTouchInput {
+            moveTo(position = Offset(x = center.x, y = 0f))
+        }
+        releaseOn(tag = tag)
+    }
+
+    /** Taps the Rail input surface with [tag], then scrubs it. */
+    private fun tapThenScrubOn(tag: String) {
+        tapOn(tag = tag)
+        scrubOn(tag = tag)
+    }
+
+    /** Taps the Rail input surface with [tag], then presses it again and drags within one mark, past the touch slop. */
+    private fun tapThenDragWithinMarkOn(tag: String) {
+        tapOn(tag = tag)
+        composeRule.onNodeWithTag(tag).performTouchInput {
+            val inputMarkHeight: Float = markHeight()
+            down(position = Offset(x = center.x, y = inputMarkHeight + 1f))
+            moveTo(position = Offset(x = center.x, y = inputMarkHeight * 2 - 1f))
+        }
+    }
+
+    /**
+     * Taps the Rail input surface with [tag] just above the end of the first mark, then presses
+     * there again and slides onto the second mark, within the touch slop, before releasing.
+     */
+    private fun tapThenSlideOntoNextMarkOn(tag: String) {
+        composeRule.onNodeWithTag(tag).performTouchInput {
+            val inputPressPosition: Offset = Offset(x = center.x, y = markHeight() - 1f)
+            down(position = inputPressPosition)
+            up()
+            down(position = inputPressPosition)
+            moveTo(position = Offset(x = center.x, y = markHeight() + 1f))
+            up()
+        }
+    }
+
     /** Drags across every mark on the edge with [tag] and returns how many marks it scrubbed. */
     private fun dragScrubEdge(tag: String, marks: List<GroupMark> = MARKS): Int {
         composeRule.onNodeWithTag(tag).performTouchInput {
-            fun markCenterY(index: Int): Float = height / marks.size * (index + 0.5f)
-            down(position = Offset(x = center.x, y = markCenterY(index = 0)))
+            down(position = Offset(x = center.x, y = markCenterY(markIndex = 0, markCount = marks.size)))
             marks.indices.drop(1).forEach { index ->
-                moveTo(position = Offset(x = center.x, y = markCenterY(index = index)))
+                moveTo(position = Offset(x = center.x, y = markCenterY(markIndex = index, markCount = marks.size)))
             }
             up()
         }

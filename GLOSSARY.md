@@ -634,8 +634,16 @@ The move one mouse wheel notch over the Rail makes: one mark per notch, toward t
 _Avoid_: Wheel scroll, Rail scroll
 
 **Double-tap to sleep**:
-The Gestures setting that locks the screen when the user double-taps the Rail, a Rail scrub strip or an empty area of Home. It is off by default and only works while Rail's screen-lock service is enabled; while it is on without that service, the setting shows that it needs setup.
+The Gestures setting that locks the screen when the user double-taps the Rail, a Rail scrub strip or an empty area of Home. It is off by default and only works while it is Armed; while the setting is on without Rail's screen-lock service, the setting shows that it needs setup.
 _Avoid_: Quick lock, double-tap to lock
+
+**Armed**:
+Double-tap to sleep's state of being able to lock: its setting is on, Rail's screen-lock service is enabled and no screen reader's touch exploration takes the gesture. The Rail and each Rail scrub strip pair taps only while it is Armed.
+_Avoid_: Enabled (when meaning Armed), active
+
+**Rail tap**:
+A touch on the drawn Rail that presses and releases on the same mark without becoming a scrub or being held for the system's long-press timeout. Two Rail taps that land on the same mark within the system's double-tap timeout are a double tap, which locks the screen only while Double-tap to sleep is Armed; a touch that becomes a scrub never completes one, and the Rail scrub strip never pairs taps.
+_Avoid_: Click, press, single tap
 
 **Screen-lock service**:
 Rail's minimal accessibility service. It receives no accessibility events and reads no window content: it only locks the screen when Double-tap to sleep asks, and its description is the disclosure shown before the user enables it.

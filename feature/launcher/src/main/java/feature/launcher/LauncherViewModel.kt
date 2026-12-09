@@ -5,6 +5,9 @@ import android.os.UserHandle
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import core.data.accessibility.DoubleTapToSleepState
+import core.data.accessibility.ILockScreenSource
+import core.data.accessibility.doubleTapToSleepState
 import core.data.apps.model.App
 import core.data.apps.model.isPrivateApp
 import core.data.favorites.FavoritesState
@@ -530,6 +533,7 @@ class LauncherViewModel(
     private val searchProjectionSource: ISearchProjectionSource,
     private val shortcutSearchSource: IShortcutSearchSource,
     private val searchSettings: ISearchSettings,
+    private val lockScreenSource: ILockScreenSource,
     private val clockSource: IClockSource
 ) : ViewModel() {
     private val searchContactsUiEvents: SearchContactsUiEvents = SearchContactsUiEvents()
@@ -613,6 +617,14 @@ class LauncherViewModel(
         read = { settings -> settings.showRail },
         initial = defaultSettings.showRail
     )
+
+    /**
+     * Whether Double-tap to sleep can lock now: its setting is on, Rail's screen-lock service is
+     * enabled and no screen reader's touch exploration takes the gesture. The Rail arms its double
+     * tap from this, and Settings shows the same state.
+     */
+    val doubleTapToSleepState: StateFlow<DoubleTapToSleepState> = lockScreenSource.doubleTapToSleepState(settings = currentSettings)
+        .stateIn(scope = viewModelScope, started = SharingStarted.Eagerly, initialValue = DoubleTapToSleepState.INITIAL)
 
     // Starts off so a cold start never shows the prompt before the stored setting is known.
     private val isDefaultLauncherPromptEnabled: StateFlow<Boolean> = prefsRepo.settings.settingState(
@@ -1294,6 +1306,19 @@ class LauncherViewModel(
     fun onRailPreview(index: Int) = handleRailGroup(index, isScrolling = true)
 
     fun onRailReleased(index: Int) = handleRailGroup(index, isScrolling = false)
+
+    /**
+     * Locks the screen for a Double-tap to sleep gesture while it is armed: the setting is on,
+     * Rail's screen-lock service is enabled and no screen reader's touch exploration takes the gesture.
+     * The gestures only report a double tap while armed, but the state can change between their
+     * check and this call, so it is read again here.
+     */
+    fun onDoubleTapToSleep() {
+        if (!doubleTapToSleepState.value.isArmed) {
+            return
+        }
+        lockScreenSource.requestLock()
+    }
 
     /** Whether Tab may switch between Home and the App List without taking input from a Pop-up or Home edit mode. */
     fun canToggleAppList(isPopupOpen: Boolean): Boolean {
