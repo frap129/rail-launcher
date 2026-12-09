@@ -74,7 +74,9 @@ class GroupMarkContentTest {
                     onScrollEnded = {},
                     onWheelScroll = {},
                     onPointerExit = {},
-                    railHaptics = true
+                    railHaptics = true,
+                    onDoubleTap = {},
+                    isArmed = false
                 )
                 ScrollRail(
                     state = state,
@@ -108,7 +110,9 @@ class GroupMarkContentTest {
                         onScrollEnded = {},
                         onWheelScroll = {},
                         onPointerExit = {},
-                        railHaptics = true
+                        railHaptics = true,
+                        onDoubleTap = {},
+                        isArmed = false
                     )
                     actualMetrics = state.metrics
                     ScrollRail(state = state, items = items)
@@ -154,7 +158,9 @@ class GroupMarkContentTest {
                     onScrollEnded = {},
                     onWheelScroll = {},
                     onPointerExit = {},
-                    railHaptics = true
+                    railHaptics = true,
+                    onDoubleTap = {},
+                    isArmed = false
                 )
                 actualMetrics = state.metrics
                 ScrollRail(
@@ -230,6 +236,8 @@ class GroupMarkContentTest {
                         onWheelScroll = {},
                         onPointerExit = {},
                         railHaptics = true,
+                        onDoubleTap = {},
+                        isArmed = false,
                         maxRailHeight = maxRailHeight
                     )
                     actualMetrics = actualState.metrics

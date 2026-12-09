@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
@@ -17,8 +19,10 @@ import core.data.launchables.model.RecentlyInstalledSection
 import core.data.notifications.NotificationIdentity
 import core.data.notifications.NotificationPreview
 import core.data.prefs.RailSide
+import core.data.prefs.ScrubEdges
 import core.data.prefs.SearchEngine
 import core.data.search.SearchResult
+import core.ui.GroupMark
 import core.ui.IHomeIconsDrawn
 import core.ui.composables.AppListRowState
 import core.ui.composables.LAUNCHER_ROW_TEST_MODIFIER
@@ -74,7 +78,10 @@ fun ComposeContentTestRule.setLauncherContent(
     isResizing: Boolean = false,
     isEditingWidgets: Boolean = false,
     homeEditMode: HomeEditMode = HomeEditMode.None,
-    wallpaperScrimAlpha: Float = 0f
+    showRail: Boolean = false,
+    wallpaperScrimAlpha: Float = 0f,
+    isArmed: Boolean = true,
+    scrubEdges: ScrubEdges = ScrubEdges.BOTH
 ) {
     val mockWidgetAreaViewModel: WidgetAreaViewModel = createWidgetAreaViewModelMock()
     val mockHomeIconsDrawn: IHomeIconsDrawn = mockk(relaxed = true)
@@ -88,7 +95,7 @@ fun ComposeContentTestRule.setLauncherContent(
                     widgetViewModel = mockWidgetAreaViewModel,
                     railBounds = railBounds,
                     railSide = RailSide.DEFAULT,
-                    showRail = false,
+                    showRail = showRail,
                     onItemLaunch = onItemLaunch,
                     onRowTap = onRowTap,
                     onOpenAgenda = onOpenAgenda,
@@ -104,6 +111,25 @@ fun ComposeContentTestRule.setLauncherContent(
                     isEditingWidgets = isEditingWidgets,
                     homeEditMode = homeEditMode
                 )
+                if (showRail) {
+                    val railItems: List<GroupMark> by viewModel.railItems.collectAsState()
+                    LauncherRail(
+                        railItems = railItems,
+                        uiState = { viewModel.uiState.value },
+                        railBounds = railBounds,
+                        railSide = RailSide.DEFAULT,
+                        scrubEdges = scrubEdges,
+                        showRail = true,
+                        isCardOpen = { false },
+                        railHaptics = false,
+                        onRailTouched = {},
+                        onRailPreview = viewModel::onRailPreview,
+                        onRailReleased = viewModel::onRailReleased,
+                        onRailScrubChanged = {},
+                        onRailDoubleTapped = viewModel::onDoubleTapToSleep,
+                        isArmed = isArmed
+                    )
+                }
             }
         }
     }

@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.os.Looper
 import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
 import app.cash.turbine.test
 import core.data.testing.RAIL_PACKAGE_NAME
 import core.data.testing.TEST_LOCK_SCREEN_SERVICE_COMPONENT
@@ -27,6 +28,7 @@ private const val OTHER_SERVICE_CLASS_NAME: String = "com.example.other.OtherAcc
 @Config(manifest = Config.NONE, sdk = [TEST_SDK])
 class ILockScreenSourceImplTest {
     private val context: Context = RuntimeEnvironment.getApplication()
+    private val accessibilityManager: AccessibilityManager = context.getSystemService(AccessibilityManager::class.java)
     private val serviceComponent: ComponentName = TEST_LOCK_SCREEN_SERVICE_COMPONENT
 
     @Test
@@ -103,7 +105,44 @@ class ILockScreenSourceImplTest {
         assertEquals(0, actualRequests)
     }
 
+    @Test
+    fun `reports no touch exploration while a screen reader is off`() = runTest {
+        val inputSource: ILockScreenSource = createSource()
+
+        val actualEnabled: Boolean = inputSource.isTouchExplorationEnabled.first()
+
+        assertFalse(actualEnabled)
+    }
+
+    @Test
+    fun `reports touch exploration while a screen reader enables it`() = runTest {
+        setTouchExplorationEnabled(enabled = true)
+        val inputSource: ILockScreenSource = createSource()
+
+        val actualEnabled: Boolean = inputSource.isTouchExplorationEnabled.first()
+
+        assertTrue(actualEnabled)
+    }
+
+    @Test
+    fun `reports touch exploration after the screen reader toggles it`() = runTest {
+        val inputSource: ILockScreenSource = createSource()
+
+        inputSource.isTouchExplorationEnabled.test {
+            assertFalse(awaitItem())
+
+            setTouchExplorationEnabled(enabled = true)
+
+            assertTrue(awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     private fun createSource(): ILockScreenSource = ILockScreenSourceImpl(context = context, serviceComponent = serviceComponent)
+
+    private fun setTouchExplorationEnabled(enabled: Boolean) {
+        shadowOf(accessibilityManager).setTouchExplorationEnabled(enabled)
+    }
 
     private fun setAccessibilityService(component: ComponentName) {
         Settings.Secure.putInt(context.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)

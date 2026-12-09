@@ -109,6 +109,8 @@ class RailScrubState internal constructor(
     private val scope: CoroutineScope,
     private val onScroll: (Int) -> Unit,
     private val onScrollEnded: (Int) -> Unit,
+    private val onDoubleTap: () -> Unit,
+    internal val isArmed: () -> Boolean,
     internal val onWheelScroll: (deltaY: Float) -> Unit,
     internal val onPointerExit: () -> Unit
 ) {
@@ -131,7 +133,13 @@ class RailScrubState internal constructor(
     internal val bendStrength: Float get() = pointerAnimation.bendStrength
     internal val bubblePosition: Offset get() = pointerAnimation.bubblePosition
 
-    internal fun handlePointerEvent(eventType: PointerEventType, pointer: Offset, isPressed: Boolean) {
+    internal fun handlePointerEvent(
+        eventType: PointerEventType,
+        pointer: Offset,
+        isPressed: Boolean,
+        nowMillis: Long,
+        tapTracker: RailTapTracker?
+    ) {
         // A mouse hovering the Rail sends moves with no button pressed; only a press scrubs.
         if (eventType == PointerEventType.Move && !isPressed) {
             return
@@ -146,27 +154,50 @@ class RailScrubState internal constructor(
             markCount = markCount
         )
         when (eventType) {
-            PointerEventType.Press -> startScrub(pointer = pointer, markIndex = markIndex)
-            PointerEventType.Move -> moveScrub(pointer = pointer, markIndex = markIndex)
-            PointerEventType.Unknown, PointerEventType.Release -> endScrub(markIndex = markIndex)
+            PointerEventType.Press -> startScrub(
+                pointer = pointer,
+                markIndex = markIndex,
+                isDoubleTapCandidate = tapTracker
+                    ?.pressCanCompleteDoubleTap(markIndex = markIndex, position = pointer, nowMillis = nowMillis) == true
+            )
+
+            PointerEventType.Move -> moveScrub(
+                pointer = pointer,
+                markIndex = markIndex,
+                isHeldPreviewDue = tapTracker?.moveCancelsDoubleTap(markIndex = markIndex, position = pointer) == true
+            )
+
+            PointerEventType.Unknown, PointerEventType.Release -> endScrub(
+                markIndex = markIndex,
+                isDoubleTap = tapTracker?.releaseCompletesDoubleTap(markIndex = markIndex, nowMillis = nowMillis) == true
+            )
+
             else -> Unit
         }
     }
 
-    private fun startScrub(pointer: Offset, markIndex: Int) {
-        playTickHaptic()
-        onScroll(markIndex)
-        selectedMarkIndex = markIndex
+    private fun startScrub(pointer: Offset, markIndex: Int, isDoubleTapCandidate: Boolean) {
+        // A second tap holds its preview: a completed double tap only locks.
+        if (isDoubleTapCandidate) {
+            selectedMarkIndex = markIndex
+        } else {
+            previewMark(markIndex)
+        }
         scope.launch { pointerAnimation.start(at = pointer) }
     }
 
-    private fun moveScrub(pointer: Offset, markIndex: Int) {
+    private fun moveScrub(pointer: Offset, markIndex: Int, isHeldPreviewDue: Boolean) {
         scope.launch { pointerAnimation.follow(at = pointer) }
-        if (markIndex != selectedMarkIndex) {
-            playTickHaptic()
-            onScroll(markIndex)
-            selectedMarkIndex = markIndex
+        // A move past the touch slop or onto another mark ends a held double tap, so its preview is due.
+        if (isHeldPreviewDue || markIndex != selectedMarkIndex) {
+            previewMark(markIndex)
         }
+    }
+
+    private fun previewMark(markIndex: Int) {
+        playTickHaptic()
+        onScroll(markIndex)
+        selectedMarkIndex = markIndex
     }
 
     private fun playTickHaptic() {
@@ -175,8 +206,13 @@ class RailScrubState internal constructor(
         }
     }
 
-    private fun endScrub(markIndex: Int) {
-        onScrollEnded(markIndex)
+    private fun endScrub(markIndex: Int, isDoubleTap: Boolean) {
+        // A completed double tap only locks: its second tap does not navigate again.
+        if (isDoubleTap) {
+            onDoubleTap()
+        } else {
+            onScrollEnded(markIndex)
+        }
         selectedMarkIndex = NO_SELECTED_MARK
         scope.launch { pointerAnimation.stop() }
     }
@@ -186,6 +222,9 @@ class RailScrubState internal constructor(
  * Creates the Rail's scrub state, keeping the latest callbacks without restarting a scrub.
  * [maxRailHeight] is the height the marks may use: when the Text size would draw them taller,
  * their height and text size shrink so all of them still fit.
+ * [onDoubleTap] runs when two taps on the same input surface and mark complete a double tap; the
+ * second tap does not release a mark. [isArmed] says whether Double-tap to sleep
+ * can lock now: no taps pair while it is false.
  */
 @Composable
 fun rememberRailScrubState(
@@ -195,6 +234,8 @@ fun rememberRailScrubState(
     onWheelScroll: (deltaY: Float) -> Unit,
     onPointerExit: () -> Unit,
     railHaptics: Boolean,
+    onDoubleTap: () -> Unit,
+    isArmed: Boolean,
     maxRailHeight: Dp = Dp.Infinity,
     enabled: Boolean = true
 ): RailScrubState {
@@ -213,6 +254,8 @@ fun rememberRailScrubState(
     }
     val currentOnScroll: State<(Int) -> Unit> = rememberUpdatedState(onScroll)
     val currentOnScrollEnded: State<(Int) -> Unit> = rememberUpdatedState(onScrollEnded)
+    val currentOnDoubleTap: State<() -> Unit> = rememberUpdatedState(onDoubleTap)
+    val currentIsArmed: State<Boolean> = rememberUpdatedState(isArmed)
     val currentOnWheelScroll: State<(Float) -> Unit> = rememberUpdatedState(onWheelScroll)
     val currentOnPointerExit: State<() -> Unit> = rememberUpdatedState(onPointerExit)
     val currentRailHaptics: State<Boolean> = rememberUpdatedState(railHaptics)
@@ -226,6 +269,8 @@ fun rememberRailScrubState(
             scope = scope,
             onScroll = { index -> currentOnScroll.value(index) },
             onScrollEnded = { index -> currentOnScrollEnded.value(index) },
+            onDoubleTap = { currentOnDoubleTap.value() },
+            isArmed = { currentIsArmed.value },
             onWheelScroll = { deltaY -> currentOnWheelScroll.value(deltaY) },
             onPointerExit = { currentOnPointerExit.value() }
         )
@@ -236,7 +281,7 @@ fun rememberRailScrubState(
  * Feeds the drawn Rail's pointer positions and wheel notches into [state].
  */
 fun Modifier.railScrubInput(state: RailScrubState): Modifier = pointerInput(state) {
-    collectRailPointers(state = state) { position, _ -> position }
+    collectRailPointers(state = state, tapTracker = railTapTracker(state = state)) { position, _ -> position }
 }
 
 /**
@@ -259,8 +304,17 @@ fun Modifier.railScrubStripInput(state: RailScrubState, railSide: RailSide): Mod
     }
 }
 
+/** The tracker of one Rail input surface, which pairs only that surface's taps while Double-tap to sleep is armed. */
+private fun PointerInputScope.railTapTracker(state: RailScrubState): RailTapTracker = RailTapTracker(
+    doubleTapWindowMillis = viewConfiguration.doubleTapTimeoutMillis,
+    longPressTimeoutMillis = viewConfiguration.longPressTimeoutMillis,
+    touchSlop = viewConfiguration.touchSlop,
+    isArmed = state.isArmed
+)
+
 private suspend fun PointerInputScope.collectRailPointers(
     state: RailScrubState,
+    tapTracker: RailTapTracker? = null,
     mapPointer: (position: Offset, nodeWidthPx: Float) -> Offset
 ) {
     if (!state.isEnabled) {
@@ -279,7 +333,9 @@ private suspend fun PointerInputScope.collectRailPointers(
                 else -> state.handlePointerEvent(
                     eventType = event.type,
                     pointer = mapPointer(change.position, nodeWidthPx),
-                    isPressed = change.pressed
+                    isPressed = change.pressed,
+                    nowMillis = change.uptimeMillis,
+                    tapTracker = tapTracker
                 )
             }
         }

@@ -687,6 +687,7 @@ class MainApplication :
                 searchProjectionSource = get(),
                 shortcutSearchSource = get(),
                 searchSettings = get(),
+                lockScreenSource = get(),
                 clockSource = get()
             )
         }

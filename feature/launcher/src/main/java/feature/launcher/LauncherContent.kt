@@ -435,6 +435,8 @@ internal fun BoxScope.LauncherRail(
     onRailPreview: (Int) -> Unit,
     onRailReleased: (Int) -> Unit,
     onRailScrubChanged: (Boolean) -> Unit,
+    onRailDoubleTapped: () -> Unit,
+    isArmed: Boolean,
     homeEditMode: HomeEditMode = HomeEditMode.None
 ) {
     val railGesture: RailGesture = remember { RailGesture() }
@@ -476,6 +478,7 @@ internal fun BoxScope.LauncherRail(
                     onRailReleased(index)
                 }
             },
+            onDoubleTap = onRailDoubleTapped,
             onWheelScroll = { deltaY ->
                 railGesture.onWheelScroll(
                     deltaY = deltaY,
@@ -488,6 +491,7 @@ internal fun BoxScope.LauncherRail(
             },
             onPointerExit = railGesture::resetWheelScroll,
             railHaptics = railHaptics,
+            isArmed = isArmed,
             maxRailHeight = (maxHeight - bottomInset * 2).coerceAtLeast(0.dp),
             enabled = isEnabled
         )

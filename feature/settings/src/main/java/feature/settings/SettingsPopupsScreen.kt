@@ -118,12 +118,12 @@ fun SettingsPopupsScreen(
             gestures = GestureSettings(
                 openSearchOnSwipeUp = settingsUiState.openSearchOnSwipeUp,
                 expandNotificationsOnSwipeDown = settingsUiState.expandNotificationsOnSwipeDown,
-                doubleTapToSleep = settingsUiState.doubleTapToSleep,
-                isDoubleTapToSleepSetupRequired = settingsUiState.isDoubleTapToSleepSetupRequired,
+                doubleTapToSleep = settingsUiState.doubleTapToSleep.isEnabled,
+                isDoubleTapToSleepSetupRequired = settingsUiState.doubleTapToSleep.isSetupRequired,
                 onOpenSearchOnSwipeUpChange = settingsViewModel::setOpenSearchOnSwipeUp,
                 onExpandNotificationsOnSwipeDownChange = settingsViewModel::setExpandNotificationsOnSwipeDown,
                 onDoubleTapToSleepChange = { enabled: Boolean ->
-                    if (enabled && !settingsUiState.isLockScreenServiceEnabled) {
+                    if (enabled && !settingsUiState.doubleTapToSleep.isServiceEnabled) {
                         showDoubleTapToSleepDisclosure()
                     } else {
                         settingsViewModel.setDoubleTapToSleep(enabled)
