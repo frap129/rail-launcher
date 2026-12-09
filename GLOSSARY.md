@@ -25,7 +25,7 @@ A Gallery choice the Icon picker is still waiting for. While one is pending, the
 _Avoid_: Open gallery, gallery import (until the image is actually imported)
 
 **Suggested icons**:
-The locally computed icons the Icon picker lists above Original: for an App, its original icon plus one icon from each installed Icon pack that maps it; for a Shortcut or Folder, the pack icons whose drawable names have one of its label's words of three or more characters as a whole word, with underscores read as word breaks, capped at 12.
+The locally computed icons the Icon picker lists above Original, all on the device with nothing leaving it: for an App, its original icon plus, from every installed Icon pack, the icons its appfilter maps to the App's exact component first, then to another component of the App's package, then the distinct drawable names in those appfilter entries that are similar to the App's name; for a Shortcut or Folder, the pack icons whose drawable names are similar to its label. Similarity is one rule for Apps, Shortcuts and Folders: under the Search normalization — case and accents folded, words split at punctuation and underscores — an exact name matches at any word length, otherwise words of three or more characters match as whole words, as a word start or within the Search typo allowance, strongest first with typo matches below prefix matches, capped at 12; a drawable a pack offers at several App tiers appears once, at its strongest.
 _Avoid_: Recommended icons, AI suggestions
 
 **Icon pack**:

@@ -5,7 +5,7 @@ import core.data.icons.model.Icon
 import core.util.DrawableCategory
 import core.util.getAvailableDrawableNames
 import core.util.getDrawableCategoriesFromPack
-import core.util.getDrawableName
+import core.util.getDrawableNames
 import core.util.getIconsFromPack
 
 class IIconPackSourceImpl(private val context: Context) : IIconPackSource {
@@ -15,7 +15,8 @@ class IIconPackSourceImpl(private val context: Context) : IIconPackSource {
     override fun availableDrawableNames(packPackageName: String, drawableNames: Set<String>): Set<String> =
         getAvailableDrawableNames(context, drawableNames, packPackageName)
 
-    override fun resolveDrawableName(packPackageName: String, resId: Int): String? = getDrawableName(context, resId, packPackageName)
+    override fun resolveDrawableNames(packPackageName: String, resIds: List<Int>): Map<Int, String> =
+        getDrawableNames(context, resIds, packPackageName)
 
     override fun appIcons(packPackageName: String): Set<Icon.PackIcon> = getIconsFromPack(context, packPackageName)
         .mapTo(mutableSetOf()) { (componentName, packName, resId) ->

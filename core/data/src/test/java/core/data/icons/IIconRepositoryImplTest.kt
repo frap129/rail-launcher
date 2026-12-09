@@ -201,8 +201,15 @@ class IIconRepositoryImplTest : InMemoryDatabaseTest() {
         addIconPackActivity(packageName = UNMAPPED_ICON_PACK_PACKAGE_NAME, label = UNMAPPED_ICON_PACK_LABEL)
         addIconPackActivity(packageName = SECOND_ICON_PACK_PACKAGE, label = OTHER_ICON_PACK_LABEL)
         addIconPackActivity(packageName = ICON_PACK_PACKAGE_NAME, label = ICON_PACK_LABEL)
-        every { mockIconPackSource.resolveDrawableName(ICON_PACK_PACKAGE_NAME, PACK_ICON_RES_ID) } returns "calendar"
-        every { mockIconPackSource.resolveDrawableName(SECOND_ICON_PACK_PACKAGE, OTHER_PACK_ICON_RES_ID) } returns "mail"
+        stubDrawableNames(
+            packPackageName = ICON_PACK_PACKAGE_NAME,
+            drawableNamesByResId = mapOf(PACK_ICON_RES_ID to "calendar")
+        )
+        stubDrawableNames(
+            packPackageName = SECOND_ICON_PACK_PACKAGE,
+            drawableNamesByResId = mapOf(OTHER_PACK_ICON_RES_ID to "mail")
+        )
+        stubDrawableNames(packPackageName = UNMAPPED_ICON_PACK_PACKAGE_NAME, drawableNamesByResId = emptyMap())
         val inputApp: App =
             createApp(name = "Example", packageName = APP_PACKAGE_NAME, profileInfo = createProfileInfo(userId = PERSONAL_USER_ID))
         val repository: IIconRepositoryImpl = createRepository(state = ProfileSourceState())
@@ -223,17 +230,135 @@ class IIconRepositoryImplTest : InMemoryDatabaseTest() {
             assertEquals(
                 listOf(
                     inputApp.defaultIcon,
-                    Icon.PackDrawableIcon(packPackageName = ICON_PACK_PACKAGE_NAME, drawableName = "calendar")
-                ),
-                awaitItem()
-            )
-            assertEquals(
-                listOf(
-                    inputApp.defaultIcon,
                     Icon.PackDrawableIcon(packPackageName = ICON_PACK_PACKAGE_NAME, drawableName = "calendar"),
                     Icon.PackDrawableIcon(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableName = "mail")
                 ),
                 awaitItem()
+            )
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `suggests an App's package and name-similar icons after its exact component matches`() = databaseTest {
+        // Arrange
+        val inputPackageIconResId: Int = 44
+        val inputFirstNameIconResId: Int = 47
+        val inputSecondNameIconResId: Int = 48
+        addIconPackActivity(packageName = ICON_PACK_PACKAGE_NAME, label = ICON_PACK_LABEL)
+        addIconPackActivity(packageName = SECOND_ICON_PACK_PACKAGE, label = OTHER_ICON_PACK_LABEL)
+        stubDrawableNames(
+            packPackageName = ICON_PACK_PACKAGE_NAME,
+            drawableNamesByResId = mapOf(
+                PACK_ICON_RES_ID to "calendar",
+                inputFirstNameIconResId to "example_app"
+            )
+        )
+        stubDrawableNames(
+            packPackageName = SECOND_ICON_PACK_PACKAGE,
+            drawableNamesByResId = mapOf(
+                inputPackageIconResId to "mail_alt",
+                inputSecondNameIconResId to "example_tool"
+            )
+        )
+        every { mockIconPackSource.drawableCategories(ICON_PACK_PACKAGE_NAME) } returns listOf(
+            DrawableCategory(name = null, drawableNames = listOf("example_xml_only"))
+        )
+        every { mockIconPackSource.drawableCategories(SECOND_ICON_PACK_PACKAGE) } returns listOf(
+            DrawableCategory(name = null, drawableNames = listOf("example_xml_only"))
+        )
+        val inputApp: App =
+            createApp(name = "Example", packageName = APP_PACKAGE_NAME, profileInfo = createProfileInfo(userId = PERSONAL_USER_ID))
+        val repository: IIconRepositoryImpl = createRepository(state = ProfileSourceState())
+        finishPendingWork()
+        database.getPackIconDao().insert(PACK_ICON)
+        database.getPackIconDao().insert(
+            Icon.PackIcon(
+                componentName = ComponentName(APP_PACKAGE_NAME, "$APP_PACKAGE_NAME.AltActivity"),
+                packPackageName = SECOND_ICON_PACK_PACKAGE,
+                resId = inputPackageIconResId
+            )
+        )
+        database.getPackIconDao().insert(
+            Icon.PackIcon(
+                componentName = ComponentName("com.example.other", "com.example.other.MainActivity"),
+                packPackageName = ICON_PACK_PACKAGE_NAME,
+                resId = inputFirstNameIconResId
+            )
+        )
+        database.getPackIconDao().insert(
+            Icon.PackIcon(
+                componentName = ComponentName("com.example.other", "com.example.other.MainActivity"),
+                packPackageName = SECOND_ICON_PACK_PACKAGE,
+                resId = inputSecondNameIconResId
+            )
+        )
+
+        // Act & Assert
+        repository.getSuggestedIcons(launchable = inputApp).test {
+            runCurrent()
+
+            assertEquals(
+                listOf(
+                    inputApp.defaultIcon,
+                    Icon.PackDrawableIcon(packPackageName = ICON_PACK_PACKAGE_NAME, drawableName = "calendar"),
+                    Icon.PackDrawableIcon(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableName = "mail_alt"),
+                    Icon.PackDrawableIcon(packPackageName = ICON_PACK_PACKAGE_NAME, drawableName = "example_app"),
+                    Icon.PackDrawableIcon(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableName = "example_tool")
+                ),
+                expectMostRecentItem()
+            )
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `suggests a package icon only for the App's exact package when it contains an underscore`() = databaseTest {
+        // Arrange
+        val inputUnderscorePackageName: String = "com.example.my_app"
+        val inputCollisionPackageName: String = "com.example.myXapp"
+        val inputPackageIconResId: Int = 44
+        val inputCollisionIconResId: Int = 45
+        addIconPackActivity(packageName = ICON_PACK_PACKAGE_NAME, label = ICON_PACK_LABEL)
+        stubDrawableNames(
+            packPackageName = ICON_PACK_PACKAGE_NAME,
+            drawableNamesByResId = mapOf(
+                inputPackageIconResId to "mail_alt",
+                inputCollisionIconResId to "wrong_icon"
+            )
+        )
+        val inputApp: App = createApp(
+            name = "Example",
+            packageName = inputUnderscorePackageName,
+            profileInfo = createProfileInfo(userId = PERSONAL_USER_ID)
+        )
+        val repository: IIconRepositoryImpl = createRepository(state = ProfileSourceState())
+        finishPendingWork()
+        database.getPackIconDao().insert(
+            Icon.PackIcon(
+                componentName = ComponentName(inputUnderscorePackageName, "$inputUnderscorePackageName.AltActivity"),
+                packPackageName = ICON_PACK_PACKAGE_NAME,
+                resId = inputPackageIconResId
+            )
+        )
+        database.getPackIconDao().insert(
+            Icon.PackIcon(
+                componentName = ComponentName(inputCollisionPackageName, "$inputCollisionPackageName.MainActivity"),
+                packPackageName = ICON_PACK_PACKAGE_NAME,
+                resId = inputCollisionIconResId
+            )
+        )
+
+        // Act & Assert
+        repository.getSuggestedIcons(launchable = inputApp).test {
+            runCurrent()
+
+            assertEquals(
+                listOf(
+                    inputApp.defaultIcon,
+                    Icon.PackDrawableIcon(packPackageName = ICON_PACK_PACKAGE_NAME, drawableName = "mail_alt")
+                ),
+                expectMostRecentItem()
             )
             cancelAndIgnoreRemainingEvents()
         }
@@ -249,16 +374,16 @@ class IIconRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
-    fun `matches a Folder label word as a whole drawable-name word`() = databaseTest {
+    fun `matches a Folder label by whole word and prefix`() = databaseTest {
         assertLabelSuggestions(
             launchable = Folder(folderId = 1L, name = "Car"),
             drawableNames = listOf("car", "car_rental", "card", "scarlet"),
-            expectedDrawableNames = listOf("car", "car_rental")
+            expectedDrawableNames = listOf("car", "car_rental", "card")
         )
     }
 
     @Test
-    fun `matches a Shortcut label word as a whole drawable-name word`() = databaseTest {
+    fun `matches a Shortcut label by whole word and prefix`() = databaseTest {
         val inputShortcut: ShortcutLaunchable = ShortcutLaunchable(
             packageName = APP_PACKAGE_NAME,
             shortcutId = "shortcut-id",
@@ -270,17 +395,47 @@ class IIconRepositoryImplTest : InMemoryDatabaseTest() {
         assertLabelSuggestions(
             launchable = inputShortcut,
             drawableNames = listOf("car", "car_rental", "card", "scarlet"),
-            expectedDrawableNames = listOf("car", "car_rental")
+            expectedDrawableNames = listOf("car", "car_rental", "card")
         )
     }
 
     @Test
-    fun `ignores label words shorter than three characters`() = databaseTest {
+    fun `matches an exact short Folder label only`() = databaseTest {
         assertLabelSuggestions(
             launchable = Folder(folderId = 1L, name = "TV"),
-            drawableNames = listOf("tv_channel"),
-            expectedDrawableNames = emptyList()
+            drawableNames = listOf("tv", "tv_channel"),
+            expectedDrawableNames = listOf("tv")
         )
+    }
+
+    @Test
+    fun `ranks a later pack's exact label match above an earlier pack's typo match`() = databaseTest {
+        // Arrange
+        addIconPackActivity(packageName = ICON_PACK_PACKAGE_NAME, label = ICON_PACK_LABEL)
+        addIconPackActivity(packageName = SECOND_ICON_PACK_PACKAGE, label = OTHER_ICON_PACK_LABEL)
+        every { mockIconPackSource.drawableCategories(ICON_PACK_PACKAGE_NAME) } returns listOf(
+            DrawableCategory(name = null, drawableNames = listOf("musc"))
+        )
+        every { mockIconPackSource.drawableCategories(SECOND_ICON_PACK_PACKAGE) } returns listOf(
+            DrawableCategory(name = null, drawableNames = listOf("music"))
+        )
+        val repository: IIconRepositoryImpl = createRepository(state = ProfileSourceState())
+        finishPendingWork()
+
+        repository.getSuggestedIcons(launchable = Folder(folderId = 1L, name = "Music")).test {
+            // Act
+            runCurrent()
+
+            // Assert
+            assertEquals(
+                listOf(
+                    Icon.PackDrawableIcon(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableName = "music"),
+                    Icon.PackDrawableIcon(packPackageName = ICON_PACK_PACKAGE_NAME, drawableName = "musc")
+                ),
+                expectMostRecentItem()
+            )
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     @Test
@@ -780,6 +935,14 @@ class IIconRepositoryImplTest : InMemoryDatabaseTest() {
 
     private fun TestScope.createRepository(state: ProfileSourceState): IIconRepositoryImpl =
         createIconRepository(iconPackSource = mockIconPackSource, profileSource = createProfileSourceMock(state = state))
+
+    private fun stubDrawableNames(packPackageName: String, drawableNamesByResId: Map<Int, String>) {
+        every { mockIconPackSource.resolveDrawableNames(packPackageName, any()) } answers {
+            secondArg<List<Int>>()
+                .mapNotNull { resId -> drawableNamesByResId[resId]?.let { drawableName -> resId to drawableName } }
+                .toMap()
+        }
+    }
 
     private suspend fun TestScope.assertLabelSuggestions(
         launchable: Launchable,
