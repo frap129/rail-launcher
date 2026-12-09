@@ -7,6 +7,7 @@ import core.data.icons.model.CustomIcon
 import core.data.icons.model.Icon
 import core.data.icons.model.IconPack
 import core.data.icons.model.IconPackCategory
+import core.data.icons.model.packDrawableNameOrNull
 import core.data.icons.model.sortedCustomIconPacks
 import core.data.icons.model.toCustomIcon
 import core.data.launchables.ILaunchableRepository
@@ -274,12 +275,12 @@ class IIconPickerImpl(
 private fun IconPickerRequest.withPack(packPackageName: String?): IconPickerRequest =
     copy(packPackageName = packPackageName, query = "", isImportingImage = false, imageImportFailed = false)
 
-private fun filterPackIcons(categories: List<IconPackCategory>, query: String): List<Icon.PackDrawableIcon> {
+private fun filterPackIcons(categories: List<IconPackCategory>, query: String): List<Icon> {
     val normalizedQuery: String = normalizeIconPickerQuery(query)
     if (normalizedQuery.isEmpty()) {
         return emptyList()
     }
     return categories
         .flatMap { category -> category.icons }
-        .filter { icon -> icon.drawableName.drawableNameContains(term = normalizedQuery) }
+        .filter { icon -> icon.packDrawableNameOrNull?.drawableNameContains(term = normalizedQuery) == true }
 }

@@ -11,6 +11,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.os.UserHandle
@@ -26,6 +27,7 @@ import coil3.request.Options
 import coil3.size.Size
 import core.data.apps.IAppRepository
 import core.data.icons.model.Icon
+import core.data.icons.model.IconShape
 import core.data.icons.model.UNKNOWN_APP_UPDATE_TIME
 import core.data.profiles.IProfileSource
 import core.data.profiles.ProfileInfo
@@ -49,8 +51,10 @@ import core.data.testing.createUserHandle
 import core.data.testing.homeIconCacheDirectory
 import core.data.testing.nightModeToggled
 import core.data.testing.storedIconFiles
+import io.mockk.CapturingSlot
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -68,6 +72,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 private const val TEST_ICON_RES_ID: Int = android.R.drawable.ic_menu_help
 private const val PRIVATE_PACKAGE_NAME: String = "com.example.private"
@@ -163,6 +168,29 @@ class IconFetcherTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `fetch loads an image icon clipped to its chosen shape`(): Unit = runTest {
+        val inputStore: IIconImageStore = IIconImageStoreImpl(context = inputContext)
+        inputStore.write(
+            fileName = GALLERY_FILE_NAME,
+            bitmap = Bitmap.createBitmap(TEST_GALLERY_ICON_SIZE, TEST_GALLERY_ICON_SIZE, Bitmap.Config.ARGB_8888).apply {
+                eraseColor(Color.RED)
+            }
+        )
+        val inputIcon: Icon = Icon.ShapedIcon(icon = Icon.ImageIcon(fileName = GALLERY_FILE_NAME), shape = IconShape.CIRCLE)
+        val actualFetcher: Fetcher = createFetcher(inputIcon = inputIcon)
+        val actualResult: FetchResult? = actualFetcher.fetch()
+        assertTrue(actualResult is ImageFetchResult)
+        val actualDrawable: Drawable = ((actualResult as ImageFetchResult).image as DrawableImage).drawable
+        actualDrawable.setBounds(0, 0, TEST_GALLERY_ICON_SIZE, TEST_GALLERY_ICON_SIZE)
+        val actualBitmap: Bitmap = Bitmap.createBitmap(TEST_GALLERY_ICON_SIZE, TEST_GALLERY_ICON_SIZE, Bitmap.Config.ARGB_8888)
+        actualDrawable.draw(Canvas(actualBitmap))
+
+        assertEquals(Color.RED, actualBitmap.getPixel(TEST_GALLERY_ICON_SIZE / 2, TEST_GALLERY_ICON_SIZE / 2))
+        assertEquals(Color.TRANSPARENT, actualBitmap.getPixel(0, 0))
+    }
+
+    @Test
     fun `fetch fails when the image file is gone`(): Unit = runTest {
         val inputIcon: Icon = Icon.ImageIcon(fileName = "missing.png")
         val actualFetcher: Fetcher = createFetcher(inputIcon = inputIcon)
@@ -190,6 +218,64 @@ class IconFetcherTest {
         val actualImage: Image = (actualResult as ImageFetchResult).image
         assertEquals(expectedIcon, (actualImage as DrawableImage).drawable)
         verify(exactly = 1) { mockPrivateProfileSource.activityIcon(inputComponentName, inputProfile) }
+    }
+
+    @Test
+    fun `fetch loads a shaped Profile activity icon from its own Profile`(): Unit = runTest {
+        val inputComponentName: ComponentName = ComponentName(PRIVATE_PACKAGE_NAME, PRIVATE_ACTIVITY_NAME)
+        val inputProfile: UserHandle = createUserHandle(userId = PRIVATE_USER_ID)
+        val expectedIcon: Drawable = ColorDrawable(Color.RED)
+        val inputState: ProfileSourceState = ProfileSourceState().apply {
+            activityIcon = { componentName, user -> expectedIcon.takeIf { componentName == inputComponentName && user == inputProfile } }
+        }
+        val mockPrivateProfileSource: IProfileSource = createProfileSourceMock(state = inputState)
+        val inputIcon: Icon = Icon.ProfileIcon(
+            icon = Icon.ShapedIcon(
+                icon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME),
+                shape = IconShape.CIRCLE
+            ),
+            profile = inputProfile
+        )
+        val actualFetcher: Fetcher = createFetcher(inputIcon = inputIcon, mockProfileSource = mockPrivateProfileSource)
+        val actualResult: FetchResult? = actualFetcher.fetch()
+        assertTrue(actualResult is ImageFetchResult)
+        val actualDrawable: Drawable = ((actualResult as ImageFetchResult).image as DrawableImage).drawable
+
+        assertTrue(actualDrawable is ShapeMaskedDrawable)
+        verify(exactly = 1) { mockPrivateProfileSource.activityIcon(inputComponentName, inputProfile) }
+    }
+
+    @Test
+    fun `fetch badges a shaped adaptive activity icon at a positive intrinsic size`(): Unit = runTest {
+        // Arrange
+        val inputProfile: ProfileInfo = createProfileInfo(userId = WORK_USER_ID, kind = ProfileKind.Work)
+        val inputComponentName: ComponentName = ComponentName(APP_PACKAGE_NAME, APP_ACTIVITY_NAME)
+        val inputIcon: Icon = Icon.ProfileIcon(
+            icon = Icon.ShapedIcon(
+                icon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME),
+                shape = IconShape.SQUARE
+            ),
+            profile = inputProfile.user
+        )
+        val mockBadging: BadgingMocks = createBadgingMocks()
+        val inputState: ProfileSourceState = ProfileSourceState(profiles = listOf(inputProfile)).apply {
+            activityIcon = { _, _ -> AdaptiveIconDrawable(ColorDrawable(Color.BLUE), ColorDrawable(Color.RED)) }
+        }
+        val mockWorkProfileSource: IProfileSource = createProfileSourceMock(state = inputState)
+
+        // Act
+        fetchDrawable(
+            createFetcher(
+                inputIcon = inputIcon,
+                inputOptions = mockBadging.inputOptions,
+                mockProfileSource = mockWorkProfileSource
+            )
+        )
+
+        // Assert
+        verify(exactly = 1) { mockBadging.mockPackageManager.getUserBadgedIcon(any(), inputProfile.user) }
+        assertTrue(mockBadging.actualBadgedDrawableSlot.captured.intrinsicWidth > 0)
+        assertTrue(mockBadging.actualBadgedDrawableSlot.captured.intrinsicHeight > 0)
     }
 
     @Test
@@ -249,6 +335,54 @@ class IconFetcherTest {
         assertEquals(Color.RED, actualCachedBitmap.getPixel(TEST_ICON_CENTER_PX, TEST_ICON_CENTER_PX))
         assertEquals(TEST_ICON_SIZE_PX, actualCachedBitmap.width)
         verify(exactly = 1) { mockAppProfileSource.activityIcon(inputComponentName, inputProfile.user) }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `draws a stored adaptive App icon unmasked in any shape from one stored file`(): Unit = runTest {
+        // Arrange
+        val inputProfile: ProfileInfo = createProfileInfo(userId = WORK_USER_ID, kind = ProfileKind.Work)
+        val inputComponentName: ComponentName = ComponentName(APP_PACKAGE_NAME, APP_ACTIVITY_NAME)
+        val inputActivityIcon: Icon = Icon.ActivityIcon(inputComponentName, TEST_APP_UPDATE_TIME)
+        val inputState: ProfileSourceState = ProfileSourceState(profiles = listOf(inputProfile)).apply {
+            activityIcon = { _, _ -> AdaptiveIconDrawable(ColorDrawable(Color.BLUE), ColorDrawable(Color.TRANSPARENT)) }
+        }
+        val mockAppProfileSource: IProfileSource = createProfileSourceMock(state = inputState)
+        val inputCache: IHomeIconCache = createHomeIconCache(
+            context = inputContext,
+            profileSource = mockAppProfileSource,
+            appRepository = mockAppRepository
+        )
+
+        // Act
+        fetchBitmap(
+            createFetcher(inputActivityIcon.shapedIn(IconShape.SQUARE, inputProfile), inputSizedOptions, mockAppProfileSource, inputCache)
+        )
+        runCurrent()
+        val actualSquareBitmap: Bitmap =
+            fetchBitmap(
+                createFetcher(
+                    inputActivityIcon.shapedIn(IconShape.SQUARE, inputProfile),
+                    inputSizedOptions,
+                    mockAppProfileSource,
+                    inputCache
+                )
+            )
+        val actualCircleBitmap: Bitmap =
+            fetchBitmap(
+                createFetcher(
+                    inputActivityIcon.shapedIn(IconShape.CIRCLE, inputProfile),
+                    inputSizedOptions,
+                    mockAppProfileSource,
+                    inputCache
+                )
+            )
+
+        // Assert
+        assertEquals(Color.BLUE, actualSquareBitmap.getPixel(1, 1))
+        assertEquals(Color.TRANSPARENT, actualCircleBitmap.getPixel(1, 1))
+        assertEquals(Color.BLUE, actualCircleBitmap.getPixel(TEST_ICON_CENTER_PX, TEST_ICON_CENTER_PX))
+        assertEquals(1, storedIconFiles(context = inputContext, packageName = APP_PACKAGE_NAME).size)
     }
 
     @Test
@@ -433,7 +567,7 @@ class IconFetcherTest {
     }
 
     @Test
-    fun `stores a Work App's icon with its Profile badge`(): Unit = runTest {
+    fun `stores a Work App's raw icon and badges it on every draw`(): Unit = runTest {
         val inputProfile: ProfileInfo = createProfileInfo(userId = WORK_USER_ID, kind = ProfileKind.Work)
         val inputComponentName: ComponentName = ComponentName(APP_PACKAGE_NAME, APP_ACTIVITY_NAME)
         val inputIcon: Icon = Icon.ProfileIcon(Icon.ActivityIcon(inputComponentName, TEST_APP_UPDATE_TIME), inputProfile.user)
@@ -460,7 +594,9 @@ class IconFetcherTest {
         assertEquals(Color.GREEN, actualStoredBitmap.getPixel(TEST_ICON_CENTER_PX, TEST_ICON_CENTER_PX))
         assertEquals(Color.GREEN, actualCachedBitmap.getPixel(TEST_ICON_CENTER_PX, TEST_ICON_CENTER_PX))
         assertTrue(actualStoredBitmap.sameAs(actualCachedBitmap))
-        verify(exactly = 1) { mockPackageManager.getUserBadgedIcon(any(), any()) }
+        val actualStoredIcon: HomeIcon? = inputCache.read(key = requireNotNull(inputIcon.toHomeIconCacheKey(options = inputOptions)))
+        assertEquals(Color.RED, actualStoredIcon?.bitmap?.getPixel(TEST_ICON_CENTER_PX, TEST_ICON_CENTER_PX))
+        verify(exactly = 2) { mockPackageManager.getUserBadgedIcon(any(), any()) }
     }
 
     @Test
@@ -532,6 +668,9 @@ class IconFetcherTest {
         verify(exactly = 2) { mockAppProfileSource.activityIcon(inputComponentName, inputProfile.user) }
     }
 
+    private fun Icon.shapedIn(shape: IconShape, profile: ProfileInfo): Icon =
+        Icon.ProfileIcon(icon = Icon.ShapedIcon(icon = this, shape = shape), profile = profile.user)
+
     private fun TestScope.createFetcher(
         inputIcon: Icon,
         inputOptions: Options = this@IconFetcherTest.inputOptions,
@@ -558,6 +697,29 @@ class IconFetcherTest {
         val actualImage: Image = fetchImage(inputFetcher = inputFetcher)
         assertTrue(actualImage is DrawableImage)
         return (actualImage as DrawableImage).drawable
+    }
+
+    /** The mocks a badging fetch needs: its sized [inputOptions], the [PackageManager] that badges the icon, and the slot capturing the drawable it badges. */
+    private data class BadgingMocks(
+        val inputOptions: Options,
+        val mockPackageManager: PackageManager,
+        val actualBadgedDrawableSlot: CapturingSlot<Drawable>
+    )
+
+    private fun createBadgingMocks(): BadgingMocks {
+        val mockContext: Context = mockk()
+        val mockPackageManager: PackageManager = mockk()
+        val mockResources: Resources = mockk()
+        val actualBadgedDrawableSlot: CapturingSlot<Drawable> = slot()
+        every { mockContext.packageManager } returns mockPackageManager
+        every { mockContext.resources } returns mockResources
+        every { mockResources.displayMetrics } returns DisplayMetrics().apply { densityDpi = TEST_DENSITY_DPI }
+        every { mockPackageManager.getUserBadgedIcon(capture(actualBadgedDrawableSlot), any()) } returns ColorDrawable(Color.GREEN)
+        return BadgingMocks(
+            inputOptions = Options(context = mockContext, size = Size(TEST_ICON_SIZE_PX, TEST_ICON_SIZE_PX)),
+            mockPackageManager = mockPackageManager,
+            actualBadgedDrawableSlot = actualBadgedDrawableSlot
+        )
     }
 
     private suspend fun fetchImage(inputFetcher: Fetcher): Image {

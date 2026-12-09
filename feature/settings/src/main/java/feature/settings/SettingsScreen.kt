@@ -349,6 +349,7 @@ fun SettingsScreen(
                     SettingsScreen.Appearance -> SettingsAppearanceScreen(
                         iconPacks = uiState.iconPacks,
                         selectedIconPack = uiState.selectedIconPack,
+                        iconShape = uiState.iconShape,
                         appearance = uiState.appearance,
                         railSide = uiState.railSide,
                         scrubEdges = uiState.scrubEdges,
@@ -363,6 +364,7 @@ fun SettingsScreen(
                         hasStoppedSuggestions = hasStoppedSuggestions,
                         actions = SettingsAppearanceActions(
                             onIconPackSelected = { iconPack -> viewModel.setIconPack(iconPack) },
+                            onIconShapeSelected = viewModel::setIconShape,
                             onThemeModeSelected = viewModel::setThemeMode,
                             onTextColorSelected = viewModel::setTextColor,
                             onTextSizeChange = viewModel::setTextSize,

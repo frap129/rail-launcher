@@ -18,7 +18,9 @@ import core.data.icons.IIconPackSource
 import core.data.icons.IIconRepository
 import core.data.icons.model.CustomIcon
 import core.data.icons.model.Icon
+import core.data.icons.model.IconShape
 import core.data.icons.model.UNKNOWN_APP_UPDATE_TIME
+import core.data.icons.model.shapedFor
 import core.data.launchables.model.Launchable
 import core.data.launchables.model.LaunchableGroup
 import core.data.launchables.model.RecentlyInstalledSection
@@ -362,6 +364,51 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         } finally {
             collection.cancel()
         }
+    }
+
+    @Test
+    fun `shapes a Shortcut icon with the stored Icon shape`() = databaseTest {
+        val inputProfile: ProfileInfo = createProfileInfo(userId = PERSONAL_USER_ID)
+        val inputKey: ShortcutKey = ShortcutKey(packageName = APP_PACKAGE_NAME, id = FIRST_SHORTCUT_ID, profile = inputProfile.user)
+        val inputShortcut: ShortcutLaunchable = createShortcut(
+            packageName = APP_PACKAGE_NAME,
+            profile = inputProfile.user,
+            longLabel = "Example site"
+        )
+        val launchableRepository: ILaunchableRepository = createStandaloneShortcutRepository(
+            inputKey = inputKey,
+            inputResolution = MutableStateFlow(ShortcutResolution(shortcuts = mapOf(inputKey to inputShortcut))),
+            mockProfileSource = createProfileSourceMock(profile = inputProfile),
+            mockPreferencesRepository = createPreferencesRepositoryMock(
+                settings = Settings(iconShape = IconShape.CIRCLE)
+            ),
+            mockIconRepository = createIconRepositoryMock(inputIcon = inputShortcut.defaultIcon)
+        )
+        val collection: Job = backgroundScope.launch { launchableRepository.launchableState.collect() }
+        try {
+            finishPendingWork()
+            val actualShortcut: Launchable = launchableRepository.launchableState.first()
+                .launchableFor(inputKey.format()) ?: throw AssertionError("Missing shortcut")
+
+            assertEquals(inputShortcut.defaultIcon.shapedFor(iconShape = IconShape.CIRCLE), actualShortcut.icon)
+        } finally {
+            collection.cancel()
+        }
+    }
+
+    @Test
+    fun `shapes an App's own icon with the stored Icon shape`() = databaseTest {
+        val inputApp: App = createApp(name = ORIGINAL_NAME, packageName = APP_PACKAGE_NAME)
+        val repository: ILaunchableRepository = createRepository(
+            mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp)),
+            preferencesRepository = createPreferencesRepositoryMock(
+                settings = Settings(iconShape = IconShape.SQUIRCLE)
+            )
+        )
+
+        val actualApp: App = loadedState(repository).launchables.filterIsInstance<App>().single()
+
+        assertEquals(inputApp.defaultIcon.shapedFor(iconShape = IconShape.SQUIRCLE), actualApp.icon)
     }
 
     @Test

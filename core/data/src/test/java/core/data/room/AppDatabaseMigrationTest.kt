@@ -1328,6 +1328,39 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
+    fun `adds the Icon shape defaulting to the system default and keeps the settings row`() {
+        withDatabase(
+            name = "migration-48-49-test",
+            version = 48,
+            createTables = { db -> db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE, searchSuggestions = false) }
+        ) { db ->
+            MIGRATION_48_49.migrate(db)
+
+            assertEquals(
+                listOf(
+                    "id",
+                    "icon_pack",
+                    Settings.COLUMN_SEARCH_SUGGESTIONS,
+                    Settings.COLUMN_ICON_SHAPE
+                ),
+                db.columnNames(table = Settings.TABLE_NAME)
+            )
+            assertEquals(
+                TableColumn(Settings.COLUMN_ICON_SHAPE, "TEXT", true, false),
+                db.tableColumns(table = Settings.TABLE_NAME).last()
+            )
+            assertEquals("SYSTEM_DEFAULT", db.iconShape())
+            assertEquals(TEST_ICON_PACK_PACKAGE, db.iconPack())
+            assertEquals(false, db.searchSuggestions())
+        }
+    }
+
+    @Test
+    fun `opens a version 48 database with Room after adding the Icon shape`() {
+        assertOpensAfterMigration(version = 48)
+    }
+
+    @Test
     fun `opens a main database with Room after migrating it to the current version`() {
         assertOpensAfterMigration(version = SEARCH_ENTRIES_DATABASE_VERSION)
     }
@@ -1779,6 +1812,12 @@ private fun SupportSQLiteDatabase.searchEngineTemplate(): String? =
     query("SELECT ${Settings.COLUMN_SEARCH_ENGINE_TEMPLATE} FROM ${Settings.TABLE_NAME}").use { cursor ->
         cursor.moveToFirst()
         cursor.getString(cursor.getColumnIndexOrThrow(Settings.COLUMN_SEARCH_ENGINE_TEMPLATE))
+    }
+
+private fun SupportSQLiteDatabase.iconShape(): String =
+    query("SELECT ${Settings.COLUMN_ICON_SHAPE} FROM ${Settings.TABLE_NAME}").use { cursor ->
+        cursor.moveToFirst()
+        cursor.getString(cursor.getColumnIndexOrThrow(Settings.COLUMN_ICON_SHAPE))
     }
 
 private fun SupportSQLiteDatabase.iconPack(): String? = query("SELECT icon_pack FROM ${Settings.TABLE_NAME}").use { cursor ->

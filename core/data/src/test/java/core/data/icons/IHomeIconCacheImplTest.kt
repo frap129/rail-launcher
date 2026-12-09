@@ -57,7 +57,6 @@ private const val SECOND_PACKAGE_NAME: String = "com.example.second"
 private const val FIRST_COMPONENT_NAME: String = "com.example.first.FirstActivity"
 private const val SECOND_COMPONENT_NAME: String = "com.example.first.SecondActivity"
 private const val SECOND_PACKAGE_COMPONENT_NAME: String = "com.example.second.SecondActivity"
-private const val EARLIER_HOME_ICONS_DIRECTORY: String = "home-icons-v0"
 private const val CONCURRENT_WRITE_COUNT: Int = 8
 
 @RunWith(RobolectricTestRunner::class)
@@ -75,8 +74,29 @@ class IHomeIconCacheImplTest {
     fun `reads back a stored icon`(): Unit = runTest {
         val inputCache: IHomeIconCache = createCache()
         val inputKey: HomeIconCacheKey = createKey()
-        inputCache.write(key = inputKey, bitmap = createBitmap(color = Color.RED))
-        assertEquals(Color.RED, inputCache.read(key = inputKey)?.getPixel(TEST_ICON_CENTER_PX, TEST_ICON_CENTER_PX))
+        inputCache.write(key = inputKey, icon = createIcon(color = Color.RED))
+        assertEquals(Color.RED, inputCache.read(key = inputKey)?.bitmap?.getPixel(TEST_ICON_CENTER_PX, TEST_ICON_CENTER_PX))
+    }
+
+    @Test
+    fun `reads back a stored adaptive icon as adaptive`(): Unit = runTest {
+        val inputCache: IHomeIconCache = createCache()
+        val inputKey: HomeIconCacheKey = createKey()
+        inputCache.write(key = inputKey, icon = createIcon(color = Color.RED, isAdaptive = true))
+        val actualIcon: HomeIcon? = inputCache.read(key = inputKey)
+        assertEquals(true, actualIcon?.isAdaptive)
+        assertEquals(Color.RED, actualIcon?.bitmap?.getPixel(TEST_ICON_CENTER_PX, TEST_ICON_CENTER_PX))
+    }
+
+    @Test
+    fun `replaces a stored adaptive icon with a non-adaptive one of the same version`(): Unit = runTest {
+        val inputCache: IHomeIconCache = createCache()
+        val inputKey: HomeIconCacheKey = createKey()
+        inputCache.write(key = inputKey, icon = createIcon(color = Color.RED, isAdaptive = true))
+        inputCache.write(key = inputKey, icon = createIcon(color = Color.BLUE))
+        val actualIcon: HomeIcon? = inputCache.read(key = inputKey)
+        assertEquals(false, actualIcon?.isAdaptive)
+        assertEquals(Color.BLUE, actualIcon?.bitmap?.getPixel(TEST_ICON_CENTER_PX, TEST_ICON_CENTER_PX))
     }
 
     @Test
@@ -90,10 +110,10 @@ class IHomeIconCacheImplTest {
         val inputCache: IHomeIconCache = createCache()
         val inputEarlierKey: HomeIconCacheKey = createKey(lastUpdateTime = TEST_APP_UPDATE_TIME)
         val inputLaterKey: HomeIconCacheKey = createKey(lastUpdateTime = TEST_APP_UPDATE_TIME + 1L)
-        inputCache.write(key = inputEarlierKey, bitmap = createBitmap(color = Color.RED))
-        inputCache.write(key = inputLaterKey, bitmap = createBitmap(color = Color.BLUE))
+        inputCache.write(key = inputEarlierKey, icon = createIcon(color = Color.RED))
+        inputCache.write(key = inputLaterKey, icon = createIcon(color = Color.BLUE))
         assertNull(inputCache.read(key = inputEarlierKey))
-        assertEquals(Color.BLUE, inputCache.read(key = inputLaterKey)?.getPixel(TEST_ICON_CENTER_PX, TEST_ICON_CENTER_PX))
+        assertEquals(Color.BLUE, inputCache.read(key = inputLaterKey)?.bitmap?.getPixel(TEST_ICON_CENTER_PX, TEST_ICON_CENTER_PX))
     }
 
     @Test
@@ -101,23 +121,23 @@ class IHomeIconCacheImplTest {
         val inputCache: IHomeIconCache = createCache()
         val inputPersonalKey: HomeIconCacheKey = createKey(profile = inputPersonalProfile.user)
         val inputWorkKey: HomeIconCacheKey = createKey(profile = inputWorkProfile.user)
-        inputCache.write(key = inputPersonalKey, bitmap = createBitmap(color = Color.RED))
-        inputCache.write(key = inputWorkKey, bitmap = createBitmap(color = Color.BLUE))
-        assertEquals(Color.RED, inputCache.read(key = inputPersonalKey)?.getPixel(TEST_ICON_CENTER_PX, TEST_ICON_CENTER_PX))
-        assertEquals(Color.BLUE, inputCache.read(key = inputWorkKey)?.getPixel(TEST_ICON_CENTER_PX, TEST_ICON_CENTER_PX))
+        inputCache.write(key = inputPersonalKey, icon = createIcon(color = Color.RED))
+        inputCache.write(key = inputWorkKey, icon = createIcon(color = Color.BLUE))
+        assertEquals(Color.RED, inputCache.read(key = inputPersonalKey)?.bitmap?.getPixel(TEST_ICON_CENTER_PX, TEST_ICON_CENTER_PX))
+        assertEquals(Color.BLUE, inputCache.read(key = inputWorkKey)?.bitmap?.getPixel(TEST_ICON_CENTER_PX, TEST_ICON_CENTER_PX))
     }
 
     @Test
     fun `evicts every stored icon of a package`(): Unit = runTest {
         val inputCache: IHomeIconCache = createCache()
-        inputCache.write(key = createKey(), bitmap = createBitmap(color = Color.RED))
+        inputCache.write(key = createKey(), icon = createIcon(color = Color.RED))
         inputCache.write(
             key = createKey(componentName = ComponentName(FIRST_PACKAGE_NAME, SECOND_COMPONENT_NAME)),
-            bitmap = createBitmap(color = Color.RED)
+            icon = createIcon(color = Color.RED)
         )
         inputCache.write(
             key = createKey(componentName = ComponentName(SECOND_PACKAGE_NAME, SECOND_PACKAGE_COMPONENT_NAME)),
-            bitmap = createBitmap(color = Color.BLUE)
+            icon = createIcon(color = Color.BLUE)
         )
         inputCache.evict(packageName = FIRST_PACKAGE_NAME)
         assertNull(inputCache.read(key = createKey()))
@@ -128,10 +148,10 @@ class IHomeIconCacheImplTest {
     @Test
     fun `evicts a package's icons when the system reports the package changed`(): Unit = runTest {
         val inputCache: IHomeIconCache = createCache()
-        inputCache.write(key = createKey(), bitmap = createBitmap(color = Color.RED))
+        inputCache.write(key = createKey(), icon = createIcon(color = Color.RED))
         inputCache.write(
             key = createKey(componentName = ComponentName(SECOND_PACKAGE_NAME, SECOND_PACKAGE_COMPONENT_NAME)),
-            bitmap = createBitmap(color = Color.BLUE)
+            icon = createIcon(color = Color.BLUE)
         )
         inputState.changes.emit(ProfileChange.PackageChanged(user = inputWorkProfile.user, packageName = FIRST_PACKAGE_NAME))
         runCurrent()
@@ -143,7 +163,7 @@ class IHomeIconCacheImplTest {
     fun `evicts a package's icons when the system reports the package unavailable`(): Unit = runTest {
         val inputCache: IHomeIconCache = createCache()
         val inputKey: HomeIconCacheKey = createKey()
-        inputCache.write(key = inputKey, bitmap = createBitmap(color = Color.RED))
+        inputCache.write(key = inputKey, icon = createIcon(color = Color.RED))
         inputState.changes.emit(
             ProfileChange.PackagesUnavailable(user = inputPersonalProfile.user, packageNames = listOf(FIRST_PACKAGE_NAME), replacing = true)
         )
@@ -155,7 +175,7 @@ class IHomeIconCacheImplTest {
     fun `evicts a package's icons when the system reports the package removed`(): Unit = runTest {
         val inputCache: IHomeIconCache = createCache()
         val inputKey: HomeIconCacheKey = createKey()
-        inputCache.write(key = inputKey, bitmap = createBitmap(color = Color.RED))
+        inputCache.write(key = inputKey, icon = createIcon(color = Color.RED))
         inputState.changes.emit(ProfileChange.PackageRemoved(user = inputPersonalProfile.user, packageName = FIRST_PACKAGE_NAME))
         runCurrent()
         assertNull(inputCache.read(key = inputKey))
@@ -168,7 +188,7 @@ class IHomeIconCacheImplTest {
             createProfileSourceMock(state = ProfileSourceState(profiles = listOf(inputPrivateProfile)))
         val inputCache: IHomeIconCache = createCache(mockProfileSource = mockPrivateProfileSource)
         val inputKey: HomeIconCacheKey = createKey(profile = inputPrivateProfile.user)
-        inputCache.write(key = inputKey, bitmap = createBitmap(color = Color.RED))
+        inputCache.write(key = inputKey, icon = createIcon(color = Color.RED))
         assertNull(inputCache.read(key = inputKey))
         assertTrue(storedIconFiles(context = inputContext, packageName = FIRST_PACKAGE_NAME).isEmpty())
     }
@@ -178,7 +198,7 @@ class IHomeIconCacheImplTest {
         val inputUnknownUser: UserHandle = createUserHandle(userId = MISSING_WORK_USER_ID)
         val inputCache: IHomeIconCache = createCache()
         val inputKey: HomeIconCacheKey = createKey(profile = inputUnknownUser)
-        inputCache.write(key = inputKey, bitmap = createBitmap(color = Color.RED))
+        inputCache.write(key = inputKey, icon = createIcon(color = Color.RED))
         assertNull(inputCache.read(key = inputKey))
         assertTrue(storedIconFiles(context = inputContext, packageName = FIRST_PACKAGE_NAME).isEmpty())
     }
@@ -190,7 +210,7 @@ class IHomeIconCacheImplTest {
             listOf(profileActivity(componentName = inputComponentName, user = inputWorkProfile.user))
         val inputCache: IHomeIconCache = createCache()
         val inputKey: HomeIconCacheKey = createKey(componentName = inputComponentName, profile = null)
-        inputCache.write(key = inputKey, bitmap = createBitmap(color = Color.RED))
+        inputCache.write(key = inputKey, icon = createIcon(color = Color.RED))
         assertNull(inputCache.read(key = inputKey))
         assertTrue(storedIconFiles(context = inputContext, packageName = FIRST_PACKAGE_NAME).isEmpty())
     }
@@ -202,26 +222,17 @@ class IHomeIconCacheImplTest {
             listOf(profileActivity(componentName = inputComponentName, user = inputPersonalProfile.user))
         val inputCache: IHomeIconCache = createCache()
         val inputKey: HomeIconCacheKey = createKey(componentName = inputComponentName, profile = null)
-        inputCache.write(key = inputKey, bitmap = createBitmap(color = Color.RED))
-        assertEquals(Color.RED, inputCache.read(key = inputKey)?.getPixel(TEST_ICON_CENTER_PX, TEST_ICON_CENTER_PX))
-    }
-
-    @Test
-    fun `deletes the directory of an earlier rendering`(): Unit = runTest {
-        val inputEarlierDirectory: File = File(inputContext.cacheDir, EARLIER_HOME_ICONS_DIRECTORY).apply { mkdirs() }
-        File(inputEarlierDirectory, "icon.png").writeBytes(byteArrayOf(1))
-        createCache()
-        runCurrent()
-        assertFalse(inputEarlierDirectory.exists())
+        inputCache.write(key = inputKey, icon = createIcon(color = Color.RED))
+        assertEquals(Color.RED, inputCache.read(key = inputKey)?.bitmap?.getPixel(TEST_ICON_CENTER_PX, TEST_ICON_CENTER_PX))
     }
 
     @Test
     fun `deletes the icons of packages the live App list does not have`(): Unit = runTest {
         val inputCache: IHomeIconCache = createCache()
-        inputCache.write(key = createKey(), bitmap = createBitmap(color = Color.RED))
+        inputCache.write(key = createKey(), icon = createIcon(color = Color.RED))
         inputCache.write(
             key = createKey(componentName = ComponentName(SECOND_PACKAGE_NAME, SECOND_PACKAGE_COMPONENT_NAME)),
-            bitmap = createBitmap(color = Color.BLUE)
+            icon = createIcon(color = Color.BLUE)
         )
         inputHomeApps.value = HomeApps.Live(apps = listOf(createApp(packageName = FIRST_PACKAGE_NAME)))
         runCurrent()
@@ -233,11 +244,11 @@ class IHomeIconCacheImplTest {
     fun `removes the temporary file when an icon cannot be replaced`(): Unit = runTest {
         val inputCache: IHomeIconCache = createCache()
         val inputKey: HomeIconCacheKey = createKey()
-        inputCache.write(key = inputKey, bitmap = createBitmap(color = Color.RED))
+        inputCache.write(key = inputKey, icon = createIcon(color = Color.RED))
         val inputTarget: File = storedIconFiles(context = inputContext, packageName = FIRST_PACKAGE_NAME).single()
         inputTarget.delete()
         inputTarget.mkdirs()
-        inputCache.write(key = inputKey, bitmap = createBitmap(color = Color.BLUE))
+        inputCache.write(key = inputKey, icon = createIcon(color = Color.BLUE))
         assertEquals(
             listOf(inputTarget.name),
             storedIconFiles(context = inputContext, packageName = FIRST_PACKAGE_NAME).map { file ->
@@ -252,10 +263,10 @@ class IHomeIconCacheImplTest {
         val inputKey: HomeIconCacheKey = createKey()
         (1..CONCURRENT_WRITE_COUNT).map { index ->
             async(Dispatchers.Default) {
-                inputCache.write(key = inputKey, bitmap = createBitmap(color = if (index % 2 == 0) Color.RED else Color.BLUE))
+                inputCache.write(key = inputKey, icon = createIcon(color = if (index % 2 == 0) Color.RED else Color.BLUE))
             }
         }.awaitAll()
-        val actualBitmap: Bitmap? = inputCache.read(key = inputKey)
+        val actualBitmap: Bitmap? = inputCache.read(key = inputKey)?.bitmap
         assertEquals(TEST_ICON_SIZE_PX, actualBitmap?.width)
         assertTrue(
             actualBitmap?.getPixel(TEST_ICON_CENTER_PX, TEST_ICON_CENTER_PX) == Color.RED ||
@@ -297,7 +308,7 @@ class IHomeIconCacheImplTest {
         inputState.activitiesByUser[inputPersonalProfile.user] =
             listOf(profileActivity(componentName = inputComponentName, user = inputPersonalProfile.user))
         val inputCache: IHomeIconCache = createCache()
-        inputCache.write(key = createKey(componentName = inputComponentName, profile = null), bitmap = createBitmap(color = Color.RED))
+        inputCache.write(key = createKey(componentName = inputComponentName, profile = null), icon = createIcon(color = Color.RED))
         verify(exactly = 1) { mockProfileSource.activities(FIRST_PACKAGE_NAME, inputPersonalProfile.user) }
         verify(exactly = 0) { mockProfileSource.activities(any<String>(), inputWorkProfile.user) }
     }
@@ -307,10 +318,10 @@ class IHomeIconCacheImplTest {
         val inputCache: IHomeIconCache = createCache()
         val inputKey: HomeIconCacheKey = createKey()
         val inputOtherSizeKey: HomeIconCacheKey = createKey(sizePx = TEST_ICON_SIZE_PX / 2)
-        inputCache.write(key = inputKey, bitmap = createBitmap(color = Color.RED))
-        inputCache.write(key = inputOtherSizeKey, bitmap = createBitmap(color = Color.RED))
+        inputCache.write(key = inputKey, icon = createIcon(color = Color.RED))
+        inputCache.write(key = inputOtherSizeKey, icon = createIcon(color = Color.RED))
         assertEquals(0L, inputCache.generation(identity = inputKey.identity))
-        inputCache.write(key = inputKey, bitmap = createBitmap(color = Color.BLUE))
+        inputCache.write(key = inputKey, icon = createIcon(color = Color.BLUE))
         assertEquals(1L, inputCache.generation(identity = inputKey.identity))
         assertEquals(1L, inputCache.generation(identity = inputOtherSizeKey.identity))
     }
@@ -339,6 +350,9 @@ class IHomeIconCacheImplTest {
         densityDpi = densityDpi,
         sizePx = sizePx
     )
+
+    private fun createIcon(color: Int, isAdaptive: Boolean = false): HomeIcon =
+        HomeIcon(bitmap = createBitmap(color = color), isAdaptive = isAdaptive)
 
     private fun createBitmap(color: Int): Bitmap =
         Bitmap.createBitmap(TEST_ICON_SIZE_PX, TEST_ICON_SIZE_PX, Bitmap.Config.ARGB_8888).apply {

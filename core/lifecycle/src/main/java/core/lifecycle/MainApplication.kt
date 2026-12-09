@@ -394,7 +394,7 @@ class MainApplication :
         single<IImportedFontStore> { IImportedFontStoreImpl(context = androidContext()) }
         single<IImportedFontImporter> { IImportedFontImporterImpl(context = androidContext(), fontStore = get()) }
         single<IIconRepository> {
-            IIconRepositoryImpl(androidContext(), get(), get(), get(), get(), get(), get(named(APP_SCOPE_QUALIFIER)))
+            IIconRepositoryImpl(androidContext(), get(), get(), get(), get(), get(), get(), get(named(APP_SCOPE_QUALIFIER)))
         }
         single<IPreferencesRepository> {
             IPreferencesRepositoryImpl(get(), get(), get(), get(named(APP_SCOPE_QUALIFIER)))
@@ -411,7 +411,13 @@ class MainApplication :
         }
         single<IShortcutListener> { IShortcutListenerImpl(context = androidContext()) }
         single<IShortcutSource> {
-            IShortcutSourceImpl(context = androidContext(), shortcutListener = get(), homeRoleSource = get())
+            IShortcutSourceImpl(
+                context = androidContext(),
+                shortcutListener = get(),
+                homeRoleSource = get(),
+                preferencesRepository = get(),
+                profileSource = get()
+            )
         }
         single<IStoredKeyClassifier> {
             IStoredKeyClassifierImpl(

@@ -3,6 +3,7 @@ package core.data.prefs
 import core.data.icons.IIconImageStore
 import core.data.icons.model.CustomIcon
 import core.data.icons.model.IconPack
+import core.data.icons.model.IconShape
 import core.data.launchables.model.Launchable
 import core.data.room.DatabaseTransaction
 import core.data.room.TransactionEffects
@@ -131,6 +132,12 @@ class IPreferencesRepositoryImpl(
         scope.launch(dispatcher) {
             val packageName: String? = (iconPack as? IconPack.CustomIconPack)?.packageName
             settingsDao.update { settings -> settings.copy(iconPack = packageName) }
+        }
+    }
+
+    override fun setIconShape(iconShape: IconShape) {
+        scope.launch(dispatcher) {
+            settingsDao.update { settings -> settings.copy(iconShape = iconShape) }
         }
     }
 

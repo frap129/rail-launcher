@@ -26,6 +26,7 @@ import core.data.fonts.IImportedFontStore
 import core.data.fonts.ImportedFont
 import core.data.icons.IIconRepository
 import core.data.icons.model.IconPack
+import core.data.icons.model.IconShape
 import core.data.launchables.ILaunchableRepository
 import core.data.launchables.model.Launchable
 import core.data.prefs.AppListOrder
@@ -87,6 +88,7 @@ data class AppearanceUiState(val settings: AppearanceSettings, val fonts: FontsU
 data class SettingsUiState(
     val iconPacks: Set<IconPack>,
     val selectedIconPack: IconPack,
+    val iconShape: IconShape,
     val appearance: AppearanceUiState?,
     val hidePrivateSpaceWhenLocked: Boolean,
     val isPrivateSpaceAvailable: Boolean,
@@ -140,6 +142,7 @@ private fun Settings.toSettingsUiState(
 ): SettingsUiState = SettingsUiState(
     iconPacks = iconPacks.iconPacks,
     selectedIconPack = iconPacks.selectedIconPack,
+    iconShape = iconShape,
     appearance = appearanceInputs.toAppearanceUiState(),
     hidePrivateSpaceWhenLocked = hidePrivateSpaceWhenLocked,
     isPrivateSpaceAvailable = isPrivateSpaceAvailable,
@@ -318,6 +321,9 @@ class SettingsViewModel(
     )
 
     fun setIconPack(iconPack: IconPack) = prefsRepo.setIconPack(iconPack)
+
+    /** Persists the Icon shape every icon draws in, or the system default. */
+    fun setIconShape(iconShape: IconShape) = prefsRepo.setIconShape(iconShape)
 
     /** Persists the Theme mode that chooses Rail's light or dark colour scheme. */
     fun setThemeMode(themeMode: ThemeMode) {

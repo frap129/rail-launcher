@@ -11,6 +11,7 @@ import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
 import core.data.icons.model.CustomIcon
 import core.data.icons.model.Icon
+import core.data.icons.model.IconShape
 import core.data.prefs.AppListOrder
 import core.data.prefs.BatteryVisibility
 import core.data.prefs.ClockStyle
@@ -205,6 +206,12 @@ class Converters {
 
     @TypeConverter
     fun fromStringToSearchEngine(engine: String): SearchEngine = parseStoredEnum(name = engine, default = SearchEngine.None)
+
+    @TypeConverter
+    fun fromIconShapeToString(iconShape: IconShape): String = iconShape.name
+
+    @TypeConverter
+    fun fromStringToIconShape(iconShape: String): IconShape = parseStoredEnum(name = iconShape, default = IconShape.DEFAULT)
 
     @TypeConverter
     fun fromCustomIconToString(icon: CustomIcon?): String? = icon?.format()

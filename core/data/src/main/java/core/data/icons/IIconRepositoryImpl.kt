@@ -10,11 +10,15 @@ import core.data.icons.model.CustomIcon
 import core.data.icons.model.Icon
 import core.data.icons.model.IconPack
 import core.data.icons.model.IconPackCategory
+import core.data.icons.model.IconShape
 import core.data.icons.model.UNKNOWN_APP_UPDATE_TIME
 import core.data.icons.model.activityIconFor
 import core.data.icons.model.badgedFor
+import core.data.icons.model.shapedFor
 import core.data.icons.model.sortedCustomIconPacks
 import core.data.launchables.model.Launchable
+import core.data.prefs.IPreferencesRepository
+import core.data.prefs.iconShape
 import core.data.profiles.IProfileSource
 import core.data.profiles.ProfileChange
 import core.data.profiles.ProfileInfo
@@ -31,11 +35,12 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
@@ -51,6 +56,7 @@ class IIconRepositoryImpl(
     private val iconPackSource: IIconPackSource,
     private val imageStore: IIconImageStore,
     private val profileSource: IProfileSource,
+    private val preferencesRepository: IPreferencesRepository,
     private val scope: CoroutineScope,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : IIconRepository {
@@ -129,6 +135,9 @@ class IIconRepositoryImpl(
         }
     }
 
+    /** The stored Icon shape, read for every resolution so a change applies to the next icon. */
+    private suspend fun currentIconShape(): IconShape = preferencesRepository.settings.first().iconShape
+
     override suspend fun getIcon(packPackageName: String, componentName: ComponentName, profile: ProfileInfo): Icon {
         val packIcon: Icon.PackIcon? = iconDao.getIcon(componentName, packPackageName)
         // An App Widget host icon is not Home's icon, so its App update time is not read and it never enters the Home icon cache.
@@ -148,8 +157,11 @@ class IIconRepositoryImpl(
             packPackageName = packPackageName
         )
             .associateBy { icon -> icon.componentName }
+        val iconShape: IconShape = currentIconShape()
         return apps.mapNotNull { app ->
-            packIcons[app.componentName]?.let { packIcon -> app.key to packIcon.badgedFor(profile = app.profileInfo) }
+            packIcons[app.componentName]?.let { packIcon ->
+                app.key to packIcon.shapedFor(iconShape = iconShape).badgedFor(profile = app.profileInfo)
+            }
         }.toMap()
     }
 
@@ -165,35 +177,42 @@ class IIconRepositoryImpl(
         if (!isAvailable) {
             return@withContext null
         }
-        val icon: Icon = customIcon.toIcon()
+        val icon: Icon = customIcon.toIcon().shapedFor(iconShape = currentIconShape())
         if (profile == null) icon else icon.badgedFor(profile = profile)
     }
 
     override suspend fun getPackCategories(packPackageName: String): List<IconPackCategory> = withContext(dispatcher) {
+        val iconShape: IconShape = currentIconShape()
         iconPackSource.drawableCategories(packPackageName = packPackageName).map { category ->
             IconPackCategory(
                 name = category.name,
                 icons = category.drawableNames.map { drawableName ->
                     Icon.PackDrawableIcon(packPackageName = packPackageName, drawableName = drawableName)
+                        .shapedFor(iconShape = iconShape)
                 }
             )
         }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    override fun getSuggestedIcons(launchable: Launchable): Flow<List<Icon>> = iconPacks
-        .map { packs -> packs.sortedCustomIconPacks() }
-        .flatMapLatest { packs -> suggestIcons(launchable = launchable, packs = packs) }
+    override fun getSuggestedIcons(launchable: Launchable): Flow<List<Icon>> = combine(
+        iconPacks,
+        preferencesRepository.settings.iconShape
+    ) { packs, iconShape ->
+        packs.sortedCustomIconPacks() to iconShape
+    }
+        .flatMapLatest { (packs, iconShape) -> suggestIcons(launchable = launchable, packs = packs, iconShape = iconShape) }
         .flowOn(dispatcher)
 
-    private fun suggestIcons(launchable: Launchable, packs: List<IconPack.CustomIconPack>): Flow<List<Icon>> = when (launchable) {
-        is App -> suggestAppIcons(app = launchable, packs = packs)
-        is Folder, is ShortcutLaunchable -> suggestLabelIcons(label = launchable.name, packs = packs)
-        else -> flowOf(emptyList())
-    }
+    private fun suggestIcons(launchable: Launchable, packs: List<IconPack.CustomIconPack>, iconShape: IconShape): Flow<List<Icon>> =
+        when (launchable) {
+            is App -> suggestAppIcons(app = launchable, packs = packs, iconShape = iconShape)
+            is Folder, is ShortcutLaunchable -> suggestLabelIcons(label = launchable.name, packs = packs, iconShape = iconShape)
+            else -> flowOf(emptyList())
+        }
 
-    private fun suggestAppIcons(app: App, packs: List<IconPack.CustomIconPack>): Flow<List<Icon>> = flow {
-        val suggestions: MutableList<Icon> = mutableListOf(app.defaultIcon)
+    private fun suggestAppIcons(app: App, packs: List<IconPack.CustomIconPack>, iconShape: IconShape): Flow<List<Icon>> = flow {
+        val suggestions: MutableList<Icon> = mutableListOf(app.defaultIcon.shapedFor(iconShape = iconShape))
         emit(suggestions.toList())
         val iconsByPack: Map<String, Icon.PackIcon> = iconDao.getAllForComponent(componentName = app.componentName)
             .associateBy { icon -> icon.packPackageName }
@@ -204,12 +223,15 @@ class IIconRepositoryImpl(
                     Timber.w("Icon pack %s no longer provides %s", pack.packageName, app.componentName)
                     return@forEach
                 }
-            suggestions.add(Icon.PackDrawableIcon(packPackageName = pack.packageName, drawableName = drawableName))
+            suggestions.add(
+                Icon.PackDrawableIcon(packPackageName = pack.packageName, drawableName = drawableName)
+                    .shapedFor(iconShape = iconShape)
+            )
             emit(suggestions.toList())
         }
     }
 
-    private fun suggestLabelIcons(label: String, packs: List<IconPack.CustomIconPack>): Flow<List<Icon>> = flow {
+    private fun suggestLabelIcons(label: String, packs: List<IconPack.CustomIconPack>, iconShape: IconShape): Flow<List<Icon>> = flow {
         val words: List<String> = extractLabelWords(label = label)
         val suggestions: MutableList<Icon> = mutableListOf()
         emit(suggestions.toList())
@@ -225,7 +247,10 @@ class IIconRepositoryImpl(
                 if (suggestions.size >= MAX_LABEL_SUGGESTIONS) {
                     break
                 }
-                suggestions.add(Icon.PackDrawableIcon(packPackageName = pack.packageName, drawableName = drawableName))
+                suggestions.add(
+                    Icon.PackDrawableIcon(packPackageName = pack.packageName, drawableName = drawableName)
+                        .shapedFor(iconShape = iconShape)
+                )
             }
             emit(suggestions.toList())
             if (suggestions.size >= MAX_LABEL_SUGGESTIONS) {

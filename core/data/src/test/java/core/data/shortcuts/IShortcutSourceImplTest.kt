@@ -13,6 +13,11 @@ import app.cash.turbine.test
 import core.data.apps.model.App
 import core.data.apps.model.AppProfile
 import core.data.homerole.IHomeRoleSource
+import core.data.icons.model.Icon
+import core.data.icons.model.IconShape
+import core.data.prefs.IPreferencesRepository
+import core.data.prefs.Settings
+import core.data.profiles.IProfileSource
 import core.data.testing.FIRST_PACKAGE_NAME
 import core.data.testing.FIRST_SHORTCUT_ID
 import core.data.testing.FakeHomeRoleSource
@@ -23,7 +28,10 @@ import core.data.testing.TEST_SDK
 import core.data.testing.THIRD_PACKAGE_NAME
 import core.data.testing.TimberLogRecorder
 import core.data.testing.WORK_USER_ID
+import core.data.testing.createPreferencesRepositoryMock
 import core.data.testing.createPrivateApp
+import core.data.testing.createProfileInfo
+import core.data.testing.createProfileSourceMock
 import core.data.testing.createUserHandle
 import io.mockk.CapturingSlot
 import io.mockk.Runs
@@ -35,6 +43,7 @@ import io.mockk.verify
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -74,6 +83,41 @@ class IShortcutSourceImplTest {
             val actualResolution: ShortcutResolution = awaitItem()
             assertEquals(setOf(inputFirstKey), actualResolution.shortcuts.keys)
             assertEquals(setOf(inputSecondKey), actualResolution.goneKeys)
+        }
+    }
+
+    @Test
+    fun `a dynamic shortcut resolves to an icon in the stored Icon shape and reshapes live`() = runTest {
+        shadowLauncherApps.setHasShortcutHostPermission(true)
+        addShortcut(id = FIRST_SHORTCUT_ID)
+        val inputKey: ShortcutKey = shortcutKey(id = FIRST_SHORTCUT_ID)
+        val inputSettings: MutableStateFlow<Settings> = MutableStateFlow(Settings(iconShape = IconShape.CIRCLE))
+        val inputSource: IShortcutSourceImpl = createShortcutSource(
+            preferencesRepository = createPreferencesRepositoryMock(settingsFlow = inputSettings),
+            profileSource = createProfileSourceMock(profile = createProfileInfo(userId = PERSONAL_USER_ID))
+        )
+
+        inputSource.resolve(keys = setOf(inputKey)).test {
+            val actualCircleResolution: ShortcutResolution = awaitItem()
+            assertEquals(
+                Icon.ShapedIcon(
+                    icon = Icon.ShortcutIcon(packageName = context.packageName, shortcutId = FIRST_SHORTCUT_ID, profile = profile),
+                    shape = IconShape.CIRCLE
+                ),
+                actualCircleResolution.shortcuts.getValue(inputKey).icon
+            )
+
+            inputSettings.value = Settings(iconShape = IconShape.SQUARE)
+
+            val actualSquareResolution: ShortcutResolution = awaitItem()
+            assertEquals(
+                Icon.ShapedIcon(
+                    icon = Icon.ShortcutIcon(packageName = context.packageName, shortcutId = FIRST_SHORTCUT_ID, profile = profile),
+                    shape = IconShape.SQUARE
+                ),
+                actualSquareResolution.shortcuts.getValue(inputKey).icon
+            )
+            cancelAndIgnoreRemainingEvents()
         }
     }
 
@@ -397,11 +441,15 @@ class IShortcutSourceImplTest {
     private fun createShortcutSource(
         shortcutListener: IShortcutListener = IShortcutListenerImpl(context = context),
         homeRoleSource: IHomeRoleSource = FakeHomeRoleSource(),
+        preferencesRepository: IPreferencesRepository = createPreferencesRepositoryMock(),
+        profileSource: IProfileSource = createProfileSourceMock(),
         dispatcher: CoroutineDispatcher = Dispatchers.IO
     ): IShortcutSourceImpl = IShortcutSourceImpl(
         context = context,
         shortcutListener = shortcutListener,
         homeRoleSource = homeRoleSource,
+        preferencesRepository = preferencesRepository,
+        profileSource = profileSource,
         dispatcher = dispatcher
     )
 

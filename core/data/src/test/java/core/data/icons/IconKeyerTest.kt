@@ -5,6 +5,7 @@ import android.os.UserHandle
 import coil3.request.Options
 import coil3.size.Size
 import core.data.icons.model.Icon
+import core.data.icons.model.IconShape
 import core.data.icons.model.UNKNOWN_APP_UPDATE_TIME
 import core.data.testing.SECOND_ICON_PACK_PACKAGE
 import core.data.testing.TEST_APP_UPDATE_TIME
@@ -259,6 +260,76 @@ class IconKeyerTest {
     @Test
     fun `icons of different types produce different cache keys`() {
         assertDifferentKeys(Icon.RailIcon(SHARED_IDENTITY), Icon.ApplicationIcon(SHARED_IDENTITY.toString()))
+    }
+
+    @Test
+    fun `equal shaped icons produce equal cache keys`() {
+        assertEqualKeys(
+            Icon.ShapedIcon(icon = Icon.ImageIcon(TEST_GALLERY_ICON_FILE_NAME), shape = IconShape.CIRCLE),
+            Icon.ShapedIcon(icon = Icon.ImageIcon(TEST_GALLERY_ICON_FILE_NAME), shape = IconShape.CIRCLE)
+        )
+    }
+
+    @Test
+    fun `a shaped icon and its unshaped form produce different cache keys`() {
+        assertDifferentKeys(
+            Icon.ShapedIcon(icon = Icon.ImageIcon(TEST_GALLERY_ICON_FILE_NAME), shape = IconShape.CIRCLE),
+            Icon.ImageIcon(TEST_GALLERY_ICON_FILE_NAME)
+        )
+        assertDifferentKeys(
+            Icon.ShapedIcon(
+                icon = Icon.PackDrawableIcon(TEST_ICON_PACK_PACKAGE, TEST_CUSTOM_ICON_DRAWABLE_NAME),
+                shape = IconShape.SQUARE
+            ),
+            Icon.PackDrawableIcon(TEST_ICON_PACK_PACKAGE, TEST_CUSTOM_ICON_DRAWABLE_NAME)
+        )
+    }
+
+    @Test
+    fun `icons shaped differently produce different cache keys`() {
+        assertDifferentKeys(
+            Icon.ShapedIcon(icon = Icon.ImageIcon(TEST_GALLERY_ICON_FILE_NAME), shape = IconShape.CIRCLE),
+            Icon.ShapedIcon(icon = Icon.ImageIcon(TEST_GALLERY_ICON_FILE_NAME), shape = IconShape.SQUARE)
+        )
+    }
+
+    @Test
+    fun `shaped activity icons in the Home icon cache produce different cache keys per shape`() {
+        val inputOptions: Options =
+            Options(context = RuntimeEnvironment.getApplication(), size = Size(TEST_ICON_SIZE_PX, TEST_ICON_SIZE_PX))
+        val inputIcon: Icon = Icon.ActivityIcon(componentName, TEST_APP_UPDATE_TIME)
+
+        assertNotEquals(
+            keyer.key(Icon.ShapedIcon(icon = inputIcon, shape = IconShape.CIRCLE), inputOptions),
+            keyer.key(Icon.ShapedIcon(icon = inputIcon, shape = IconShape.SQUIRCLE), inputOptions)
+        )
+        assertNotEquals(
+            keyer.key(Icon.ShapedIcon(icon = inputIcon, shape = IconShape.CIRCLE), inputOptions),
+            keyer.key(inputIcon, inputOptions)
+        )
+        assertEquals(
+            keyer.key(Icon.ShapedIcon(icon = inputIcon, shape = IconShape.CIRCLE), inputOptions),
+            keyer.key(Icon.ShapedIcon(icon = inputIcon, shape = IconShape.CIRCLE), inputOptions)
+        )
+    }
+
+    @Test
+    fun `shaped activity icons Home cache keys differ only by identity which carries the shape`() {
+        // Arrange
+        val inputOptions: Options =
+            Options(context = RuntimeEnvironment.getApplication(), size = Size(TEST_ICON_SIZE_PX, TEST_ICON_SIZE_PX))
+        val inputIcon: Icon = Icon.ActivityIcon(componentName, TEST_APP_UPDATE_TIME)
+        val actualCircleKey: HomeIconCacheKey? =
+            Icon.ShapedIcon(icon = inputIcon, shape = IconShape.CIRCLE).toHomeIconCacheKey(options = inputOptions)
+        val actualSquircleKey: HomeIconCacheKey? =
+            Icon.ShapedIcon(icon = inputIcon, shape = IconShape.SQUIRCLE).toHomeIconCacheKey(options = inputOptions)
+
+        // Act
+        val actualSquircleKeyWithCircleIdentity: HomeIconCacheKey? =
+            actualSquircleKey?.copy(identity = actualCircleKey?.identity.orEmpty())
+
+        // Assert
+        assertEquals(actualCircleKey, actualSquircleKeyWithCircleIdentity)
     }
 
     private fun assertEqualKeys(icon: Icon, sameIcon: Icon) {

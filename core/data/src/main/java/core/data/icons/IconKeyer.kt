@@ -14,7 +14,7 @@ class IconKeyer(private val homeIconCache: IHomeIconCache) : Keyer<Icon> {
     override fun key(data: Icon, options: Options): String {
         val source: IconSource = data.toSource()
         val cacheKey: HomeIconCacheKey = data.toHomeIconCacheKey(options = options) ?: return source.cacheKey
-        return "${source.cacheKey}:${homeIconCache.generation(identity = source.identity)}:" +
+        return "${source.cacheKey}:${homeIconCache.generation(identity = cacheKey.identity)}:" +
             "${homeIconCache.configurationGeneration}:${cacheKey.sizePx}"
     }
 }

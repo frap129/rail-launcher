@@ -7,6 +7,7 @@ import core.data.icons.IIconImageStore
 import core.data.icons.IIconImageStoreImpl
 import core.data.icons.IIconPackSource
 import core.data.icons.IIconRepositoryImpl
+import core.data.icons.model.IconShape
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.IPreferencesRepositoryImpl
 import core.data.prefs.LaunchableCustomization
@@ -100,6 +101,11 @@ abstract class InMemoryDatabaseTest {
         dispatcher = dispatcher
     )
 
+    /** Stores the Icon shape [shape] in this test database's settings row. */
+    suspend fun setIconShape(shape: IconShape) {
+        database.getSettingsDao().update { settings -> settings.copy(iconShape = shape) }
+    }
+
     /** A real [IIconRepositoryImpl] over the test database, reading packs through [iconPackSource]. */
     fun TestScope.createIconRepository(
         iconPackSource: IIconPackSource,
@@ -114,6 +120,7 @@ abstract class InMemoryDatabaseTest {
         iconPackSource = iconPackSource,
         imageStore = createIconImageStore(),
         profileSource = profileSource,
+        preferencesRepository = createPreferencesRepository(),
         scope = scope,
         dispatcher = dispatcher
     )

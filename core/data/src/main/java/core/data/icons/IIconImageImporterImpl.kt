@@ -14,7 +14,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 
-private const val ICON_IMAGE_SIZE: Int = 192
+/** The side length of an imported gallery icon, also the size a shaped icon falls back to when its wrapped icon has no intrinsic size. */
+internal const val ICON_IMAGE_SIZE: Int = 192
 
 class IIconImageImporterImpl(
     private val context: Context,

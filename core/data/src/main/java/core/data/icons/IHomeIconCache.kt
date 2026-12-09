@@ -4,16 +4,24 @@ import android.graphics.Bitmap
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * The rendered App icons Rail keeps on disk for every icon it draws, keyed by [HomeIconCacheKey],
- * so an icon draws without loading its App's resources. The icons live in Rail's cache directory,
- * which Android cloud backup and device transfer never carry.
+ * An App's raw icon as the Home icon cache stores it: [bitmap] holds a non-adaptive icon as drawn,
+ * or, when [isAdaptive], an adaptive icon's layers unmasked over its whole bounds, so any Icon
+ * shape can clip it when it draws.
+ */
+data class HomeIcon(val bitmap: Bitmap, val isAdaptive: Boolean)
+
+/**
+ * The raw App icons Rail keeps on disk for every icon it draws, keyed by [HomeIconCacheKey], so an
+ * icon draws without loading its App's resources. Icon shape, Reshape old icons and Dots draw over
+ * the stored icon and never take part in its key. The icons live in Rail's cache directory, which
+ * Android cloud backup and device transfer never carry.
  */
 interface IHomeIconCache {
-    /** The stored bitmap for [key], or null when none is stored or it cannot be read. */
-    suspend fun read(key: HomeIconCacheKey): Bitmap?
+    /** The stored icon for [key], or null when none is stored or it cannot be read. */
+    suspend fun read(key: HomeIconCacheKey): HomeIcon?
 
-    /** Stores [bitmap] as [key]'s icon, replacing the icon's earlier versions. */
-    suspend fun write(key: HomeIconCacheKey, bitmap: Bitmap)
+    /** Stores [icon] as [key]'s icon, replacing the icon's earlier versions. */
+    suspend fun write(key: HomeIconCacheKey, icon: HomeIcon)
 
     /** Removes every stored icon of [packageName]. */
     suspend fun evict(packageName: String)

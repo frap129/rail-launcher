@@ -36,6 +36,7 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 private const val ICON_FILE_EXTENSION: String = ".png"
+private const val ADAPTIVE_ICON_FILE_EXTENSION: String = ".adaptive.png"
 private const val HASH_ALGORITHM: String = "SHA-256"
 private const val NAME_SEPARATOR: String = "_"
 private const val TEMPORARY_FILE_SUFFIX: String = ".tmp"
@@ -51,9 +52,10 @@ private const val ICON_CONFIGURATION_CHANGES: Int =
     ActivityInfo.CONFIG_UI_MODE or ActivityInfo.CONFIG_LOCALE or CONFIG_ASSETS_PATHS
 
 /**
- * Stores one PNG per icon and request size under the icon's package directory, in a versioned
- * directory in Rail's cache directory. An App update gets a new file name, so the icon is never
- * read stale, and the earlier file goes when the new one is written. Package changes and removals
+ * Stores one PNG per raw icon and request size under the icon's package directory in Rail's cache
+ * directory, its extension telling an unmasked adaptive icon from a non-adaptive one. An App update
+ * gets a new file name, so the icon is never read stale, and the earlier file goes when the new one
+ * is written. Package changes and removals
  * delete the package's directory, and the icons of packages the live App list no longer has go
  * after its first load.
  *
@@ -85,11 +87,6 @@ class IHomeIconCacheImpl(
             override fun onLowMemory() = Unit
         })
         scope.launch(dispatcher) {
-            runContained(message = "Could not delete an earlier Home icon cache") {
-                earlierHomeIconsDirectories(context).forEach { directory -> directory.deleteRecursively() }
-            }
-        }
-        scope.launch(dispatcher) {
             runContained(message = "Could not evict the icons of uninstalled Apps") {
                 evictUninstalledApps(appRepository = appRepository)
             }
@@ -103,12 +100,13 @@ class IHomeIconCacheImpl(
         }
     }
 
-    override suspend fun read(key: HomeIconCacheKey): Bitmap? {
+    override suspend fun read(key: HomeIconCacheKey): HomeIcon? {
         if (!key.canRead()) {
             return null
         }
         return withContext(dispatcher) {
-            val file: File = key.iconFile()
+            val isAdaptive: Boolean = key.iconFile(isAdaptive = true).isFile
+            val file: File = key.iconFile(isAdaptive = isAdaptive)
             if (!file.isFile) {
                 return@withContext null
             }
@@ -116,16 +114,16 @@ class IHomeIconCacheImpl(
             if (bitmap == null) {
                 Timber.w("Could not read a stored icon")
             }
-            bitmap
+            bitmap?.let { decoded -> HomeIcon(bitmap = decoded, isAdaptive = isAdaptive) }
         }
     }
 
-    override suspend fun write(key: HomeIconCacheKey, bitmap: Bitmap) {
+    override suspend fun write(key: HomeIconCacheKey, icon: HomeIcon) {
         if (!key.canStore()) {
             return
         }
         key.writeMutex().withLock {
-            withContext(dispatcher) { storeIcon(key = key, bitmap = bitmap) }
+            withContext(dispatcher) { storeIcon(key = key, icon = icon) }
         }
     }
 
@@ -153,12 +151,12 @@ class IHomeIconCacheImpl(
         configurationGenerationCount.incrementAndGet()
     }
 
-    private fun storeIcon(key: HomeIconCacheKey, bitmap: Bitmap) {
-        val file: File = key.iconFile()
-        val replacesStoredIcon: Boolean = file.isFile
+    private fun storeIcon(key: HomeIconCacheKey, icon: HomeIcon) {
+        val file: File = key.iconFile(isAdaptive = icon.isAdaptive)
+        val replacesStoredIcon: Boolean = file.isFile || key.iconFile(isAdaptive = !icon.isAdaptive).isFile
         file.parentFile.mkdirs()
         val temporary: File = createTemporaryIconFile(file = file) ?: return
-        if (!writeIconPng(file = temporary, bitmap = bitmap)) {
+        if (!writeIconPng(file = temporary, bitmap = icon.bitmap)) {
             temporary.delete()
             return
         }
@@ -170,7 +168,7 @@ class IHomeIconCacheImpl(
         if (replacesStoredIcon) {
             _generations.update { current -> current + (key.identity to (current[key.identity] ?: 0L) + 1L) }
         }
-        deleteEarlierVersions(key = key)
+        deleteEarlierVersions(file = file, key = key)
     }
 
     private fun createTemporaryIconFile(file: File): File? = runCatching {
@@ -178,9 +176,8 @@ class IHomeIconCacheImpl(
     }.onFailure { exception -> Timber.w(exception, "Could not create a temporary icon file") }
         .getOrNull()
 
-    /** Removes the versions of [key]'s icon that another last update time identifies. */
-    private fun deleteEarlierVersions(key: HomeIconCacheKey) {
-        val file: File = key.iconFile()
+    /** Removes the versions of [key]'s icon other than [file]: another last update time's, or the other kind's. */
+    private fun deleteEarlierVersions(file: File, key: HomeIconCacheKey) {
         val prefix: String = key.versionName()
         file.parentFile?.listFiles { candidate -> candidate.name.startsWith(prefix) && candidate != file }
             ?.forEach { candidate -> candidate.delete() }
@@ -235,8 +232,10 @@ class IHomeIconCacheImpl(
 
     private fun HomeIconCacheKey.writeMutex(): Mutex = writeMutexes.computeIfAbsent(versionName()) { Mutex() }
 
-    private fun HomeIconCacheKey.iconFile(): File =
-        File(File(directory, packageName), "${versionName()}$lastUpdateTime$ICON_FILE_EXTENSION")
+    private fun HomeIconCacheKey.iconFile(isAdaptive: Boolean): File {
+        val extension: String = if (isAdaptive) ADAPTIVE_ICON_FILE_EXTENSION else ICON_FILE_EXTENSION
+        return File(File(directory, packageName), "${versionName()}$lastUpdateTime$extension")
+    }
 
     /** The name every version of this key's icon shares, whatever its last update time. */
     private fun HomeIconCacheKey.versionName(): String = "${identityHash()}$NAME_SEPARATOR$densityDpi$NAME_SEPARATOR$sizePx$NAME_SEPARATOR"
