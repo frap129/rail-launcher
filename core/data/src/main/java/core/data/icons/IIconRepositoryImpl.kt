@@ -26,9 +26,7 @@ import core.data.profiles.ProfileInfo
 import core.data.room.dao.CustomIconPackDao
 import core.data.room.dao.PackIconDao
 import core.data.shortcuts.ShortcutLaunchable
-import core.util.drawableNameHasWord
 import core.util.reemittingFlow
-import core.util.wordsForSearch
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,8 +47,6 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 internal const val ICON_PACK_THEME_ACTION: String = "com.novalauncher.THEME"
-private const val MIN_LABEL_WORD_LENGTH: Int = 3
-private const val MAX_LABEL_SUGGESTIONS: Int = 12
 
 class IIconRepositoryImpl(
     private val context: Context,
@@ -216,53 +212,62 @@ class IIconRepositoryImpl(
     }
 
     private fun suggestAppIcons(app: App, packs: List<IconPack.CustomIconPack>, iconAppearance: IconAppearance): Flow<List<Icon>> = flow {
-        val suggestions: MutableList<Icon> = mutableListOf(
-            app.defaultIcon.shapedFor(iconAppearance = iconAppearance)
-        )
-        emit(suggestions.toList())
-        val iconsByPack: Map<String, Icon.PackIcon> = iconDao.getAllForComponent(componentName = app.componentName)
-            .associateBy { icon -> icon.packPackageName }
-        packs.forEach { pack ->
-            val packIcon: Icon.PackIcon = iconsByPack[pack.packageName] ?: return@forEach
-            val drawableName: String = iconPackSource.resolveDrawableName(packPackageName = pack.packageName, resId = packIcon.resId)
-                ?: run {
-                    Timber.w("Icon pack %s no longer provides %s", pack.packageName, app.componentName)
-                    return@forEach
-                }
-            suggestions.add(
-                Icon.PackDrawableIcon(packPackageName = pack.packageName, drawableName = drawableName)
-                    .shapedFor(iconAppearance = iconAppearance)
-            )
-            emit(suggestions.toList())
+        val originalIcon: Icon = app.defaultIcon.shapedFor(iconAppearance = iconAppearance)
+        emit(listOf(originalIcon))
+        val packIconsByPack: Map<String, List<Icon.PackIcon>> = iconDao.getAll().groupBy { packIcon -> packIcon.packPackageName }
+        val candidates: List<SuggestedIconCandidate> = packs.flatMap { pack ->
+            appFilterCandidates(pack = pack, packIcons = packIconsByPack[pack.packageName].orEmpty())
         }
+        val suggestedIcons: List<Icon> = rankSuggestedIcons(app = app, candidates = candidates)
+            .map { suggestedIcon -> suggestedIcon.shapedFor(iconAppearance = iconAppearance) }
+        if (suggestedIcons.isNotEmpty()) {
+            emit(listOf(originalIcon) + suggestedIcons)
+        }
+    }
+
+    /** The Suggested icon candidates [pack]'s appfilter entries [packIcons] offer: each mapped entry, then each drawable by name. */
+    private fun appFilterCandidates(pack: IconPack.CustomIconPack, packIcons: List<Icon.PackIcon>): List<SuggestedIconCandidate> {
+        val drawableNamesByResId: Map<Int, String> = iconPackSource.resolveDrawableNames(
+            packPackageName = pack.packageName,
+            resIds = packIcons.map { packIcon -> packIcon.resId }
+        )
+        val mappedCandidates: List<SuggestedIconCandidate> = packIcons
+            .mapNotNull { packIcon ->
+                drawableNamesByResId[packIcon.resId]?.let { drawableName ->
+                    SuggestedIconCandidate(
+                        packPackageName = pack.packageName,
+                        drawableName = drawableName,
+                        componentName = packIcon.componentName
+                    )
+                } ?: run {
+                    Timber.w("Icon pack %s no longer provides %s", pack.packageName, packIcon.componentName)
+                    null
+                }
+            }
+        val nameCandidates: List<SuggestedIconCandidate> = drawableNamesByResId.values.distinct()
+            .map { drawableName -> SuggestedIconCandidate(packPackageName = pack.packageName, drawableName = drawableName) }
+        return mappedCandidates + nameCandidates
     }
 
     private fun suggestLabelIcons(label: String, packs: List<IconPack.CustomIconPack>, iconAppearance: IconAppearance): Flow<List<Icon>> =
         flow {
-            val words: List<String> = extractLabelWords(label = label)
-            val suggestions: MutableList<Icon> = mutableListOf()
-            emit(suggestions.toList())
+            val words: List<String> = suggestionWordsFor(name = label)
+            emit(emptyList())
             if (words.isEmpty()) {
                 return@flow
             }
+            val candidates: MutableList<SuggestedIconCandidate> = mutableListOf()
             for (pack in packs) {
-                val matchingNames: List<String> = iconPackSource.drawableCategories(packPackageName = pack.packageName)
-                    .flatMap { category -> category.drawableNames }
-                    .distinct()
-                    .filter { drawableName -> words.any { word -> drawableName.drawableNameHasWord(term = word) } }
-                for (drawableName in matchingNames) {
-                    if (suggestions.size >= MAX_LABEL_SUGGESTIONS) {
-                        break
+                iconPackSource.drawableCategories(packPackageName = pack.packageName)
+                    .flatMapTo(candidates) { category ->
+                        category.drawableNames.map { drawableName ->
+                            SuggestedIconCandidate(packPackageName = pack.packageName, drawableName = drawableName)
+                        }
                     }
-                    suggestions.add(
-                        Icon.PackDrawableIcon(packPackageName = pack.packageName, drawableName = drawableName)
-                            .shapedFor(iconAppearance = iconAppearance)
-                    )
-                }
-                emit(suggestions.toList())
-                if (suggestions.size >= MAX_LABEL_SUGGESTIONS) {
-                    break
-                }
+                emit(
+                    rankLabelSuggestedIcons(labelWords = words, candidates = candidates)
+                        .map { suggestedIcon -> suggestedIcon.shapedFor(iconAppearance = iconAppearance) }
+                )
             }
         }
 
@@ -290,6 +295,3 @@ class IIconRepositoryImpl(
             add(IconPack.SystemIconPack)
         }
 }
-
-private fun extractLabelWords(label: String): List<String> =
-    label.lowercase().wordsForSearch().filter { word -> word.length >= MIN_LABEL_WORD_LENGTH }

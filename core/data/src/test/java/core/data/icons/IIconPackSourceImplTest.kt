@@ -17,7 +17,6 @@ import io.mockk.verify
 import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -195,19 +194,37 @@ class IIconPackSourceImplTest {
     }
 
     @Test
-    fun `resolves a stored resource id to its drawable name`() {
-        every { mockResources.getResourceEntryName(DRAWABLE_RES_ID) } returns "calendar"
-        every { mockResources.getResourceEntryName(0) } throws Resources.NotFoundException()
+    fun `resolves stored resource ids to drawable names in one batch read`() {
+        // Arrange
+        val inputCalendarResId: Int = DRAWABLE_RES_ID
+        val inputMailResId: Int = DRAWABLE_RES_ID + 1
+        val inputMissingResId: Int = DRAWABLE_RES_ID + 2
+        every { mockResources.getResourceEntryName(inputCalendarResId) } returns "calendar"
+        every { mockResources.getResourceEntryName(inputMailResId) } returns "mail"
+        every { mockResources.getResourceEntryName(inputMissingResId) } throws Resources.NotFoundException()
 
-        assertEquals("calendar", source.resolveDrawableName(TEST_ICON_PACK_PACKAGE, DRAWABLE_RES_ID))
-        assertNull(source.resolveDrawableName(TEST_ICON_PACK_PACKAGE, 0))
+        // Act
+        val actualDrawableNames: Map<Int, String> = source.resolveDrawableNames(
+            packPackageName = TEST_ICON_PACK_PACKAGE,
+            resIds = listOf(inputCalendarResId, inputMailResId, inputMissingResId, inputCalendarResId)
+        )
+
+        // Assert
+        assertEquals(
+            mapOf(inputCalendarResId to "calendar", inputMailResId to "mail"),
+            actualDrawableNames
+        )
+        verify(exactly = 1) { mockPackageManager.getResourcesForApplication(TEST_ICON_PACK_PACKAGE) }
     }
 
     @Test
-    fun `returns no drawable name for a missing pack`() {
+    fun `returns no drawable names for a missing pack`() {
         every { mockPackageManager.getResourcesForApplication(MISSING_ICON_PACK_PACKAGE) } throws PackageManager.NameNotFoundException()
 
-        assertNull(source.resolveDrawableName(MISSING_ICON_PACK_PACKAGE, DRAWABLE_RES_ID))
+        assertEquals(
+            emptyMap<Int, String>(),
+            source.resolveDrawableNames(packPackageName = MISSING_ICON_PACK_PACKAGE, resIds = listOf(DRAWABLE_RES_ID))
+        )
     }
 
     private fun drawableListParser(vararg elements: DrawableElement): XmlResourceParser {

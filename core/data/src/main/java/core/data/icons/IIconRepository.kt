@@ -36,6 +36,6 @@ interface IIconRepository {
     /** The categories [packPackageName] lists, in pack order; a pack without headings has one untitled category. */
     suspend fun getPackCategories(packPackageName: String): List<IconPackCategory>
 
-    /** The likely icons for [launchable], emitting again as each installed Icon pack finishes loading. */
+    /** The likely icons for [launchable]: an App's Original icon first, then its ranked suggestions once every installed Icon pack is read. */
     fun getSuggestedIcons(launchable: Launchable): Flow<List<Icon>>
 }
