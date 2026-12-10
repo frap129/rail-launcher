@@ -6,6 +6,7 @@ import coil3.request.Options
 import coil3.size.pxOrElse
 import core.data.icons.model.Icon
 import core.data.icons.model.UNKNOWN_APP_UPDATE_TIME
+import core.data.icons.model.unwrapShaped
 
 private const val NO_REQUEST_SIZE_PX: Int = 0
 
@@ -31,16 +32,9 @@ data class HomeIconCacheKey(
     val rawIcon: Icon.ActivityIcon get() = Icon.ActivityIcon(componentName = componentName, lastUpdateTime = lastUpdateTime)
 }
 
-/** This icon with every [Icon.ShapedIcon] unwrapped, keeping a Profile badge around the result: the App icon under a shape. */
-internal fun Icon.unshaped(): Icon = when (this) {
-    is Icon.ShapedIcon -> icon.unshaped()
-    is Icon.ProfileIcon -> Icon.ProfileIcon(icon = icon.unshaped(), profile = profile)
-    else -> this
-}
-
 /** The cache key for this icon, or null when this icon never takes part in the Home icon cache. */
 internal fun Icon.toHomeIconCacheKey(options: Options): HomeIconCacheKey? {
-    val (activityIcon: Icon.ActivityIcon, user: UserHandle?) = when (val unshapedIcon: Icon = unshaped()) {
+    val (activityIcon: Icon.ActivityIcon, user: UserHandle?) = when (val unshapedIcon: Icon = unwrapShaped()) {
         is Icon.ActivityIcon -> unshapedIcon to null
         is Icon.ProfileIcon -> (unshapedIcon.icon as? Icon.ActivityIcon ?: return null) to unshapedIcon.profile
         else -> return null

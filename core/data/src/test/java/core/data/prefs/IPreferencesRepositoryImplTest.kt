@@ -16,6 +16,7 @@ import core.data.testing.TEST_GOOGLE_SETTINGS
 import core.data.testing.TEST_ICON_PACK_PACKAGE
 import core.data.testing.TEST_RAIL_ICON_RES_ID
 import core.data.testing.createCustomIconPack
+import core.data.testing.createSettings
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
@@ -412,7 +413,7 @@ class IPreferencesRepositoryImplTest : InMemoryDatabaseTest() {
         val inputIconPack: IconPack.CustomIconPack = createCustomIconPack()
         repository.setIconPack(iconPack = inputIconPack)
         val actualSettings: Settings = awaitSettings(settingsDao)
-        assertEquals(Settings(iconPack = TEST_ICON_PACK_PACKAGE), actualSettings)
+        assertEquals(createSettings(iconPack = TEST_ICON_PACK_PACKAGE), actualSettings)
     }
 
     @Test
@@ -421,7 +422,7 @@ class IPreferencesRepositoryImplTest : InMemoryDatabaseTest() {
         repository.setIconPack(iconPack = createCustomIconPack())
         awaitSettings(database.getSettingsDao())
         val actualSettings: Settings = repository.settings.first()
-        assertEquals(Settings(iconPack = TEST_ICON_PACK_PACKAGE), actualSettings)
+        assertEquals(createSettings(iconPack = TEST_ICON_PACK_PACKAGE), actualSettings)
     }
 
     @Test
@@ -798,7 +799,11 @@ class IPreferencesRepositoryImplTest : InMemoryDatabaseTest() {
 
         val actualSettings: Settings = awaitSettings(settingsDao) { stored -> stored.searchEngine == SearchEngine.Custom }
         assertEquals(
-            Settings(searchEngine = SearchEngine.Custom, searchEngineTemplate = TEST_CUSTOM_SEARCH_ENGINE_TEMPLATE),
+            Settings(
+                searchEngine = SearchEngine.Custom,
+                searchEngineTemplate = TEST_CUSTOM_SEARCH_ENGINE_TEMPLATE,
+                reshapeOldIcons = false
+            ),
             actualSettings
         )
     }
@@ -853,6 +858,7 @@ class IPreferencesRepositoryImplTest : InMemoryDatabaseTest() {
         assertEquals(
             Settings(
                 iconPack = TEST_ICON_PACK_PACKAGE,
+                reshapeOldIcons = false,
                 hidePrivateSpaceWhenLocked = true,
                 scrubEdges = ScrubEdges.START,
                 railSide = RailSide.START,

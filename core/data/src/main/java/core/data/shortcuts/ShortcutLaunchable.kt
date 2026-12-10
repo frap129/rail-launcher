@@ -6,7 +6,7 @@ import android.content.pm.ShortcutInfo
 import android.os.UserHandle
 import core.data.apps.model.AppProfile
 import core.data.icons.model.Icon
-import core.data.icons.model.IconShape
+import core.data.icons.model.IconAppearance
 import core.data.icons.model.badgedFor
 import core.data.icons.model.shapedFor
 import core.data.launchables.model.Launchable
@@ -63,9 +63,13 @@ data class ShortcutLaunchable(
 
 /**
  * This Shortcut with its Profile set, its default icon badged for [profileInfo], and its icon
- * drawn in [iconShape], keeping [customIcon] ahead of the badged icon when one is given.
+ * drawn in [iconAppearance], keeping [customIcon] ahead of the badged icon when one is given.
  */
-fun ShortcutLaunchable.withResolvedIcon(profileInfo: ProfileInfo?, iconShape: IconShape, customIcon: Icon? = null): ShortcutLaunchable {
+fun ShortcutLaunchable.withResolvedIcon(
+    profileInfo: ProfileInfo?,
+    iconAppearance: IconAppearance,
+    customIcon: Icon? = null
+): ShortcutLaunchable {
     val badgedIcon: Icon = if (profileInfo == null) {
         defaultIcon
     } else {
@@ -75,7 +79,7 @@ fun ShortcutLaunchable.withResolvedIcon(profileInfo: ProfileInfo?, iconShape: Ic
     return copy(
         profileInfo = profileInfo,
         defaultIcon = badgedIcon,
-        icon = (customIcon ?: badgedIcon).shapedFor(iconShape = iconShape)
+        icon = (customIcon ?: badgedIcon).shapedFor(iconAppearance = iconAppearance)
     )
 }
 
@@ -83,7 +87,7 @@ fun ShortcutLaunchable.withResolvedIcon(profileInfo: ProfileInfo?, iconShape: Ic
 fun ShortcutInfo.toShortcutLaunchable(
     owner: AppProfile,
     profileInfo: ProfileInfo? = null,
-    iconShape: IconShape = IconShape.SYSTEM_DEFAULT
+    iconAppearance: IconAppearance = IconAppearance.PLAIN
 ): ShortcutLaunchable {
     val shortLabel: String = shortLabel?.toString()?.takeIf { label -> label.isNotBlank() } ?: owner.packageName
     val longLabel: String = longLabel?.toString()?.takeIf { label -> label.isNotBlank() } ?: shortLabel
@@ -94,7 +98,7 @@ fun ShortcutInfo.toShortcutLaunchable(
         shortLabel = shortLabel,
         longLabel = longLabel,
         isEnabled = isEnabled
-    ).withResolvedIcon(profileInfo = profileInfo, iconShape = iconShape)
+    ).withResolvedIcon(profileInfo = profileInfo, iconAppearance = iconAppearance)
 }
 
 /** The placeholder Rail keeps for this stored Shortcut until the platform resolves it. */

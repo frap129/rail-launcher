@@ -9,6 +9,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class SettingsDaoTest : InMemoryDatabaseTest() {
+    override val seedsReshapeOldIconsOff: Boolean = false
+
     @Test
     fun `defaults settings when the row is absent`() = databaseTest {
         val settingsDao: SettingsDao = database.getSettingsDao()

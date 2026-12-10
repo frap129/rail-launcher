@@ -141,6 +141,12 @@ class IPreferencesRepositoryImpl(
         }
     }
 
+    override fun setReshapeOldIcons(enabled: Boolean) {
+        scope.launch(dispatcher) {
+            settingsDao.update { settings -> settings.copy(reshapeOldIcons = enabled) }
+        }
+    }
+
     override fun setHidePrivateSpaceWhenLocked(hide: Boolean) {
         scope.launch(dispatcher) {
             settingsDao.update { settings -> settings.copy(hidePrivateSpaceWhenLocked = hide) }

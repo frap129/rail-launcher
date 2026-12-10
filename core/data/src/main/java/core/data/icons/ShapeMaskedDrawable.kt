@@ -9,6 +9,18 @@ import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import core.data.icons.model.IconShape
 
+/** This drawable's intrinsic width, or [ICON_IMAGE_SIZE] when it has none, as an adaptive icon's layers may. */
+internal fun Drawable.intrinsicWidthOrIconSize(): Int {
+    val wrappedWidth: Int = intrinsicWidth
+    return if (wrappedWidth > 0) wrappedWidth else ICON_IMAGE_SIZE
+}
+
+/** This drawable's intrinsic height, or [ICON_IMAGE_SIZE] when it has none, as an adaptive icon's layers may. */
+internal fun Drawable.intrinsicHeightOrIconSize(): Int {
+    val wrappedHeight: Int = intrinsicHeight
+    return if (wrappedHeight > 0) wrappedHeight else ICON_IMAGE_SIZE
+}
+
 /**
  * Draws [icon] clipped to [iconShape], reporting [icon]'s intrinsic size (or [ICON_IMAGE_SIZE] when
  * it has none, as an adaptive icon's layers may) so the system can badge it.
@@ -22,15 +34,9 @@ internal class ShapeMaskedDrawable(private val icon: Drawable, private val iconS
     private val drawsAdaptiveLayers: Boolean = adaptiveIcon != null && iconShape != IconShape.SYSTEM_DEFAULT
     private val adaptiveLayers: List<Drawable> = if (drawsAdaptiveLayers) adaptiveIcon?.layers.orEmpty() else emptyList()
 
-    override fun getIntrinsicWidth(): Int {
-        val wrappedWidth: Int = icon.intrinsicWidth
-        return if (wrappedWidth > 0) wrappedWidth else ICON_IMAGE_SIZE
-    }
+    override fun getIntrinsicWidth(): Int = icon.intrinsicWidthOrIconSize()
 
-    override fun getIntrinsicHeight(): Int {
-        val wrappedHeight: Int = icon.intrinsicHeight
-        return if (wrappedHeight > 0) wrappedHeight else ICON_IMAGE_SIZE
-    }
+    override fun getIntrinsicHeight(): Int = icon.intrinsicHeightOrIconSize()
 
     override fun onBoundsChange(bounds: Rect) {
         super.onBoundsChange(bounds)

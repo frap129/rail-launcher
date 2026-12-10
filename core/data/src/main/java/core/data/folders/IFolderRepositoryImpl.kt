@@ -4,7 +4,7 @@ import core.data.favorites.IFavoritesRepository
 import core.data.icons.IIconRepository
 import core.data.popups.IPopupRepository
 import core.data.prefs.IPreferencesRepository
-import core.data.prefs.iconShape
+import core.data.prefs.iconAppearance
 import core.data.prefs.toLaunchableIcons
 import core.data.prefs.toLaunchableNames
 import core.data.room.TransactionEffects
@@ -46,18 +46,18 @@ class IFolderRepositoryImpl(
     private val launchableCustomizationDao: LaunchableCustomizationDao,
     private val iconRepository: IIconRepository
 ) : IFolderRepository {
-    // Icon pack and Icon shape changes re-resolve every Folder icon.
+    // Icon pack and Icon appearance changes re-resolve every Folder icon.
     override val folders: Flow<List<Folder>> = combine(
         folderDao.observeAll(),
         preferencesRepository.launchableCustomizations,
         iconRepository.iconPacks,
-        preferencesRepository.settings.iconShape
-    ) { records, customizations, _, iconShape ->
+        preferencesRepository.settings.iconAppearance
+    ) { records, customizations, _, iconAppearance ->
         records.resolveFolders(
             names = customizations.toLaunchableNames(),
             icons = customizations.toLaunchableIcons(),
             iconRepository = iconRepository,
-            iconShape = iconShape
+            iconAppearance = iconAppearance
         )
     }
 

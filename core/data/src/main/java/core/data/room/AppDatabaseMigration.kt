@@ -453,6 +453,13 @@ val MIGRATION_48_49: Migration = object : Migration(48, 49) {
     }
 }
 
+/** Adds the Reshape old icons setting, on by default so non-adaptive icons fit the Icon shape. */
+val MIGRATION_49_50: Migration = object : Migration(49, 50) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.addBooleanSetting(column = Settings.COLUMN_RESHAPE_OLD_ICONS, isEnabledByDefault = true)
+    }
+}
+
 /** Every migration Rail applies, so [core.data.room.AppDatabase] can open any database Rail shipped. */
 val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_11_12,
@@ -492,7 +499,8 @@ val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_45_46,
     MIGRATION_46_47,
     MIGRATION_47_48,
-    MIGRATION_48_49
+    MIGRATION_48_49,
+    MIGRATION_49_50
 )
 
 /** Adds [column] to [table] with [definition], keeping every other column. */

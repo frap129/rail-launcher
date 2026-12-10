@@ -37,6 +37,9 @@ interface IPreferencesRepository {
     /** Sets the Icon shape every icon draws in, or the system default to keep each icon's own look. */
     fun setIconShape(iconShape: IconShape)
 
+    /** Sets whether non-adaptive App, Icon pack and Shortcut icons fit onto a tinted plate in the Icon shape. */
+    fun setReshapeOldIcons(enabled: Boolean)
+
     /** Sets whether Rail hides a Locked Private Space container. */
     fun setHidePrivateSpaceWhenLocked(hide: Boolean)
 

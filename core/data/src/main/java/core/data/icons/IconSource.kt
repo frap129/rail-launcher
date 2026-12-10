@@ -6,6 +6,7 @@ import android.content.pm.LauncherApps
 import android.content.pm.ShortcutInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.UserHandle
@@ -13,6 +14,7 @@ import androidx.core.content.ContextCompat
 import core.data.icons.model.Icon
 import core.data.icons.model.IconShape
 import core.data.icons.model.toCustomIcon
+import core.data.icons.model.unwrapShaped
 import core.data.profiles.IProfileSource
 import core.data.shortcuts.SHORTCUT_RESOLVE_FLAGS
 import core.data.shortcuts.ShortcutKey
@@ -120,6 +122,29 @@ private class ShapedIconSource(
     }
 }
 
+private class ReshapedIconSource(
+    private val icon: Icon,
+    private val shape: IconShape,
+    profileSource: IProfileSource?,
+    profile: UserHandle?,
+    rawDrawable: Drawable?
+) : IconSource {
+    private val source: IconSource =
+        icon.toSource(profileSource = profileSource, profile = profile, iconShape = shape, rawDrawable = rawDrawable)
+    override val cacheKey: String = "${source.cacheKey}:reshape:${shape.name}"
+
+    override fun loadDrawable(context: Context): Drawable? {
+        val drawable: Drawable = source.loadDrawable(context) ?: return null
+        // An adaptive icon is clipped to the same mask a plate follows, never plated;
+        // a non-adaptive one is scaled onto its tinted plate in that mask.
+        return if (drawable is AdaptiveIconDrawable) {
+            ShapeMaskedDrawable(icon = drawable, iconShape = shape)
+        } else {
+            ReshapedIconDrawable(icon = drawable, iconShape = shape, plateColor = drawable.dominantColor())
+        }
+    }
+}
+
 private class ProfileIconSource(
     private val icon: Icon,
     private val profile: UserHandle,
@@ -190,6 +215,9 @@ internal fun Icon.toSource(
 
     is Icon.RailIcon -> RailIconSource(resId)
 
+    is Icon.ReshapedIcon ->
+        ReshapedIconSource(icon = icon, shape = shape, profileSource = profileSource, profile = profile, rawDrawable = rawDrawable)
+
     is Icon.ShapedIcon ->
         ShapedIconSource(icon = icon, shape = shape, profileSource = profileSource, profile = profile, rawDrawable = rawDrawable)
 
@@ -200,4 +228,4 @@ internal fun Icon.toSource(
  * The identity across App updates of the raw icon under this icon's shape: what the Home icon cache
  * keys its stored icons and revalidations on.
  */
-val Icon.identity: String get() = unshaped().toSource().identity
+val Icon.identity: String get() = unwrapShaped().toSource().identity

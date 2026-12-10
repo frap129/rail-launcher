@@ -350,6 +350,7 @@ fun SettingsScreen(
                         iconPacks = uiState.iconPacks,
                         selectedIconPack = uiState.selectedIconPack,
                         iconShape = uiState.iconShape,
+                        reshapeOldIcons = uiState.reshapeOldIcons,
                         appearance = uiState.appearance,
                         railSide = uiState.railSide,
                         scrubEdges = uiState.scrubEdges,
@@ -365,6 +366,7 @@ fun SettingsScreen(
                         actions = SettingsAppearanceActions(
                             onIconPackSelected = { iconPack -> viewModel.setIconPack(iconPack) },
                             onIconShapeSelected = viewModel::setIconShape,
+                            onReshapeOldIconsChange = viewModel::setReshapeOldIcons,
                             onThemeModeSelected = viewModel::setThemeMode,
                             onTextColorSelected = viewModel::setTextColor,
                             onTextSizeChange = viewModel::setTextSize,

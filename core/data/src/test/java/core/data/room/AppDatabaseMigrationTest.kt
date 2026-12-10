@@ -1361,6 +1361,21 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
+    fun `adds Reshape old icons defaulting to on and keeps the settings row`() {
+        assertAddsBooleanSettingColumn(
+            migration = MIGRATION_49_50,
+            version = 49,
+            column = Settings.COLUMN_RESHAPE_OLD_ICONS,
+            expected = true
+        )
+    }
+
+    @Test
+    fun `opens a version 49 database with Room after adding Reshape old icons`() {
+        assertOpensAfterMigration(version = 49)
+    }
+
+    @Test
     fun `opens a main database with Room after migrating it to the current version`() {
         assertOpensAfterMigration(version = SEARCH_ENTRIES_DATABASE_VERSION)
     }

@@ -89,6 +89,7 @@ data class SettingsUiState(
     val iconPacks: Set<IconPack>,
     val selectedIconPack: IconPack,
     val iconShape: IconShape,
+    val reshapeOldIcons: Boolean,
     val appearance: AppearanceUiState?,
     val hidePrivateSpaceWhenLocked: Boolean,
     val isPrivateSpaceAvailable: Boolean,
@@ -143,6 +144,7 @@ private fun Settings.toSettingsUiState(
     iconPacks = iconPacks.iconPacks,
     selectedIconPack = iconPacks.selectedIconPack,
     iconShape = iconShape,
+    reshapeOldIcons = reshapeOldIcons,
     appearance = appearanceInputs.toAppearanceUiState(),
     hidePrivateSpaceWhenLocked = hidePrivateSpaceWhenLocked,
     isPrivateSpaceAvailable = isPrivateSpaceAvailable,
@@ -324,6 +326,9 @@ class SettingsViewModel(
 
     /** Persists the Icon shape every icon draws in, or the system default. */
     fun setIconShape(iconShape: IconShape) = prefsRepo.setIconShape(iconShape)
+
+    /** Persists whether non-adaptive icons fit onto a tinted plate in the Icon shape. */
+    fun setReshapeOldIcons(enabled: Boolean) = prefsRepo.setReshapeOldIcons(enabled = enabled)
 
     /** Persists the Theme mode that chooses Rail's light or dark colour scheme. */
     fun setThemeMode(themeMode: ThemeMode) {
