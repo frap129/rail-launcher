@@ -17,9 +17,11 @@ import core.data.folders.FolderRecord
 import core.data.icons.IIconPackSource
 import core.data.icons.IIconRepository
 import core.data.icons.model.CustomIcon
+import core.data.icons.model.DotColor
 import core.data.icons.model.Icon
 import core.data.icons.model.IconAppearance
 import core.data.icons.model.IconShape
+import core.data.icons.model.IconStyle
 import core.data.icons.model.UNKNOWN_APP_UPDATE_TIME
 import core.data.icons.model.shapedFor
 import core.data.launchables.model.Launchable
@@ -73,6 +75,7 @@ import core.data.testing.ProfileSourceState
 import core.data.testing.SECOND_ICON_PACK_PACKAGE
 import core.data.testing.SECOND_POSITION
 import core.data.testing.SECOND_SHORTCUT_ID
+import core.data.testing.TEST_ACCENT_COLOR
 import core.data.testing.TEST_CUSTOM_ICON_DRAWABLE_NAME
 import core.data.testing.TEST_FOURTEEN_DAYS_MS
 import core.data.testing.TEST_ICON_PACK_PACKAGE
@@ -438,6 +441,114 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             Icon.ReshapedIcon(icon = inputApp.defaultIcon, shape = IconShape.SQUIRCLE),
             actualApp.icon
         )
+    }
+
+    @Test
+    fun `resolves an App icon as a dominant colour dot with the Dots style and keeps its accessibility name`() = databaseTest {
+        // Arrange
+        val inputApp: App = createApp(name = ORIGINAL_NAME, packageName = APP_PACKAGE_NAME)
+        val repository: ILaunchableRepository = createRepository(
+            mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp)),
+            preferencesRepository = createPreferencesRepositoryMock(
+                settings = createSettings(iconStyle = IconStyle.DOTS, dotColor = DotColor.DOMINANT)
+            )
+        )
+
+        // Act
+        val actualApp: App = loadedState(repository).launchables.filterIsInstance<App>().single()
+
+        // Assert
+        assertEquals(
+            Icon.DotIcon.DominantDotIcon(icon = inputApp.defaultIcon),
+            actualApp.icon
+        )
+        assertEquals(inputApp.accessibilityName, actualApp.accessibilityName)
+    }
+
+    @Test
+    fun `resolves an App icon as an Accent colour dot with the stored Accent colour`() = databaseTest {
+        // Arrange
+        val inputApp: App = createApp(name = ORIGINAL_NAME, packageName = APP_PACKAGE_NAME)
+        val repository: ILaunchableRepository = createRepository(
+            mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp)),
+            preferencesRepository = createPreferencesRepositoryMock(
+                settings = createSettings(iconStyle = IconStyle.DOTS, dotColor = DotColor.ACCENT),
+                accentColorArgbFlow = MutableStateFlow(value = TEST_ACCENT_COLOR.argb)
+            )
+        )
+
+        // Act
+        val actualApp: App = loadedState(repository).launchables.filterIsInstance<App>().single()
+
+        // Assert
+        assertEquals(
+            Icon.DotIcon.AccentDotIcon(icon = inputApp.defaultIcon, accentColorArgb = TEST_ACCENT_COLOR.argb),
+            actualApp.icon
+        )
+    }
+
+    @Test
+    fun `resolves an icon setting change in one state with the new appearance and settings`() = databaseTest {
+        // Arrange
+        val inputApp: App = createApp(name = ORIGINAL_NAME, packageName = APP_PACKAGE_NAME)
+        val inputPackIcon: Icon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME)
+        val mockSettingsFlow: MutableStateFlow<Settings> = MutableStateFlow(createSettings())
+        val repository: ILaunchableRepository = createRepository(
+            mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp)),
+            preferencesRepository = createPreferencesRepositoryMock(settingsFlow = mockSettingsFlow)
+        )
+        repository.launchableState.test {
+            finishPendingWork()
+            val actualInitialApp: App = expectMostRecentItem().launchables.filterIsInstance<App>().single()
+            assertEquals(inputApp.defaultIcon, actualInitialApp.icon)
+            // Act
+            mockSettingsFlow.value = createSettings(iconPack = TEST_ICON_PACK_PACKAGE, iconShape = IconShape.SQUIRCLE)
+            // Assert
+            val actualChangedApp: App = awaitItem().launchables.filterIsInstance<App>().single()
+            assertEquals(
+                inputPackIcon.shapedFor(iconAppearance = IconAppearance(shape = IconShape.SQUIRCLE, reshapeOldIcons = false)),
+                actualChangedApp.icon
+            )
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `resolves a Shortcut icon as a dot with the Dots style and keeps its accessibility name`() = databaseTest {
+        // Arrange
+        val inputProfile: ProfileInfo = createProfileInfo(userId = PERSONAL_USER_ID)
+        val inputKey: ShortcutKey = ShortcutKey(packageName = APP_PACKAGE_NAME, id = FIRST_SHORTCUT_ID, profile = inputProfile.user)
+        val inputShortcut: ShortcutLaunchable = createShortcut(
+            packageName = APP_PACKAGE_NAME,
+            profile = inputProfile.user,
+            longLabel = "Example site"
+        )
+        val launchableRepository: ILaunchableRepository = createStandaloneShortcutRepository(
+            inputKey = inputKey,
+            inputResolution = MutableStateFlow(ShortcutResolution(shortcuts = mapOf(inputKey to inputShortcut))),
+            mockProfileSource = createProfileSourceMock(profile = inputProfile),
+            mockPreferencesRepository = createPreferencesRepositoryMock(
+                settings = createSettings(iconStyle = IconStyle.DOTS, dotColor = DotColor.ACCENT),
+                accentColorArgbFlow = MutableStateFlow(value = TEST_ACCENT_COLOR.argb)
+            ),
+            mockIconRepository = createIconRepositoryMock(inputIcon = inputShortcut.defaultIcon)
+        )
+        val collection: Job = backgroundScope.launch { launchableRepository.launchableState.collect() }
+        try {
+            // Act
+            finishPendingWork()
+            val actualShortcut: Launchable = launchableRepository.launchableState.first()
+                .launchableFor(inputKey.format()) ?: throw AssertionError("Missing shortcut")
+
+            // Assert
+            assertEquals(
+                Icon.DotIcon.AccentDotIcon(icon = inputShortcut.defaultIcon, accentColorArgb = TEST_ACCENT_COLOR.argb),
+                actualShortcut.icon
+            )
+            assertEquals(inputShortcut.accessibilityName, actualShortcut.accessibilityName)
+        } finally {
+            collection.cancel()
+        }
     }
 
     @Test

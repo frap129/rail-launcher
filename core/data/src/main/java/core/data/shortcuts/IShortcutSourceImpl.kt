@@ -41,18 +41,22 @@ class IShortcutSourceImpl(
     private val launcherApps: LauncherApps = context.getSystemService(LauncherApps::class.java)
     private val userManager: UserManager = context.getSystemService(UserManager::class.java)
 
-    override fun shortcuts(app: AppProfile): Flow<ShortcutsResult> =
-        liveFlow(apps = setOf(app), unavailable = ShortcutsResult.Unavailable) { iconAppearance ->
-            loadShortcuts(app = app, iconAppearance = iconAppearance)
-        }
+    override fun shortcuts(app: AppProfile): Flow<ShortcutsResult> = liveFlow(
+        apps = setOf(app),
+        unavailable = ShortcutsResult.Unavailable,
+        iconAppearances = preferencesRepository.iconAppearance
+    ) { iconAppearance ->
+        loadShortcuts(app = app, iconAppearance = iconAppearance)
+    }
 
     override fun resolve(keys: Set<ShortcutKey>): Flow<ShortcutResolution> {
         if (keys.isEmpty()) {
             return flowOf(ShortcutResolution())
         }
         val keysByApp: Map<AppProfile, List<ShortcutKey>> = keys.groupBy { key -> key.toAppProfile() }
-        return liveFlow(apps = keysByApp.keys, unavailable = ShortcutResolution()) { iconAppearance ->
-            loadResolution(keysByApp = keysByApp, iconAppearance = iconAppearance)
+        // Resolved Shortcuts take their appearance in Launchable resolution, so an appearance change never reloads them.
+        return liveFlow(apps = keysByApp.keys, unavailable = ShortcutResolution(), iconAppearances = flowOf(IconAppearance.PLAIN)) {
+            loadResolution(keysByApp = keysByApp)
         }
     }
 
@@ -72,11 +76,16 @@ class IShortcutSourceImpl(
         }
     }
 
-    /** Emits [load] now and whenever the Home role, Icon appearance or Shortcut listener reports a change. */
+    /** Emits [load] now and whenever the Home role, one of [iconAppearances] or the Shortcut listener reports a change. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private fun <T> liveFlow(apps: Collection<AppProfile>, unavailable: T, load: suspend (IconAppearance) -> T): Flow<T> = combine(
+    private fun <T> liveFlow(
+        apps: Collection<AppProfile>,
+        unavailable: T,
+        iconAppearances: Flow<IconAppearance>,
+        load: suspend (IconAppearance) -> T
+    ): Flow<T> = combine(
         homeRoleSource.isHomeRoleHeld,
-        preferencesRepository.settings.iconAppearance
+        iconAppearances
     ) { _: Boolean, iconAppearance: IconAppearance -> iconAppearance }
         .flatMapLatest { iconAppearance: IconAppearance ->
             callbackFlow {
@@ -127,40 +136,35 @@ class IShortcutSourceImpl(
         }
     }
 
-    private suspend fun loadResolution(keysByApp: Map<AppProfile, List<ShortcutKey>>, iconAppearance: IconAppearance): ShortcutResolution =
-        withContext(dispatcher) {
-            if (!launcherApps.hasShortcutHostPermission()) {
-                return@withContext ShortcutResolution()
-            }
-            val shortcuts: MutableMap<ShortcutKey, ShortcutLaunchable> = mutableMapOf()
-            val goneKeys: MutableSet<ShortcutKey> = mutableSetOf()
-            for ((app: AppProfile, keys: List<ShortcutKey>) in keysByApp) {
-                if (isQuietModeEnabled(profile = app.profile) != false) {
-                    continue
-                }
-                val shortcutsById: Map<String, ShortcutInfo> = readResolvedShortcuts(app = app) ?: continue
-                // An empty result can be a package that is mid-update, so only an App that still
-                // publishes Shortcuts can vouch that a requested one is gone.
-                if (shortcutsById.isEmpty()) {
-                    Timber.w("No shortcuts published by an App in %s; keeping requested shortcuts unresolved", app.profile)
-                    continue
-                }
-                val profileInfo: ProfileInfo? = profileSource.profileFor(user = app.profile)
-                keys.forEach { key ->
-                    val shortcut: ShortcutInfo? = shortcutsById[key.id]
-                    if (shortcut != null) {
-                        shortcuts[key] = shortcut.toShortcutLaunchable(
-                            owner = app,
-                            profileInfo = profileInfo,
-                            iconAppearance = iconAppearance
-                        )
-                    } else {
-                        goneKeys += key
-                    }
-                }
-            }
-            ShortcutResolution(shortcuts = shortcuts, goneKeys = goneKeys)
+    private suspend fun loadResolution(keysByApp: Map<AppProfile, List<ShortcutKey>>): ShortcutResolution = withContext(dispatcher) {
+        if (!launcherApps.hasShortcutHostPermission()) {
+            return@withContext ShortcutResolution()
         }
+        val shortcuts: MutableMap<ShortcutKey, ShortcutLaunchable> = mutableMapOf()
+        val goneKeys: MutableSet<ShortcutKey> = mutableSetOf()
+        for ((app: AppProfile, keys: List<ShortcutKey>) in keysByApp) {
+            if (isQuietModeEnabled(profile = app.profile) != false) {
+                continue
+            }
+            val shortcutsById: Map<String, ShortcutInfo> = readResolvedShortcuts(app = app) ?: continue
+            // An empty result can be a package that is mid-update, so only an App that still
+            // publishes Shortcuts can vouch that a requested one is gone.
+            if (shortcutsById.isEmpty()) {
+                Timber.w("No shortcuts published by an App in %s; keeping requested shortcuts unresolved", app.profile)
+                continue
+            }
+            val profileInfo: ProfileInfo? = profileSource.profileFor(user = app.profile)
+            keys.forEach { key ->
+                val shortcut: ShortcutInfo? = shortcutsById[key.id]
+                if (shortcut != null) {
+                    shortcuts[key] = shortcut.toShortcutLaunchable(owner = app, profileInfo = profileInfo)
+                } else {
+                    goneKeys += key
+                }
+            }
+        }
+        ShortcutResolution(shortcuts = shortcuts, goneKeys = goneKeys)
+    }
 
     /** Whether [profile] is in quiet mode, or null when the Profile no longer exists or is inaccessible. */
     private fun isQuietModeEnabled(profile: UserHandle): Boolean? = try {

@@ -10,8 +10,10 @@ import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
 import core.data.icons.model.CustomIcon
+import core.data.icons.model.DotColor
 import core.data.icons.model.Icon
 import core.data.icons.model.IconShape
+import core.data.icons.model.IconStyle
 import core.data.prefs.AppListOrder
 import core.data.prefs.BatteryVisibility
 import core.data.prefs.ClockStyle
@@ -212,6 +214,18 @@ class Converters {
 
     @TypeConverter
     fun fromStringToIconShape(iconShape: String): IconShape = parseStoredEnum(name = iconShape, default = IconShape.DEFAULT)
+
+    @TypeConverter
+    fun fromIconStyleToString(iconStyle: IconStyle): String = iconStyle.name
+
+    @TypeConverter
+    fun fromStringToIconStyle(iconStyle: String): IconStyle = parseStoredEnum(name = iconStyle, default = IconStyle.DEFAULT)
+
+    @TypeConverter
+    fun fromDotColorToString(dotColor: DotColor): String = dotColor.name
+
+    @TypeConverter
+    fun fromStringToDotColor(dotColor: String): DotColor = parseStoredEnum(name = dotColor, default = DotColor.DEFAULT)
 
     @TypeConverter
     fun fromCustomIconToString(icon: CustomIcon?): String? = icon?.format()

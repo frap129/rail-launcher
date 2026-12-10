@@ -17,7 +17,7 @@ A user-chosen icon for a Launchable that replaces its normal icon: either an ico
 _Avoid_: Themed icon, custom image
 
 **Icon picker**:
-The bottom sheet that lists the Suggested icons, Original, Gallery and every installed Icon pack and applies a Custom icon or resets it.
+The bottom sheet that lists the Suggested icons, Original, Gallery and every installed Icon pack and applies a Custom icon or resets it. Picker artwork — the Suggested icons and Icon pack drawable artwork shown to choose from — is never dotted: it draws as Icons, still in the Icon shape and reshaping, until an icon is chosen for a Launchable.
 _Avoid_: Icon chooser, theme picker
 
 **Pending gallery pick**:
@@ -37,19 +37,31 @@ A heading in an Icon pack's drawable list that groups the icons under it in the 
 _Avoid_: Group, section
 
 **Icon shape**:
-The Appearance setting, stored in Room next to the Icon pack, that chooses the outline every App, Icon pack, gallery Custom, Shortcut and Folder icon draws in on Home, the App List, Search and the pickers: the system default, circle, squircle, rounded square or square. It defaults to the system default, which keeps today's look, and a chosen shape applies live because it is part of Coil's memory key; it draws over the Home icon cache's raw icon and never joins that cache's key.
+The Appearance setting, stored in Room next to the Icon pack, that chooses the outline every App, Icon pack, gallery Custom, Shortcut and Folder icon draws in on Home, the App List, Search and the pickers: the system default, circle, squircle, rounded square or square. It defaults to the system default, which keeps today's look, and a chosen shape applies live because it is part of Coil's memory key; it draws over the Home icon cache's raw icon and never joins that cache's key. Like Icon style, it applies to Launchables and their pickers, not to App Widget picker icons.
 _Avoid_: Icon style (when meaning the outline), shape mode
 
 **Reshape old icons**:
 The Appearance setting, stored in Room next to the Icon shape and on by default, that fits a non-adaptive App, Icon pack or Shortcut icon scaled onto a plate tinted from the icon itself, clipped to the chosen Icon shape, so it matches adaptive icons beside it. While it is off, such an icon draws as before, clipped to the shape only. Adaptive icons are never plated, Folder and gallery icons are only clipped, and built-in Rail icons are returned unchanged. It applies live because it is part of Coil's memory key; like the Icon shape, it draws over the Home icon cache's raw icon.
 _Avoid_: Legacy icon reshaping, reshape legacy icons
 
+**Icon style**:
+The Appearance setting, stored in Room next to the Icon pack, that chooses what every Launchable draws as on Home, the App List, Search and the pickers: Icons, the system or Icon pack icon itself, or Dots. It defaults to Icons, which keeps today's look, and applies live because it is part of Coil's memory key; dots draw over the Home icon cache's raw icon. Changing it never changes a Launchable's content description. Like Icon shape, it applies to Launchables and their pickers, not to App Widget picker icons, which are not Launchable icons: a widget's host icon keeps its plain system or Icon pack look whatever the style or shape.
+_Avoid_: Icon mode, dot mode (when meaning the whole setting)
+
+**Dots**:
+The Icon style that draws every Launchable, App, Shortcut, Folder and Custom icon alike, as a coloured dot through the existing icon pipeline, never as a separate composable. A dot is coloured by the Dot colour setting, inside any Profile badge. A dot is always a circle: Icon shape and Reshape old icons do not apply while Dots is the Icon style, and their rows are hidden in Settings then.
+_Avoid_: Dot icons, minimal icons
+
+**Dot colour**:
+The Appearance setting, stored in Room next to the Icon style and shown while the Icon style is Dots, that chooses a dot's colour: the icon's dominant colour, the default, or the Accent colour, which follows the Accent colour setting live, Material You included as the wallpaper scheme Rail's Theme mode selects.
+_Avoid_: Dot tint, dot color mode
+
 **Icons section**:
-The section of the Appearance screen holding the Icon pack and Icon shape rows, the Reshape old icons switch and the Reset custom icons action.
+The section of the Appearance screen holding the Icon pack, Icon style and Dot colour rows, the Icon shape row and Reshape old icons switch while the Icon style is Icons, and the Reset custom icons action.
 _Avoid_: Icons settings, Icon settings
 
 **Home icon cache**:
-The raw App icons Rail keeps on disk for every icon it draws (Home, the App List, Search and the pickers), keyed by the raw icon's identity, the App's update time, density and request size, so an icon draws without loading its App's resources; an adaptive icon is stored unmasked, the Icon shape and Profile badge draw over the stored icon and never join its key, and the cache is not versioned; a background revalidation replaces a stored icon whose system icon changed, and the icons drawn from it reload in place.
+The raw App icons Rail keeps on disk for every icon it draws (Home, the App List, Search and the pickers), keyed by the raw icon's identity, the App's update time, density and request size, so an icon draws without loading its App's resources; an adaptive icon is stored unmasked, the Icon shape, Reshape old icons, Dots and the Profile badge draw over the stored icon and never join its key, and the cache is not versioned; a background revalidation replaces a stored icon whose system icon changed, and the icons drawn from it reload in place.
 _Avoid_: Icon disk cache, bitmap cache
 
 **App key**:
@@ -365,7 +377,7 @@ The wallpaper-derived colour scheme Rail uses while the Accent colour is Materia
 _Avoid_: Dynamic colour, Monet
 
 **Reset appearance**:
-The Appearance settings action that restores the Theme mode, Accent colour, Text colour, Text size, Font, Two-font mode, Decorative font, Icon size, Hide status bar and Dim wallpaper to their defaults, while keeping the Icon pack, Icon shape, Custom icons, names, Imported fonts and every other setting on the Appearance screen.
+The Appearance settings action that restores the Theme mode, Accent colour, Text colour, Text size, Font, Two-font mode, Decorative font, Icon size, Hide status bar and Dim wallpaper to their defaults, while keeping the Icon pack, Icon shape, Reshape old icons, Icon style, Dot colour, Custom icons, names, Imported fonts and every other setting on the Appearance screen.
 _Avoid_: Reset theme, restore look
 
 **Rotate Home**:

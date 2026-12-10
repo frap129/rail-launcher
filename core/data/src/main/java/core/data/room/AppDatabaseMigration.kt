@@ -10,7 +10,9 @@ import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
 import core.data.folders.FolderRecord
+import core.data.icons.model.DotColor
 import core.data.icons.model.IconShape
+import core.data.icons.model.IconStyle
 import core.data.launches.LaunchCountRecord
 import core.data.prefs.AppListOrder
 import core.data.prefs.LaunchableCustomization
@@ -460,6 +462,22 @@ val MIGRATION_49_50: Migration = object : Migration(49, 50) {
     }
 }
 
+/** Adds the Icon style and Dot colour settings, defaulting to Icons in the dominant colour so every icon keeps today's look. */
+val MIGRATION_50_51: Migration = object : Migration(50, 51) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.addColumn(
+            table = Settings.TABLE_NAME,
+            column = Settings.COLUMN_ICON_STYLE,
+            definition = "TEXT NOT NULL DEFAULT '${IconStyle.DEFAULT_NAME}'"
+        )
+        db.addColumn(
+            table = Settings.TABLE_NAME,
+            column = Settings.COLUMN_DOT_COLOR,
+            definition = "TEXT NOT NULL DEFAULT '${DotColor.DEFAULT_NAME}'"
+        )
+    }
+}
+
 /** Every migration Rail applies, so [core.data.room.AppDatabase] can open any database Rail shipped. */
 val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_11_12,
@@ -500,7 +518,8 @@ val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_46_47,
     MIGRATION_47_48,
     MIGRATION_48_49,
-    MIGRATION_49_50
+    MIGRATION_49_50,
+    MIGRATION_50_51
 )
 
 /** Adds [column] to [table] with [definition], keeping every other column. */

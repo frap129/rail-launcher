@@ -62,6 +62,12 @@
     <string name="icon_shape_square">Square</string>
     <string name="reshape_old_icons">Reshape old icons</string>
     <string name="reshape_old_icons_summary">Fit icons without an adaptive shape onto a tinted plate in the Icon shape</string>
+    <string name="icon_style">Icon style</string>
+    <string name="icon_style_icons">Icons</string>
+    <string name="icon_style_dots">Dots</string>
+    <string name="dot_color">Dot colour</string>
+    <string name="dot_color_dominant">Dominant colour</string>
+    <string name="dot_color_accent">Accent colour</string>
     <string name="reset_stopped_suggestions">Reset stopped suggestions</string>
     <string name="reset_stopped_suggestions_title">Reset stopped suggestions?</string>
     <string name="reset_stopped_suggestions_body">Home can suggest Apps you chose Stop suggesting for again.</string>

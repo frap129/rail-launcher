@@ -1,15 +1,15 @@
 package core.data.icons
 
-import android.content.ComponentCallbacks
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.ActivityInfo
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.UserHandle
 import core.data.apps.HomeApps
 import core.data.apps.IAppRepository
+import core.data.configuration.CONFIG_ASSETS_PATHS
+import core.data.configuration.configurationChanges
 import core.data.profiles.IProfileSource
 import core.data.profiles.ProfileChange
 import core.data.profiles.ProfileInfo
@@ -22,6 +22,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,12 +41,6 @@ private const val ADAPTIVE_ICON_FILE_EXTENSION: String = ".adaptive.png"
 private const val HASH_ALGORITHM: String = "SHA-256"
 private const val NAME_SEPARATOR: String = "_"
 private const val TEMPORARY_FILE_SUFFIX: String = ".tmp"
-
-/**
- * `ActivityInfo.CONFIG_ASSETS_PATHS`, hidden from the SDK: `Configuration.diff` reports it when the
- * system's resources or overlays change, as a wallpaper colour or theme change does.
- */
-private const val CONFIG_ASSETS_PATHS: Int = 0x80000000.toInt()
 
 /** The configuration changes that can change a system icon's pixels without an App update. */
 private const val ICON_CONFIGURATION_CHANGES: Int =
@@ -75,17 +70,16 @@ class IHomeIconCacheImpl(
     private val claimedRevalidations: MutableSet<HomeIconCacheKey> = ConcurrentHashMap.newKeySet()
     private val writeMutexes: ConcurrentHashMap<String, Mutex> = ConcurrentHashMap()
     private val configurationGenerationCount: AtomicLong = AtomicLong()
-    private val lastConfiguration: Configuration = Configuration(context.resources.configuration)
 
     init {
-        context.applicationContext.registerComponentCallbacks(object : ComponentCallbacks {
-            override fun onConfigurationChanged(newConfig: Configuration) {
-                this@IHomeIconCacheImpl.onConfigurationChanged(newConfiguration = newConfig)
+        // Unconfined, so a change releases the claims and bumps the generation inside the configuration callback,
+        // before any icon request made after it can read the old generation.
+        scope.launch(context = Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+            context.configurationChanges(changeMask = ICON_CONFIGURATION_CHANGES).collect {
+                claimedRevalidations.clear()
+                configurationGenerationCount.incrementAndGet()
             }
-
-            @Deprecated("Deprecated in Java")
-            override fun onLowMemory() = Unit
-        })
+        }
         scope.launch(dispatcher) {
             runContained(message = "Could not evict the icons of uninstalled Apps") {
                 evictUninstalledApps(appRepository = appRepository)
@@ -138,18 +132,6 @@ class IHomeIconCacheImpl(
     override fun claimRevalidation(key: HomeIconCacheKey): Boolean = claimedRevalidations.add(key)
 
     override val configurationGeneration: Long get() = configurationGenerationCount.get()
-
-    /** Lets every icon revalidate again and leave Coil's memory cache after a change that can alter system icons. */
-    private fun onConfigurationChanged(newConfiguration: Configuration) {
-        val changes: Int = synchronized(lastConfiguration) {
-            lastConfiguration.diff(newConfiguration).also { lastConfiguration.setTo(newConfiguration) }
-        }
-        if (changes and ICON_CONFIGURATION_CHANGES == 0) {
-            return
-        }
-        claimedRevalidations.clear()
-        configurationGenerationCount.incrementAndGet()
-    }
 
     private fun storeIcon(key: HomeIconCacheKey, icon: HomeIcon) {
         val file: File = key.iconFile(isAdaptive = icon.isAdaptive)

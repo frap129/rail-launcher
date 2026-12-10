@@ -5,9 +5,11 @@ import core.data.favorites.IFavoritesRepository
 import core.data.icons.IIconImageStore
 import core.data.icons.IIconRepository
 import core.data.icons.model.CustomIcon
+import core.data.icons.model.DotColor
 import core.data.icons.model.Icon
 import core.data.icons.model.IconPack
 import core.data.icons.model.IconShape
+import core.data.icons.model.IconStyle
 import core.data.popups.IPopupRepository
 import core.data.popups.IPopupRepositoryImpl
 import core.data.prefs.IPreferencesRepository
@@ -191,6 +193,29 @@ class IFolderRepositoryImplTest : InMemoryDatabaseTest() {
             Icon.ShapedIcon(icon = Icon.FolderIcon(shade = 1), shape = IconShape.CIRCLE),
             actualFolder.icon
         )
+        assertEquals(folderId, actualFolder.folderId)
+    }
+
+    @Test
+    fun `resolves a Folder icon as a dot with the Dots style and keeps its accessibility name`() = databaseTest {
+        // Arrange
+        setIconStyle(style = IconStyle.DOTS)
+        setDotColor(dotColor = DotColor.DOMINANT)
+        val folderId: Long = database.getFolderDao().insert(FolderRecord())
+        val repository: IFolderRepository = createRepository(
+            preferencesRepository = createPreferencesRepository()
+        )
+
+        // Act
+        val actualFolder: Folder = repository.folders.first().single()
+
+        // Assert
+        assertEquals(Icon.FolderIcon(shade = 1), actualFolder.defaultIcon)
+        assertEquals(
+            Icon.DotIcon.DominantDotIcon(icon = Icon.FolderIcon(shade = 1)),
+            actualFolder.icon
+        )
+        assertEquals(actualFolder.name, actualFolder.accessibilityName)
         assertEquals(folderId, actualFolder.folderId)
     }
 

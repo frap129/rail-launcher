@@ -1,8 +1,10 @@
 package core.data.shortcuts
 
 import android.app.Application
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
 import android.content.pm.ShortcutInfo
 import android.os.Handler
@@ -10,11 +12,14 @@ import android.os.Looper
 import android.os.Process
 import android.os.UserHandle
 import app.cash.turbine.test
+import core.data.appearance.AccentColorPalette
 import core.data.apps.model.App
 import core.data.apps.model.AppProfile
 import core.data.homerole.IHomeRoleSource
+import core.data.icons.model.DotColor
 import core.data.icons.model.Icon
 import core.data.icons.model.IconShape
+import core.data.icons.model.IconStyle
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.Settings
 import core.data.profiles.IProfileSource
@@ -24,6 +29,7 @@ import core.data.testing.FakeHomeRoleSource
 import core.data.testing.PERSONAL_USER_ID
 import core.data.testing.SECOND_PACKAGE_NAME
 import core.data.testing.SECOND_SHORTCUT_ID
+import core.data.testing.TEST_MATERIAL_YOU_ACCENT_COLOR_ARGB
 import core.data.testing.TEST_SDK
 import core.data.testing.THIRD_PACKAGE_NAME
 import core.data.testing.TimberLogRecorder
@@ -88,49 +94,84 @@ class IShortcutSourceImplTest {
     }
 
     @Test
-    fun `a dynamic shortcut resolves to an icon in the stored Icon shape and reshapes live`() = runTest {
+    fun `an App's Pop-up Shortcuts draw in the stored Icon shape and reshape live`() = runTest {
+        // Arrange
+        val inputSettings: MutableStateFlow<Settings> = MutableStateFlow(createSettings(iconShape = IconShape.CIRCLE))
+        val inputSource: IShortcutSourceImpl = createPublishingSource(
+            preferencesRepository = createPreferencesRepositoryMock(settingsFlow = inputSettings)
+        )
+        val inputShortcutIcon: Icon = Icon.ShortcutIcon(packageName = FIRST_PACKAGE_NAME, shortcutId = FIRST_SHORTCUT_ID, profile = profile)
+
+        inputSource.shortcuts(app = firstApp).test {
+            // Act & Assert
+            assertEquals(Icon.ShapedIcon(icon = inputShortcutIcon, shape = IconShape.CIRCLE), awaitItem().singleShortcutIcon())
+
+            inputSettings.value = createSettings(iconShape = IconShape.SQUARE)
+            assertEquals(Icon.ShapedIcon(icon = inputShortcutIcon, shape = IconShape.SQUARE), awaitItem().singleShortcutIcon())
+
+            inputSettings.value = createSettings(iconShape = IconShape.SQUARE, reshapeOldIcons = true)
+            assertEquals(Icon.ReshapedIcon(icon = inputShortcutIcon, shape = IconShape.SQUARE), awaitItem().singleShortcutIcon())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `an App's Pop-up Shortcuts draw as dots with the Dots style and recolour live with the Accent colour`() = runTest {
+        // Arrange
+        val inputSettings: MutableStateFlow<Settings> = MutableStateFlow(
+            createSettings(iconStyle = IconStyle.DOTS, dotColor = DotColor.DOMINANT)
+        )
+        val inputAccentColorArgb: MutableStateFlow<Int> = MutableStateFlow(value = TEST_MATERIAL_YOU_ACCENT_COLOR_ARGB)
+        val inputSource: IShortcutSourceImpl = createPublishingSource(
+            preferencesRepository = createPreferencesRepositoryMock(
+                settingsFlow = inputSettings,
+                accentColorArgbFlow = inputAccentColorArgb
+            )
+        )
+        val inputShortcutIcon: Icon = Icon.ShortcutIcon(packageName = FIRST_PACKAGE_NAME, shortcutId = FIRST_SHORTCUT_ID, profile = profile)
+
+        inputSource.shortcuts(app = firstApp).test {
+            // Act & Assert: dominant colour first, then the Accent colour mode, then a new Accent colour.
+            assertEquals(Icon.DotIcon.DominantDotIcon(icon = inputShortcutIcon), awaitItem().singleShortcutIcon())
+
+            inputSettings.value = createSettings(iconStyle = IconStyle.DOTS, dotColor = DotColor.ACCENT)
+            assertEquals(
+                Icon.DotIcon.AccentDotIcon(icon = inputShortcutIcon, accentColorArgb = TEST_MATERIAL_YOU_ACCENT_COLOR_ARGB),
+                awaitItem().singleShortcutIcon()
+            )
+
+            inputAccentColorArgb.value = AccentColorPalette.blue.argb
+            assertEquals(
+                Icon.DotIcon.AccentDotIcon(icon = inputShortcutIcon, accentColorArgb = AccentColorPalette.blue.argb),
+                awaitItem().singleShortcutIcon()
+            )
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `a resolved Shortcut stays unshaped and does not reload when an icon setting changes`() = runTest {
+        // Arrange
         shadowLauncherApps.setHasShortcutHostPermission(true)
         addShortcut(id = FIRST_SHORTCUT_ID)
         val inputKey: ShortcutKey = shortcutKey(id = FIRST_SHORTCUT_ID)
-        val inputSettings: MutableStateFlow<Settings> =
-            MutableStateFlow(createSettings(iconShape = IconShape.CIRCLE))
+        val inputSettings: MutableStateFlow<Settings> = MutableStateFlow(createSettings(iconShape = IconShape.CIRCLE))
         val inputSource: IShortcutSourceImpl = createShortcutSource(
             preferencesRepository = createPreferencesRepositoryMock(settingsFlow = inputSettings),
             profileSource = createProfileSourceMock(profile = createProfileInfo(userId = PERSONAL_USER_ID))
         )
 
         inputSource.resolve(keys = setOf(inputKey)).test {
-            val actualCircleResolution: ShortcutResolution = awaitItem()
+            // Act
+            val actualResolution: ShortcutResolution = awaitItem()
+            inputSettings.value = createSettings(iconStyle = IconStyle.DOTS)
+
+            // Assert
             assertEquals(
-                Icon.ShapedIcon(
-                    icon = Icon.ShortcutIcon(packageName = context.packageName, shortcutId = FIRST_SHORTCUT_ID, profile = profile),
-                    shape = IconShape.CIRCLE
-                ),
-                actualCircleResolution.shortcuts.getValue(inputKey).icon
+                Icon.ShortcutIcon(packageName = context.packageName, shortcutId = FIRST_SHORTCUT_ID, profile = profile),
+                actualResolution.shortcuts.getValue(inputKey).icon
             )
-
-            inputSettings.value = createSettings(iconShape = IconShape.SQUARE)
-
-            val actualSquareResolution: ShortcutResolution = awaitItem()
-            assertEquals(
-                Icon.ShapedIcon(
-                    icon = Icon.ShortcutIcon(packageName = context.packageName, shortcutId = FIRST_SHORTCUT_ID, profile = profile),
-                    shape = IconShape.SQUARE
-                ),
-                actualSquareResolution.shortcuts.getValue(inputKey).icon
-            )
-
-            inputSettings.value = createSettings(iconShape = IconShape.SQUARE, reshapeOldIcons = true)
-
-            val actualReshapedResolution: ShortcutResolution = awaitItem()
-            assertEquals(
-                Icon.ReshapedIcon(
-                    icon = Icon.ShortcutIcon(packageName = context.packageName, shortcutId = FIRST_SHORTCUT_ID, profile = profile),
-                    shape = IconShape.SQUARE
-                ),
-                actualReshapedResolution.shortcuts.getValue(inputKey).icon
-            )
-            cancelAndIgnoreRemainingEvents()
+            expectNoEvents()
         }
     }
 
@@ -478,6 +519,25 @@ class IShortcutSourceImplTest {
         useLauncherApps(mockLauncherApps = mockLauncherApps)
         return createShortcutSource(homeRoleSource = homeRoleSource, dispatcher = StandardTestDispatcher(testScheduler))
     }
+
+    /** A source over a [LauncherApps] in which [FIRST_PACKAGE_NAME] publishes one dynamic Shortcut, [FIRST_SHORTCUT_ID]. */
+    private fun createPublishingSource(preferencesRepository: IPreferencesRepository): IShortcutSourceImpl {
+        val mockActivity: LauncherActivityInfo = mockk()
+        every { mockActivity.componentName } returns ComponentName(FIRST_PACKAGE_NAME, FIRST_PACKAGE_NAME)
+        val mockShortcut: ShortcutInfo = mockk(relaxed = true)
+        every { mockShortcut.id } returns FIRST_SHORTCUT_ID
+        every { mockShortcut.isEnabled } returns true
+        every { mockShortcut.isDynamic } returns true
+        val mockLauncherApps: LauncherApps = mockk(relaxed = true)
+        every { mockLauncherApps.hasShortcutHostPermission() } returns true
+        every { mockLauncherApps.getActivityList(FIRST_PACKAGE_NAME, profile) } returns listOf(mockActivity)
+        every { mockLauncherApps.getShortcuts(any(), profile) } returns listOf(mockShortcut)
+        useLauncherApps(mockLauncherApps = mockLauncherApps)
+        return createShortcutSource(preferencesRepository = preferencesRepository)
+    }
+
+    /** The icon of the one Shortcut this result holds. */
+    private fun ShortcutsResult.singleShortcutIcon(): Icon = (this as ShortcutsResult.Available).shortcuts.single().icon
 
     private fun useLauncherApps(mockLauncherApps: LauncherApps) {
         shadowOf(context).setSystemService(Context.LAUNCHER_APPS_SERVICE, mockLauncherApps)

@@ -51,7 +51,7 @@ class IFolderRepositoryImpl(
         folderDao.observeAll(),
         preferencesRepository.launchableCustomizations,
         iconRepository.iconPacks,
-        preferencesRepository.settings.iconAppearance
+        preferencesRepository.iconAppearance
     ) { records, customizations, _, iconAppearance ->
         records.resolveFolders(
             names = customizations.toLaunchableNames(),

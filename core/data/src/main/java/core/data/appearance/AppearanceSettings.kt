@@ -1,5 +1,8 @@
 package core.data.appearance
 
+import android.content.Context
+import android.os.Build
+import androidx.core.content.ContextCompat
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
@@ -57,11 +60,39 @@ data class AppearanceSettings(
     }
 }
 
+/** The ARGB of this Appearance setting's custom Accent colour, or null for Material You. */
+val AppearanceSettings.customAccentColorArgb: Int?
+    get() = (accentColor as? AccentColor.Custom)?.argb
+
+/**
+ * This Accent colour as an opaque ARGB in [context]: a custom Accent colour itself, or
+ * Material You as the wallpaper scheme's primary for the scheme [themeMode] and
+ * [isSystemDark] select, as Material3's dynamic colour schemes draw it: the system primary
+ * dark and light colours on Android 14 and later, and before that tone 80 in the dark
+ * scheme and tone 40 in the light scheme from the accent1 tones.
+ */
+fun AppearanceSettings.resolveAccentColorArgb(context: Context, isSystemDark: Boolean): Int = customAccentColorArgb ?: run {
+    val isDarkScheme: Boolean = themeMode.isDark(isSystemDark = isSystemDark)
+    val colorResId: Int = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        if (isDarkScheme) android.R.color.system_primary_dark else android.R.color.system_primary_light
+    } else {
+        if (isDarkScheme) android.R.color.system_accent1_200 else android.R.color.system_accent1_600
+    }
+    ContextCompat.getColor(context, colorResId)
+}
+
 /** How Rail chooses its light or dark colour scheme. */
 enum class ThemeMode {
     SYSTEM,
     LIGHT,
     DARK;
+
+    /** Whether this Theme mode draws a dark scheme, following the system when [isSystemDark]. */
+    fun isDark(isSystemDark: Boolean): Boolean = when (this) {
+        SYSTEM -> isSystemDark
+        LIGHT -> false
+        DARK -> true
+    }
 
     companion object {
         /** The name stored in the database and its exported schema for [DEFAULT]. */

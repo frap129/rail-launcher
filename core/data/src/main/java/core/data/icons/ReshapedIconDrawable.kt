@@ -19,8 +19,10 @@ private const val DOMINANT_COLOR_BUCKET_SHIFT: Int = 5
 private const val OPAQUE_ALPHA_THRESHOLD: Int = 128
 
 /**
- * The average colour of this drawable's most frequent opaque colour bucket, or grey when it
- * has none: the tint a plate draws in from the icon itself.
+ * The average colour of this drawable's most frequent opaque colour bucket, or grey when the
+ * icon has no opaque pixels (a fully transparent icon): the tint a plate or a dominant-colour
+ * dot draws in from the icon itself. The grey is the empty-icon fallback shared with the
+ * Reshape plate, not an Accent-colour fallback — an Accent colour dot always carries its colour.
  */
 internal fun Drawable.dominantColor(): Int {
     val sampleWidth: Int = intrinsicWidth.takeIf { width -> width > 0 }?.coerceAtMost(DOMINANT_COLOR_SAMPLE_SIZE_PX)

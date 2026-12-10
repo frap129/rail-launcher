@@ -9,18 +9,26 @@ import core.data.appearance.IconSize
 import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
+import core.data.appearance.customAccentColorArgb
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /** A MockK [IAppearanceSettingsRepository] exposing [settings] and storing successful writes in it. */
 fun createAppearanceSettingsRepositoryMock(
     settings: AppearanceSettings = AppearanceSettings(),
-    settingsFlow: MutableStateFlow<AppearanceSettings> = MutableStateFlow(settings)
+    settingsFlow: MutableStateFlow<AppearanceSettings> = MutableStateFlow(settings),
+    accentColorArgbFlow: Flow<Int> = settingsFlow.map { storedSettings ->
+        storedSettings.customAccentColorArgb ?: TEST_MATERIAL_YOU_ACCENT_COLOR_ARGB
+    }.distinctUntilChanged()
 ): IAppearanceSettingsRepository {
     val mockAppearanceSettingsRepository: IAppearanceSettingsRepository = mockk()
     every { mockAppearanceSettingsRepository.appearanceSettings } returns settingsFlow
+    every { mockAppearanceSettingsRepository.accentColorArgb } returns accentColorArgbFlow
     every { mockAppearanceSettingsRepository.latestAppearanceSettings } answers { settingsFlow.value }
     coEvery { mockAppearanceSettingsRepository.setThemeMode(any()) } coAnswers {
         val themeMode: ThemeMode = firstArg()
