@@ -8,9 +8,9 @@ import core.data.apps.model.App
 import core.data.folders.Folder
 import core.data.icons.model.CustomIcon
 import core.data.icons.model.Icon
+import core.data.icons.model.IconAppearance
 import core.data.icons.model.IconPack
 import core.data.icons.model.IconPackCategory
-import core.data.icons.model.IconShape
 import core.data.icons.model.UNKNOWN_APP_UPDATE_TIME
 import core.data.icons.model.activityIconFor
 import core.data.icons.model.badgedFor
@@ -18,7 +18,8 @@ import core.data.icons.model.shapedFor
 import core.data.icons.model.sortedCustomIconPacks
 import core.data.launchables.model.Launchable
 import core.data.prefs.IPreferencesRepository
-import core.data.prefs.iconShape
+import core.data.prefs.Settings
+import core.data.prefs.iconAppearance
 import core.data.profiles.IProfileSource
 import core.data.profiles.ProfileChange
 import core.data.profiles.ProfileInfo
@@ -135,8 +136,8 @@ class IIconRepositoryImpl(
         }
     }
 
-    /** The stored Icon shape, read for every resolution so a change applies to the next icon. */
-    private suspend fun currentIconShape(): IconShape = preferencesRepository.settings.first().iconShape
+    /** The stored settings, read for every resolution so a shape or reshaping change applies to the next icon. */
+    private suspend fun currentSettings(): Settings = preferencesRepository.settings.first()
 
     override suspend fun getIcon(packPackageName: String, componentName: ComponentName, profile: ProfileInfo): Icon {
         val packIcon: Icon.PackIcon? = iconDao.getIcon(componentName, packPackageName)
@@ -157,10 +158,11 @@ class IIconRepositoryImpl(
             packPackageName = packPackageName
         )
             .associateBy { icon -> icon.componentName }
-        val iconShape: IconShape = currentIconShape()
+        val settings: Settings = currentSettings()
         return apps.mapNotNull { app ->
             packIcons[app.componentName]?.let { packIcon ->
-                app.key to packIcon.shapedFor(iconShape = iconShape).badgedFor(profile = app.profileInfo)
+                app.key to packIcon.shapedFor(iconAppearance = settings.iconAppearance)
+                    .badgedFor(profile = app.profileInfo)
             }
         }.toMap()
     }
@@ -177,18 +179,19 @@ class IIconRepositoryImpl(
         if (!isAvailable) {
             return@withContext null
         }
-        val icon: Icon = customIcon.toIcon().shapedFor(iconShape = currentIconShape())
+        val settings: Settings = currentSettings()
+        val icon: Icon = customIcon.toIcon().shapedFor(iconAppearance = settings.iconAppearance)
         if (profile == null) icon else icon.badgedFor(profile = profile)
     }
 
     override suspend fun getPackCategories(packPackageName: String): List<IconPackCategory> = withContext(dispatcher) {
-        val iconShape: IconShape = currentIconShape()
+        val settings: Settings = currentSettings()
         iconPackSource.drawableCategories(packPackageName = packPackageName).map { category ->
             IconPackCategory(
                 name = category.name,
                 icons = category.drawableNames.map { drawableName ->
                     Icon.PackDrawableIcon(packPackageName = packPackageName, drawableName = drawableName)
-                        .shapedFor(iconShape = iconShape)
+                        .shapedFor(iconAppearance = settings.iconAppearance)
                 }
             )
         }
@@ -197,22 +200,32 @@ class IIconRepositoryImpl(
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun getSuggestedIcons(launchable: Launchable): Flow<List<Icon>> = combine(
         iconPacks,
-        preferencesRepository.settings.iconShape
-    ) { packs, iconShape ->
-        packs.sortedCustomIconPacks() to iconShape
+        preferencesRepository.settings.iconAppearance
+    ) { packs, iconAppearance ->
+        packs.sortedCustomIconPacks() to iconAppearance
     }
-        .flatMapLatest { (packs, iconShape) -> suggestIcons(launchable = launchable, packs = packs, iconShape = iconShape) }
+        .flatMapLatest { (packs, iconAppearance) ->
+            suggestIcons(launchable = launchable, packs = packs, iconAppearance = iconAppearance)
+        }
         .flowOn(dispatcher)
 
-    private fun suggestIcons(launchable: Launchable, packs: List<IconPack.CustomIconPack>, iconShape: IconShape): Flow<List<Icon>> =
-        when (launchable) {
-            is App -> suggestAppIcons(app = launchable, packs = packs, iconShape = iconShape)
-            is Folder, is ShortcutLaunchable -> suggestLabelIcons(label = launchable.name, packs = packs, iconShape = iconShape)
-            else -> flowOf(emptyList())
-        }
+    private fun suggestIcons(
+        launchable: Launchable,
+        packs: List<IconPack.CustomIconPack>,
+        iconAppearance: IconAppearance
+    ): Flow<List<Icon>> = when (launchable) {
+        is App -> suggestAppIcons(app = launchable, packs = packs, iconAppearance = iconAppearance)
 
-    private fun suggestAppIcons(app: App, packs: List<IconPack.CustomIconPack>, iconShape: IconShape): Flow<List<Icon>> = flow {
-        val suggestions: MutableList<Icon> = mutableListOf(app.defaultIcon.shapedFor(iconShape = iconShape))
+        is Folder, is ShortcutLaunchable ->
+            suggestLabelIcons(label = launchable.name, packs = packs, iconAppearance = iconAppearance)
+
+        else -> flowOf(emptyList())
+    }
+
+    private fun suggestAppIcons(app: App, packs: List<IconPack.CustomIconPack>, iconAppearance: IconAppearance): Flow<List<Icon>> = flow {
+        val suggestions: MutableList<Icon> = mutableListOf(
+            app.defaultIcon.shapedFor(iconAppearance = iconAppearance)
+        )
         emit(suggestions.toList())
         val iconsByPack: Map<String, Icon.PackIcon> = iconDao.getAllForComponent(componentName = app.componentName)
             .associateBy { icon -> icon.packPackageName }
@@ -225,39 +238,40 @@ class IIconRepositoryImpl(
                 }
             suggestions.add(
                 Icon.PackDrawableIcon(packPackageName = pack.packageName, drawableName = drawableName)
-                    .shapedFor(iconShape = iconShape)
+                    .shapedFor(iconAppearance = iconAppearance)
             )
             emit(suggestions.toList())
         }
     }
 
-    private fun suggestLabelIcons(label: String, packs: List<IconPack.CustomIconPack>, iconShape: IconShape): Flow<List<Icon>> = flow {
-        val words: List<String> = extractLabelWords(label = label)
-        val suggestions: MutableList<Icon> = mutableListOf()
-        emit(suggestions.toList())
-        if (words.isEmpty()) {
-            return@flow
-        }
-        for (pack in packs) {
-            val matchingNames: List<String> = iconPackSource.drawableCategories(packPackageName = pack.packageName)
-                .flatMap { category -> category.drawableNames }
-                .distinct()
-                .filter { drawableName -> words.any { word -> drawableName.drawableNameHasWord(term = word) } }
-            for (drawableName in matchingNames) {
+    private fun suggestLabelIcons(label: String, packs: List<IconPack.CustomIconPack>, iconAppearance: IconAppearance): Flow<List<Icon>> =
+        flow {
+            val words: List<String> = extractLabelWords(label = label)
+            val suggestions: MutableList<Icon> = mutableListOf()
+            emit(suggestions.toList())
+            if (words.isEmpty()) {
+                return@flow
+            }
+            for (pack in packs) {
+                val matchingNames: List<String> = iconPackSource.drawableCategories(packPackageName = pack.packageName)
+                    .flatMap { category -> category.drawableNames }
+                    .distinct()
+                    .filter { drawableName -> words.any { word -> drawableName.drawableNameHasWord(term = word) } }
+                for (drawableName in matchingNames) {
+                    if (suggestions.size >= MAX_LABEL_SUGGESTIONS) {
+                        break
+                    }
+                    suggestions.add(
+                        Icon.PackDrawableIcon(packPackageName = pack.packageName, drawableName = drawableName)
+                            .shapedFor(iconAppearance = iconAppearance)
+                    )
+                }
+                emit(suggestions.toList())
                 if (suggestions.size >= MAX_LABEL_SUGGESTIONS) {
                     break
                 }
-                suggestions.add(
-                    Icon.PackDrawableIcon(packPackageName = pack.packageName, drawableName = drawableName)
-                        .shapedFor(iconShape = iconShape)
-                )
-            }
-            emit(suggestions.toList())
-            if (suggestions.size >= MAX_LABEL_SUGGESTIONS) {
-                break
             }
         }
-    }
 
     private suspend fun getIconPacksFromCache(): Set<IconPack> = mutableSetOf<IconPack>(IconPack.SystemIconPack).apply {
         iconPackDao.getAll().forEach { pack ->

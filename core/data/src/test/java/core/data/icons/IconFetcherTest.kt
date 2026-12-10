@@ -12,6 +12,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.os.UserHandle
@@ -276,6 +277,229 @@ class IconFetcherTest {
         verify(exactly = 1) { mockBadging.mockPackageManager.getUserBadgedIcon(any(), inputProfile.user) }
         assertTrue(mockBadging.actualBadgedDrawableSlot.captured.intrinsicWidth > 0)
         assertTrue(mockBadging.actualBadgedDrawableSlot.captured.intrinsicHeight > 0)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `fetch badges a reshaped non-adaptive activity icon at the wrapped icon's intrinsic size`(): Unit = runTest {
+        // Arrange
+        val inputProfile: ProfileInfo = createProfileInfo(userId = WORK_USER_ID, kind = ProfileKind.Work)
+        val inputComponentName: ComponentName = ComponentName(APP_PACKAGE_NAME, APP_ACTIVITY_NAME)
+        val expectedIcon: Drawable = BitmapDrawable(
+            inputContext.resources,
+            Bitmap.createBitmap(64, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        )
+        val inputIcon: Icon = Icon.ProfileIcon(
+            icon = Icon.ReshapedIcon(
+                icon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME),
+                shape = IconShape.SQUARE
+            ),
+            profile = inputProfile.user
+        )
+        val mockBadging: BadgingMocks = createBadgingMocks()
+        val inputState: ProfileSourceState = ProfileSourceState(profiles = listOf(inputProfile)).apply {
+            activityIcon = { _, _ -> expectedIcon }
+        }
+        val mockWorkProfileSource: IProfileSource = createProfileSourceMock(state = inputState)
+
+        // Act
+        fetchDrawable(
+            createFetcher(
+                inputIcon = inputIcon,
+                inputOptions = mockBadging.inputOptions,
+                mockProfileSource = mockWorkProfileSource
+            )
+        )
+
+        // Assert
+        verify(exactly = 1) { mockBadging.mockPackageManager.getUserBadgedIcon(any(), inputProfile.user) }
+        assertEquals(expectedIcon.intrinsicWidth, mockBadging.actualBadgedDrawableSlot.captured.intrinsicWidth)
+        assertEquals(expectedIcon.intrinsicHeight, mockBadging.actualBadgedDrawableSlot.captured.intrinsicHeight)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `fetch fits a non-adaptive reshaped icon onto a plate tinted from the icon`(): Unit = runTest {
+        // Arrange
+        val inputComponentName: ComponentName = ComponentName(PRIVATE_PACKAGE_NAME, PRIVATE_ACTIVITY_NAME)
+        val inputProfile: UserHandle = createUserHandle(userId = PRIVATE_USER_ID)
+        val inputBitmap: Bitmap =
+            Bitmap.createBitmap(TEST_GALLERY_ICON_SIZE, TEST_GALLERY_ICON_SIZE, Bitmap.Config.ARGB_8888).apply {
+                val quarter: Int = TEST_GALLERY_ICON_SIZE / 4
+                val threeQuarters: Int = TEST_GALLERY_ICON_SIZE * 3 / 4
+                for (x: Int in quarter until threeQuarters) {
+                    for (y: Int in quarter until threeQuarters) {
+                        setPixel(x, y, Color.RED)
+                    }
+                }
+            }
+        val inputState: ProfileSourceState = ProfileSourceState().apply {
+            activityIcon = { componentName, user ->
+                BitmapDrawable(inputContext.resources, inputBitmap).takeIf { componentName == inputComponentName && user == inputProfile }
+            }
+        }
+        val mockPrivateProfileSource: IProfileSource = createProfileSourceMock(state = inputState)
+        val inputIcon: Icon = Icon.ProfileIcon(
+            icon = Icon.ReshapedIcon(
+                icon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME),
+                shape = IconShape.SQUARE
+            ),
+            profile = inputProfile
+        )
+
+        // Act
+        val actualFetcher: Fetcher = createFetcher(inputIcon = inputIcon, mockProfileSource = mockPrivateProfileSource)
+        val actualResult: FetchResult? = actualFetcher.fetch()
+        assertTrue(actualResult is ImageFetchResult)
+        val actualDrawable: Drawable = ((actualResult as ImageFetchResult).image as DrawableImage).drawable
+        actualDrawable.setBounds(0, 0, TEST_GALLERY_ICON_SIZE, TEST_GALLERY_ICON_SIZE)
+        val actualBitmap: Bitmap = Bitmap.createBitmap(TEST_GALLERY_ICON_SIZE, TEST_GALLERY_ICON_SIZE, Bitmap.Config.ARGB_8888)
+        actualDrawable.draw(Canvas(actualBitmap))
+
+        // Assert: the scaled icon sits in the middle, and the plate tinted from it fills the rest.
+        assertTrue(actualDrawable is ReshapedIconDrawable)
+        assertEquals(Color.RED, actualBitmap.getPixel(TEST_GALLERY_ICON_SIZE / 2, TEST_GALLERY_ICON_SIZE / 2))
+        assertEquals(Color.RED, actualBitmap.getPixel(0, TEST_GALLERY_ICON_SIZE / 2))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `fetch tints a reshaped plate from the icon as it loaded, not as it draws later`(): Unit = runTest {
+        // Arrange
+        val inputComponentName: ComponentName = ComponentName(PRIVATE_PACKAGE_NAME, PRIVATE_ACTIVITY_NAME)
+        val inputProfile: UserHandle = createUserHandle(userId = PRIVATE_USER_ID)
+        val expectedIcon: ColorDrawable = ColorDrawable(Color.RED)
+        val inputState: ProfileSourceState = ProfileSourceState().apply {
+            activityIcon = { componentName, user ->
+                expectedIcon.takeIf { componentName == inputComponentName && user == inputProfile }
+            }
+        }
+        val mockPrivateProfileSource: IProfileSource = createProfileSourceMock(state = inputState)
+        val inputIcon: Icon = Icon.ProfileIcon(
+            icon = Icon.ReshapedIcon(
+                icon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME),
+                shape = IconShape.SQUARE
+            ),
+            profile = inputProfile
+        )
+
+        // Act
+        val actualDrawable: Drawable = fetchDrawable(createFetcher(inputIcon = inputIcon, mockProfileSource = mockPrivateProfileSource))
+        expectedIcon.setColor(Color.BLUE)
+        actualDrawable.setBounds(0, 0, TEST_GALLERY_ICON_SIZE, TEST_GALLERY_ICON_SIZE)
+        val actualBitmap: Bitmap = Bitmap.createBitmap(TEST_GALLERY_ICON_SIZE, TEST_GALLERY_ICON_SIZE, Bitmap.Config.ARGB_8888)
+        actualDrawable.draw(Canvas(actualBitmap))
+
+        // Assert: the plate keeps the colour sampled at load, while the icon itself draws blue.
+        assertEquals(Color.RED, actualBitmap.getPixel(0, TEST_GALLERY_ICON_SIZE / 2))
+        assertEquals(Color.BLUE, actualBitmap.getPixel(TEST_GALLERY_ICON_SIZE / 2, TEST_GALLERY_ICON_SIZE / 2))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `fetch draws a reshaped plate at the alpha set before and after its first draw`(): Unit = runTest {
+        // Arrange
+        val inputComponentName: ComponentName = ComponentName(PRIVATE_PACKAGE_NAME, PRIVATE_ACTIVITY_NAME)
+        val inputProfile: UserHandle = createUserHandle(userId = PRIVATE_USER_ID)
+        val inputState: ProfileSourceState = ProfileSourceState().apply {
+            activityIcon = { componentName, user ->
+                ColorDrawable(Color.RED).takeIf { componentName == inputComponentName && user == inputProfile }
+            }
+        }
+        val mockPrivateProfileSource: IProfileSource = createProfileSourceMock(state = inputState)
+        val inputIcon: Icon = Icon.ProfileIcon(
+            icon = Icon.ReshapedIcon(
+                icon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME),
+                shape = IconShape.SQUARE
+            ),
+            profile = inputProfile
+        )
+
+        // Act
+        val actualDrawable: Drawable = fetchDrawable(createFetcher(inputIcon = inputIcon, mockProfileSource = mockPrivateProfileSource))
+        val (actualBitmap, actualRedrawnBitmap) = actualDrawable.drawAt128Then64Alphas()
+
+        // Assert: only the plate covers the edge pixel, and it keeps the alpha set before drawing.
+        val actualPlatePixel: Int = actualBitmap.getPixel(0, TEST_GALLERY_ICON_SIZE / 2)
+        assertEquals(128, Color.alpha(actualPlatePixel))
+        assertEquals(255, Color.red(actualPlatePixel))
+
+        // Assert: the plate now draws at the new alpha.
+        val actualRedrawnPlatePixel: Int = actualRedrawnBitmap.getPixel(0, TEST_GALLERY_ICON_SIZE / 2)
+        assertEquals(64, Color.alpha(actualRedrawnPlatePixel))
+        assertEquals(255, Color.red(actualRedrawnPlatePixel))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `fetch only clips an adaptive reshaped icon to the chosen shape without plating it`(): Unit = runTest {
+        // Arrange
+        val inputComponentName: ComponentName = ComponentName(PRIVATE_PACKAGE_NAME, PRIVATE_ACTIVITY_NAME)
+        val inputProfile: UserHandle = createUserHandle(userId = PRIVATE_USER_ID)
+        val inputAdaptiveIcon: AdaptiveIconDrawable = AdaptiveIconDrawable(ColorDrawable(Color.BLUE), ColorDrawable(Color.RED))
+        val inputState: ProfileSourceState = ProfileSourceState().apply {
+            activityIcon = { componentName, user ->
+                inputAdaptiveIcon.takeIf { componentName == inputComponentName && user == inputProfile }
+            }
+        }
+        val mockPrivateProfileSource: IProfileSource = createProfileSourceMock(state = inputState)
+        val inputIcon: Icon = Icon.ProfileIcon(
+            icon = Icon.ReshapedIcon(
+                icon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME),
+                shape = IconShape.SQUIRCLE
+            ),
+            profile = inputProfile
+        )
+
+        // Act
+        val actualFetcher: Fetcher = createFetcher(inputIcon = inputIcon, mockProfileSource = mockPrivateProfileSource)
+        val actualResult: FetchResult? = actualFetcher.fetch()
+        assertTrue(actualResult is ImageFetchResult)
+        val actualDrawable: Drawable = ((actualResult as ImageFetchResult).image as DrawableImage).drawable
+        actualDrawable.setBounds(0, 0, TEST_GALLERY_ICON_SIZE, TEST_GALLERY_ICON_SIZE)
+        val actualBitmap: Bitmap = Bitmap.createBitmap(TEST_GALLERY_ICON_SIZE, TEST_GALLERY_ICON_SIZE, Bitmap.Config.ARGB_8888)
+        actualDrawable.draw(Canvas(actualBitmap))
+
+        // Assert: clipped to the squircle like a shaped icon, with no tinted plate scaled under it.
+        assertTrue(actualDrawable is ShapeMaskedDrawable)
+        assertEquals(Color.TRANSPARENT, actualBitmap.getPixel(0, 0))
+        assertEquals(Color.RED, actualBitmap.getPixel(TEST_GALLERY_ICON_SIZE / 2, TEST_GALLERY_ICON_SIZE / 2))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `fetch only clips an adaptive reshaped icon to the system mask in the system default shape`(): Unit = runTest {
+        // Arrange
+        val inputComponentName: ComponentName = ComponentName(PRIVATE_PACKAGE_NAME, PRIVATE_ACTIVITY_NAME)
+        val inputProfile: UserHandle = createUserHandle(userId = PRIVATE_USER_ID)
+        val inputAdaptiveIcon: AdaptiveIconDrawable = AdaptiveIconDrawable(ColorDrawable(Color.BLUE), ColorDrawable(Color.RED))
+        val inputState: ProfileSourceState = ProfileSourceState().apply {
+            activityIcon = { componentName, user ->
+                inputAdaptiveIcon.takeIf { componentName == inputComponentName && user == inputProfile }
+            }
+        }
+        val mockPrivateProfileSource: IProfileSource = createProfileSourceMock(state = inputState)
+        val inputIcon: Icon = Icon.ProfileIcon(
+            icon = Icon.ReshapedIcon(
+                icon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME),
+                shape = IconShape.SYSTEM_DEFAULT
+            ),
+            profile = inputProfile
+        )
+
+        // Act
+        val actualFetcher: Fetcher = createFetcher(inputIcon = inputIcon, mockProfileSource = mockPrivateProfileSource)
+        val actualResult: FetchResult? = actualFetcher.fetch()
+        assertTrue(actualResult is ImageFetchResult)
+        val actualDrawable: Drawable = ((actualResult as ImageFetchResult).image as DrawableImage).drawable
+        actualDrawable.setBounds(0, 0, TEST_GALLERY_ICON_SIZE, TEST_GALLERY_ICON_SIZE)
+        val actualBitmap: Bitmap = Bitmap.createBitmap(TEST_GALLERY_ICON_SIZE, TEST_GALLERY_ICON_SIZE, Bitmap.Config.ARGB_8888)
+        actualDrawable.draw(Canvas(actualBitmap))
+
+        // Assert: clipped to the system mask like a plated icon's plate, with no tinted plate under it.
+        assertTrue(actualDrawable is ShapeMaskedDrawable)
+        assertEquals(Color.TRANSPARENT, actualBitmap.getPixel(0, 0))
+        assertEquals(Color.RED, actualBitmap.getPixel(TEST_GALLERY_ICON_SIZE / 2, TEST_GALLERY_ICON_SIZE / 2))
     }
 
     @Test
@@ -697,6 +921,18 @@ class IconFetcherTest {
         val actualImage: Image = fetchImage(inputFetcher = inputFetcher)
         assertTrue(actualImage is DrawableImage)
         return (actualImage as DrawableImage).drawable
+    }
+
+    /** This drawable drawn at alpha 128 and then at alpha 64, at the gallery icon's size: the bitmaps it drew into. */
+    private fun Drawable.drawAt128Then64Alphas(): Pair<Bitmap, Bitmap> {
+        setAlpha(128)
+        setBounds(0, 0, TEST_GALLERY_ICON_SIZE, TEST_GALLERY_ICON_SIZE)
+        val actualBitmap: Bitmap = Bitmap.createBitmap(TEST_GALLERY_ICON_SIZE, TEST_GALLERY_ICON_SIZE, Bitmap.Config.ARGB_8888)
+        draw(Canvas(actualBitmap))
+        setAlpha(64)
+        val actualRedrawnBitmap: Bitmap = Bitmap.createBitmap(TEST_GALLERY_ICON_SIZE, TEST_GALLERY_ICON_SIZE, Bitmap.Config.ARGB_8888)
+        draw(Canvas(actualRedrawnBitmap))
+        return actualBitmap to actualRedrawnBitmap
     }
 
     /** The mocks a badging fetch needs: its sized [inputOptions], the [PackageManager] that badges the icon, and the slot capturing the drawable it badges. */

@@ -413,6 +413,21 @@ class SettingsSheetRowsTest {
     }
 
     @Test
+    fun `shows Reshape old icons with its summary and reports turning it off`() {
+        assertSwitchRow(
+            title = getString(R.string.reshape_old_icons),
+            summary = getString(R.string.reshape_old_icons_summary),
+            checked = true,
+            setContent = { onReshapeOldIconsChange ->
+                setAppearanceContent(
+                    reshapeOldIcons = true,
+                    onReshapeOldIconsChange = onReshapeOldIconsChange
+                )
+            }
+        )
+    }
+
+    @Test
     fun `shows the chosen Icon shape in the Icons section`() {
         setAppearanceContent(iconShape = IconShape.ROUNDED_SQUARE)
 
@@ -852,8 +867,10 @@ class SettingsSheetRowsTest {
         smallestScreenWidthDp: Int = 411,
         hasStoppedSuggestions: Boolean = false,
         iconShape: IconShape = IconShape.SYSTEM_DEFAULT,
+        reshapeOldIcons: Boolean = true,
         onThemeModeSelected: (ThemeMode) -> Unit = {},
         onIconShapeSelected: (IconShape) -> Unit = {},
+        onReshapeOldIconsChange: (Boolean) -> Unit = {},
         onTextColorSelected: (TextColor) -> Unit = {},
         onTextSizeChange: (TextSize) -> Unit = {},
         onIconSizeSelected: (IconSize) -> Unit = {},
@@ -881,6 +898,7 @@ class SettingsSheetRowsTest {
                     iconPacks = setOf(IconPack.SystemIconPack),
                     selectedIconPack = IconPack.SystemIconPack,
                     iconShape = iconShape,
+                    reshapeOldIcons = reshapeOldIcons,
                     appearance = AppearanceUiState(
                         settings = AppearanceSettings(
                             themeMode = themeMode,
@@ -910,6 +928,7 @@ class SettingsSheetRowsTest {
                     actions = SettingsAppearanceActions(
                         onIconPackSelected = {},
                         onIconShapeSelected = onIconShapeSelected,
+                        onReshapeOldIconsChange = onReshapeOldIconsChange,
                         onThemeModeSelected = onThemeModeSelected,
                         onTextColorSelected = onTextColorSelected,
                         onTextSizeChange = onTextSizeChange,

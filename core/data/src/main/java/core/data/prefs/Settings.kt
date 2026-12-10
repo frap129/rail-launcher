@@ -12,6 +12,8 @@ data class Settings(
     @ColumnInfo(name = Settings.COLUMN_ICON_PACK) val iconPack: String? = null,
     @ColumnInfo(name = Settings.COLUMN_ICON_SHAPE, defaultValue = IconShape.DEFAULT_NAME)
     val iconShape: IconShape = IconShape.DEFAULT,
+    @ColumnInfo(name = Settings.COLUMN_RESHAPE_OLD_ICONS, defaultValue = BooleanColumnDefault.TRUE)
+    val reshapeOldIcons: Boolean = true,
     @ColumnInfo(name = Settings.COLUMN_HIDE_PRIVATE_SPACE_WHEN_LOCKED, defaultValue = BooleanColumnDefault.FALSE)
     val hidePrivateSpaceWhenLocked: Boolean = false,
     @ColumnInfo(name = Settings.COLUMN_SCRUB_EDGES, defaultValue = "BOTH")
@@ -76,6 +78,7 @@ data class Settings(
         const val TABLE_NAME: String = "settings"
         const val COLUMN_ICON_PACK: String = "icon_pack"
         const val COLUMN_ICON_SHAPE: String = "icon_shape"
+        const val COLUMN_RESHAPE_OLD_ICONS: String = "reshape_old_icons"
         const val COLUMN_HIDE_PRIVATE_SPACE_WHEN_LOCKED: String = "hide_private_space_when_locked"
         const val COLUMN_SCRUB_EDGES: String = "scrub_edges"
         const val COLUMN_RAIL_SIDE: String = "rail_side"

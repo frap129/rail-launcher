@@ -32,6 +32,7 @@ import core.data.testing.createPreferencesRepositoryMock
 import core.data.testing.createPrivateApp
 import core.data.testing.createProfileInfo
 import core.data.testing.createProfileSourceMock
+import core.data.testing.createSettings
 import core.data.testing.createUserHandle
 import io.mockk.CapturingSlot
 import io.mockk.Runs
@@ -91,7 +92,8 @@ class IShortcutSourceImplTest {
         shadowLauncherApps.setHasShortcutHostPermission(true)
         addShortcut(id = FIRST_SHORTCUT_ID)
         val inputKey: ShortcutKey = shortcutKey(id = FIRST_SHORTCUT_ID)
-        val inputSettings: MutableStateFlow<Settings> = MutableStateFlow(Settings(iconShape = IconShape.CIRCLE))
+        val inputSettings: MutableStateFlow<Settings> =
+            MutableStateFlow(createSettings(iconShape = IconShape.CIRCLE))
         val inputSource: IShortcutSourceImpl = createShortcutSource(
             preferencesRepository = createPreferencesRepositoryMock(settingsFlow = inputSettings),
             profileSource = createProfileSourceMock(profile = createProfileInfo(userId = PERSONAL_USER_ID))
@@ -107,7 +109,7 @@ class IShortcutSourceImplTest {
                 actualCircleResolution.shortcuts.getValue(inputKey).icon
             )
 
-            inputSettings.value = Settings(iconShape = IconShape.SQUARE)
+            inputSettings.value = createSettings(iconShape = IconShape.SQUARE)
 
             val actualSquareResolution: ShortcutResolution = awaitItem()
             assertEquals(
@@ -116,6 +118,17 @@ class IShortcutSourceImplTest {
                     shape = IconShape.SQUARE
                 ),
                 actualSquareResolution.shortcuts.getValue(inputKey).icon
+            )
+
+            inputSettings.value = createSettings(iconShape = IconShape.SQUARE, reshapeOldIcons = true)
+
+            val actualReshapedResolution: ShortcutResolution = awaitItem()
+            assertEquals(
+                Icon.ReshapedIcon(
+                    icon = Icon.ShortcutIcon(packageName = context.packageName, shortcutId = FIRST_SHORTCUT_ID, profile = profile),
+                    shape = IconShape.SQUARE
+                ),
+                actualReshapedResolution.shortcuts.getValue(inputKey).icon
             )
             cancelAndIgnoreRemainingEvents()
         }

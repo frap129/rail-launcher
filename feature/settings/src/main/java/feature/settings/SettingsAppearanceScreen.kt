@@ -201,6 +201,7 @@ private fun IconSize.labelResource(): Int = when (this) {
 class SettingsAppearanceActions(
     val onIconPackSelected: (IconPack) -> Unit,
     val onIconShapeSelected: (IconShape) -> Unit,
+    val onReshapeOldIconsChange: (Boolean) -> Unit,
     val onThemeModeSelected: (ThemeMode) -> Unit,
     val onTextColorSelected: (TextColor) -> Unit,
     val onTextSizeChange: (TextSize) -> Unit,
@@ -232,6 +233,7 @@ fun SettingsAppearanceScreen(
     iconPacks: Set<IconPack>,
     selectedIconPack: IconPack,
     iconShape: IconShape,
+    reshapeOldIcons: Boolean,
     appearance: AppearanceUiState?,
     railSide: RailSide,
     scrubEdges: ScrubEdges,
@@ -282,6 +284,14 @@ fun SettingsAppearanceScreen(
                 options = IconShape.entries,
                 label = { shape -> stringResource(shape.labelResource()) },
                 onSelect = actions.onIconShapeSelected
+            )
+        }
+        item {
+            SettingsSwitchRow(
+                title = stringResource(R.string.reshape_old_icons),
+                checked = reshapeOldIcons,
+                supportingText = stringResource(R.string.reshape_old_icons_summary),
+                onCheckedChange = actions.onReshapeOldIconsChange
             )
         }
         item {

@@ -37,6 +37,9 @@ sealed class Icon {
     /** [icon] drawn clipped to [shape]. */
     data class ShapedIcon(val icon: Icon, val shape: IconShape) : Icon()
 
+    /** A non-adaptive App, Icon pack or Shortcut [icon] fitted onto a tinted plate in [shape] by Reshape old icons. */
+    data class ReshapedIcon(val icon: Icon, val shape: IconShape) : Icon()
+
     @Entity(
         tableName = "icons",
         primaryKeys = [PackIcon.COLUMN_COMPONENT_NAME, PackIcon.COLUMN_PACK_PACKAGE_NAME]
@@ -55,31 +58,50 @@ sealed class Icon {
 }
 
 /**
- * This icon drawn in [iconShape]: the system default leaves it unchanged, and any other shape
- * wraps it only, so a Profile badge stays outside the shape.
+ * This icon with every [Icon.ShapedIcon] and [Icon.ReshapedIcon] wrapper removed, keeping a
+ * Profile badge around the result: the raw icon under its shape. The one unwrap walk the cache
+ * key and pack-drawable readings share, so they cannot disagree about what an icon under a shape is.
  */
-fun Icon.shapedFor(iconShape: IconShape): Icon = when (this) {
-    is Icon.ShapedIcon -> icon.shapedFor(iconShape = iconShape)
+internal fun Icon.unwrapShaped(): Icon = when (this) {
+    is Icon.ShapedIcon -> icon.unwrapShaped()
+    is Icon.ReshapedIcon -> icon.unwrapShaped()
+    is Icon.ProfileIcon -> Icon.ProfileIcon(icon = icon.unwrapShaped(), profile = profile)
+    else -> this
+}
 
-    is Icon.ProfileIcon -> icon.shapedFor(iconShape = iconShape).takeIf { shapedIcon -> shapedIcon !== icon }
+/**
+ * This icon drawn in [iconAppearance]: the system default leaves it unchanged unless Reshape old
+ * icons fits a non-adaptive App, Icon pack or Shortcut icon onto a tinted plate in that shape, and
+ * any other shape wraps it only, so a Profile badge stays outside the shape. Folder and gallery
+ * icons are clipped only, never plated, and built-in Rail icons are returned unchanged.
+ */
+fun Icon.shapedFor(iconAppearance: IconAppearance): Icon = when (this) {
+    is Icon.ShapedIcon -> icon.shapedFor(iconAppearance = iconAppearance)
+
+    is Icon.ReshapedIcon -> icon.shapedFor(iconAppearance = iconAppearance)
+
+    is Icon.ProfileIcon -> icon.shapedFor(iconAppearance = iconAppearance)
+        .takeIf { shapedIcon -> shapedIcon !== icon }
         ?.let { shapedIcon -> Icon.ProfileIcon(icon = shapedIcon, profile = profile) } ?: this
 
     is Icon.RailIcon -> this
 
-    else -> if (iconShape == IconShape.SYSTEM_DEFAULT) {
+    is Icon.FolderIcon, is Icon.ImageIcon -> if (iconAppearance.shape == IconShape.SYSTEM_DEFAULT) {
         this
     } else {
-        Icon.ShapedIcon(icon = this, shape = iconShape)
+        Icon.ShapedIcon(icon = this, shape = iconAppearance.shape)
+    }
+
+    else -> when {
+        iconAppearance.reshapeOldIcons -> Icon.ReshapedIcon(icon = this, shape = iconAppearance.shape)
+        iconAppearance.shape == IconShape.SYSTEM_DEFAULT -> this
+        else -> Icon.ShapedIcon(icon = this, shape = iconAppearance.shape)
     }
 }
 
-/** This icon as a pack drawable, unwrapping any [Icon.ShapedIcon], or null when it is not one. */
+/** This icon as a pack drawable, unwrapping any [Icon.ShapedIcon] or [Icon.ReshapedIcon], or null when it is not one. */
 val Icon.packDrawableIconOrNull: Icon.PackDrawableIcon?
-    get() = when (this) {
-        is Icon.ShapedIcon -> icon.packDrawableIconOrNull
-        is Icon.PackDrawableIcon -> this
-        else -> null
-    }
+    get() = unwrapShaped() as? Icon.PackDrawableIcon
 
 /** The drawable name of this icon as a pack drawable, unwrapping any [Icon.ShapedIcon], or null when it is not one. */
 val Icon.packDrawableNameOrNull: String?

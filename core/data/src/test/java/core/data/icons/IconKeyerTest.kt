@@ -324,12 +324,95 @@ class IconKeyerTest {
         val actualSquircleKey: HomeIconCacheKey? =
             Icon.ShapedIcon(icon = inputIcon, shape = IconShape.SQUIRCLE).toHomeIconCacheKey(options = inputOptions)
 
-        // Act
-        val actualSquircleKeyWithCircleIdentity: HomeIconCacheKey? =
-            actualSquircleKey?.copy(identity = actualCircleKey?.identity.orEmpty())
+        // Act & Assert
+        assertHomeKeysDifferOnlyByIdentity(firstKey = actualCircleKey, secondKey = actualSquircleKey)
+    }
 
-        // Assert
-        assertEquals(actualCircleKey, actualSquircleKeyWithCircleIdentity)
+    @Test
+    fun `equal reshaped icons produce equal cache keys`() {
+        assertEqualKeys(
+            Icon.ReshapedIcon(
+                icon = Icon.PackDrawableIcon(TEST_ICON_PACK_PACKAGE, TEST_CUSTOM_ICON_DRAWABLE_NAME),
+                shape = IconShape.CIRCLE
+            ),
+            Icon.ReshapedIcon(
+                icon = Icon.PackDrawableIcon(TEST_ICON_PACK_PACKAGE, TEST_CUSTOM_ICON_DRAWABLE_NAME),
+                shape = IconShape.CIRCLE
+            )
+        )
+    }
+
+    @Test
+    fun `a reshaped icon and its unreshaped and clipped forms produce different cache keys`() {
+        val inputIcon: Icon = Icon.PackDrawableIcon(TEST_ICON_PACK_PACKAGE, TEST_CUSTOM_ICON_DRAWABLE_NAME)
+
+        assertDifferentKeys(Icon.ReshapedIcon(icon = inputIcon, shape = IconShape.CIRCLE), inputIcon)
+        assertDifferentKeys(
+            Icon.ReshapedIcon(icon = inputIcon, shape = IconShape.CIRCLE),
+            Icon.ShapedIcon(icon = inputIcon, shape = IconShape.CIRCLE)
+        )
+        assertDifferentKeys(
+            Icon.ReshapedIcon(icon = inputIcon, shape = IconShape.CIRCLE),
+            Icon.ReshapedIcon(icon = inputIcon, shape = IconShape.SQUARE)
+        )
+        assertDifferentKeys(
+            Icon.ReshapedIcon(icon = inputIcon, shape = IconShape.SYSTEM_DEFAULT),
+            Icon.ReshapedIcon(icon = inputIcon, shape = IconShape.CIRCLE)
+        )
+    }
+
+    @Test
+    fun `reshaped activity icons in the Home icon cache produce different cache keys per reshaping`() {
+        // Arrange
+        val inputOptions: Options =
+            Options(context = RuntimeEnvironment.getApplication(), size = Size(TEST_ICON_SIZE_PX, TEST_ICON_SIZE_PX))
+        val inputIcon: Icon = Icon.ActivityIcon(componentName, TEST_APP_UPDATE_TIME)
+
+        // Act & Assert
+        assertNotEquals(
+            keyer.key(Icon.ReshapedIcon(icon = inputIcon, shape = IconShape.CIRCLE), inputOptions),
+            keyer.key(Icon.ShapedIcon(icon = inputIcon, shape = IconShape.CIRCLE), inputOptions)
+        )
+        assertNotEquals(
+            keyer.key(Icon.ReshapedIcon(icon = inputIcon, shape = IconShape.SYSTEM_DEFAULT), inputOptions),
+            keyer.key(inputIcon, inputOptions)
+        )
+        assertEquals(
+            keyer.key(Icon.ReshapedIcon(icon = inputIcon, shape = IconShape.CIRCLE), inputOptions),
+            keyer.key(Icon.ReshapedIcon(icon = inputIcon, shape = IconShape.CIRCLE), inputOptions)
+        )
+        assertNotEquals(
+            keyer.key(
+                Icon.ProfileIcon(
+                    icon = Icon.ReshapedIcon(icon = inputIcon, shape = IconShape.CIRCLE),
+                    profile = profile
+                ),
+                inputOptions
+            ),
+            keyer.key(Icon.ProfileIcon(icon = inputIcon, profile = profile), inputOptions)
+        )
+    }
+
+    @Test
+    fun `reshaped activity icons Home cache keys differ only by identity which carries the reshaping`() {
+        // Arrange
+        val inputOptions: Options =
+            Options(context = RuntimeEnvironment.getApplication(), size = Size(TEST_ICON_SIZE_PX, TEST_ICON_SIZE_PX))
+        val inputIcon: Icon = Icon.ActivityIcon(componentName, TEST_APP_UPDATE_TIME)
+        val actualReshapedKey: HomeIconCacheKey? =
+            Icon.ReshapedIcon(icon = inputIcon, shape = IconShape.CIRCLE).toHomeIconCacheKey(options = inputOptions)
+        val actualShapedKey: HomeIconCacheKey? =
+            Icon.ShapedIcon(icon = inputIcon, shape = IconShape.CIRCLE).toHomeIconCacheKey(options = inputOptions)
+
+        // Act & Assert
+        assertHomeKeysDifferOnlyByIdentity(firstKey = actualReshapedKey, secondKey = actualShapedKey)
+    }
+
+    /** [firstKey] with [secondKey]'s identity replaced by its own equals [secondKey]: the keys differ only by identity. */
+    private fun assertHomeKeysDifferOnlyByIdentity(firstKey: HomeIconCacheKey?, secondKey: HomeIconCacheKey?) {
+        val actualSecondKeyWithFirstIdentity: HomeIconCacheKey? =
+            secondKey?.copy(identity = firstKey?.identity.orEmpty())
+        assertEquals(firstKey, actualSecondKeyWithFirstIdentity)
     }
 
     private fun assertEqualKeys(icon: Icon, sameIcon: Icon) {

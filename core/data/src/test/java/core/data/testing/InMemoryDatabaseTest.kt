@@ -53,9 +53,20 @@ abstract class InMemoryDatabaseTest {
     lateinit var database: AppDatabase
         private set
 
-    /** Runs [testBody] with Room work on [databaseDispatcher] so it advances with the scheduler. */
-    protected fun databaseTest(testBody: suspend TestScope.() -> Unit): TestResult =
-        runTest(context = databaseDispatcher, testBody = testBody)
+    /** Whether [databaseTest] seeds Reshape old icons off; tests of the absent settings row turn it off. */
+    protected open val seedsReshapeOldIconsOff: Boolean = true
+
+    /**
+     * Runs [testBody] with Room work on [databaseDispatcher] so it advances with the scheduler,
+     * after seeding Reshape old icons off: tests that exercise it opt in with
+     * [setReshapeOldIcons] instead of repeating the opt-out everywhere.
+     */
+    protected fun databaseTest(testBody: suspend TestScope.() -> Unit): TestResult = runTest(context = databaseDispatcher) {
+        if (seedsReshapeOldIconsOff) {
+            database.getSettingsDao().update { settings -> settings.copy(reshapeOldIcons = false) }
+        }
+        testBody()
+    }
 
     @Before
     fun createDatabase() {
@@ -104,6 +115,11 @@ abstract class InMemoryDatabaseTest {
     /** Stores the Icon shape [shape] in this test database's settings row. */
     suspend fun setIconShape(shape: IconShape) {
         database.getSettingsDao().update { settings -> settings.copy(iconShape = shape) }
+    }
+
+    /** Stores Reshape old icons [enabled] in this test database's settings row. */
+    suspend fun setReshapeOldIcons(enabled: Boolean) {
+        database.getSettingsDao().update { settings -> settings.copy(reshapeOldIcons = enabled) }
     }
 
     /** A real [IIconRepositoryImpl] over the test database, reading packs through [iconPackSource]. */

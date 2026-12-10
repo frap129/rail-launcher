@@ -18,6 +18,7 @@ import core.data.icons.IIconPackSource
 import core.data.icons.IIconRepository
 import core.data.icons.model.CustomIcon
 import core.data.icons.model.Icon
+import core.data.icons.model.IconAppearance
 import core.data.icons.model.IconShape
 import core.data.icons.model.UNKNOWN_APP_UPDATE_TIME
 import core.data.icons.model.shapedFor
@@ -93,6 +94,7 @@ import core.data.testing.createPrivateSpaceLock
 import core.data.testing.createPrivateSpaceStatus
 import core.data.testing.createProfileInfo
 import core.data.testing.createProfileSourceMock
+import core.data.testing.createSettings
 import core.data.testing.createShortcut
 import core.data.testing.createShortcutPinCoordinator
 import core.data.testing.createShortcutSourceMock
@@ -349,7 +351,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             inputResolution = MutableStateFlow(ShortcutResolution(shortcuts = mapOf(inputKey to inputShortcut))),
             mockProfileSource = createProfileSourceMock(profile = inputProfile),
             mockPreferencesRepository = createPreferencesRepositoryMock(
-                settings = Settings(iconPack = TEST_ICON_PACK_PACKAGE)
+                settings = createSettings(iconPack = TEST_ICON_PACK_PACKAGE)
             ),
             mockIconRepository = mockIconRepository
         )
@@ -380,7 +382,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             inputResolution = MutableStateFlow(ShortcutResolution(shortcuts = mapOf(inputKey to inputShortcut))),
             mockProfileSource = createProfileSourceMock(profile = inputProfile),
             mockPreferencesRepository = createPreferencesRepositoryMock(
-                settings = Settings(iconShape = IconShape.CIRCLE)
+                settings = createSettings(iconShape = IconShape.CIRCLE)
             ),
             mockIconRepository = createIconRepositoryMock(inputIcon = inputShortcut.defaultIcon)
         )
@@ -390,7 +392,10 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             val actualShortcut: Launchable = launchableRepository.launchableState.first()
                 .launchableFor(inputKey.format()) ?: throw AssertionError("Missing shortcut")
 
-            assertEquals(inputShortcut.defaultIcon.shapedFor(iconShape = IconShape.CIRCLE), actualShortcut.icon)
+            assertEquals(
+                inputShortcut.defaultIcon.shapedFor(iconAppearance = IconAppearance(shape = IconShape.CIRCLE, reshapeOldIcons = false)),
+                actualShortcut.icon
+            )
         } finally {
             collection.cancel()
         }
@@ -402,13 +407,37 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp)),
             preferencesRepository = createPreferencesRepositoryMock(
-                settings = Settings(iconShape = IconShape.SQUIRCLE)
+                settings = createSettings(iconShape = IconShape.SQUIRCLE)
             )
         )
 
         val actualApp: App = loadedState(repository).launchables.filterIsInstance<App>().single()
 
-        assertEquals(inputApp.defaultIcon.shapedFor(iconShape = IconShape.SQUIRCLE), actualApp.icon)
+        assertEquals(
+            inputApp.defaultIcon.shapedFor(iconAppearance = IconAppearance(shape = IconShape.SQUIRCLE, reshapeOldIcons = false)),
+            actualApp.icon
+        )
+    }
+
+    @Test
+    fun `reshapes an App's own icon when Reshape old icons is on`() = databaseTest {
+        // Arrange
+        val inputApp: App = createApp(name = ORIGINAL_NAME, packageName = APP_PACKAGE_NAME)
+        val repository: ILaunchableRepository = createRepository(
+            mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp)),
+            preferencesRepository = createPreferencesRepositoryMock(
+                settings = createSettings(iconShape = IconShape.SQUIRCLE, reshapeOldIcons = true)
+            )
+        )
+
+        // Act
+        val actualApp: App = loadedState(repository).launchables.filterIsInstance<App>().single()
+
+        // Assert
+        assertEquals(
+            Icon.ReshapedIcon(icon = inputApp.defaultIcon, shape = IconShape.SQUIRCLE),
+            actualApp.icon
+        )
     }
 
     @Test
@@ -1749,7 +1778,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp)),
             preferencesRepository = createPreferencesRepositoryMock(
-                settings = Settings(iconPack = TEST_ICON_PACK_PACKAGE)
+                settings = createSettings(iconPack = TEST_ICON_PACK_PACKAGE)
             ),
             mockIconRepository = mockIconRepository
         )
@@ -1789,7 +1818,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             mockAppRepository = createAppRepositoryMock(inputAppState = inputAppState),
             preferencesRepository = createPreferencesRepositoryMock(
                 customizations = listOf(LaunchableCustomization(key = inputCustomApp.key, icon = PACK_CUSTOM_ICON.customIcon)),
-                settings = Settings(iconPack = TEST_ICON_PACK_PACKAGE)
+                settings = createSettings(iconPack = TEST_ICON_PACK_PACKAGE)
             ),
             mockIconRepository = createIconRepository(iconPackSource = mockIconPackSource, packIconDao = mockPackIconDao)
         )
@@ -1842,7 +1871,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             finishPendingWork()
             val actualBeforeChange: LaunchableState = fixture.repository.launchableState.first()
 
-            fixture.settings.value = Settings(iconPack = SECOND_ICON_PACK_PACKAGE)
+            fixture.settings.value = createSettings(iconPack = SECOND_ICON_PACK_PACKAGE)
             finishPendingWork()
 
             val actualAfterChange: LaunchableState = fixture.repository.launchableState.first()
@@ -1870,7 +1899,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         )
         val launchableCustomizationDao: LaunchableCustomizationDao = database.getLaunchableCustomizationDao()
         launchableCustomizationDao.setIcon(key = inputApp.key, icon = inputCustomIcon)
-        database.getSettingsDao().upsert(Settings(iconPack = TEST_ICON_PACK_PACKAGE))
+        database.getSettingsDao().upsert(createSettings(iconPack = TEST_ICON_PACK_PACKAGE))
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp)),
             preferencesRepository = createPreferencesRepository(launchableCustomizationDao = launchableCustomizationDao),
@@ -1945,7 +1974,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         inputCustomizationDao.setIcon(key = inputApp.key, icon = inputCustomIcon)
         inputCustomizationDao.setIcon(key = inputKey.format(), icon = inputCustomIcon)
         inputCustomizationDao.setIcon(key = inputFolder.key, icon = inputCustomIcon)
-        database.getSettingsDao().upsert(Settings(iconPack = TEST_ICON_PACK_PACKAGE))
+        database.getSettingsDao().upsert(createSettings(iconPack = TEST_ICON_PACK_PACKAGE))
         val launchableRepository: ILaunchableRepository = createStandaloneShortcutRepository(
             inputKey = inputKey,
             inputResolution = inputResolution,
@@ -3143,7 +3172,8 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             packPackageName = SECOND_ICON_PACK_PACKAGE,
             icons = setOf(expectedSecondPackPlainIcon)
         )
-        val inputSettings: MutableStateFlow<Settings> = MutableStateFlow(Settings(iconPack = TEST_ICON_PACK_PACKAGE))
+        val inputSettings: MutableStateFlow<Settings> =
+            MutableStateFlow(createSettings(iconPack = TEST_ICON_PACK_PACKAGE))
         val repository: ILaunchableRepository = createRepository(
             mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputCustomApp, inputPlainApp)),
             preferencesRepository = createPreferencesRepositoryMock(

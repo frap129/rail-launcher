@@ -1,5 +1,6 @@
 package core.data.testing
 
+import core.data.icons.model.IconShape
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.LaunchableCustomization
 import core.data.prefs.Settings
@@ -12,10 +13,20 @@ import io.mockk.mockk
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/** A MockK [IPreferencesRepository] exposing [customizations], [settingsFlow] and the Home Notifications flow, with successful writes. */
+/**
+ * The [Settings] a test stores or mocks: Reshape old icons off unless [reshapeOldIcons] opts in,
+ * so tests that do not exercise reshaping see icons as they wrote them.
+ */
+fun createSettings(iconPack: String? = null, iconShape: IconShape = IconShape.SYSTEM_DEFAULT, reshapeOldIcons: Boolean = false): Settings =
+    Settings(iconPack = iconPack, iconShape = iconShape, reshapeOldIcons = reshapeOldIcons)
+
+/**
+ * A MockK [IPreferencesRepository] exposing [customizations], [settingsFlow] and the Home Notifications flow, with successful writes.
+ * Its default settings keep Reshape old icons off so tests that do not exercise it see icons as they wrote them.
+ */
 fun createPreferencesRepositoryMock(
     customizations: List<LaunchableCustomization> = emptyList(),
-    settings: Settings = Settings(),
+    settings: Settings = createSettings(),
     settingsFlow: Flow<Settings> = MutableStateFlow(settings)
 ): IPreferencesRepository {
     val mockPreferencesRepository: IPreferencesRepository = mockk()
@@ -29,6 +40,7 @@ fun createPreferencesRepositoryMock(
     every { mockPreferencesRepository.setHidden(any(), any()) } just Runs
     every { mockPreferencesRepository.setIconPack(any()) } just Runs
     every { mockPreferencesRepository.setIconShape(any()) } just Runs
+    every { mockPreferencesRepository.setReshapeOldIcons(any()) } just Runs
     every { mockPreferencesRepository.setHidePrivateSpaceWhenLocked(any()) } just Runs
     every { mockPreferencesRepository.setScrubEdges(any()) } just Runs
     every { mockPreferencesRepository.setRailSide(any()) } just Runs

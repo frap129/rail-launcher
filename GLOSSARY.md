@@ -40,8 +40,12 @@ _Avoid_: Group, section
 The Appearance setting, stored in Room next to the Icon pack, that chooses the outline every App, Icon pack, gallery Custom, Shortcut and Folder icon draws in on Home, the App List, Search and the pickers: the system default, circle, squircle, rounded square or square. It defaults to the system default, which keeps today's look, and a chosen shape applies live because it is part of Coil's memory key; it draws over the Home icon cache's raw icon and never joins that cache's key.
 _Avoid_: Icon style (when meaning the outline), shape mode
 
+**Reshape old icons**:
+The Appearance setting, stored in Room next to the Icon shape and on by default, that fits a non-adaptive App, Icon pack or Shortcut icon scaled onto a plate tinted from the icon itself, clipped to the chosen Icon shape, so it matches adaptive icons beside it. While it is off, such an icon draws as before, clipped to the shape only. Adaptive icons are never plated, Folder and gallery icons are only clipped, and built-in Rail icons are returned unchanged. It applies live because it is part of Coil's memory key; like the Icon shape, it draws over the Home icon cache's raw icon.
+_Avoid_: Legacy icon reshaping, reshape legacy icons
+
 **Icons section**:
-The section of the Appearance screen holding the Icon pack and Icon shape rows and the Reset custom icons action.
+The section of the Appearance screen holding the Icon pack and Icon shape rows, the Reshape old icons switch and the Reset custom icons action.
 _Avoid_: Icons settings, Icon settings
 
 **Home icon cache**:

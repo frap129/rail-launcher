@@ -34,7 +34,10 @@ class IconShapeTest {
         )
 
         inputIcons.forEach { inputIcon ->
-            assertSame(inputIcon, inputIcon.shapedFor(iconShape = IconShape.SYSTEM_DEFAULT))
+            assertSame(
+                inputIcon,
+                inputIcon.shapedFor(iconAppearance = IconAppearance.PLAIN)
+            )
         }
     }
 
@@ -42,7 +45,7 @@ class IconShapeTest {
     fun `a chosen shape wraps an icon in that shape`() {
         val inputIcon: Icon = Icon.PackDrawableIcon(TEST_ICON_PACK_PACKAGE, TEST_CUSTOM_ICON_DRAWABLE_NAME)
 
-        val actualIcon: Icon = inputIcon.shapedFor(iconShape = IconShape.CIRCLE)
+        val actualIcon: Icon = inputIcon.shapedFor(iconAppearance = IconAppearance(shape = IconShape.CIRCLE, reshapeOldIcons = false))
 
         assertEquals(Icon.ShapedIcon(icon = inputIcon, shape = IconShape.CIRCLE), actualIcon)
     }
@@ -54,7 +57,7 @@ class IconShapeTest {
             profile = inputProfile
         )
 
-        val actualIcon: Icon = inputIcon.shapedFor(iconShape = IconShape.SQUIRCLE)
+        val actualIcon: Icon = inputIcon.shapedFor(iconAppearance = IconAppearance(shape = IconShape.SQUIRCLE, reshapeOldIcons = false))
 
         assertEquals(
             Icon.ProfileIcon(
@@ -69,6 +72,127 @@ class IconShapeTest {
     }
 
     @Test
+    fun `reshaping old icons wraps an App icon even in the system default shape`() {
+        val inputIcon: Icon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME)
+
+        val actualIcon: Icon = inputIcon.shapedFor(
+            iconAppearance = IconAppearance(shape = IconShape.SYSTEM_DEFAULT, reshapeOldIcons = true)
+        )
+
+        assertEquals(Icon.ReshapedIcon(icon = inputIcon, shape = IconShape.SYSTEM_DEFAULT), actualIcon)
+    }
+
+    @Test
+    fun `reshaping old icons wraps a pack icon in the chosen shape instead of only clipping it`() {
+        val inputIcon: Icon = Icon.PackDrawableIcon(TEST_ICON_PACK_PACKAGE, TEST_CUSTOM_ICON_DRAWABLE_NAME)
+
+        val actualIcon: Icon = inputIcon.shapedFor(iconAppearance = IconAppearance(shape = IconShape.CIRCLE, reshapeOldIcons = true))
+
+        assertEquals(Icon.ReshapedIcon(icon = inputIcon, shape = IconShape.CIRCLE), actualIcon)
+    }
+
+    @Test
+    fun `not reshaping old icons keeps the previous shaping`() {
+        val inputIcon: Icon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME)
+
+        assertSame(
+            inputIcon,
+            inputIcon.shapedFor(iconAppearance = IconAppearance.PLAIN)
+        )
+        assertEquals(
+            Icon.ShapedIcon(icon = inputIcon, shape = IconShape.CIRCLE),
+            inputIcon.shapedFor(iconAppearance = IconAppearance(shape = IconShape.CIRCLE, reshapeOldIcons = false))
+        )
+    }
+
+    @Test
+    fun `reshaping old icons leaves a built-in Rail icon unchanged and a Folder icon and a gallery icon only clipped`() {
+        val inputIcons: List<Icon> = listOf(
+            Icon.RailIcon(resId = 1),
+            Icon.FolderIcon(shade = 1),
+            Icon.ImageIcon("gallery-icon.png")
+        )
+
+        inputIcons.forEach { inputIcon ->
+            assertSame(
+                inputIcon,
+                inputIcon.shapedFor(iconAppearance = IconAppearance(shape = IconShape.SYSTEM_DEFAULT, reshapeOldIcons = true))
+            )
+        }
+        val inputRailIcon: Icon = Icon.RailIcon(resId = 1)
+        assertSame(
+            inputRailIcon,
+            inputRailIcon.shapedFor(iconAppearance = IconAppearance(shape = IconShape.CIRCLE, reshapeOldIcons = true))
+        )
+        assertEquals(
+            Icon.ShapedIcon(icon = Icon.ImageIcon("gallery-icon.png"), shape = IconShape.CIRCLE),
+            Icon.ImageIcon("gallery-icon.png").shapedFor(iconAppearance = IconAppearance(shape = IconShape.CIRCLE, reshapeOldIcons = true))
+        )
+        assertEquals(
+            Icon.ShapedIcon(icon = Icon.FolderIcon(shade = 1), shape = IconShape.CIRCLE),
+            Icon.FolderIcon(shade = 1).shapedFor(iconAppearance = IconAppearance(shape = IconShape.CIRCLE, reshapeOldIcons = true))
+        )
+    }
+
+    @Test
+    fun `reshaping old icons wraps inside the Profile badge so the badge is not plated`() {
+        val inputIcon: Icon = Icon.ProfileIcon(
+            icon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME),
+            profile = inputProfile
+        )
+
+        val actualIcon: Icon = inputIcon.shapedFor(iconAppearance = IconAppearance(shape = IconShape.SQUIRCLE, reshapeOldIcons = true))
+
+        assertEquals(
+            Icon.ProfileIcon(
+                icon = Icon.ReshapedIcon(
+                    icon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME),
+                    shape = IconShape.SQUIRCLE
+                ),
+                profile = inputProfile
+            ),
+            actualIcon
+        )
+    }
+
+    @Test
+    fun `a reshaped icon reshapes replace the shape and turning reshaping off unwraps to clipping`() {
+        val inputIcon: Icon = Icon.ReshapedIcon(
+            icon = Icon.PackDrawableIcon(TEST_ICON_PACK_PACKAGE, TEST_CUSTOM_ICON_DRAWABLE_NAME),
+            shape = IconShape.CIRCLE
+        )
+
+        assertEquals(
+            Icon.ReshapedIcon(
+                icon = Icon.PackDrawableIcon(TEST_ICON_PACK_PACKAGE, TEST_CUSTOM_ICON_DRAWABLE_NAME),
+                shape = IconShape.SQUARE
+            ),
+            inputIcon.shapedFor(iconAppearance = IconAppearance(shape = IconShape.SQUARE, reshapeOldIcons = true))
+        )
+        assertEquals(
+            Icon.ShapedIcon(
+                icon = Icon.PackDrawableIcon(TEST_ICON_PACK_PACKAGE, TEST_CUSTOM_ICON_DRAWABLE_NAME),
+                shape = IconShape.SQUARE
+            ),
+            inputIcon.shapedFor(iconAppearance = IconAppearance(shape = IconShape.SQUARE, reshapeOldIcons = false))
+        )
+        assertEquals(
+            Icon.PackDrawableIcon(TEST_ICON_PACK_PACKAGE, TEST_CUSTOM_ICON_DRAWABLE_NAME),
+            inputIcon.shapedFor(iconAppearance = IconAppearance.PLAIN)
+        )
+    }
+
+    @Test
+    fun `a reshaped pack icon still reads as its pack drawable`() {
+        val inputIcon: Icon = Icon.ReshapedIcon(
+            icon = Icon.PackDrawableIcon(TEST_ICON_PACK_PACKAGE, TEST_CUSTOM_ICON_DRAWABLE_NAME),
+            shape = IconShape.CIRCLE
+        )
+
+        assertEquals(TEST_CUSTOM_ICON_DRAWABLE_NAME, inputIcon.packDrawableNameOrNull)
+    }
+
+    @Test
     fun `reshaping replaces the shape and the system default unwraps it`() {
         val inputIcon: Icon = Icon.ShapedIcon(
             icon = Icon.ImageIcon("gallery-icon.png"),
@@ -77,11 +201,11 @@ class IconShapeTest {
 
         assertEquals(
             Icon.ShapedIcon(icon = Icon.ImageIcon("gallery-icon.png"), shape = IconShape.SQUARE),
-            inputIcon.shapedFor(iconShape = IconShape.SQUARE)
+            inputIcon.shapedFor(iconAppearance = IconAppearance(shape = IconShape.SQUARE, reshapeOldIcons = false))
         )
         assertEquals(
             Icon.ImageIcon("gallery-icon.png"),
-            inputIcon.shapedFor(iconShape = IconShape.SYSTEM_DEFAULT)
+            inputIcon.shapedFor(iconAppearance = IconAppearance.PLAIN)
         )
     }
 }
