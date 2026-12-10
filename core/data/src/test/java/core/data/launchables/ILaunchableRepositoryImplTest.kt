@@ -85,6 +85,7 @@ import core.data.testing.TEST_ICON_PACK_PACKAGE
 import core.data.testing.TEST_NOW_EPOCH_MS
 import core.data.testing.WORK_USER_ID
 import core.data.testing.addIconPackActivity
+import core.data.testing.afterActivityAliasSwap
 import core.data.testing.createApp
 import core.data.testing.createAppRepositoryMock
 import core.data.testing.createAppWidgetHostMock
@@ -116,6 +117,7 @@ import core.data.time.IClockSource
 import core.data.widgets.IWidgetAreaRepository
 import core.data.widgets.IWidgetSettingsRepository
 import core.data.widgets.IWidgetSettingsRepositoryImpl
+import core.util.MILLIS_PER_DAY
 import core.util.MILLIS_PER_MINUTE
 import core.util.MILLIS_PER_WEEK
 import core.util.RECENT_INSTALL_WINDOW_MS
@@ -2744,6 +2746,307 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
 
         assertEquals(listOf("★", "F", "O", "⌂"), actualState.groups.map { group -> group.label })
         assertEquals(listOf(inputApp.key), actualAppListKeys)
+    }
+
+    @Test
+    fun `keeps a Favorite, Folder place, Pop-up, name, Custom icons and Hidden state across an activity swap`() = databaseTest {
+        val inputOriginalApp: App = createApp(name = ORIGINAL_NAME, packageName = APP_PACKAGE_NAME)
+        val inputRemainingApp: App = inputOriginalApp.afterActivityAliasSwap()
+        val inputOtherApp: App = createApp(name = "Other", packageName = "com.example.other")
+        val inputFolder: Folder = Folder(folderId = FOLDER_ID)
+        database.getFolderDao().insert(FolderRecord(id = FOLDER_ID))
+        database.getPopupDao().insertItems(
+            listOf(
+                PopupItemRecord(ownerKey = inputFolder.key, itemKey = inputOriginalApp.key, position = FIRST_POSITION),
+                PopupItemRecord(ownerKey = inputOriginalApp.key, itemKey = inputOtherApp.key, position = FIRST_POSITION)
+            )
+        )
+        database.getPopupDao().insertHiddenShortcut(ownerKey = inputOriginalApp.key, shortcutId = FIRST_SHORTCUT_ID)
+        seedFavorite(key = inputOriginalApp.key, position = FIRST_POSITION)
+        val inputCustomIcon: CustomIcon = PACK_CUSTOM_ICON.customIcon
+        val expectedCustomIcon: Icon = PACK_CUSTOM_ICON.resolvedIcon
+        val inputCustomizationDao: LaunchableCustomizationDao = database.getLaunchableCustomizationDao()
+        inputCustomizationDao.setName(key = inputOriginalApp.key, name = RENAMED_NAME)
+        inputCustomizationDao.setIcon(
+            key = inputOriginalApp.key,
+            icon = CustomIcon.Image(fileName = TEST_CUSTOM_ICON_DRAWABLE_NAME)
+        )
+        inputCustomizationDao.setHidden(key = inputOriginalApp.key, hidden = true)
+        seedPackCustomIcon(key = inputOriginalApp.key, iconPack = SYSTEM_ICON_PACK_KEY, icon = inputCustomIcon)
+        val repository: ILaunchableRepository = createRepository(
+            mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputRemainingApp, inputOtherApp)),
+            preferencesRepository = createPreferencesRepository(launchableCustomizationDao = inputCustomizationDao),
+            mockIconRepository = createIconRepositoryMock(
+                inputIcon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME),
+                availableCustomIcons = setOf(inputCustomIcon)
+            ),
+            folderDao = database.getFolderDao(),
+            popupDao = database.getPopupDao()
+        )
+        val favoritesRepository: IFavoritesRepositoryImpl = createFavoritesRepository(
+            favoriteDao = database.getFavoriteDao(),
+            launchableRepository = repository
+        )
+        val popups: IPopupRepository = createPopupRepository(
+            popupDao = database.getPopupDao(),
+            launchableRepository = repository,
+            scope = backgroundScope,
+            shortcutSource = createShortcutSourceMock(),
+            widgetAreaRepository = createWidgetAreaRepositoryMock(),
+            appWidgetHost = createAppWidgetHostMock()
+        )
+        val collection: Job = backgroundScope.launch { repository.launchableState.collect() }
+        try {
+            finishPendingWork()
+            val actualState: LaunchableState = repository.launchableState.first()
+            val actualApp: Launchable = actualState.launchableFor(inputOriginalApp.key) ?: throw AssertionError("Missing App")
+
+            assertEquals(inputRemainingApp.key, actualApp.key)
+            assertEquals(RENAMED_NAME, actualApp.name)
+            assertEquals(expectedCustomIcon, actualApp.icon)
+            assertTrue(actualState.isHidden(launchable = actualApp))
+            assertEquals(listOf(actualApp), actualState.hiddenApps)
+            assertEquals(listOf(actualApp), favoritesRepository.favorites.first())
+            assertEquals(listOf(inputOriginalApp.key), favoriteRecords().map { record -> record.key })
+            assertEquals(
+                listOf(
+                    LaunchableCustomization(
+                        key = inputOriginalApp.key,
+                        name = RENAMED_NAME,
+                        icon = CustomIcon.Image(fileName = TEST_CUSTOM_ICON_DRAWABLE_NAME),
+                        isHidden = true
+                    )
+                ),
+                customizations()
+            )
+            assertEquals(
+                listOf(inputOriginalApp.key),
+                database.getLaunchablePackCustomIconDao().getAll().map { record: LaunchablePackCustomIconRecord -> record.key }
+            )
+            assertTrue(actualState.listedGroups.none { group -> group.items.any { item -> item.key == inputRemainingApp.key } })
+            assertEquals(listOf(inputRemainingApp.key), visiblePopupItemKeys(popups = popups, owner = inputFolder))
+            assertEquals(listOf(inputOtherApp.key), visiblePopupItemKeys(popups = popups, owner = inputRemainingApp))
+            assertEquals(setOf(FIRST_SHORTCUT_ID), popups.hiddenShortcuts(ownerKey = inputRemainingApp.key).first())
+            assertEquals(
+                setOf(FIRST_SHORTCUT_ID),
+                popups.hiddenShortcutsByOwner.first()[inputRemainingApp.key]
+            )
+        } finally {
+            collection.cancel()
+        }
+    }
+
+    @Test
+    fun `lets the current key customization row win entirely over a swapped stored row`() = databaseTest {
+        val inputOriginalApp: App = createApp(name = ORIGINAL_NAME, packageName = APP_PACKAGE_NAME)
+        val inputRemainingApp: App = inputOriginalApp.afterActivityAliasSwap()
+        val inputCurrentName: String = "Current name"
+        val inputCustomizationDao: LaunchableCustomizationDao = database.getLaunchableCustomizationDao()
+        inputCustomizationDao.setName(key = inputOriginalApp.key, name = RENAMED_NAME)
+        inputCustomizationDao.setIcon(
+            key = inputOriginalApp.key,
+            icon = CustomIcon.Image(fileName = TEST_CUSTOM_ICON_DRAWABLE_NAME)
+        )
+        inputCustomizationDao.setHidden(key = inputOriginalApp.key, hidden = true)
+        inputCustomizationDao.setName(key = inputRemainingApp.key, name = inputCurrentName)
+        val repository: ILaunchableRepository = createRepository(
+            mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputRemainingApp)),
+            preferencesRepository = createPreferencesRepository(launchableCustomizationDao = inputCustomizationDao),
+            mockIconRepository = createIconRepositoryMock(
+                inputIcon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME),
+                availableCustomIcons = setOf(CustomIcon.Image(fileName = TEST_CUSTOM_ICON_DRAWABLE_NAME))
+            )
+        )
+
+        val actualState: LaunchableState = loadedState(repository)
+        val actualApp: Launchable = actualState.launchableFor(inputRemainingApp.key) ?: throw AssertionError("Missing App")
+
+        assertEquals(inputCurrentName, actualApp.name)
+        assertEquals(Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME), actualApp.icon)
+        assertFalse(actualState.isHidden(launchable = actualApp))
+        assertTrue(actualState.hiddenApps.isEmpty())
+    }
+
+    @Test
+    fun `resolves per-pack Custom icons per pack across an activity swap`() = databaseTest {
+        val inputOriginalApp: App = createApp(name = ORIGINAL_NAME, packageName = APP_PACKAGE_NAME)
+        val inputRemainingApp: App = inputOriginalApp.afterActivityAliasSwap()
+        val inputCurrentName: String = "Current name"
+        val inputStoredSystemChoice: CustomIcon.PackDrawable = CustomIcon.PackDrawable(
+            packPackageName = TEST_ICON_PACK_PACKAGE,
+            drawableName = "stored_system_drawable"
+        )
+        val inputCurrentSystemChoice: CustomIcon.PackDrawable = CustomIcon.PackDrawable(
+            packPackageName = TEST_ICON_PACK_PACKAGE,
+            drawableName = "current_system_drawable"
+        )
+        val inputStoredSecondChoice: CustomIcon.PackDrawable = CustomIcon.PackDrawable(
+            packPackageName = SECOND_ICON_PACK_PACKAGE,
+            drawableName = "stored_second_drawable"
+        )
+        val expectedCurrentSystemIcon: Icon = Icon.PackDrawableIcon(
+            packPackageName = TEST_ICON_PACK_PACKAGE,
+            drawableName = "current_system_drawable"
+        )
+        val expectedStoredSecondIcon: Icon = Icon.PackDrawableIcon(
+            packPackageName = SECOND_ICON_PACK_PACKAGE,
+            drawableName = "stored_second_drawable"
+        )
+        val inputSettings: MutableStateFlow<Settings> = MutableStateFlow(createSettings())
+        val mockIconRepository: IIconRepository = createIconRepositoryMock(
+            inputIcon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME),
+            availableCustomIcons = setOf(inputStoredSystemChoice, inputCurrentSystemChoice, inputStoredSecondChoice)
+        )
+        val repository: ILaunchableRepository = createRepository(
+            mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputRemainingApp)),
+            preferencesRepository = createPreferencesRepositoryMock(
+                customizations = listOf(
+                    LaunchableCustomization(key = inputOriginalApp.key, name = RENAMED_NAME),
+                    LaunchableCustomization(key = inputRemainingApp.key, name = inputCurrentName)
+                ),
+                packCustomIcons = listOf(
+                    LaunchablePackCustomIconRecord(
+                        key = inputOriginalApp.key,
+                        iconPack = SYSTEM_ICON_PACK_KEY,
+                        icon = inputStoredSystemChoice
+                    ),
+                    LaunchablePackCustomIconRecord(
+                        key = inputRemainingApp.key,
+                        iconPack = SYSTEM_ICON_PACK_KEY,
+                        icon = inputCurrentSystemChoice
+                    ),
+                    LaunchablePackCustomIconRecord(
+                        key = inputOriginalApp.key,
+                        iconPack = SECOND_ICON_PACK_PACKAGE,
+                        icon = inputStoredSecondChoice
+                    )
+                ),
+                settingsFlow = inputSettings
+            ),
+            mockIconRepository = mockIconRepository
+        )
+
+        val actualSystemState: LaunchableState = loadedState(repository)
+        val actualSystemApp: Launchable =
+            actualSystemState.launchableFor(inputRemainingApp.key) ?: throw AssertionError("Missing App")
+
+        assertEquals(inputCurrentName, actualSystemApp.name)
+        assertEquals(expectedCurrentSystemIcon, actualSystemApp.icon)
+
+        inputSettings.value = createSettings(iconPack = SECOND_ICON_PACK_PACKAGE)
+
+        val actualSecondState: LaunchableState = loadedState(repository)
+        val actualSecondApp: Launchable =
+            actualSecondState.launchableFor(inputRemainingApp.key) ?: throw AssertionError("Missing App")
+
+        assertEquals(expectedStoredSecondIcon, actualSecondApp.icon)
+    }
+
+    @Test
+    fun `ranks by launches recorded under a swapped stored key`() = databaseTest {
+        val inputOriginalApp: App = createApp(name = "Alpine", packageName = "com.example.zulu")
+        val inputRemainingApp: App = inputOriginalApp.afterActivityAliasSwap()
+        val inputOtherApp: App = createApp(name = "Alpha", packageName = "com.example.alpha")
+        val inputSettings: MutableStateFlow<Settings> = MutableStateFlow(Settings(appListOrder = AppListOrder.MOST_USED))
+        val fixture: AppListRankingFixture = createAppListRankingFixture(
+            inputFirstApp = inputRemainingApp,
+            inputSecondApp = inputOtherApp,
+            inputSettings = inputSettings
+        )
+        repeat(2) { fixture.launchCountRepository.recordLaunch(key = inputOriginalApp.key) }
+        repeat(2) { fixture.launchCountRepository.recordLaunch(key = inputRemainingApp.key) }
+        repeat(3) { fixture.launchCountRepository.recordLaunch(key = inputOtherApp.key) }
+
+        val actualKeys: List<String> = appListKeys(fixture.repository)
+
+        assertEquals(listOf(inputRemainingApp.key, inputOtherApp.key), actualKeys)
+    }
+
+    @Test
+    fun `ranks by recent launches recorded under a swapped stored key`() = databaseTest {
+        var inputNow: Instant = Instant.ofEpochMilli(TEST_NOW_EPOCH_MS - MILLIS_PER_WEEK)
+        val mockClockSource: MutableClockSource = createMutableClockSourceMock(now = { inputNow })
+        val inputOriginalApp: App = createApp(name = "Alpine", packageName = "com.example.zulu")
+        val inputRemainingApp: App = inputOriginalApp.afterActivityAliasSwap()
+        val inputOtherApp: App = createApp(name = "Alpha", packageName = "com.example.alpha")
+        val inputSettings: MutableStateFlow<Settings> =
+            MutableStateFlow(Settings(appListOrder = AppListOrder.RECENTLY_USED))
+        val fixture: AppListRankingFixture = createAppListRankingFixture(
+            mockClockSource = mockClockSource.source,
+            inputFirstApp = inputRemainingApp,
+            inputSecondApp = inputOtherApp,
+            inputSettings = inputSettings
+        )
+        fixture.launchCountRepository.recordLaunch(key = inputOriginalApp.key)
+        fixture.launchCountRepository.recordLaunch(key = inputRemainingApp.key)
+
+        inputNow = Instant.ofEpochMilli(TEST_NOW_EPOCH_MS - 3 * MILLIS_PER_DAY)
+        fixture.launchCountRepository.recordLaunch(key = inputOtherApp.key)
+
+        val actualKeys: List<String> = appListKeys(fixture.repository)
+
+        assertEquals(listOf(inputRemainingApp.key, inputOtherApp.key), actualKeys)
+    }
+
+    @Test
+    fun `does not apply a stored customization or Favorite when several activities remain`() = databaseTest {
+        val inputOriginalApp: App = createApp(name = ORIGINAL_NAME, packageName = APP_PACKAGE_NAME)
+        val inputFirstRemainingApp: App = inputOriginalApp.afterActivityAliasSwap()
+        val inputSecondRemainingApp: App = inputOriginalApp.copy(
+            componentName = ComponentName(APP_PACKAGE_NAME, "$APP_PACKAGE_NAME.OtherActivity")
+        )
+        seedFavorite(key = inputOriginalApp.key, position = FIRST_POSITION)
+        val inputCustomizationDao: LaunchableCustomizationDao = database.getLaunchableCustomizationDao()
+        inputCustomizationDao.setName(key = inputOriginalApp.key, name = RENAMED_NAME)
+        val repository: ILaunchableRepository = createRepository(
+            mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputFirstRemainingApp, inputSecondRemainingApp)),
+            preferencesRepository = createPreferencesRepository(launchableCustomizationDao = inputCustomizationDao)
+        )
+        val favoritesRepository: IFavoritesRepositoryImpl = createFavoritesRepository(
+            favoriteDao = database.getFavoriteDao(),
+            launchableRepository = repository
+        )
+
+        val actualState: LaunchableState = loadedState(repository)
+
+        assertNull(actualState.launchableFor(key = inputOriginalApp.key))
+        assertEquals(
+            listOf(ORIGINAL_NAME, ORIGINAL_NAME),
+            actualState.launchables.filterIsInstance<App>().map { app -> app.name }
+        )
+        assertEquals(emptyList<Launchable>(), favoritesRepository.favorites.first())
+        assertTrue(customizations().isEmpty())
+    }
+
+    @Test
+    fun `does not apply a stored customization to an activity in another Profile`() = databaseTest {
+        val inputPersonalProfile: ProfileInfo = createProfileInfo(userId = PERSONAL_USER_ID)
+        val inputWorkProfile: ProfileInfo = createProfileInfo(userId = WORK_USER_ID, kind = ProfileKind.Work)
+        val inputOriginalApp: App = createApp(
+            name = ORIGINAL_NAME,
+            packageName = APP_PACKAGE_NAME,
+            profileInfo = inputPersonalProfile
+        )
+        val inputWorkApp: App = createApp(
+            name = ORIGINAL_NAME,
+            packageName = APP_PACKAGE_NAME,
+            profileInfo = inputWorkProfile
+        ).afterActivityAliasSwap()
+        val inputCustomizationDao: LaunchableCustomizationDao = database.getLaunchableCustomizationDao()
+        inputCustomizationDao.setName(key = inputOriginalApp.key, name = RENAMED_NAME)
+        val repository: ILaunchableRepository = createRepository(
+            mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputWorkApp)),
+            preferencesRepository = createPreferencesRepository(launchableCustomizationDao = inputCustomizationDao),
+            mockProfileSource = createProfileSourceMock(
+                state = ProfileSourceState(profiles = listOf(inputPersonalProfile, inputWorkProfile))
+            )
+        )
+
+        val actualState: LaunchableState = loadedState(repository)
+
+        assertNull(actualState.launchableFor(key = inputOriginalApp.key))
+        assertEquals(ORIGINAL_NAME, actualState.singleAppName())
+        assertTrue(customizations().isEmpty())
     }
 
     @Test

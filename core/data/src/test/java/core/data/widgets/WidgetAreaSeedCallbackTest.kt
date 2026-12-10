@@ -5,6 +5,7 @@ import core.data.room.AppDatabase
 import core.data.room.dao.WidgetAreaDao
 import core.data.testing.InMemoryDatabaseTest
 import core.data.testing.createAppWidgetHostMock
+import core.data.testing.createLaunchableRepositoryMock
 import core.data.testing.createWidgetSettingsRepositoryMock
 import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
@@ -30,7 +31,8 @@ class WidgetAreaSeedCallbackTest : InMemoryDatabaseTest() {
             widgetAreaDao = dao,
             appWidgetHost = mockHost,
             lifecycleReconciler = reconciler,
-            settingsRepository = createWidgetSettingsRepositoryMock()
+            settingsRepository = createWidgetSettingsRepositoryMock(),
+            launchableRepository = createLaunchableRepositoryMock()
         ).places.first()
         assertEquals(1, actualPlaces.size)
         val actualWidgets: List<PlacedWidget> = actualPlaces.single().widgets

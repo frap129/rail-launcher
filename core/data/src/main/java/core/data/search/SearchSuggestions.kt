@@ -3,6 +3,7 @@ package core.data.search
 import core.data.launchables.LaunchableState
 import core.data.launchables.model.Launchable
 import core.data.launchables.recentlyInstalledApps
+import core.data.launchables.resolvedKey
 import core.util.MILLIS_PER_MINUTE
 
 /** The most recently installed Apps a Search suggestion list includes. */
@@ -24,7 +25,7 @@ private const val FREQUENT_SUGGESTION_LIMIT: Int = 5
 fun LaunchableState.searchSuggestions(history: List<SearchHistoryRecord>, nowEpochMs: Long): List<Launchable> {
     val removedKeys: Set<String> = history
         .filter { record -> record.isRemoved }
-        .mapTo(mutableSetOf()) { record -> record.key }
+        .mapTo(mutableSetOf()) { record -> resolvedKey(key = record.key) }
     val visibleHistory: List<SearchHistoryRecord> = history.filterNot { record -> record.isRemoved }
     val candidates: List<Launchable> = searchCandidates().filterNot { launchable -> isHidden(launchable) }
     val appListOrder: Map<String, Int> = candidates.withIndex().associate { (index, launchable) -> launchable.key to index }
