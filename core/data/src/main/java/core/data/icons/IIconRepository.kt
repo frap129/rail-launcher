@@ -28,6 +28,17 @@ interface IIconRepository {
     suspend fun getAppIcons(packPackageName: String, apps: List<App>): Map<String, Icon>
 
     /**
+     * The Auto-fill icon for each of [apps]: the best Suggested icon an installed Icon pack maps to
+     * the App's component or package, keyed by App key, read only from the cached icons the packs
+     * map to the Apps' packages. A package-level match in [currentPackPackageName] fills before
+     * another pack's match, and that pack's exact-component icon never fills. An App no pack maps is
+     * absent (a name-similar icon never fills), so its system icon applies; covered Apps are the
+     * caller's to leave out, and a Custom icon still draws ahead of the returned icon. Each icon is
+     * badged for its App's Profile and left unshaped, as Launchable resolution draws it.
+     */
+    suspend fun getAutoFilledAppIcons(currentPackPackageName: String, apps: List<App>): Map<String, Icon>
+
+    /**
      * The Custom icons among [customIcons] that are still available, unshaped and unbadged: pack
      * Custom icons in one read per Icon pack, gallery Custom icons by their stored image.
      */

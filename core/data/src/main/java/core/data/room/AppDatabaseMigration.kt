@@ -520,6 +520,13 @@ val MIGRATION_51_52: Migration = object : Migration(51, 52) {
     }
 }
 
+/** Adds the Auto-fill setting, defaulting to off so uncovered Apps keep their system icons. */
+val MIGRATION_52_53: Migration = object : Migration(52, 53) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.addBooleanSetting(column = Settings.COLUMN_AUTO_FILL, isEnabledByDefault = false)
+    }
+}
+
 /** Every migration Rail applies, so [core.data.room.AppDatabase] can open any database Rail shipped. */
 val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_11_12,
@@ -562,7 +569,8 @@ val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_48_49,
     MIGRATION_49_50,
     MIGRATION_50_51,
-    MIGRATION_51_52
+    MIGRATION_51_52,
+    MIGRATION_52_53
 )
 
 /** Adds [column] to [table] with [definition], keeping every other column. */

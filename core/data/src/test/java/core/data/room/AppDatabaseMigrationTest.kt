@@ -1566,6 +1566,21 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
+    fun `adds Auto-fill defaulting to off and keeps the settings row`() {
+        assertAddsBooleanSettingColumn(
+            migration = MIGRATION_52_53,
+            version = 52,
+            column = Settings.COLUMN_AUTO_FILL,
+            expected = false
+        )
+    }
+
+    @Test
+    fun `opens a version 52 database with Room after adding Auto-fill`() {
+        assertOpensAfterMigration(version = 52)
+    }
+
+    @Test
     fun `opens a main database with Room after migrating it to the current version`() {
         assertOpensAfterMigration(version = SEARCH_ENTRIES_DATABASE_VERSION)
     }

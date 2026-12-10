@@ -68,6 +68,8 @@
     <string name="dot_color">Dot colour</string>
     <string name="dot_color_dominant">Dominant colour</string>
     <string name="dot_color_accent">Accent colour</string>
+    <string name="auto_fill">Auto-fill uncovered Apps</string>
+    <string name="auto_fill_summary">Fill Apps the Icon pack does not cover with the best icon from your other Icon packs</string>
     <string name="reset_stopped_suggestions">Reset stopped suggestions</string>
     <string name="reset_stopped_suggestions_title">Reset stopped suggestions?</string>
     <string name="reset_stopped_suggestions_body">Home can suggest Apps you chose Stop suggesting for again.</string>
