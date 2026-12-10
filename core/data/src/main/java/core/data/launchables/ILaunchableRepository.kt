@@ -62,6 +62,7 @@ data class LaunchableState(
     val canShowAppList: Boolean get() = readiness.canShowAppList
 
     private val launchablesByKey: Map<String, Launchable> by lazy { launchables.associateBy { launchable -> launchable.key } }
+    private val activityAliasSwaps: ActivityAliasSwaps by lazy { ActivityAliasSwaps(apps = launchables.filterIsInstance<App>()) }
     private val groupsWithoutHidden: List<LaunchableGroup> by lazy {
         groups.withoutHiddenApps(isHidden = { launchable -> isHidden(launchable) })
     }
@@ -78,7 +79,10 @@ data class LaunchableState(
     /** The [groupsFor] projection holding only the listed groups, in Rail order. */
     fun listedGroupsFor(includeHidden: Boolean): List<LaunchableGroup.Listed> = groupsFor(includeHidden = includeHidden).toListedGroups()
 
-    /** Whether the user hid [launchable] from the App List. */
+    /**
+     * Whether the user hid [launchable] from the App List. [hiddenKeys] holds resolved keys, so
+     * a key stored under a swapped-away activity is already resolved by the resolution build.
+     */
     fun isHidden(launchable: Launchable): Boolean = launchable.key in hiddenKeys
 
     /**
@@ -87,8 +91,13 @@ data class LaunchableState(
      */
     val hiddenApps: List<Launchable> by lazy { launchables.filter { launchable -> isHidden(launchable) }.sortedWith(launchableNameOrder) }
 
-    /** The Launchable stored under [key], or null when it is gone. */
+    /**
+     * The Launchable stored under [key], or null when it is gone. A stored App activity key whose
+     * component is gone resolves to the single remaining launcher activity of the same package
+     * and Profile, as a Restored key does.
+     */
     fun launchableFor(key: String): Launchable? = launchablesByKey[key]
+        ?: activityAliasSwaps.resolutionFor(storedKey = key)?.let { resolvedKey -> launchablesByKey[resolvedKey] }
 
     /** The Launchable stored under [key] unless it is a Hidden app, or null when it is gone. */
     fun visibleLaunchableFor(key: String): Launchable? = launchableFor(key = key)?.takeUnless { launchable -> isHidden(launchable) }

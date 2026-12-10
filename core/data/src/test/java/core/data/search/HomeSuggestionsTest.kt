@@ -9,6 +9,7 @@ import core.data.popups.PopupItem
 import core.data.testing.TEST_FOURTEEN_DAYS_MS
 import core.data.testing.TEST_NOW_EPOCH_MS
 import core.data.testing.TEST_SDK
+import core.data.testing.afterActivityAliasSwap
 import core.data.testing.createApp
 import core.data.testing.createLaunchCountRecord
 import core.data.testing.createLoadedLaunchableState
@@ -21,6 +22,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+private const val APP_PACKAGE_NAME: String = "com.example.app"
+private const val ORIGINAL_NAME: String = "Original"
 private const val FAVORITE_SCORE: Double = 10.0
 private const val SCORE_MARGIN: Double = 0.1
 private const val TOP_SCORE: Double = FAVORITE_SCORE * HOME_OVER_TARGET_SCORE_FACTOR
@@ -415,6 +418,21 @@ class HomeSuggestionsTest {
         val actualSuggestions: List<Launchable> = inputState.suggestionsAtNow(launchCounts = inputCounts)
 
         assertEquals(listOf<Launchable>(inputRecent, inputOldHigh), actualSuggestions)
+    }
+
+    @Test
+    fun `sums the launch counts of keys resolving to the same Launchable`() {
+        val inputOriginalApp: App = createApp(name = ORIGINAL_NAME, packageName = APP_PACKAGE_NAME)
+        val inputRemainingApp: App = inputOriginalApp.afterActivityAliasSwap()
+        val inputState: LaunchableState = createLoadedLaunchableState(launchables = listOf(inputRemainingApp))
+        val inputCounts: List<LaunchCountRecord> = listOf(
+            createSuggestionRecord(key = inputOriginalApp.key, recentUseScore = 0.6),
+            createSuggestionRecord(key = inputRemainingApp.key, recentUseScore = 0.6)
+        )
+
+        val actualSuggestions: List<Launchable> = inputState.suggestionsAtNow(launchCounts = inputCounts)
+
+        assertEquals(listOf<Launchable>(inputRemainingApp), actualSuggestions)
     }
 
     private fun createSuggestionRecord(

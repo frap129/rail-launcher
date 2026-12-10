@@ -2,9 +2,12 @@ package core.data.search
 
 import core.data.folders.Folder
 import core.data.launchables.LaunchableState
+import core.data.launchables.launchCountsByResolvedKey
 import core.data.launchables.model.Launchable
 import core.data.launchables.model.RailLaunchable
+import core.data.launchables.resolvedKey
 import core.data.launches.LaunchCountRecord
+import core.data.launches.combinedLaunchCount
 import core.data.popups.PopupItem
 
 /** The Favorites plus Home suggestions Home aims for. */
@@ -35,20 +38,31 @@ fun LaunchableState.homeSuggestions(
     stoppedKeys: Set<String>,
     nowEpochMs: Long
 ): List<Launchable> {
-    val recordsByKey: Map<String, LaunchCountRecord> = launchCounts.associateBy { record -> record.key }
+    val recordsByResolvedKey: Map<String, List<LaunchCountRecord>> =
+        launchCountsByResolvedKey(launchCounts = launchCounts)
     val excludedKeys: Set<String> =
         homeSuggestionExcludedKeys(favorites = favorites, folderMembers = folderMembers, stoppedKeys = stoppedKeys)
+            .mapTo(mutableSetOf()) { key -> resolvedKey(key = key) }
     val candidates: List<Pair<Launchable, Double>> = launchCounts
         .asSequence()
-        .filter { record -> record.launchCount >= HOME_SUGGESTION_MINIMUM_LAUNCH_COUNT && record.key !in excludedKeys }
         .mapNotNull { record -> suggestibleLaunchableFor(key = record.key) }
-        .map { launchable -> launchable to recordsByKey.getValue(launchable.key).recentUseScoreAt(nowEpochMs) }
+        .filterNot { launchable -> launchable.key in excludedKeys }
+        .map { launchable ->
+            val records: List<LaunchCountRecord> = recordsByResolvedKey[launchable.key].orEmpty()
+            val launchCount: Int = records.combinedLaunchCount()
+            val score: Double = records.sumOf { record -> record.recentUseScoreAt(nowEpochMs = nowEpochMs) }
+            launchable to score.takeIf { launchCount >= HOME_SUGGESTION_MINIMUM_LAUNCH_COUNT }
+        }
+        .mapNotNull { (launchable, score) -> score?.let { launchable to it } }
         .filter { (_, score) -> score >= HOME_SUGGESTION_MINIMUM_RECENT_USE_SCORE }
+        .distinctBy { (launchable, _) -> launchable.key }
         .sortedWith(compareByDescending<Pair<Launchable, Double>> { (_, score) -> score }.thenBy { (launchable, _) -> launchable.name })
         .toList()
     val topScore: Double = candidates.firstOrNull()?.second ?: return emptyList()
     val medianFavoriteScore: Double = favorites
-        .map { favorite -> recordsByKey[favorite.key]?.recentUseScoreAt(nowEpochMs) ?: 0.0 }
+        .map { favorite ->
+            recordsByResolvedKey[favorite.key]?.sumOf { record -> record.recentUseScoreAt(nowEpochMs = nowEpochMs) } ?: 0.0
+        }
         .median() ?: 0.0
     val extraRows: Int = if (medianFavoriteScore > 0.0 && topScore >= HOME_OVER_TARGET_SCORE_FACTOR * medianFavoriteScore) {
         1

@@ -76,6 +76,11 @@ fun createApp(
     isSuspended = isSuspended
 )
 
+/** A copy of this App as it stands after an Activity-alias swap, enabled under its package's AliasActivity. */
+fun App.afterActivityAliasSwap(): App = copy(
+    componentName = ComponentName(packageName, "$packageName.AliasActivity")
+)
+
 /** The stored key format used before Apps were keyed by launcher activity: package name and Profile. */
 fun App.packageLevelKey(): String = "${packageName}_$profile"
 

@@ -27,15 +27,18 @@ import core.data.launchables.model.resolveLaunchableIcons
 import core.data.launchables.model.toPickerGroups
 import core.data.launches.ILaunchCountRepository
 import core.data.launches.LaunchCountRecord
-import core.data.launches.recentUseRank
+import core.data.launches.combinedLaunchCount
+import core.data.launches.combinedRecentUseRank
 import core.data.prefs.AppListOrder
 import core.data.prefs.IPreferencesRepository
+import core.data.prefs.LaunchableCustomization
 import core.data.prefs.LaunchableCustomizations
 import core.data.prefs.Settings
 import core.data.prefs.SettingsWithIconAppearance
 import core.data.prefs.toCustomIconChoices
 import core.data.prefs.toHiddenKeys
 import core.data.prefs.toLaunchableNames
+import core.data.prefs.withActivityAliasSwapResolvedKeys
 import core.data.profiles.IPrivateSpaceStatus
 import core.data.profiles.IProfileSource
 import core.data.profiles.PrivateSpaceStatus
@@ -210,7 +213,7 @@ class ILaunchableRepositoryImpl(
             } else {
                 val ranking: AppListRanking = appListOrder.toAppListRanking(
                     usage = AppListUsage(
-                        launchCountsByKey = launchCounts.records.associateBy { record -> record.key },
+                        launchCountsByKey = state.launchCountsByResolvedKey(launchCounts = launchCounts.records),
                         rankFoldersByUse = rankFoldersByUse
                     )
                 )
@@ -239,14 +242,19 @@ class ILaunchableRepositoryImpl(
         val apps: List<App> = homeApps?.apps.orEmpty()
         val isLastKnown: Boolean = homeApps is HomeApps.LastKnown
         val profilesByUser: Map<UserHandle, ProfileInfo> = appState.profiles.associateBy { profile -> profile.user }
-        val icons: LaunchableIcons = iconRepository.resolveLaunchableIcons(
-            choices = customizations.customizations.toCustomIconChoices(
-                packCustomIcons = customizations.packCustomIcons,
+        val aliasSwapResolutions: Map<String, String> = ActivityAliasSwaps(apps = apps).resolutionsFor(
+            storedKeys = customizations.keys + appListSources.folderAppList.memberKeys
+        )
+        val resolvedCustomizations: List<LaunchableCustomization> =
+            customizations.customizations.withActivityAliasSwapResolvedKeys(resolutions = aliasSwapResolutions)
+        val resolvedIcons: LaunchableIcons = iconRepository.resolveLaunchableIcons(
+            choices = resolvedCustomizations.toCustomIconChoices(
+                packCustomIcons = customizations.packCustomIcons.withActivityAliasSwapResolvedKeys(resolutions = aliasSwapResolutions),
                 currentIconPackPackageName = settings.iconPack
             )
         )
-        val names: LaunchableNames = customizations.customizations.toLaunchableNames()
-        val hiddenKeys: Set<String> = customizations.customizations.toHiddenKeys()
+        val names: LaunchableNames = resolvedCustomizations.toLaunchableNames()
+        val hiddenKeys: Set<String> = resolvedCustomizations.toHiddenKeys()
         val packageRepresentativeNames: Map<AppProfile, String> = apps.packageRepresentativeNames()
         // One read of the selected pack's icons, instead of one per App.
         val packIcons: Map<String, Icon> = settings.iconPack
@@ -269,7 +277,7 @@ class ILaunchableRepositoryImpl(
             .map { app ->
                 app.resolve(
                     names = names,
-                    icons = icons,
+                    icons = resolvedIcons,
                     packIcons = packIcons,
                     autoFilledIcons = autoFilledIcons,
                     iconAppearance = iconAppearance
@@ -279,7 +287,7 @@ class ILaunchableRepositoryImpl(
                 profilesByUser[shortcut.profile]?.let { profile ->
                     shortcut.resolve(
                         names = names,
-                        icons = icons,
+                        icons = resolvedIcons,
                         profileInfo = profile,
                         representedNames = packageRepresentativeNames,
                         iconAppearance = iconAppearance
@@ -295,7 +303,7 @@ class ILaunchableRepositoryImpl(
             items = builtinGroup.items.map { item ->
                 item.resolve(
                     names = names,
-                    icons = icons,
+                    icons = resolvedIcons,
                     packIcons = packIcons,
                     iconAppearance = iconAppearance
                 )
@@ -303,11 +311,14 @@ class ILaunchableRepositoryImpl(
         )
         val folders: List<Folder> = appListSources.folderAppList.records.resolveFolders(
             names = names,
-            icons = icons,
+            icons = resolvedIcons,
             iconAppearance = iconAppearance
         )
+        val resolvedMemberKeys: Set<String> = appListSources.folderAppList.memberKeys
+            .map { memberKey -> aliasSwapResolutions[memberKey] ?: memberKey }
+            .toSet()
         val appListLaunchables: List<Launchable> = resolvedLaunchables
-            .filterNot { launchable -> launchable.key in appListSources.folderAppList.memberKeys } + folders
+            .filterNot { launchable -> launchable.key in resolvedMemberKeys } + folders
         // A Last-known state builds the same App List groups as the live one, except that its Unlocked Private
         // Space group waits for the live Apps; the picker groups always wait for them.
         val groups: List<LaunchableGroup> = appListLaunchables
@@ -449,30 +460,32 @@ private fun List<LaunchableGroup>.withoutUnlockedPrivateSpace(): List<Launchable
 internal fun List<LaunchableGroup>.withAppListOrder(ranking: AppListRanking): List<LaunchableGroup> = when (ranking) {
     AppListRanking.Alphabetical -> this
 
-    is AppListRanking.MostUsed -> orderedByUse(usage = ranking.usage) { record ->
-        record?.launchCount?.toDouble() ?: 0.0
+    is AppListRanking.MostUsed -> orderedByUse(usage = ranking.usage) { records ->
+        records.combinedLaunchCount().toDouble()
     }
 
-    is AppListRanking.RecentlyUsed -> orderedByUse(usage = ranking.usage) { record ->
-        record?.recentUseRank ?: Double.NEGATIVE_INFINITY
+    is AppListRanking.RecentlyUsed -> orderedByUse(usage = ranking.usage) { records ->
+        records.combinedRecentUseRank()
     }
 }
 
 /** A copy of [this] with each Initial group's and the Unlocked Private Space group's items ranked by use. */
-private fun List<LaunchableGroup>.orderedByUse(usage: AppListUsage, rankingValue: (LaunchCountRecord?) -> Double): List<LaunchableGroup> =
-    map { group ->
-        when (group) {
-            is LaunchableGroup.InitialGroup, is LaunchableGroup.PrivateSpace.Unlocked ->
-                group.withRankedItems(usage = usage, rankingValue = rankingValue)
+private fun List<LaunchableGroup>.orderedByUse(
+    usage: AppListUsage,
+    rankingValue: (List<LaunchCountRecord>) -> Double
+): List<LaunchableGroup> = map { group ->
+    when (group) {
+        is LaunchableGroup.InitialGroup, is LaunchableGroup.PrivateSpace.Unlocked ->
+            group.withRankedItems(usage = usage, rankingValue = rankingValue)
 
-            else -> group
-        }
+        else -> group
     }
+}
 
 /** A copy of [this] holding its items ranked by use. */
 private fun LaunchableGroup.Listed.withRankedItems(
     usage: AppListUsage,
-    rankingValue: (LaunchCountRecord?) -> Double
+    rankingValue: (List<LaunchCountRecord>) -> Double
 ): LaunchableGroup.Listed = withItems(items = items.rankedByUsage(usage = usage, rankingValue = rankingValue))
 
 /**
@@ -480,7 +493,7 @@ private fun LaunchableGroup.Listed.withRankedItems(
  * [AppListUsage.rankFoldersByUse] is off, Folders stay last in their current order instead
  * of taking part.
  */
-private fun List<Launchable>.rankedByUsage(usage: AppListUsage, rankingValue: (LaunchCountRecord?) -> Double): List<Launchable> {
+private fun List<Launchable>.rankedByUsage(usage: AppListUsage, rankingValue: (List<LaunchCountRecord>) -> Double): List<Launchable> {
     val rankableItems: List<Launchable>
     val lastItems: List<Launchable>
     if (usage.rankFoldersByUse) {
@@ -492,7 +505,9 @@ private fun List<Launchable>.rankedByUsage(usage: AppListUsage, rankingValue: (L
         lastItems = folders
     }
     return rankableItems.sortedWith(
-        compareByDescending<Launchable> { launchable -> rankingValue(usage.launchCountsByKey[launchable.key]) }
+        compareByDescending<Launchable> { launchable ->
+            rankingValue(usage.launchCountsByKey[launchable.key].orEmpty())
+        }
             .then(launchableNameOrder)
     ) + lastItems
 }

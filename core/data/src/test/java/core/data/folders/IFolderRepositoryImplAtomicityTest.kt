@@ -452,7 +452,8 @@ class IFolderRepositoryImplAtomicityTest : InMemoryDatabaseTest() {
                 dao = database.getWidgetAreaDao(),
                 host = mockAppWidgetHost
             ),
-            settingsRepository = createWidgetSettingsRepositoryMock()
+            settingsRepository = createWidgetSettingsRepositoryMock(),
+            launchableRepository = createLaunchableRepositoryMock()
         )
     }
 }

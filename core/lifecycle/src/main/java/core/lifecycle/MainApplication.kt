@@ -414,7 +414,8 @@ class MainApplication :
                 get(),
                 get(),
                 get(named(APP_SCOPE_QUALIFIER)),
-                accentColorArgb = get<IAppearanceSettingsRepository>().accentColorArgb
+                accentColorArgb = get<IAppearanceSettingsRepository>().accentColorArgb,
+                launchableStateProvider = { get<ILaunchableRepository>().launchableState }
             )
         }
         single<IAppearanceSettingsRepository> {
@@ -545,7 +546,7 @@ class MainApplication :
                 iconRepository = get()
             )
         }
-        single<IWidgetAreaRepository> { IWidgetAreaRepositoryImpl(get(), get(), get(), get()) }
+        single<IWidgetAreaRepository> { IWidgetAreaRepositoryImpl(get(), get(), get(), get(), get()) }
         single<IWidgetSettingsRepository> { IWidgetSettingsRepositoryImpl(get(), get(), get(), get()) }
         single { MediaArtworkStore() }
         single<IMediaSessionSource> {

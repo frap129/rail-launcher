@@ -2,8 +2,11 @@ package core.data.favorites
 
 import core.data.launchables.ILaunchableRepository
 import core.data.launchables.LaunchableState
+import core.data.launchables.awaitLoadedLaunchableState
 import core.data.launchables.isKeptKey
 import core.data.launchables.model.Launchable
+import core.data.launchables.resolvedKey
+import core.data.launchables.resolvingStoredKeys
 import core.data.reorderedPinned
 import core.data.retryWithExponentialBackoff
 import core.data.room.dao.FavoriteDao
@@ -64,23 +67,32 @@ class IFavoritesRepositoryImpl(
         .distinctUntilChanged()
 
     override suspend fun add(launchable: Launchable) {
-        favoriteDao.add(launchable.key)
+        val state: LaunchableState = launchableRepository.launchableState.awaitLoadedLaunchableState()
+        val candidateKeys: List<String> = favoriteDao.observeAll().first().map { record -> record.key }
+        val isStored: Boolean = state.resolvingStoredKeys(candidates = candidateKeys, targetKey = launchable.key).isNotEmpty()
+        if (!isStored) {
+            favoriteDao.add(launchable.key)
+        }
         awaitFavorite(launchable = launchable, isFavorite = true)
     }
 
     override suspend fun remove(launchable: Launchable) {
-        favoriteDao.remove(listOf(launchable.key))
+        val state: LaunchableState = launchableRepository.launchableState.awaitLoadedLaunchableState()
+        val candidateKeys: List<String> = favoriteDao.observeAll().first().map { record -> record.key }
+        val storedKeys: List<String> = state.resolvingStoredKeys(candidates = candidateKeys, targetKey = launchable.key)
+        favoriteDao.remove(storedKeys)
         awaitFavorite(launchable = launchable, isFavorite = false)
     }
 
     override suspend fun reorder(favorites: List<Launchable>) {
-        val state: LaunchableState = launchableRepository.launchableState.value
+        val state: LaunchableState = launchableRepository.launchableState.awaitLoadedLaunchableState()
         val records: List<FavoriteRecord> = favoriteDao.observeAll()
             .first()
             .sortedBy { record -> record.position }
+            .distinctBy { record -> state.resolvedKey(key = record.key) }
         val reordered: List<FavoriteRecord> = records.reorderedPinned(
             orderedKeys = favorites.map { favorite -> favorite.key },
-            keyOf = { record -> record.key },
+            keyOf = { record -> state.resolvedKey(key = record.key) },
             isPinned = { record -> state.isKeptKey(record.key) }
         )
         favoriteDao.update(reordered.mapIndexed { index, record -> record.copy(position = index) })

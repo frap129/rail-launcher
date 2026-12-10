@@ -1,11 +1,18 @@
 package core.data.widgets
 
+import core.data.launchables.ILaunchableRepository
+import core.data.launchables.LaunchableState
+import core.data.launchables.awaitLoadedLaunchableState
+import core.data.launchables.resolvedKey
+import core.data.launchables.storedKeysResolvingTo
+import core.data.launchables.storedWriteKey
 import core.data.room.dao.WidgetAreaDao
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -14,7 +21,8 @@ class IWidgetAreaRepositoryImpl(
     private val widgetAreaDao: WidgetAreaDao,
     private val appWidgetHost: IAppWidgetHostSource,
     private val lifecycleReconciler: IWidgetLifecycleReconciler,
-    private val settingsRepository: IWidgetSettingsRepository
+    private val settingsRepository: IWidgetSettingsRepository,
+    private val launchableRepository: ILaunchableRepository
 ) : IWidgetAreaRepository {
     override val placesState: Flow<WidgetAreaPlaces> = placesStateFor(ownerKey = null)
 
@@ -30,28 +38,55 @@ class IWidgetAreaRepositoryImpl(
         .map { state -> state.places }
         .distinctUntilChanged()
 
-    private fun placesStateFor(ownerKey: String?): Flow<WidgetAreaPlaces> = combine(
-        widgetAreaDao.observePlaces(),
-        widgetAreaDao.observeWidgets(),
-        appWidgetHost.providerChanges.onStart { emit(Unit) },
-        lifecycleReconciler.isStartupReconciled
-    ) { places, widgets, _, startupReconciled ->
-        if (!startupReconciled) {
-            WidgetAreaPlaces(places = emptyList(), isLoaded = false)
+    private fun placesStateFor(ownerKey: String?): Flow<WidgetAreaPlaces> {
+        // Only owned areas follow Launchable resolution, through this deduplicated projection of
+        // each stored owner key to the key it resolves to, so a Launchable update that changes
+        // no resolution (a Launch count) never recomputes the places. The Home area (no owner)
+        // does not follow resolution at all.
+        val resolvedOwnerKeys: Flow<Map<String, String>> = if (ownerKey == null) {
+            flowOf(emptyMap())
         } else {
-            val ownedPlaces: List<WidgetPlaceRecord> = places.filter { place -> place.ownerKey == ownerKey }
-            val ownedPlaceIds: Set<Long> = ownedPlaces.mapTo(mutableSetOf()) { place -> place.id }
-            val ownedWidgets: List<WidgetRecord> = widgets.filter { widget -> widget.placeId in ownedPlaceIds }
-            val resolution: WidgetAreaResolution = projectPlaces(ownedPlaces, ownedWidgets) { widget ->
-                widget.availability(host = appWidgetHost)
-            }
-            if (ownerKey == null) {
-                deleteDuplicateHeaders(ids = resolution.duplicateHeaderIds)
-            }
-            WidgetAreaPlaces(places = resolution.places, isLoaded = true)
+            combine(
+                launchableRepository.launchableState,
+                widgetAreaDao.observePopupOwnerKeys()
+            ) { launchableState, storedOwnerKeys ->
+                storedOwnerKeys.associateWith { storedOwnerKey -> launchableState.resolvedKey(key = storedOwnerKey) }
+            }.distinctUntilChanged()
         }
-    }.flowOn(Dispatchers.IO)
-        .distinctUntilChanged()
+        return combine(
+            widgetAreaDao.observePlaces(),
+            widgetAreaDao.observeWidgets(),
+            appWidgetHost.providerChanges.onStart { emit(Unit) },
+            lifecycleReconciler.isStartupReconciled,
+            resolvedOwnerKeys
+        ) { places, widgets, _, startupReconciled, resolvedOwnerKeys ->
+            if (!startupReconciled) {
+                WidgetAreaPlaces(places = emptyList(), isLoaded = false)
+            } else {
+                val ownedPlaces: List<WidgetPlaceRecord> = places.filter { place ->
+                    place.ownerKey == ownerKey ||
+                        (
+                            ownerKey != null &&
+                                place.ownerKey != null &&
+                                resolvedOwnerKeys[place.ownerKey] == ownerKey
+                            )
+                }
+                val ownedPlaceIds: Set<Long> = ownedPlaces.mapTo(mutableSetOf()) { place -> place.id }
+                val ownedWidgets: List<WidgetRecord> = widgets.filter { widget -> widget.placeId in ownedPlaceIds }
+                val resolution: WidgetAreaResolution = projectPlaces(
+                    ownedPlaces,
+                    ownedWidgets,
+                    availability = { widget -> widget.availability(host = appWidgetHost) },
+                    resolveOwnerKey = { storedOwnerKey -> resolvedOwnerKeys[storedOwnerKey] ?: storedOwnerKey }
+                )
+                if (ownerKey == null) {
+                    deleteDuplicateHeaders(ids = resolution.duplicateHeaderIds)
+                }
+                WidgetAreaPlaces(places = resolution.places, isLoaded = true)
+            }
+        }.flowOn(Dispatchers.IO)
+            .distinctUntilChanged()
+    }
 
     override suspend fun removeHeader(): HeaderRemoval? = widgetAreaDao.inTransaction {
         removeHeaderRows(widgetId = null)
@@ -260,8 +295,13 @@ class IWidgetAreaRepositoryImpl(
     }
 
     private suspend fun addOwnedAppWidget(ownerKey: String, request: AddAppWidget, maxStackPages: Int): AddedAppWidget {
-        val existingPlace: WidgetPlaceRecord? = widgetAreaDao.getPlaceForOwner(ownerKey)
-        val placeId: Long = existingPlace?.id ?: widgetAreaDao.insertPlace(WidgetPlaceRecord(position = 0, ownerKey = ownerKey))
+        val state: LaunchableState = launchableRepository.launchableState.awaitLoadedLaunchableState()
+        val writeOwnerKey: String = state.storedWriteKey(
+            candidates = widgetAreaDao.getPopupOwnerKeys(),
+            targetKey = ownerKey
+        )
+        val placeId: Long = widgetAreaDao.getPlaceForOwner(writeOwnerKey)?.id
+            ?: widgetAreaDao.insertPlace(WidgetPlaceRecord(position = 0, ownerKey = writeOwnerKey))
         val pages: List<WidgetRecord> = widgetAreaDao.getWidgetsForPlace(placeId)
         if (!canGrowStack(pageCount = pages.size, maxStackPages = maxStackPages)) {
             throw WidgetStackFullException.forMaxPages(maxStackPages = maxStackPages)
@@ -294,12 +334,17 @@ class IWidgetAreaRepositoryImpl(
     }
 
     override suspend fun removeOwnerPlaces(ownerKey: String): List<AppWidgetId> = widgetAreaDao.inTransaction {
-        val placeIds: List<Long> = widgetAreaDao.placeIdsForOwner(ownerKey)
+        val state: LaunchableState = launchableRepository.launchableState.awaitLoadedLaunchableState()
+        val storedOwnerKeys: List<String> = state.storedKeysResolvingTo(
+            candidates = widgetAreaDao.getPopupOwnerKeys(),
+            targetKey = ownerKey
+        )
+        val placeIds: List<Long> = storedOwnerKeys.flatMap { storedOwner -> widgetAreaDao.placeIdsForOwner(storedOwner) }
         if (placeIds.isEmpty()) {
             return@inTransaction emptyList()
         }
         val freedIds: List<AppWidgetId> = widgetAreaDao.appWidgetIdsForPlaces(placeIds).map(::AppWidgetId)
-        widgetAreaDao.deletePlacesForOwner(ownerKey)
+        storedOwnerKeys.forEach { storedOwner -> widgetAreaDao.deletePlacesForOwner(storedOwner) }
         freedIds
     }
 
