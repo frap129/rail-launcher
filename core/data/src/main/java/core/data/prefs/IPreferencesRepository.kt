@@ -66,6 +66,9 @@ interface IPreferencesRepository {
     /** Sets how a dot draws its colour: the icon's dominant colour, or the Accent colour. */
     fun setDotColor(dotColor: DotColor)
 
+    /** Sets whether Apps the active Icon pack does not cover fill from the other installed Icon packs. */
+    fun setAutoFill(enabled: Boolean)
+
     /** Sets whether Rail hides a Locked Private Space container. */
     fun setHidePrivateSpaceWhenLocked(hide: Boolean)
 

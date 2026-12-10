@@ -1984,6 +1984,156 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
+    fun `auto-fills uncovered Apps and keeps covered pack icons and Custom icons ahead of Auto-fill`() = databaseTest {
+        // Arrange
+        val inputMappedApp: App = createApp(name = "Mapped", packageName = APP_PACKAGE_NAME)
+        val inputUncoveredApp: App = createApp(name = "Uncovered", packageName = "com.example.uncovered")
+        val inputCustomApp: App = createApp(name = "Custom", packageName = "com.example.custom")
+        val expectedPackIcon: Icon = Icon.PackIcon(
+            componentName = inputMappedApp.componentName,
+            packPackageName = TEST_ICON_PACK_PACKAGE,
+            resId = ICON_PACK_RES_ID
+        )
+        val expectedAutoFilledIcon: Icon = Icon.PackDrawableIcon(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableName = "mail")
+        val expectedCustomAppAutoFilledIcon: Icon = Icon.PackDrawableIcon(
+            packPackageName = SECOND_ICON_PACK_PACKAGE,
+            drawableName = "calendar"
+        )
+        val mockIconRepository: IIconRepository = createIconRepositoryMock(
+            inputIcon = expectedPackIcon,
+            availableCustomIcons = setOf(PACK_CUSTOM_ICON.customIcon),
+            appIcons = mapOf(inputMappedApp.key to expectedPackIcon),
+            autoFilledIcons = mapOf(
+                inputUncoveredApp.key to expectedAutoFilledIcon,
+                inputCustomApp.key to expectedCustomAppAutoFilledIcon
+            )
+        )
+        val repository: ILaunchableRepository = createRepository(
+            mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputMappedApp, inputUncoveredApp, inputCustomApp)),
+            preferencesRepository = createPreferencesRepositoryMock(
+                packCustomIcons = listOf(
+                    LaunchablePackCustomIconRecord(
+                        key = inputCustomApp.key,
+                        iconPack = TEST_ICON_PACK_PACKAGE,
+                        icon = PACK_CUSTOM_ICON.customIcon
+                    )
+                ),
+                settings = createSettings(iconPack = TEST_ICON_PACK_PACKAGE, autoFill = true)
+            ),
+            mockIconRepository = mockIconRepository
+        )
+
+        // Act
+        val actualState: LaunchableState = loadedState(repository)
+
+        // Assert
+        assertEquals(expectedPackIcon, actualState.app(key = inputMappedApp.key).icon)
+        assertEquals(expectedAutoFilledIcon, actualState.app(key = inputUncoveredApp.key).icon)
+        assertEquals(PACK_CUSTOM_ICON.resolvedIcon, actualState.app(key = inputCustomApp.key).icon)
+        coVerify(exactly = 1) {
+            mockIconRepository.getAutoFilledAppIcons(
+                currentPackPackageName = TEST_ICON_PACK_PACKAGE,
+                apps = listOf(inputUncoveredApp, inputCustomApp)
+            )
+        }
+    }
+
+    @Test
+    fun `applies Auto-fill live when the setting toggles`() = databaseTest {
+        // Arrange
+        val inputApp: App = createApp(name = "Uncovered", packageName = "com.example.uncovered")
+        val expectedAutoFilledIcon: Icon = Icon.PackDrawableIcon(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableName = "mail")
+        val inputSettings: MutableStateFlow<Settings> =
+            MutableStateFlow(createSettings(iconPack = TEST_ICON_PACK_PACKAGE, autoFill = false))
+        val mockIconRepository: IIconRepository = createIconRepositoryMock(
+            inputIcon = inputApp.defaultIcon,
+            appIcons = emptyMap(),
+            autoFilledIcons = mapOf(inputApp.key to expectedAutoFilledIcon)
+        )
+        val repository: ILaunchableRepository = createRepository(
+            mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp)),
+            preferencesRepository = createPreferencesRepositoryMock(settingsFlow = inputSettings),
+            mockIconRepository = mockIconRepository
+        )
+        val collection: Job = backgroundScope.launch { repository.launchableState.collect() }
+        try {
+            finishPendingWork()
+
+            // Act & Assert
+            assertEquals(inputApp.defaultIcon, repository.launchableState.first().app(key = inputApp.key).icon)
+
+            inputSettings.value = createSettings(iconPack = TEST_ICON_PACK_PACKAGE, autoFill = true)
+            finishPendingWork()
+
+            assertEquals(expectedAutoFilledIcon, repository.launchableState.first().app(key = inputApp.key).icon)
+        } finally {
+            collection.cancel()
+        }
+    }
+
+    @Test
+    fun `does nothing with Auto-fill on and the System pack`() = databaseTest {
+        // Arrange
+        val inputApp: App = createApp(name = "Uncovered", packageName = "com.example.uncovered")
+        val mockIconRepository: IIconRepository = createIconRepositoryMock(
+            inputIcon = inputApp.defaultIcon,
+            appIcons = emptyMap(),
+            autoFilledIcons = mapOf(
+                inputApp.key to Icon.PackDrawableIcon(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableName = "mail")
+            )
+        )
+        val repository: ILaunchableRepository = createRepository(
+            mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp)),
+            preferencesRepository = createPreferencesRepositoryMock(
+                settings = createSettings(iconPack = null, autoFill = true)
+            ),
+            mockIconRepository = mockIconRepository
+        )
+
+        // Act
+        val actualState: LaunchableState = loadedState(repository)
+
+        // Assert
+        assertEquals(inputApp.defaultIcon, actualState.app(key = inputApp.key).icon)
+        coVerify(exactly = 0) { mockIconRepository.getAppIcons(any(), any()) }
+        coVerify(exactly = 0) { mockIconRepository.getAutoFilledAppIcons(any(), any()) }
+    }
+
+    @Test
+    fun `does not apply Auto-fill while the Icon style is Dots`() = databaseTest {
+        // Arrange
+        val inputApp: App = createApp(name = "Uncovered", packageName = "com.example.uncovered")
+        val mockIconRepository: IIconRepository = createIconRepositoryMock(
+            inputIcon = inputApp.defaultIcon,
+            appIcons = emptyMap(),
+            autoFilledIcons = mapOf(
+                inputApp.key to Icon.PackDrawableIcon(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableName = "mail")
+            )
+        )
+        val repository: ILaunchableRepository = createRepository(
+            mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputApp)),
+            preferencesRepository = createPreferencesRepositoryMock(
+                settings = createSettings(
+                    iconPack = TEST_ICON_PACK_PACKAGE,
+                    iconStyle = IconStyle.DOTS,
+                    autoFill = true
+                )
+            ),
+            mockIconRepository = mockIconRepository
+        )
+
+        // Act
+        val actualState: LaunchableState = loadedState(repository)
+
+        // Assert
+        assertEquals(
+            Icon.DotIcon.DominantDotIcon(icon = inputApp.defaultIcon),
+            actualState.app(key = inputApp.key).icon
+        )
+        coVerify(exactly = 0) { mockIconRepository.getAutoFilledAppIcons(any(), any()) }
+    }
+
+    @Test
     fun `resolves a Custom icon ahead of the global icon pack`() = databaseTest {
         val fixture: CustomIconFixture = createCustomIconFixture()
 

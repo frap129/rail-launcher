@@ -60,8 +60,12 @@ _Avoid_: Dot icons, minimal icons
 The Appearance setting, stored in Room next to the Icon style and shown while the Icon style is Dots, that chooses a dot's colour: the icon's dominant colour, the default, or the Accent colour, which follows the Accent colour setting live, Material You included as the wallpaper scheme Rail's Theme mode selects.
 _Avoid_: Dot tint, dot color mode
 
+**Auto-fill**:
+The Appearance setting, stored in Room next to the Icon pack and off by default, that fills an App the current Icon pack does not cover with the best on-device Suggested icon an installed Icon pack maps to the App's component or package, instead of its system icon; an icon a pack only offers under a similar name never fills, as name matches stay in the Icon picker, and a package-level match in the current Icon pack (another activity of the App) fills before a match in another pack. A Custom icon always wins over an auto-filled icon, a covered App keeps its Icon pack icon, and with the System pack Auto-fill does nothing and its switch is hidden. Auto-fill applies only while the Icon style is Icons, so under Dots it never colours a dot and its switch is hidden then. It applies live because the auto-filled icon takes the suggested pack drawable's place in the icon cache key.
+_Avoid_: Auto-fill icons (when meaning the setting), gap filling
+
 **Icons section**:
-The section of the Appearance screen holding the Icon pack, Icon style and Dot colour rows, the Icon shape row and Reshape old icons switch while the Icon style is Icons, and the Reset custom icons action.
+The section of the Appearance screen holding the Icon pack, Icon style and Dot colour rows, the Icon shape row, Reshape old icons switch and Auto-fill switch while the Icon style is Icons, and the Reset custom icons action.
 _Avoid_: Icons settings, Icon settings
 
 **Home icon cache**:
@@ -381,7 +385,7 @@ The wallpaper-derived colour scheme Rail uses while the Accent colour is Materia
 _Avoid_: Dynamic colour, Monet
 
 **Reset appearance**:
-The Appearance settings action that restores the Theme mode, Accent colour, Text colour, Text size, Font, Two-font mode, Decorative font, Icon size, Hide status bar and Dim wallpaper to their defaults, while keeping the Icon pack, Icon shape, Reshape old icons, Icon style, Dot colour, Custom icons, names, Imported fonts and every other setting on the Appearance screen.
+The Appearance settings action that restores the Theme mode, Accent colour, Text colour, Text size, Font, Two-font mode, Decorative font, Icon size, Hide status bar and Dim wallpaper to their defaults, while keeping the Icon pack, Icon shape, Reshape old icons, Icon style, Dot colour, Auto-fill, Custom icons, names, Imported fonts and every other setting on the Appearance screen.
 _Avoid_: Reset theme, restore look
 
 **Rotate Home**:

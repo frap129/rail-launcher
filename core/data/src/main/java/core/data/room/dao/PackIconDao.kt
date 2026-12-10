@@ -19,6 +19,14 @@ interface PackIconDao {
     )
     suspend fun getAllFromPack(componentNames: List<ComponentName>, packPackageName: String): List<Icon.PackIcon>
 
+    /** The icons [packPackageNames] map to a component of one of [componentPackageNames], filtered in SQL. */
+    @Query(
+        "SELECT * FROM icons WHERE " + Icon.PackIcon.COLUMN_PACK_PACKAGE_NAME + " IN (:packPackageNames) AND " +
+            "substr(" + Icon.PackIcon.COLUMN_COMPONENT_NAME + ", 1, instr(" + Icon.PackIcon.COLUMN_COMPONENT_NAME + ", '/') - 1) " +
+            "IN (:componentPackageNames)"
+    )
+    suspend fun getAllForPackages(packPackageNames: List<String>, componentPackageNames: List<String>): List<Icon.PackIcon>
+
     @Query(
         "SELECT * FROM icons WHERE " + Icon.PackIcon.COLUMN_PACK_PACKAGE_NAME + " = :packPackageName AND " +
             Icon.PackIcon.COLUMN_COMPONENT_NAME + " = :componentName"
