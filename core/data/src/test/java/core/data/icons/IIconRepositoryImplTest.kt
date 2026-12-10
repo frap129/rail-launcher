@@ -20,6 +20,7 @@ import core.data.prefs.toLaunchableIcons
 import core.data.profiles.ProfileChange
 import core.data.profiles.ProfileInfo
 import core.data.profiles.ProfileKind
+import core.data.room.dao.PackIconDao
 import core.data.shortcuts.ShortcutLaunchable
 import core.data.testing.InMemoryDatabaseTest
 import core.data.testing.PERSONAL_USER_ID
@@ -27,6 +28,7 @@ import core.data.testing.PRIVATE_USER_ID
 import core.data.testing.ProfileSourceState
 import core.data.testing.SECOND_ICON_PACK_PACKAGE
 import core.data.testing.TEST_GALLERY_ICON_FILE_NAME
+import core.data.testing.TimberLogRecorder
 import core.data.testing.WORK_USER_ID
 import core.data.testing.addIconPackActivity
 import core.data.testing.createApp
@@ -36,8 +38,11 @@ import core.data.testing.createProfileSourceMock
 import core.data.testing.createUserHandle
 import core.data.testing.removeIconPackActivity
 import core.util.DrawableCategory
+import io.mockk.clearMocks
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.spyk
 import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -363,6 +368,188 @@ class IIconRepositoryImplTest : InMemoryDatabaseTest() {
             cancelAndIgnoreRemainingEvents()
         }
     }
+
+    @Test
+    fun `auto-fills uncovered Apps from other Icon packs in one pack read and leaves Apps without a mapped suggestion without one`() =
+        databaseTest {
+            // Arrange
+            val inputExampleToolResId: Int = 49
+            val inputMappedApp: App =
+                createApp(name = "Example", packageName = APP_PACKAGE_NAME, profileInfo = createProfileInfo(userId = PERSONAL_USER_ID))
+            val inputNameMatchedApp: App =
+                createApp(name = "Example", packageName = "com.example.other", profileInfo = createProfileInfo(userId = PERSONAL_USER_ID))
+            val inputUnmatchedApp: App =
+                createApp(name = "Zebra", packageName = "com.example.zebra", profileInfo = createProfileInfo(userId = PERSONAL_USER_ID))
+            val mockPackIconDao: PackIconDao = spyk(database.getPackIconDao())
+            val repository: IIconRepositoryImpl = createAutoFillRepository(
+                inputIconPackLabels = mapOf(
+                    ICON_PACK_PACKAGE_NAME to ICON_PACK_LABEL,
+                    SECOND_ICON_PACK_PACKAGE to OTHER_ICON_PACK_LABEL
+                ),
+                inputDrawableNamesByPack = mapOf(
+                    ICON_PACK_PACKAGE_NAME to mapOf(PACK_ICON_RES_ID to "calendar"),
+                    SECOND_ICON_PACK_PACKAGE to mapOf(
+                        OTHER_PACK_ICON_RES_ID to "mail",
+                        inputExampleToolResId to "example_tool"
+                    )
+                ),
+                inputPackIcons = listOf(
+                    PACK_ICON,
+                    Icon.PackIcon(
+                        componentName = inputComponentName,
+                        packPackageName = SECOND_ICON_PACK_PACKAGE,
+                        resId = OTHER_PACK_ICON_RES_ID
+                    ),
+                    Icon.PackIcon(
+                        componentName = ComponentName("com.example.third", "com.example.third.MainActivity"),
+                        packPackageName = SECOND_ICON_PACK_PACKAGE,
+                        resId = inputExampleToolResId
+                    )
+                ),
+                packIconDao = mockPackIconDao
+            )
+            clearMocks(mockPackIconDao, mockIconPackSource, answers = false)
+
+            // Act
+            val actualIcons: Map<String, Icon> = repository.getAutoFilledAppIcons(
+                currentPackPackageName = ICON_PACK_PACKAGE_NAME,
+                apps = listOf(inputMappedApp, inputNameMatchedApp, inputUnmatchedApp)
+            )
+
+            // Assert: the current pack's exact icon and a name-only match never fill, one query reads only the packs' entries
+            // for the Apps' packages, and each pack's drawable names are read in one batch of those entries.
+            assertEquals(
+                Icon.PackDrawableIcon(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableName = "mail"),
+                actualIcons[inputMappedApp.key]
+            )
+            assertEquals(setOf(inputMappedApp.key), actualIcons.keys)
+            coVerify(exactly = 0) { mockPackIconDao.getAll() }
+            coVerify(exactly = 1) { mockPackIconDao.getAllForPackages(any(), any()) }
+            verify(exactly = 1) {
+                mockIconPackSource.resolveDrawableNames(ICON_PACK_PACKAGE_NAME, listOf(PACK_ICON_RES_ID))
+            }
+            verify(exactly = 1) {
+                mockIconPackSource.resolveDrawableNames(SECOND_ICON_PACK_PACKAGE, listOf(OTHER_PACK_ICON_RES_ID))
+            }
+        }
+
+    @Test
+    fun `badges an auto-filled icon and leaves it unshaped for Launchable resolution`() = databaseTest {
+        // Arrange
+        setIconShape(shape = IconShape.CIRCLE)
+        val inputWorkProfile: ProfileInfo = createProfileInfo(userId = WORK_USER_ID, kind = ProfileKind.Work)
+        val inputApp: App = createApp(name = "Example", packageName = APP_PACKAGE_NAME, profileInfo = inputWorkProfile)
+        val repository: IIconRepositoryImpl = createAutoFillRepository(
+            inputIconPackLabels = mapOf(SECOND_ICON_PACK_PACKAGE to OTHER_ICON_PACK_LABEL),
+            inputDrawableNamesByPack = mapOf(SECOND_ICON_PACK_PACKAGE to mapOf(OTHER_PACK_ICON_RES_ID to "mail")),
+            inputPackIcons = listOf(
+                Icon.PackIcon(
+                    componentName = inputComponentName,
+                    packPackageName = SECOND_ICON_PACK_PACKAGE,
+                    resId = OTHER_PACK_ICON_RES_ID
+                )
+            ),
+            inputState = ProfileSourceState(profiles = listOf(inputWorkProfile))
+        )
+
+        // Act
+        val actualIcons: Map<String, Icon> = repository.getAutoFilledAppIcons(
+            currentPackPackageName = ICON_PACK_PACKAGE_NAME,
+            apps = listOf(inputApp)
+        )
+
+        // Assert
+        assertEquals(
+            Icon.ProfileIcon(
+                icon = Icon.PackDrawableIcon(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableName = "mail"),
+                profile = inputWorkUser
+            ),
+            actualIcons[inputApp.key]
+        )
+    }
+
+    @Test
+    fun `fills from the active pack's package match before another pack's exact match`() = databaseTest {
+        // Arrange
+        val inputApp: App =
+            createApp(name = "Example", packageName = APP_PACKAGE_NAME, profileInfo = createProfileInfo(userId = PERSONAL_USER_ID))
+        val repository: IIconRepositoryImpl = createAutoFillRepository(
+            inputIconPackLabels = mapOf(
+                ICON_PACK_PACKAGE_NAME to ICON_PACK_LABEL,
+                SECOND_ICON_PACK_PACKAGE to OTHER_ICON_PACK_LABEL
+            ),
+            inputDrawableNamesByPack = mapOf(
+                ICON_PACK_PACKAGE_NAME to mapOf(PACK_ICON_RES_ID to "calendar"),
+                SECOND_ICON_PACK_PACKAGE to mapOf(OTHER_PACK_ICON_RES_ID to "mail")
+            ),
+            inputPackIcons = listOf(
+                Icon.PackIcon(
+                    componentName = ComponentName(APP_PACKAGE_NAME, "$APP_PACKAGE_NAME.AltActivity"),
+                    packPackageName = ICON_PACK_PACKAGE_NAME,
+                    resId = PACK_ICON_RES_ID
+                ),
+                Icon.PackIcon(
+                    componentName = inputComponentName,
+                    packPackageName = SECOND_ICON_PACK_PACKAGE,
+                    resId = OTHER_PACK_ICON_RES_ID
+                )
+            )
+        )
+
+        // Act
+        val actualIcons: Map<String, Icon> = repository.getAutoFilledAppIcons(
+            currentPackPackageName = ICON_PACK_PACKAGE_NAME,
+            apps = listOf(inputApp)
+        )
+
+        // Assert
+        assertEquals(
+            Icon.PackDrawableIcon(packPackageName = ICON_PACK_PACKAGE_NAME, drawableName = "calendar"),
+            actualIcons[inputApp.key]
+        )
+    }
+
+    @Test
+    fun `does not warn on every pass about a drawable that no longer resolves but warns again after it resolves and breaks`() =
+        databaseTest {
+            // Arrange
+            val inputApp: App =
+                createApp(name = "Example", packageName = APP_PACKAGE_NAME, profileInfo = createProfileInfo(userId = PERSONAL_USER_ID))
+            val repository: IIconRepositoryImpl = createAutoFillRepository(
+                inputIconPackLabels = mapOf(SECOND_ICON_PACK_PACKAGE to OTHER_ICON_PACK_LABEL),
+                inputDrawableNamesByPack = mapOf(SECOND_ICON_PACK_PACKAGE to emptyMap()),
+                inputPackIcons = listOf(
+                    Icon.PackIcon(
+                        componentName = inputComponentName,
+                        packPackageName = SECOND_ICON_PACK_PACKAGE,
+                        resId = OTHER_PACK_ICON_RES_ID
+                    )
+                )
+            )
+            val mockLogRecorder: TimberLogRecorder = TimberLogRecorder()
+            var actualIconsAfterRecovery: Map<String, Icon> = emptyMap()
+
+            // Act
+            mockLogRecorder.recordSuspending {
+                repository.getAutoFilledAppIcons(currentPackPackageName = ICON_PACK_PACKAGE_NAME, apps = listOf(inputApp))
+                repository.getAutoFilledAppIcons(currentPackPackageName = ICON_PACK_PACKAGE_NAME, apps = listOf(inputApp))
+                stubDrawableNames(
+                    packPackageName = SECOND_ICON_PACK_PACKAGE,
+                    drawableNamesByResId = mapOf(OTHER_PACK_ICON_RES_ID to "mail")
+                )
+                actualIconsAfterRecovery =
+                    repository.getAutoFilledAppIcons(currentPackPackageName = ICON_PACK_PACKAGE_NAME, apps = listOf(inputApp))
+                stubDrawableNames(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableNamesByResId = emptyMap())
+                repository.getAutoFilledAppIcons(currentPackPackageName = ICON_PACK_PACKAGE_NAME, apps = listOf(inputApp))
+            }
+
+            // Assert: the stale entry warns once per breakage, and the recovered pass fills from it without warning.
+            assertEquals(
+                Icon.PackDrawableIcon(packPackageName = SECOND_ICON_PACK_PACKAGE, drawableName = "mail"),
+                actualIconsAfterRecovery[inputApp.key]
+            )
+            assertEquals(2, mockLogRecorder.countLogged(text = "no longer provides"))
+        }
 
     @Test
     fun `matches each word of a multi-word Folder label`() = databaseTest {
@@ -935,6 +1122,33 @@ class IIconRepositoryImplTest : InMemoryDatabaseTest() {
 
     private fun TestScope.createRepository(state: ProfileSourceState): IIconRepositoryImpl =
         createIconRepository(iconPackSource = mockIconPackSource, profileSource = createProfileSourceMock(state = state))
+
+    /**
+     * Arranges an Auto-fill pass: registers each pack in [inputIconPackLabels], stubs each pack's drawable names from
+     * [inputDrawableNamesByPack], starts the repository, then inserts [inputPackIcons] into the pack-icon table.
+     */
+    private suspend fun TestScope.createAutoFillRepository(
+        inputIconPackLabels: Map<String, String>,
+        inputDrawableNamesByPack: Map<String, Map<Int, String>>,
+        inputPackIcons: List<Icon.PackIcon>,
+        inputState: ProfileSourceState = ProfileSourceState(),
+        packIconDao: PackIconDao = database.getPackIconDao()
+    ): IIconRepositoryImpl {
+        inputIconPackLabels.forEach { (packPackageName, packLabel) ->
+            addIconPackActivity(packageName = packPackageName, label = packLabel)
+        }
+        inputDrawableNamesByPack.forEach { (packPackageName, drawableNamesByResId) ->
+            stubDrawableNames(packPackageName = packPackageName, drawableNamesByResId = drawableNamesByResId)
+        }
+        val repository: IIconRepositoryImpl = createIconRepository(
+            iconPackSource = mockIconPackSource,
+            profileSource = createProfileSourceMock(state = inputState),
+            packIconDao = packIconDao
+        )
+        finishPendingWork()
+        inputPackIcons.forEach { packIcon -> database.getPackIconDao().insert(packIcon) }
+        return repository
+    }
 
     private fun stubDrawableNames(packPackageName: String, drawableNamesByResId: Map<Int, String>) {
         every { mockIconPackSource.resolveDrawableNames(packPackageName, any()) } answers {

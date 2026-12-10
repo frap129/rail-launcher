@@ -218,6 +218,7 @@ class SettingsAppearanceActions(
     val onReshapeOldIconsChange: (Boolean) -> Unit,
     val onIconStyleSelected: (IconStyle) -> Unit,
     val onDotColorSelected: (DotColor) -> Unit,
+    val onAutoFillChange: (Boolean) -> Unit,
     val onThemeModeSelected: (ThemeMode) -> Unit,
     val onTextColorSelected: (TextColor) -> Unit,
     val onTextSizeChange: (TextSize) -> Unit,
@@ -252,6 +253,7 @@ fun SettingsAppearanceScreen(
     reshapeOldIcons: Boolean,
     iconStyle: IconStyle,
     dotColor: DotColor,
+    autoFill: Boolean,
     appearance: AppearanceUiState?,
     railSide: RailSide,
     scrubEdges: ScrubEdges,
@@ -331,6 +333,16 @@ fun SettingsAppearanceScreen(
                     supportingText = stringResource(R.string.reshape_old_icons_summary),
                     onCheckedChange = actions.onReshapeOldIconsChange
                 )
+            }
+            if (selectedIconPack is IconPack.CustomIconPack) {
+                item {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.auto_fill),
+                        checked = autoFill,
+                        supportingText = stringResource(R.string.auto_fill_summary),
+                        onCheckedChange = actions.onAutoFillChange
+                    )
+                }
             }
         }
         item {

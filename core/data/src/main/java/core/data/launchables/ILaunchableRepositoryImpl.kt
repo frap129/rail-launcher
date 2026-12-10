@@ -14,6 +14,7 @@ import core.data.folders.resolveFolders
 import core.data.icons.IIconRepository
 import core.data.icons.model.Icon
 import core.data.icons.model.IconAppearance
+import core.data.icons.model.IconStyle
 import core.data.icons.model.shapedFor
 import core.data.launchables.model.Launchable
 import core.data.launchables.model.LaunchableAppearance
@@ -249,12 +250,26 @@ class ILaunchableRepositoryImpl(
         val packIcons: Map<String, Icon> = settings.iconPack
             ?.let { packPackageName -> iconRepository.getAppIcons(packPackageName = packPackageName, apps = apps) }
             .orEmpty()
+        // Auto-fill reads the packs' icons in one pass for the Apps the selected pack leaves out, under Icons only,
+        // so it never colours a dot while Dots hides its switch.
+        val autoFilledIcons: Map<String, Icon> = settings.iconPack
+            ?.takeIf { settings.autoFill && settings.iconStyle == IconStyle.ICONS }
+            ?.let { packPackageName ->
+                val uncoveredApps: List<App> = apps.filter { app -> app.key !in packIcons }
+                if (uncoveredApps.isEmpty()) {
+                    emptyMap()
+                } else {
+                    iconRepository.getAutoFilledAppIcons(currentPackPackageName = packPackageName, apps = uncoveredApps)
+                }
+            }
+            .orEmpty()
         val listedLaunchables: List<Launchable> = apps
             .map { app ->
                 app.resolve(
                     names = names,
                     icons = icons,
                     packIcons = packIcons,
+                    autoFilledIcons = autoFilledIcons,
                     iconAppearance = iconAppearance
                 )
             } +
@@ -335,11 +350,12 @@ class ILaunchableRepositoryImpl(
         names: LaunchableNames,
         icons: LaunchableIcons,
         packIcons: Map<String, Icon>,
-        iconAppearance: IconAppearance
+        iconAppearance: IconAppearance,
+        autoFilledIcons: Map<String, Icon> = emptyMap()
     ): Launchable {
         val name: String = resolveName(names)
         val icon: Icon = if (this is App) {
-            resolveIcon(icons = icons, packIcons = packIcons, iconAppearance = iconAppearance)
+            resolveIcon(icons = icons, packIcons = packIcons, autoFilledIcons = autoFilledIcons, iconAppearance = iconAppearance)
         } else {
             defaultIcon
         }
@@ -350,9 +366,14 @@ class ILaunchableRepositoryImpl(
         }
     }
 
-    private fun App.resolveIcon(icons: LaunchableIcons, packIcons: Map<String, Icon>, iconAppearance: IconAppearance): Icon {
+    private fun App.resolveIcon(
+        icons: LaunchableIcons,
+        packIcons: Map<String, Icon>,
+        autoFilledIcons: Map<String, Icon>,
+        iconAppearance: IconAppearance
+    ): Icon {
         val customIcon: Icon? = icons.resolveCustomIcon(key = key, profile = profileInfo)
-        return (customIcon ?: packIcons[key] ?: defaultIcon).shapedFor(iconAppearance = iconAppearance)
+        return (customIcon ?: packIcons[key] ?: autoFilledIcons[key] ?: defaultIcon).shapedFor(iconAppearance = iconAppearance)
     }
 
     private fun ShortcutLaunchable.resolve(

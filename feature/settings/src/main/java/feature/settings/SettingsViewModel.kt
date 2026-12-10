@@ -94,6 +94,7 @@ data class SettingsUiState(
     val reshapeOldIcons: Boolean,
     val iconStyle: IconStyle,
     val dotColor: DotColor,
+    val autoFill: Boolean,
     val appearance: AppearanceUiState?,
     val hidePrivateSpaceWhenLocked: Boolean,
     val isPrivateSpaceAvailable: Boolean,
@@ -151,6 +152,7 @@ private fun Settings.toSettingsUiState(
     reshapeOldIcons = reshapeOldIcons,
     iconStyle = iconStyle,
     dotColor = dotColor,
+    autoFill = autoFill,
     appearance = appearanceInputs.toAppearanceUiState(),
     hidePrivateSpaceWhenLocked = hidePrivateSpaceWhenLocked,
     isPrivateSpaceAvailable = isPrivateSpaceAvailable,
@@ -341,6 +343,9 @@ class SettingsViewModel(
 
     /** Persists how a dot draws its colour: the icon's dominant colour, or the Accent colour. */
     fun setDotColor(dotColor: DotColor) = prefsRepo.setDotColor(dotColor = dotColor)
+
+    /** Persists whether Apps the Icon pack does not cover fill from the other installed Icon packs. */
+    fun setAutoFill(enabled: Boolean) = prefsRepo.setAutoFill(enabled = enabled)
 
     /** Persists the Theme mode that chooses Rail's light or dark colour scheme. */
     fun setThemeMode(themeMode: ThemeMode) {

@@ -29,7 +29,7 @@ import core.data.widgets.MediaPlayerPlacement
 import core.data.widgets.WidgetAreaHeightLimit
 import core.data.widgets.WidgetKind
 import core.data.widgets.WidgetSpacing
-import java.util.concurrent.ConcurrentHashMap
+import core.util.WarnOnce
 import timber.log.Timber
 
 private const val TAP_TARGET_NONE: String = "none"
@@ -37,13 +37,13 @@ private const val TAP_TARGET_OPEN_AGENDA: String = "agenda"
 private const val TAP_TARGET_LAUNCHABLE_PREFIX: String = "launchable:"
 
 class Converters {
-    /** The unknown stored enum names already logged, so a query Room re-runs on every write logs each one once. */
-    private val loggedUnknownEnumNames: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    /** Logs each unknown stored enum name once, so a query Room re-runs on every write does not log it on every read. */
+    private val unknownEnumNameWarnings: WarnOnce<String> = WarnOnce()
 
     /** The [Enum] entry named [name], or [default] when a stored name no longer matches an entry. */
     private inline fun <reified T : Enum<T>> parseStoredEnum(name: String, default: T): T =
         enumValues<T>().firstOrNull { entry -> entry.name == name } ?: run {
-            if (loggedUnknownEnumNames.add("${T::class.java.name}.$name")) {
+            unknownEnumNameWarnings.warnOnce(key = "${T::class.java.name}.$name") {
                 Timber.w("Unknown %s name %s; using %s", T::class.java.simpleName, name, default.name)
             }
             default

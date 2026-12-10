@@ -196,6 +196,12 @@ class IPreferencesRepositoryImpl(
         }
     }
 
+    override fun setAutoFill(enabled: Boolean) {
+        scope.launch(dispatcher) {
+            settingsDao.update { settings -> settings.copy(autoFill = enabled) }
+        }
+    }
+
     override fun setHidePrivateSpaceWhenLocked(hide: Boolean) {
         scope.launch(dispatcher) {
             settingsDao.update { settings -> settings.copy(hidePrivateSpaceWhenLocked = hide) }

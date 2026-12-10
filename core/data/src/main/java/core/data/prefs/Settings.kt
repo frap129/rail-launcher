@@ -20,6 +20,8 @@ data class Settings(
     val iconStyle: IconStyle = IconStyle.DEFAULT,
     @ColumnInfo(name = Settings.COLUMN_DOT_COLOR, defaultValue = DotColor.DEFAULT_NAME)
     val dotColor: DotColor = DotColor.DEFAULT,
+    @ColumnInfo(name = Settings.COLUMN_AUTO_FILL, defaultValue = BooleanColumnDefault.FALSE)
+    val autoFill: Boolean = false,
     @ColumnInfo(name = Settings.COLUMN_HIDE_PRIVATE_SPACE_WHEN_LOCKED, defaultValue = BooleanColumnDefault.FALSE)
     val hidePrivateSpaceWhenLocked: Boolean = false,
     @ColumnInfo(name = Settings.COLUMN_SCRUB_EDGES, defaultValue = "BOTH")
@@ -87,6 +89,7 @@ data class Settings(
         const val COLUMN_RESHAPE_OLD_ICONS: String = "reshape_old_icons"
         const val COLUMN_ICON_STYLE: String = "icon_style"
         const val COLUMN_DOT_COLOR: String = "dot_color"
+        const val COLUMN_AUTO_FILL: String = "auto_fill"
         const val COLUMN_HIDE_PRIVATE_SPACE_WHEN_LOCKED: String = "hide_private_space_when_locked"
         const val COLUMN_SCRUB_EDGES: String = "scrub_edges"
         const val COLUMN_RAIL_SIDE: String = "rail_side"

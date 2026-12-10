@@ -501,6 +501,28 @@ class IconKeyerTest {
         assertEquals(firstKey, actualSecondKeyWithFirstIdentity)
     }
 
+    @Test
+    fun `an auto-filled icon and the system icon it fills produce different cache keys`() {
+        // Arrange
+        val inputOptions: Options =
+            Options(context = RuntimeEnvironment.getApplication(), size = Size(TEST_ICON_SIZE_PX, TEST_ICON_SIZE_PX))
+        val inputSystemIcon: Icon = Icon.ActivityIcon(componentName, TEST_APP_UPDATE_TIME)
+        val inputAutoFilledIcon: Icon = Icon.PackDrawableIcon(SECOND_ICON_PACK_PACKAGE, "mail")
+
+        // Act & Assert
+        assertNotEquals(keyer.key(inputSystemIcon, inputOptions), keyer.key(inputAutoFilledIcon, inputOptions))
+        assertNotEquals(
+            keyer.key(
+                Icon.ProfileIcon(icon = Icon.ShapedIcon(icon = inputSystemIcon, shape = IconShape.CIRCLE), profile = profile),
+                inputOptions
+            ),
+            keyer.key(
+                Icon.ProfileIcon(icon = Icon.ShapedIcon(icon = inputAutoFilledIcon, shape = IconShape.CIRCLE), profile = profile),
+                inputOptions
+            )
+        )
+    }
+
     private fun assertEqualKeys(icon: Icon, sameIcon: Icon) {
         assertEquals(keyer.key(icon, options), keyer.key(sameIcon, options))
     }

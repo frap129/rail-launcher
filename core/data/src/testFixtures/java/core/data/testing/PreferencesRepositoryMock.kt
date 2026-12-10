@@ -27,13 +27,15 @@ fun createSettings(
     iconShape: IconShape = IconShape.SYSTEM_DEFAULT,
     reshapeOldIcons: Boolean = false,
     iconStyle: IconStyle = IconStyle.ICONS,
-    dotColor: DotColor = DotColor.DOMINANT
+    dotColor: DotColor = DotColor.DOMINANT,
+    autoFill: Boolean = false
 ): Settings = Settings(
     iconPack = iconPack,
     iconShape = iconShape,
     reshapeOldIcons = reshapeOldIcons,
     iconStyle = iconStyle,
-    dotColor = dotColor
+    dotColor = dotColor,
+    autoFill = autoFill
 )
 
 /**
@@ -65,6 +67,7 @@ fun createPreferencesRepositoryMock(
     every { mockPreferencesRepository.setReshapeOldIcons(any()) } just Runs
     every { mockPreferencesRepository.setIconStyle(any()) } just Runs
     every { mockPreferencesRepository.setDotColor(any()) } just Runs
+    every { mockPreferencesRepository.setAutoFill(any()) } just Runs
     every { mockPreferencesRepository.setHidePrivateSpaceWhenLocked(any()) } just Runs
     every { mockPreferencesRepository.setScrubEdges(any()) } just Runs
     every { mockPreferencesRepository.setRailSide(any()) } just Runs

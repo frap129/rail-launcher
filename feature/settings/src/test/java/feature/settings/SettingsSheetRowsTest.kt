@@ -53,6 +53,7 @@ import core.data.testing.TEST_IMPORTED_FONT_ID
 import core.data.testing.TEST_IMPORTED_FONT_NAME
 import core.data.testing.TEST_SDK
 import core.data.testing.TEST_SDK_36
+import core.data.testing.createCustomIconPack
 import core.ui.R as CoreUiR
 import core.ui.composables.RowTestContent
 import core.ui.composables.SHEET_TITLE_ICON_TEST_TAG
@@ -461,6 +462,36 @@ class SettingsSheetRowsTest {
                 )
             }
         )
+    }
+
+    @Test
+    fun `shows Auto-fill with its summary and reports turning it on`() {
+        assertSwitchRow(
+            title = getString(R.string.auto_fill),
+            summary = getString(R.string.auto_fill_summary),
+            checked = false,
+            setContent = { onAutoFillChange ->
+                setAppearanceContent(
+                    autoFill = false,
+                    selectedIconPack = createCustomIconPack(),
+                    onAutoFillChange = onAutoFillChange
+                )
+            }
+        )
+    }
+
+    @Test
+    fun `hides Auto-fill while the System pack is selected`() {
+        setAppearanceContent(selectedIconPack = IconPack.SystemIconPack)
+
+        composeRule.onNodeWithText(getString(R.string.auto_fill)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `hides Auto-fill while the Icon style is Dots`() {
+        setAppearanceContent(selectedIconPack = createCustomIconPack(), iconStyle = IconStyle.DOTS)
+
+        composeRule.onNodeWithText(getString(R.string.auto_fill)).assertDoesNotExist()
     }
 
     @Test
@@ -921,11 +952,14 @@ class SettingsSheetRowsTest {
         reshapeOldIcons: Boolean = true,
         iconStyle: IconStyle = IconStyle.ICONS,
         dotColor: DotColor = DotColor.DOMINANT,
+        autoFill: Boolean = false,
+        selectedIconPack: IconPack = IconPack.SystemIconPack,
         onThemeModeSelected: (ThemeMode) -> Unit = {},
         onIconShapeSelected: (IconShape) -> Unit = {},
         onReshapeOldIconsChange: (Boolean) -> Unit = {},
         onIconStyleSelected: (IconStyle) -> Unit = {},
         onDotColorSelected: (DotColor) -> Unit = {},
+        onAutoFillChange: (Boolean) -> Unit = {},
         onTextColorSelected: (TextColor) -> Unit = {},
         onTextSizeChange: (TextSize) -> Unit = {},
         onIconSizeSelected: (IconSize) -> Unit = {},
@@ -951,11 +985,12 @@ class SettingsSheetRowsTest {
             CompositionLocalProvider(LocalResolvedAppearance provides createResolvedAppearance()) {
                 SettingsAppearanceScreen(
                     iconPacks = setOf(IconPack.SystemIconPack),
-                    selectedIconPack = IconPack.SystemIconPack,
+                    selectedIconPack = selectedIconPack,
                     iconShape = iconShape,
                     reshapeOldIcons = reshapeOldIcons,
                     iconStyle = iconStyle,
                     dotColor = dotColor,
+                    autoFill = autoFill,
                     appearance = AppearanceUiState(
                         settings = AppearanceSettings(
                             themeMode = themeMode,
@@ -988,6 +1023,7 @@ class SettingsSheetRowsTest {
                         onReshapeOldIconsChange = onReshapeOldIconsChange,
                         onIconStyleSelected = onIconStyleSelected,
                         onDotColorSelected = onDotColorSelected,
+                        onAutoFillChange = onAutoFillChange,
                         onThemeModeSelected = onThemeModeSelected,
                         onTextColorSelected = onTextColorSelected,
                         onTextSizeChange = onTextSizeChange,

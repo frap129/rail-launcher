@@ -114,6 +114,9 @@ private const val INPUT_OLD_SCHEMA_DATABASE_NAME: String = "restore-old-schema"
 
 /** v0.1.0-alpha.1, the oldest published release, shipped AppDatabase schema 24. */
 private const val INPUT_OLDEST_RELEASE_SCHEMA_VERSION: Int = 24
+
+/** The schema whose per-Icon-pack Custom icon table replaced the pack icon on the customization row. */
+private const val INPUT_PER_PACK_CUSTOM_ICON_SCHEMA_VERSION: Int = 52
 private const val INPUT_REQUESTED_FILE_NAME: String = "rail-backup-2026-12-04-164712" + BackupFileFormat.FILE_EXTENSION
 private const val INPUT_STORED_FILE_NAME: String = "rail-backup-2026-12-04-164712 (1)" + BackupFileFormat.FILE_EXTENSION
 private const val TEST_SNAPSHOT_FILE_NAME: String = "test-backup-snapshot.db"
@@ -1517,7 +1520,11 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
 
     /** Restores a Backup file made at [schemaVersion] from the shared old-schema fixture, then runs [assertRestored]. */
     private suspend fun TestScope.restoreOldSchemaBackup(schemaVersion: Int, assertRestored: suspend AppDatabase.() -> Unit) {
-        stubBackupFile(bytes = createBackupFileWithDatabase(schemaVersion = schemaVersion) { db -> db.seedOldSchemaFixture() })
+        stubBackupFile(
+            bytes = createBackupFileWithDatabase(schemaVersion = schemaVersion) { db ->
+                db.seedOldSchemaFixture(schemaVersion = schemaVersion)
+            }
+        )
         val inputLastKnownFile: File = seedLastKnownAppList()
         val liveDatabase: AppDatabase = openLiveDatabase()
         val actualRepository: IBackupRepositoryImpl = createRepository(
@@ -1599,7 +1606,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     /** Seeds every kind the old-schema Restore fixtures hold, in the columns schema 24 already has. */
-    private fun SupportSQLiteDatabase.seedOldSchemaFixture() {
+    private fun SupportSQLiteDatabase.seedOldSchemaFixture(schemaVersion: Int) {
         execSQL(
             "INSERT INTO ${Settings.TABLE_NAME} (id, icon_pack, search_suggestions) " +
                 "VALUES (0, '$INPUT_SETTING_ICON_PACK', ${BooleanColumnDefault.FALSE})"
@@ -1619,10 +1626,19 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
                 "VALUES ('$INPUT_FAVORITE_KEY', '$INPUT_HIDDEN_SHORTCUT_ID')"
         )
         execSQL("INSERT INTO popup_settings (id, notifications_enabled) VALUES (0, ${BooleanColumnDefault.TRUE})")
-        execSQL(
-            "INSERT INTO ${LaunchableCustomization.TABLE_NAME} (key, name, icon) " +
-                "VALUES ('$INPUT_FAVORITE_KEY', NULL, '${CustomIcon.PackDrawable.ENCODING_PREFIX}$INPUT_SETTING_ICON_PACK:$INPUT_PACK_CUSTOM_ICON_DRAWABLE_NAME')"
-        )
+        if (schemaVersion >= INPUT_PER_PACK_CUSTOM_ICON_SCHEMA_VERSION) {
+            execSQL(
+                "INSERT INTO ${LaunchablePackCustomIconRecord.TABLE_NAME} " +
+                    "(key, ${LaunchablePackCustomIconRecord.COLUMN_ICON_PACK}, icon) " +
+                    "VALUES ('$INPUT_FAVORITE_KEY', '$INPUT_SETTING_ICON_PACK', " +
+                    "'${CustomIcon.PackDrawable.ENCODING_PREFIX}$INPUT_SETTING_ICON_PACK:$INPUT_PACK_CUSTOM_ICON_DRAWABLE_NAME')"
+            )
+        } else {
+            execSQL(
+                "INSERT INTO ${LaunchableCustomization.TABLE_NAME} (key, name, icon) " +
+                    "VALUES ('$INPUT_FAVORITE_KEY', NULL, '${CustomIcon.PackDrawable.ENCODING_PREFIX}$INPUT_SETTING_ICON_PACK:$INPUT_PACK_CUSTOM_ICON_DRAWABLE_NAME')"
+            )
+        }
         execSQL(
             "INSERT INTO widget_places (id, position, height_dp) " +
                 "VALUES (${INPUT_WIDGET_PLACE.id}, ${INPUT_WIDGET_PLACE.position}, ${INPUT_WIDGET_PLACE.heightDp})"
