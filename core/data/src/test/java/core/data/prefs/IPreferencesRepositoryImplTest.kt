@@ -2,8 +2,10 @@ package core.data.prefs
 
 import core.data.icons.IIconImageStore
 import core.data.icons.model.CustomIcon
+import core.data.icons.model.DotColor
 import core.data.icons.model.Icon
 import core.data.icons.model.IconPack
+import core.data.icons.model.IconStyle
 import core.data.launchables.model.Launchable
 import core.data.launchables.model.RailLaunchable
 import core.data.room.TransactionEffects
@@ -823,6 +825,8 @@ class IPreferencesRepositoryImplTest : InMemoryDatabaseTest() {
             { repository.setHidden(item = inputLaunchable, hidden = true) },
             { repository.setHidden(item = inputLaunchable, hidden = false) },
             { repository.setIconPack(iconPack = createCustomIconPack()) },
+            { repository.setIconStyle(iconStyle = IconStyle.DOTS) },
+            { repository.setDotColor(dotColor = DotColor.ACCENT) },
             { repository.setHidePrivateSpaceWhenLocked(hide = true) },
             { repository.setScrubEdges(edges = ScrubEdges.START) },
             { repository.setRailSide(side = RailSide.START) },
@@ -859,6 +863,8 @@ class IPreferencesRepositoryImplTest : InMemoryDatabaseTest() {
             Settings(
                 iconPack = TEST_ICON_PACK_PACKAGE,
                 reshapeOldIcons = false,
+                iconStyle = IconStyle.DOTS,
+                dotColor = DotColor.ACCENT,
                 hidePrivateSpaceWhenLocked = true,
                 scrubEdges = ScrubEdges.START,
                 railSide = RailSide.START,

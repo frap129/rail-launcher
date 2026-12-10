@@ -14,11 +14,11 @@ import core.data.icons.model.IconPackCategory
 import core.data.icons.model.UNKNOWN_APP_UPDATE_TIME
 import core.data.icons.model.activityIconFor
 import core.data.icons.model.badgedFor
+import core.data.icons.model.pickerArtwork
 import core.data.icons.model.shapedFor
 import core.data.icons.model.sortedCustomIconPacks
 import core.data.launchables.model.Launchable
 import core.data.prefs.IPreferencesRepository
-import core.data.prefs.Settings
 import core.data.prefs.iconAppearance
 import core.data.profiles.IProfileSource
 import core.data.profiles.ProfileChange
@@ -37,11 +37,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
@@ -136,9 +138,6 @@ class IIconRepositoryImpl(
         }
     }
 
-    /** The stored settings, read for every resolution so a shape or reshaping change applies to the next icon. */
-    private suspend fun currentSettings(): Settings = preferencesRepository.settings.first()
-
     override suspend fun getIcon(packPackageName: String, componentName: ComponentName, profile: ProfileInfo): Icon {
         val packIcon: Icon.PackIcon? = iconDao.getIcon(componentName, packPackageName)
         // An App Widget host icon is not Home's icon, so its App update time is not read and it never enters the Home icon cache.
@@ -158,12 +157,8 @@ class IIconRepositoryImpl(
             packPackageName = packPackageName
         )
             .associateBy { icon -> icon.componentName }
-        val settings: Settings = currentSettings()
         return apps.mapNotNull { app ->
-            packIcons[app.componentName]?.let { packIcon ->
-                app.key to packIcon.shapedFor(iconAppearance = settings.iconAppearance)
-                    .badgedFor(profile = app.profileInfo)
-            }
+            packIcons[app.componentName]?.let { packIcon -> app.key to packIcon.badgedFor(profile = app.profileInfo) }
         }.toMap()
     }
 
@@ -179,19 +174,18 @@ class IIconRepositoryImpl(
         if (!isAvailable) {
             return@withContext null
         }
-        val settings: Settings = currentSettings()
-        val icon: Icon = customIcon.toIcon().shapedFor(iconAppearance = settings.iconAppearance)
+        val icon: Icon = customIcon.toIcon()
         if (profile == null) icon else icon.badgedFor(profile = profile)
     }
 
     override suspend fun getPackCategories(packPackageName: String): List<IconPackCategory> = withContext(dispatcher) {
-        val settings: Settings = currentSettings()
+        val iconAppearance: IconAppearance = preferencesRepository.iconAppearance.first().pickerArtwork
         iconPackSource.drawableCategories(packPackageName = packPackageName).map { category ->
             IconPackCategory(
                 name = category.name,
                 icons = category.drawableNames.map { drawableName ->
                     Icon.PackDrawableIcon(packPackageName = packPackageName, drawableName = drawableName)
-                        .shapedFor(iconAppearance = settings.iconAppearance)
+                        .shapedFor(iconAppearance = iconAppearance)
                 }
             )
         }
@@ -200,10 +194,8 @@ class IIconRepositoryImpl(
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun getSuggestedIcons(launchable: Launchable): Flow<List<Icon>> = combine(
         iconPacks,
-        preferencesRepository.settings.iconAppearance
-    ) { packs, iconAppearance ->
-        packs.sortedCustomIconPacks() to iconAppearance
-    }
+        preferencesRepository.iconAppearance.map { iconAppearance -> iconAppearance.pickerArtwork }.distinctUntilChanged()
+    ) { packs, iconAppearance -> packs.sortedCustomIconPacks() to iconAppearance }
         .flatMapLatest { (packs, iconAppearance) ->
             suggestIcons(launchable = launchable, packs = packs, iconAppearance = iconAppearance)
         }

@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import core.data.appearance.TextColor
+import core.data.configuration.isSystemDark
 import core.lifecycle.HomePressState
 import core.lifecycle.LauncherIntentHandler
 import core.lifecycle.LauncherKeyHandler
@@ -241,7 +242,7 @@ class MainActivity : TemplateActivity() {
         isSurfaceDark = isSurfaceDark,
         textColor = textColor,
         wallpaperColorHints = wallpaperColorHints,
-        isNightMode = resources.isNightMode(),
+        isNightMode = resources.configuration.isSystemDark,
         dimWallpaper = dimWallpaperState.dimWallpaper.value
     )
 
@@ -259,9 +260,6 @@ class MainActivity : TemplateActivity() {
         SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { resources ->
             !shouldUseDarkSystemBarIconsForCurrentDestination(resources)
         }
-
-    private fun Resources.isNightMode(): Boolean =
-        (configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         appWidgetResults.onActivityResult(requestCode = requestCode, resultCode = resultCode)

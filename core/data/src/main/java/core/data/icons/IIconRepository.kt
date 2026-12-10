@@ -22,11 +22,15 @@ interface IIconRepository {
     /**
      * The pack icons [packPackageName] provides for [apps], keyed by App key, in one read of the
      * pack's cached icons regardless of the number of Apps. An App the pack does not map is
-     * absent, so its default icon applies; every mapped icon is badged for the App's Profile.
+     * absent, so its default icon applies; every mapped icon is badged for the App's Profile and
+     * left unshaped, as Launchable resolution draws it in the Icon appearance.
      */
     suspend fun getAppIcons(packPackageName: String, apps: List<App>): Map<String, Icon>
 
-    /** The icon [customIcon] resolves to, badged for [profile] when it is not null, or null when it is gone. */
+    /**
+     * The unshaped icon [customIcon] resolves to, badged for [profile] when it is not null, or null
+     * when it is gone; resolution draws it in the Icon appearance.
+     */
     suspend fun getCustomIcon(customIcon: CustomIcon, profile: ProfileInfo? = null): Icon?
 
     /** The categories [packPackageName] lists, in pack order; a pack without headings has one untitled category. */

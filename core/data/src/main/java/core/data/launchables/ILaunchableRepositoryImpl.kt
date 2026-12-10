@@ -30,7 +30,6 @@ import core.data.prefs.AppListOrder
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.LaunchableCustomization
 import core.data.prefs.Settings
-import core.data.prefs.iconAppearance
 import core.data.prefs.toHiddenKeys
 import core.data.prefs.toLaunchableIcons
 import core.data.prefs.toLaunchableNames
@@ -136,14 +135,15 @@ class ILaunchableRepositoryImpl(
     private val unorderedLaunchableState: Flow<UnorderedLaunchableState> = combine(
         appState,
         preferencesRepository.launchableCustomizations,
-        preferencesRepository.settings,
+        preferencesRepository.settingsWithIconAppearance,
         profileSource.profiles,
         appListSources
-    ) { apps, customizations, settings, profiles, sources ->
+    ) { apps, customizations, settingsWithIconAppearance, profiles, sources ->
         resolve(
             appState = apps,
             customizations = customizations,
-            settings = settings,
+            settings = settingsWithIconAppearance.settings,
+            iconAppearance = settingsWithIconAppearance.iconAppearance,
             profiles = profiles,
             appListSources = sources
         )
@@ -220,6 +220,7 @@ class ILaunchableRepositoryImpl(
         appState: AppState,
         customizations: List<LaunchableCustomization>,
         settings: Settings,
+        iconAppearance: IconAppearance,
         profiles: List<ProfileInfo>,
         appListSources: AppListSources
     ): UnorderedLaunchableState {
@@ -241,7 +242,7 @@ class ILaunchableRepositoryImpl(
                     names = names,
                     icons = icons,
                     packIcons = packIcons,
-                    iconAppearance = settings.iconAppearance
+                    iconAppearance = iconAppearance
                 )
             } +
             appListSources.standaloneShortcuts.launchables.mapNotNull { shortcut ->
@@ -251,7 +252,7 @@ class ILaunchableRepositoryImpl(
                         icons = icons,
                         profileInfo = profile,
                         representedNames = packageRepresentativeNames,
-                        iconAppearance = settings.iconAppearance
+                        iconAppearance = iconAppearance
                     )
                 }
             }
@@ -266,7 +267,7 @@ class ILaunchableRepositoryImpl(
                     names = names,
                     icons = icons,
                     packIcons = packIcons,
-                    iconAppearance = settings.iconAppearance
+                    iconAppearance = iconAppearance
                 )
             }
         )
@@ -274,7 +275,7 @@ class ILaunchableRepositoryImpl(
             names = names,
             icons = icons,
             iconRepository = iconRepository,
-            iconAppearance = settings.iconAppearance
+            iconAppearance = iconAppearance
         )
         val appListLaunchables: List<Launchable> = resolvedLaunchables
             .filterNot { launchable -> launchable.key in appListSources.folderAppList.memberKeys } + folders

@@ -14,6 +14,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+private const val TEST_ACCENT_COLOR_ARGB: Int = 0xFF2196F3.toInt()
 private const val APPLICATION_PACKAGE: String = "com.example.app"
 private const val ACTIVITY_CLASS: String = "com.example.app.MainActivity"
 
@@ -180,6 +181,154 @@ class IconShapeTest {
             Icon.PackDrawableIcon(TEST_ICON_PACK_PACKAGE, TEST_CUSTOM_ICON_DRAWABLE_NAME),
             inputIcon.shapedFor(iconAppearance = IconAppearance.PLAIN)
         )
+    }
+
+    @Test
+    fun `the Dots style wraps every icon in a dominant colour dot`() {
+        // Arrange
+        val inputIcons: List<Icon> = listOf(
+            Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME),
+            Icon.ApplicationIcon(APPLICATION_PACKAGE),
+            Icon.PackDrawableIcon(TEST_ICON_PACK_PACKAGE, TEST_CUSTOM_ICON_DRAWABLE_NAME),
+            Icon.ImageIcon("gallery-icon.png"),
+            Icon.FolderIcon(shade = 1),
+            Icon.RailIcon(resId = 1)
+        )
+        val inputAppearance: IconAppearance = IconAppearance(
+            shape = IconShape.SQUARE,
+            reshapeOldIcons = true,
+            style = IconStyle.DOTS,
+            dotAppearance = DotAppearance.Dominant
+        )
+
+        // Act & Assert
+        inputIcons.forEach { inputIcon ->
+            assertEquals(
+                Icon.DotIcon.DominantDotIcon(icon = inputIcon),
+                inputIcon.shapedFor(iconAppearance = inputAppearance)
+            )
+        }
+    }
+
+    @Test
+    fun `the Dots style in the Accent colour wraps an icon in an accent colour dot`() {
+        // Arrange
+        val inputIcon: Icon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME)
+        val inputAppearance: IconAppearance = IconAppearance(
+            shape = IconShape.SYSTEM_DEFAULT,
+            reshapeOldIcons = false,
+            style = IconStyle.DOTS,
+            dotAppearance = DotAppearance.Accent(accentColorArgb = TEST_ACCENT_COLOR_ARGB)
+        )
+
+        // Act
+        val actualIcon: Icon = inputIcon.shapedFor(iconAppearance = inputAppearance)
+
+        // Assert
+        assertEquals(
+            Icon.DotIcon.AccentDotIcon(icon = inputIcon, accentColorArgb = TEST_ACCENT_COLOR_ARGB),
+            actualIcon
+        )
+    }
+
+    @Test
+    fun `picker artwork keeps the shape and reshaping of a dotted appearance but is never dotted`() {
+        // Arrange
+        val inputAppearance: IconAppearance = IconAppearance(
+            shape = IconShape.CIRCLE,
+            reshapeOldIcons = true,
+            style = IconStyle.DOTS,
+            dotAppearance = DotAppearance.Accent(accentColorArgb = TEST_ACCENT_COLOR_ARGB)
+        )
+        val inputOtherAppearance: IconAppearance = IconAppearance(
+            shape = IconShape.CIRCLE,
+            reshapeOldIcons = true,
+            style = IconStyle.DOTS,
+            dotAppearance = DotAppearance.Accent(accentColorArgb = 0xFF4CAF50.toInt())
+        )
+        val expectedAppearance: IconAppearance = IconAppearance(
+            shape = IconShape.CIRCLE,
+            reshapeOldIcons = true,
+            style = IconStyle.ICONS,
+            dotAppearance = DotAppearance.Dominant
+        )
+
+        // Act & Assert
+        assertEquals(expectedAppearance, inputAppearance.pickerArtwork)
+        assertEquals(expectedAppearance, inputOtherAppearance.pickerArtwork)
+    }
+
+    @Test
+    fun `the Dots style wraps inside the Profile badge so the badge is not dotted`() {
+        // Arrange
+        val inputIcon: Icon = Icon.ProfileIcon(
+            icon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME),
+            profile = inputProfile
+        )
+        val inputAppearance: IconAppearance = IconAppearance(
+            shape = IconShape.CIRCLE,
+            reshapeOldIcons = false,
+            style = IconStyle.DOTS,
+            dotAppearance = DotAppearance.Dominant
+        )
+
+        // Act
+        val actualIcon: Icon = inputIcon.shapedFor(iconAppearance = inputAppearance)
+
+        // Assert
+        assertEquals(
+            Icon.ProfileIcon(
+                icon = Icon.DotIcon.DominantDotIcon(icon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME)),
+                profile = inputProfile
+            ),
+            actualIcon
+        )
+    }
+
+    @Test
+    fun `switching from Dots back to Icons unwraps the dot and reshapes or clips as before`() {
+        // Arrange
+        val inputIcon: Icon = Icon.DotIcon.DominantDotIcon(
+            icon = Icon.PackDrawableIcon(TEST_ICON_PACK_PACKAGE, TEST_CUSTOM_ICON_DRAWABLE_NAME)
+        )
+
+        // Act & Assert
+        assertEquals(
+            Icon.PackDrawableIcon(TEST_ICON_PACK_PACKAGE, TEST_CUSTOM_ICON_DRAWABLE_NAME),
+            inputIcon.shapedFor(iconAppearance = IconAppearance.PLAIN)
+        )
+        assertEquals(
+            Icon.ReshapedIcon(
+                icon = Icon.PackDrawableIcon(TEST_ICON_PACK_PACKAGE, TEST_CUSTOM_ICON_DRAWABLE_NAME),
+                shape = IconShape.CIRCLE
+            ),
+            inputIcon.shapedFor(iconAppearance = IconAppearance(shape = IconShape.CIRCLE, reshapeOldIcons = true))
+        )
+        assertEquals(
+            Icon.DotIcon.AccentDotIcon(
+                icon = Icon.PackDrawableIcon(TEST_ICON_PACK_PACKAGE, TEST_CUSTOM_ICON_DRAWABLE_NAME),
+                accentColorArgb = TEST_ACCENT_COLOR_ARGB
+            ),
+            inputIcon.shapedFor(
+                iconAppearance = IconAppearance(
+                    shape = IconShape.CIRCLE,
+                    reshapeOldIcons = true,
+                    style = IconStyle.DOTS,
+                    dotAppearance = DotAppearance.Accent(accentColorArgb = TEST_ACCENT_COLOR_ARGB)
+                )
+            )
+        )
+    }
+
+    @Test
+    fun `a dotted pack icon still reads as its pack drawable`() {
+        // Arrange
+        val inputIcon: Icon = Icon.DotIcon.DominantDotIcon(
+            icon = Icon.PackDrawableIcon(TEST_ICON_PACK_PACKAGE, TEST_CUSTOM_ICON_DRAWABLE_NAME)
+        )
+
+        // Act & Assert
+        assertEquals(TEST_CUSTOM_ICON_DRAWABLE_NAME, inputIcon.packDrawableNameOrNull)
     }
 
     @Test

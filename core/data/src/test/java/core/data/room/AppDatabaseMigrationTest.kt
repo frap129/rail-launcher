@@ -1376,6 +1376,44 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
+    fun `adds the Icon style and Dot colour defaulting to Icons and dominant and keeps the settings row`() {
+        withDatabase(
+            name = "migration-50-51-test",
+            version = 50,
+            createTables = { db -> db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE, searchSuggestions = false) }
+        ) { db ->
+            MIGRATION_50_51.migrate(db)
+
+            assertEquals(
+                listOf(
+                    "id",
+                    "icon_pack",
+                    Settings.COLUMN_SEARCH_SUGGESTIONS,
+                    Settings.COLUMN_ICON_STYLE,
+                    Settings.COLUMN_DOT_COLOR
+                ),
+                db.columnNames(table = Settings.TABLE_NAME)
+            )
+            assertEquals(
+                listOf(
+                    TableColumn(Settings.COLUMN_ICON_STYLE, "TEXT", true, false),
+                    TableColumn(Settings.COLUMN_DOT_COLOR, "TEXT", true, false)
+                ),
+                db.tableColumns(table = Settings.TABLE_NAME).takeLast(2)
+            )
+            assertEquals("ICONS", db.iconStyle())
+            assertEquals("DOMINANT", db.dotColor())
+            assertEquals(TEST_ICON_PACK_PACKAGE, db.iconPack())
+            assertEquals(false, db.searchSuggestions())
+        }
+    }
+
+    @Test
+    fun `opens a version 50 database with Room after adding the Icon style`() {
+        assertOpensAfterMigration(version = 50)
+    }
+
+    @Test
     fun `opens a main database with Room after migrating it to the current version`() {
         assertOpensAfterMigration(version = SEARCH_ENTRIES_DATABASE_VERSION)
     }
@@ -1833,6 +1871,18 @@ private fun SupportSQLiteDatabase.iconShape(): String =
     query("SELECT ${Settings.COLUMN_ICON_SHAPE} FROM ${Settings.TABLE_NAME}").use { cursor ->
         cursor.moveToFirst()
         cursor.getString(cursor.getColumnIndexOrThrow(Settings.COLUMN_ICON_SHAPE))
+    }
+
+private fun SupportSQLiteDatabase.iconStyle(): String =
+    query("SELECT ${Settings.COLUMN_ICON_STYLE} FROM ${Settings.TABLE_NAME}").use { cursor ->
+        cursor.moveToFirst()
+        cursor.getString(cursor.getColumnIndexOrThrow(Settings.COLUMN_ICON_STYLE))
+    }
+
+private fun SupportSQLiteDatabase.dotColor(): String =
+    query("SELECT ${Settings.COLUMN_DOT_COLOR} FROM ${Settings.TABLE_NAME}").use { cursor ->
+        cursor.moveToFirst()
+        cursor.getString(cursor.getColumnIndexOrThrow(Settings.COLUMN_DOT_COLOR))
     }
 
 private fun SupportSQLiteDatabase.iconPack(): String? = query("SELECT icon_pack FROM ${Settings.TABLE_NAME}").use { cursor ->

@@ -35,6 +35,8 @@ private const val SECOND_ACTIVITY_CLASS: String = "com.example.app.OtherActivity
 private const val PACK_ICON_RES_ID: Int = 10
 private const val SECOND_PACK_ICON_RES_ID: Int = 11
 private const val SHARED_IDENTITY: Int = 42
+private const val TEST_ACCENT_COLOR_ARGB: Int = 0xFF2196F3.toInt()
+private const val SECOND_ACCENT_COLOR_ARGB: Int = 0xFFF44336.toInt()
 private const val SHORTCUT_PACKAGE: String = "com.example.app"
 private const val SHORTCUT_ID: String = "shortcut-id"
 private const val SECOND_SHORTCUT_ID: String = "second-shortcut-id"
@@ -391,6 +393,90 @@ class IconKeyerTest {
             ),
             keyer.key(Icon.ProfileIcon(icon = inputIcon, profile = profile), inputOptions)
         )
+    }
+
+    @Test
+    fun `equal dotted icons produce equal cache keys`() {
+        assertEqualKeys(
+            Icon.DotIcon.DominantDotIcon(icon = Icon.PackDrawableIcon(TEST_ICON_PACK_PACKAGE, TEST_CUSTOM_ICON_DRAWABLE_NAME)),
+            Icon.DotIcon.DominantDotIcon(icon = Icon.PackDrawableIcon(TEST_ICON_PACK_PACKAGE, TEST_CUSTOM_ICON_DRAWABLE_NAME))
+        )
+        assertEqualKeys(
+            Icon.DotIcon.AccentDotIcon(icon = Icon.ImageIcon(TEST_GALLERY_ICON_FILE_NAME), accentColorArgb = TEST_ACCENT_COLOR_ARGB),
+            Icon.DotIcon.AccentDotIcon(icon = Icon.ImageIcon(TEST_GALLERY_ICON_FILE_NAME), accentColorArgb = TEST_ACCENT_COLOR_ARGB)
+        )
+    }
+
+    @Test
+    fun `a dotted icon and its plain and shaped and reshaped forms produce different cache keys`() {
+        val inputIcon: Icon = Icon.PackDrawableIcon(TEST_ICON_PACK_PACKAGE, TEST_CUSTOM_ICON_DRAWABLE_NAME)
+        val inputDotIcon: Icon = Icon.DotIcon.DominantDotIcon(icon = inputIcon)
+
+        assertDifferentKeys(inputDotIcon, inputIcon)
+        assertDifferentKeys(inputDotIcon, Icon.ShapedIcon(icon = inputIcon, shape = IconShape.CIRCLE))
+        assertDifferentKeys(inputDotIcon, Icon.ReshapedIcon(icon = inputIcon, shape = IconShape.CIRCLE))
+    }
+
+    @Test
+    fun `dotted icons with different Dot colours produce different cache keys`() {
+        val inputIcon: Icon = Icon.ImageIcon(TEST_GALLERY_ICON_FILE_NAME)
+
+        assertDifferentKeys(
+            Icon.DotIcon.DominantDotIcon(icon = inputIcon),
+            Icon.DotIcon.AccentDotIcon(icon = inputIcon, accentColorArgb = TEST_ACCENT_COLOR_ARGB)
+        )
+        assertDifferentKeys(
+            Icon.DotIcon.AccentDotIcon(icon = inputIcon, accentColorArgb = TEST_ACCENT_COLOR_ARGB),
+            Icon.DotIcon.AccentDotIcon(icon = inputIcon, accentColorArgb = SECOND_ACCENT_COLOR_ARGB)
+        )
+    }
+
+    @Test
+    fun `dotted activity icons in the Home icon cache produce different cache keys per Dot colour`() {
+        // Arrange
+        val inputOptions: Options =
+            Options(context = RuntimeEnvironment.getApplication(), size = Size(TEST_ICON_SIZE_PX, TEST_ICON_SIZE_PX))
+        val inputIcon: Icon = Icon.ActivityIcon(componentName, TEST_APP_UPDATE_TIME)
+        val inputDominantDotIcon: Icon = Icon.DotIcon.DominantDotIcon(icon = inputIcon)
+        val inputAccentDotIcon: Icon =
+            Icon.DotIcon.AccentDotIcon(icon = inputIcon, accentColorArgb = TEST_ACCENT_COLOR_ARGB)
+
+        // Act & Assert
+        assertNotEquals(keyer.key(inputDominantDotIcon, inputOptions), keyer.key(inputAccentDotIcon, inputOptions))
+        assertNotEquals(keyer.key(inputDominantDotIcon, inputOptions), keyer.key(inputIcon, inputOptions))
+        assertEquals(keyer.key(inputAccentDotIcon, inputOptions), keyer.key(inputAccentDotIcon, inputOptions))
+        assertNotEquals(
+            keyer.key(Icon.ProfileIcon(icon = inputDominantDotIcon, profile = profile), inputOptions),
+            keyer.key(Icon.ProfileIcon(icon = inputIcon, profile = profile), inputOptions)
+        )
+        assertNotEquals(
+            keyer.key(
+                inputAccentDotIcon,
+                inputOptions
+            ),
+            keyer.key(
+                Icon.DotIcon.AccentDotIcon(icon = inputIcon, accentColorArgb = SECOND_ACCENT_COLOR_ARGB),
+                inputOptions
+            )
+        )
+    }
+
+    @Test
+    fun `dotted activity icons Home cache keys differ only by identity which carries the Dot colour`() {
+        // Arrange
+        val inputOptions: Options =
+            Options(context = RuntimeEnvironment.getApplication(), size = Size(TEST_ICON_SIZE_PX, TEST_ICON_SIZE_PX))
+        val inputIcon: Icon = Icon.ActivityIcon(componentName, TEST_APP_UPDATE_TIME)
+        val actualDominantDotKey: HomeIconCacheKey? =
+            Icon.DotIcon.DominantDotIcon(icon = inputIcon).toHomeIconCacheKey(options = inputOptions)
+        val actualAccentDotKey: HomeIconCacheKey? =
+            Icon.DotIcon.AccentDotIcon(
+                icon = inputIcon,
+                accentColorArgb = TEST_ACCENT_COLOR_ARGB
+            ).toHomeIconCacheKey(options = inputOptions)
+
+        // Act & Assert
+        assertHomeKeysDifferOnlyByIdentity(firstKey = actualDominantDotKey, secondKey = actualAccentDotKey)
     }
 
     @Test

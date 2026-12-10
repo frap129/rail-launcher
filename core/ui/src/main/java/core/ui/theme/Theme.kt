@@ -27,7 +27,6 @@ import core.data.appearance.DimLevel
 import core.data.appearance.FontId
 import core.data.appearance.IAppearanceSettingsRepository
 import core.data.appearance.TextColor
-import core.data.appearance.ThemeMode
 import core.data.fonts.IImportedFontStore
 import core.ui.composables.wallpaperScrimColor
 import kotlinx.coroutines.CancellationException
@@ -94,11 +93,8 @@ fun resolveAppearance(
     typography: Typography,
     decorativeTypography: Typography
 ): ResolvedAppearance {
-    val wallpaperColorScheme: ColorScheme = when (appearanceSettings.themeMode) {
-        ThemeMode.SYSTEM -> if (isSystemDark) wallpaperDarkColorScheme else wallpaperLightColorScheme
-        ThemeMode.LIGHT -> wallpaperLightColorScheme
-        ThemeMode.DARK -> wallpaperDarkColorScheme
-    }
+    val wallpaperColorScheme: ColorScheme =
+        if (appearanceSettings.themeMode.isDark(isSystemDark = isSystemDark)) wallpaperDarkColorScheme else wallpaperLightColorScheme
     val colorScheme: ColorScheme = when (val accentColor = appearanceSettings.accentColor) {
         AccentColor.MaterialYou -> wallpaperColorScheme
         is AccentColor.Custom -> wallpaperColorScheme.withAccentColor(accentColor = accentColor)

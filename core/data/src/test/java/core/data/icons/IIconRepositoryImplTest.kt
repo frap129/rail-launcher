@@ -10,6 +10,7 @@ import core.data.icons.model.Icon
 import core.data.icons.model.IconPack
 import core.data.icons.model.IconPackCategory
 import core.data.icons.model.IconShape
+import core.data.icons.model.IconStyle
 import core.data.icons.model.UNKNOWN_APP_UPDATE_TIME
 import core.data.launchables.model.Launchable
 import core.data.profiles.ProfileChange
@@ -461,78 +462,28 @@ class IIconRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
-    fun `shapes pack icons with the stored Icon shape and leaves getIcon unshaped`() = databaseTest {
+    fun `leaves pack and Custom icons unshaped for Launchable resolution to draw in the Icon appearance`() = databaseTest {
+        // Arrange
         setIconShape(shape = IconShape.CIRCLE)
-        val inputProfile: ProfileInfo = createProfileInfo(userId = PERSONAL_USER_ID)
-        val inputApp: App = createApp(name = "Mapped", packageName = APP_PACKAGE_NAME)
+        val inputFileName: String = TEST_GALLERY_ICON_FILE_NAME
+        createImageStoreWithFiles(inputFileName)
+        val inputProfile: ProfileInfo = createProfileInfo(userId = WORK_USER_ID, kind = ProfileKind.Work)
+        val inputApp: App = createApp(name = "Mapped", packageName = APP_PACKAGE_NAME, profileInfo = inputProfile)
         addIconPackActivity(packageName = ICON_PACK_PACKAGE_NAME, label = ICON_PACK_LABEL)
         every { mockIconPackSource.appIcons(ICON_PACK_PACKAGE_NAME) } returns setOf(PACK_ICON)
         database.getPackIconDao().insert(PACK_ICON)
         val repository: IIconRepositoryImpl = createRepository(state = ProfileSourceState(profiles = listOf(inputProfile)))
 
-        val actualActivityIcon: Icon = repository.getIcon(
-            packPackageName = ICON_PACK_PACKAGE_NAME,
-            componentName = ComponentName(APP_PACKAGE_NAME, "com.example.app.OtherActivity"),
-            profile = inputProfile
-        )
-        val actualPackIcons: Map<String, Icon> = repository.getAppIcons(
-            packPackageName = ICON_PACK_PACKAGE_NAME,
-            apps = listOf(inputApp)
-        )
-
-        // getIcon serves App Widget hosts, which are not a shaped surface.
-        assertEquals(
-            Icon.ActivityIcon(
-                ComponentName(APP_PACKAGE_NAME, "com.example.app.OtherActivity"),
-                UNKNOWN_APP_UPDATE_TIME
-            ),
-            actualActivityIcon
-        )
-        assertEquals(Icon.ShapedIcon(icon = PACK_ICON, shape = IconShape.CIRCLE), actualPackIcons[inputApp.key])
-    }
-
-    @Test
-    fun `shapes a gallery Custom icon inside its Profile badge with the stored Icon shape`() = databaseTest {
-        setIconShape(shape = IconShape.SQUIRCLE)
-        val inputFileName: String = TEST_GALLERY_ICON_FILE_NAME
-        createImageStoreWithFiles(inputFileName)
-        val inputProfile: ProfileInfo = createProfileInfo(userId = WORK_USER_ID, kind = ProfileKind.Work)
-        val repository: IIconRepositoryImpl =
-            createRepository(state = ProfileSourceState(profiles = listOf(inputProfile)))
-
-        val actualIcon: Icon? = repository.getCustomIcon(
+        // Act
+        val actualPackIcons: Map<String, Icon> = repository.getAppIcons(packPackageName = ICON_PACK_PACKAGE_NAME, apps = listOf(inputApp))
+        val actualCustomIcon: Icon? = repository.getCustomIcon(
             customIcon = CustomIcon.Image(fileName = inputFileName),
             profile = inputProfile
         )
 
-        assertEquals(
-            Icon.ProfileIcon(
-                icon = Icon.ShapedIcon(icon = Icon.ImageIcon(fileName = inputFileName), shape = IconShape.SQUIRCLE),
-                profile = inputWorkUser
-            ),
-            actualIcon
-        )
-    }
-
-    @Test
-    fun `shapes a pack drawable Custom icon with the stored Icon shape`() = databaseTest {
-        setIconShape(shape = IconShape.SQUARE)
-        val inputCustomIcon: CustomIcon = CustomIcon.PackDrawable(
-            packPackageName = ICON_PACK_PACKAGE_NAME,
-            drawableName = "calendar"
-        )
-        every { mockIconPackSource.hasDrawable(ICON_PACK_PACKAGE_NAME, "calendar") } returns true
-        val repository: IIconRepositoryImpl = createRepository(state = ProfileSourceState())
-
-        val actualIcon: Icon? = repository.getCustomIcon(customIcon = inputCustomIcon)
-
-        assertEquals(
-            Icon.ShapedIcon(
-                icon = Icon.PackDrawableIcon(packPackageName = ICON_PACK_PACKAGE_NAME, drawableName = "calendar"),
-                shape = IconShape.SQUARE
-            ),
-            actualIcon
-        )
+        // Assert
+        assertEquals(Icon.ProfileIcon(icon = PACK_ICON, profile = inputWorkUser), actualPackIcons[inputApp.key])
+        assertEquals(Icon.ProfileIcon(icon = Icon.ImageIcon(fileName = inputFileName), profile = inputWorkUser), actualCustomIcon)
     }
 
     @Test
@@ -562,82 +513,52 @@ class IIconRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
-    fun `reshapes pack icons with the stored Icon shape when Reshape old icons is on`() = databaseTest {
+    fun `returns undotted pack categories with the Dots style so picker artwork stays the icon itself`() = databaseTest {
         // Arrange
-        setIconShape(shape = IconShape.CIRCLE)
-        setReshapeOldIcons(enabled = true)
-        val inputApp: App = createApp(name = "Mapped", packageName = APP_PACKAGE_NAME)
-        addIconPackActivity(packageName = ICON_PACK_PACKAGE_NAME, label = ICON_PACK_LABEL)
-        every { mockIconPackSource.appIcons(ICON_PACK_PACKAGE_NAME) } returns setOf(PACK_ICON)
-        database.getPackIconDao().insert(PACK_ICON)
+        setIconStyle(style = IconStyle.DOTS)
+        every { mockIconPackSource.drawableCategories(ICON_PACK_PACKAGE_NAME) } returns listOf(
+            DrawableCategory(name = "Calendar", drawableNames = listOf("calendar"))
+        )
         val repository: IIconRepositoryImpl = createRepository(state = ProfileSourceState())
 
         // Act
-        val actualPackIcons: Map<String, Icon> = repository.getAppIcons(
-            packPackageName = ICON_PACK_PACKAGE_NAME,
-            apps = listOf(inputApp)
-        )
+        val actualCategories: List<IconPackCategory> = repository.getPackCategories(packPackageName = ICON_PACK_PACKAGE_NAME)
 
         // Assert
         assertEquals(
-            Icon.ReshapedIcon(icon = PACK_ICON, shape = IconShape.CIRCLE),
-            actualPackIcons[inputApp.key]
+            listOf(
+                IconPackCategory(
+                    name = "Calendar",
+                    icons = listOf(
+                        Icon.PackDrawableIcon(packPackageName = ICON_PACK_PACKAGE_NAME, drawableName = "calendar")
+                    )
+                )
+            ),
+            actualCategories
         )
     }
 
     @Test
-    fun `reshapes a pack icon in the system default shape when on and keeps it plain when off`() = databaseTest {
+    fun `returns undotted suggested icons with the Dots style so picker artwork stays the icon itself`() = databaseTest {
         // Arrange
-        val inputApp: App = createApp(name = "Mapped", packageName = APP_PACKAGE_NAME)
+        setIconStyle(style = IconStyle.DOTS)
         addIconPackActivity(packageName = ICON_PACK_PACKAGE_NAME, label = ICON_PACK_LABEL)
-        every { mockIconPackSource.appIcons(ICON_PACK_PACKAGE_NAME) } returns setOf(PACK_ICON)
-        database.getPackIconDao().insert(PACK_ICON)
+        every { mockIconPackSource.drawableCategories(ICON_PACK_PACKAGE_NAME) } returns listOf(
+            DrawableCategory(name = null, drawableNames = listOf("music_note"))
+        )
         val repository: IIconRepositoryImpl = createRepository(state = ProfileSourceState())
         finishPendingWork()
 
-        // Act
-        setReshapeOldIcons(enabled = true)
-        val actualReshapedIcons: Map<String, Icon> = repository.getAppIcons(
-            packPackageName = ICON_PACK_PACKAGE_NAME,
-            apps = listOf(inputApp)
-        )
-        setReshapeOldIcons(enabled = false)
-        val actualPlainIcons: Map<String, Icon> = repository.getAppIcons(
-            packPackageName = ICON_PACK_PACKAGE_NAME,
-            apps = listOf(inputApp)
-        )
+        // Act & Assert
+        repository.getSuggestedIcons(launchable = Folder(folderId = 1L, name = "Music")).test {
+            runCurrent()
 
-        // Assert
-        assertEquals(
-            Icon.ReshapedIcon(icon = PACK_ICON, shape = IconShape.SYSTEM_DEFAULT),
-            actualReshapedIcons[inputApp.key]
-        )
-        assertEquals(PACK_ICON, actualPlainIcons[inputApp.key])
-    }
-
-    @Test
-    fun `reshapes a pack drawable Custom icon when Reshape old icons is on`() = databaseTest {
-        // Arrange
-        setIconShape(shape = IconShape.SQUARE)
-        setReshapeOldIcons(enabled = true)
-        val inputCustomIcon: CustomIcon = CustomIcon.PackDrawable(
-            packPackageName = ICON_PACK_PACKAGE_NAME,
-            drawableName = "calendar"
-        )
-        every { mockIconPackSource.hasDrawable(ICON_PACK_PACKAGE_NAME, "calendar") } returns true
-        val repository: IIconRepositoryImpl = createRepository(state = ProfileSourceState())
-
-        // Act
-        val actualIcon: Icon? = repository.getCustomIcon(customIcon = inputCustomIcon)
-
-        // Assert
-        assertEquals(
-            Icon.ReshapedIcon(
-                icon = Icon.PackDrawableIcon(packPackageName = ICON_PACK_PACKAGE_NAME, drawableName = "calendar"),
-                shape = IconShape.SQUARE
-            ),
-            actualIcon
-        )
+            assertEquals(
+                listOf(Icon.PackDrawableIcon(packPackageName = ICON_PACK_PACKAGE_NAME, drawableName = "music_note")),
+                expectMostRecentItem()
+            )
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     private fun TestScope.createRepository(state: ProfileSourceState): IIconRepositoryImpl =

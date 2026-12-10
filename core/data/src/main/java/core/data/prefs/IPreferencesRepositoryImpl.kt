@@ -2,8 +2,10 @@ package core.data.prefs
 
 import core.data.icons.IIconImageStore
 import core.data.icons.model.CustomIcon
+import core.data.icons.model.DotColor
 import core.data.icons.model.IconPack
 import core.data.icons.model.IconShape
+import core.data.icons.model.IconStyle
 import core.data.launchables.model.Launchable
 import core.data.room.DatabaseTransaction
 import core.data.room.TransactionEffects
@@ -23,11 +25,14 @@ class IPreferencesRepositoryImpl(
     private val settingsDao: SettingsDao,
     private val imageStore: IIconImageStore,
     private val scope: CoroutineScope,
+    private val accentColorArgb: Flow<Int>,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : IPreferencesRepository {
     private val iconWriteMutex: Mutex = Mutex()
     override val launchableCustomizations: Flow<List<LaunchableCustomization>> = launchableCustomizationDao.observeAll()
     override val settings: Flow<Settings> = settingsDao.observe()
+    override val settingsWithIconAppearance: Flow<SettingsWithIconAppearance> =
+        settings.settingsWithIconAppearance(accentColorArgb = accentColorArgb)
     override val homeNotificationsEnabled: Flow<Boolean> = settings.homeNotificationsEnabled
 
     override fun setItemName(item: Launchable, name: String) {
@@ -144,6 +149,18 @@ class IPreferencesRepositoryImpl(
     override fun setReshapeOldIcons(enabled: Boolean) {
         scope.launch(dispatcher) {
             settingsDao.update { settings -> settings.copy(reshapeOldIcons = enabled) }
+        }
+    }
+
+    override fun setIconStyle(iconStyle: IconStyle) {
+        scope.launch(dispatcher) {
+            settingsDao.update { settings -> settings.copy(iconStyle = iconStyle) }
+        }
+    }
+
+    override fun setDotColor(dotColor: DotColor) {
+        scope.launch(dispatcher) {
+            settingsDao.update { settings -> settings.copy(dotColor = dotColor) }
         }
     }
 

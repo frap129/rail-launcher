@@ -319,6 +319,41 @@ class IconFetcherTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `fetch badges a dotted non-adaptive activity icon at the wrapped icon's intrinsic size`(): Unit = runTest {
+        // Arrange
+        val inputProfile: ProfileInfo = createProfileInfo(userId = WORK_USER_ID, kind = ProfileKind.Work)
+        val inputComponentName: ComponentName = ComponentName(APP_PACKAGE_NAME, APP_ACTIVITY_NAME)
+        val expectedIcon: Drawable = BitmapDrawable(
+            inputContext.resources,
+            Bitmap.createBitmap(64, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        )
+        val inputIcon: Icon = Icon.ProfileIcon(
+            icon = Icon.DotIcon.DominantDotIcon(icon = Icon.ActivityIcon(inputComponentName, UNKNOWN_APP_UPDATE_TIME)),
+            profile = inputProfile.user
+        )
+        val mockBadging: BadgingMocks = createBadgingMocks()
+        val inputState: ProfileSourceState = ProfileSourceState(profiles = listOf(inputProfile)).apply {
+            activityIcon = { _, _ -> expectedIcon }
+        }
+        val mockWorkProfileSource: IProfileSource = createProfileSourceMock(state = inputState)
+
+        // Act
+        fetchDrawable(
+            createFetcher(
+                inputIcon = inputIcon,
+                inputOptions = mockBadging.inputOptions,
+                mockProfileSource = mockWorkProfileSource
+            )
+        )
+
+        // Assert
+        verify(exactly = 1) { mockBadging.mockPackageManager.getUserBadgedIcon(any(), inputProfile.user) }
+        assertEquals(expectedIcon.intrinsicWidth, mockBadging.actualBadgedDrawableSlot.captured.intrinsicWidth)
+        assertEquals(expectedIcon.intrinsicHeight, mockBadging.actualBadgedDrawableSlot.captured.intrinsicHeight)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun `fetch fits a non-adaptive reshaped icon onto a plate tinted from the icon`(): Unit = runTest {
         // Arrange
         val inputComponentName: ComponentName = ComponentName(PRIVATE_PACKAGE_NAME, PRIVATE_ACTIVITY_NAME)
@@ -432,6 +467,28 @@ class IconFetcherTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `fetch draws a dot at the alpha set before and after its first draw`(): Unit = runTest {
+        // Arrange
+        writeGalleryIcon()
+        val inputIcon: Icon = Icon.DotIcon.DominantDotIcon(icon = Icon.ImageIcon(fileName = GALLERY_FILE_NAME))
+
+        // Act
+        val actualDrawable: Drawable = fetchDrawable(createFetcher(inputIcon = inputIcon))
+        val (actualBitmap, actualRedrawnBitmap) = actualDrawable.drawAt128Then64Alphas()
+
+        // Assert: the dot keeps the alpha set before drawing.
+        val actualDotPixel: Int = actualBitmap.getPixel(TEST_GALLERY_ICON_SIZE / 2, TEST_GALLERY_ICON_SIZE / 2)
+        assertEquals(128, Color.alpha(actualDotPixel))
+        assertEquals(255, Color.red(actualDotPixel))
+
+        // Assert: the dot now draws at the new alpha.
+        val actualRedrawnDotPixel: Int = actualRedrawnBitmap.getPixel(TEST_GALLERY_ICON_SIZE / 2, TEST_GALLERY_ICON_SIZE / 2)
+        assertEquals(64, Color.alpha(actualRedrawnDotPixel))
+        assertEquals(255, Color.red(actualRedrawnDotPixel))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun `fetch only clips an adaptive reshaped icon to the chosen shape without plating it`(): Unit = runTest {
         // Arrange
         val inputComponentName: ComponentName = ComponentName(PRIVATE_PACKAGE_NAME, PRIVATE_ACTIVITY_NAME)
@@ -500,6 +557,49 @@ class IconFetcherTest {
         assertTrue(actualDrawable is ShapeMaskedDrawable)
         assertEquals(Color.TRANSPARENT, actualBitmap.getPixel(0, 0))
         assertEquals(Color.RED, actualBitmap.getPixel(TEST_GALLERY_ICON_SIZE / 2, TEST_GALLERY_ICON_SIZE / 2))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `fetch draws a gallery icon as a dot in its dominant colour`() = runTest {
+        // Arrange
+        val inputIcon: Icon = Icon.DotIcon.DominantDotIcon(icon = Icon.ImageIcon(fileName = GALLERY_FILE_NAME))
+
+        // Act
+        val (actualDrawable, actualBitmap) = fetchDrawnGalleryDot(inputIcon = inputIcon)
+
+        // Assert
+        assertTrue(actualDrawable is DotIconDrawable)
+        assertEquals(Color.RED, actualBitmap.getPixel(TEST_GALLERY_ICON_SIZE / 2, TEST_GALLERY_ICON_SIZE / 2))
+        assertEquals(Color.TRANSPARENT, actualBitmap.getPixel(0, 0))
+        assertEquals(Color.TRANSPARENT, actualBitmap.getPixel(TEST_GALLERY_ICON_SIZE / 2, 0))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `fetch draws a gallery icon as a dot in the Accent colour`() = runTest {
+        // Arrange
+        val inputIcon: Icon = Icon.DotIcon.AccentDotIcon(icon = Icon.ImageIcon(fileName = GALLERY_FILE_NAME), accentColorArgb = Color.BLUE)
+
+        // Act
+        val (actualDrawable, actualBitmap) = fetchDrawnGalleryDot(inputIcon = inputIcon)
+
+        // Assert
+        assertTrue(actualDrawable is DotIconDrawable)
+        assertEquals(Color.BLUE, actualBitmap.getPixel(TEST_GALLERY_ICON_SIZE / 2, TEST_GALLERY_ICON_SIZE / 2))
+        assertEquals(Color.TRANSPARENT, actualBitmap.getPixel(0, 0))
+    }
+
+    @Test
+    fun `fetch draws a Folder icon as a dot`() = runTest {
+        // Arrange
+        val inputIcon: Icon = Icon.DotIcon.DominantDotIcon(icon = Icon.FolderIcon(shade = 1))
+
+        // Act
+        val actualDrawable: Drawable = fetchDrawable(createFetcher(inputIcon = inputIcon))
+
+        // Assert
+        assertTrue(actualDrawable is DotIconDrawable)
     }
 
     @Test
@@ -933,6 +1033,27 @@ class IconFetcherTest {
         val actualRedrawnBitmap: Bitmap = Bitmap.createBitmap(TEST_GALLERY_ICON_SIZE, TEST_GALLERY_ICON_SIZE, Bitmap.Config.ARGB_8888)
         draw(Canvas(actualRedrawnBitmap))
         return actualBitmap to actualRedrawnBitmap
+    }
+
+    /** Writes the red gallery icon [GALLERY_FILE_NAME] the gallery dot tests draw from. */
+    private fun writeGalleryIcon() {
+        val inputStore: IIconImageStore = IIconImageStoreImpl(context = inputContext)
+        inputStore.write(
+            fileName = GALLERY_FILE_NAME,
+            bitmap = Bitmap.createBitmap(TEST_GALLERY_ICON_SIZE, TEST_GALLERY_ICON_SIZE, Bitmap.Config.ARGB_8888).apply {
+                eraseColor(Color.RED)
+            }
+        )
+    }
+
+    /** This gallery [inputIcon] fetched and drawn at the gallery icon's size: its drawable and the bitmap it drew into. */
+    private suspend fun TestScope.fetchDrawnGalleryDot(inputIcon: Icon): Pair<Drawable, Bitmap> {
+        writeGalleryIcon()
+        val actualDrawable: Drawable = fetchDrawable(createFetcher(inputIcon = inputIcon))
+        actualDrawable.setBounds(0, 0, TEST_GALLERY_ICON_SIZE, TEST_GALLERY_ICON_SIZE)
+        val actualBitmap: Bitmap = Bitmap.createBitmap(TEST_GALLERY_ICON_SIZE, TEST_GALLERY_ICON_SIZE, Bitmap.Config.ARGB_8888)
+        actualDrawable.draw(Canvas(actualBitmap))
+        return actualDrawable to actualBitmap
     }
 
     /** The mocks a badging fetch needs: its sized [inputOptions], the [PackageManager] that badges the icon, and the slot capturing the drawable it badges. */

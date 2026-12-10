@@ -145,6 +145,25 @@ private class ReshapedIconSource(
     }
 }
 
+private class DotIconSource(private val icon: Icon.DotIcon, profileSource: IProfileSource?, profile: UserHandle?, rawDrawable: Drawable?) :
+    IconSource {
+    private val source: IconSource = icon.icon.toSource(profileSource = profileSource, profile = profile, rawDrawable = rawDrawable)
+    private val dotToken: String = when (icon) {
+        is Icon.DotIcon.DominantDotIcon -> ":dot:dominant"
+        is Icon.DotIcon.AccentDotIcon -> ":dot:accent:${icon.accentColorArgb}"
+    }
+    override val cacheKey: String = "${source.cacheKey}$dotToken"
+
+    override fun loadDrawable(context: Context): Drawable? {
+        val drawable: Drawable = source.loadDrawable(context) ?: return null
+        val color: Int = when (icon) {
+            is Icon.DotIcon.DominantDotIcon -> drawable.dominantColor()
+            is Icon.DotIcon.AccentDotIcon -> icon.accentColorArgb
+        }
+        return DotIconDrawable(icon = drawable, color = color)
+    }
+}
+
 private class ProfileIconSource(
     private val icon: Icon,
     private val profile: UserHandle,
@@ -210,6 +229,8 @@ internal fun Icon.toSource(
     is Icon.PackIcon -> PackIconSource(componentName, packPackageName, resId)
 
     is Icon.PackDrawableIcon -> PackDrawableIconSource(icon = this)
+
+    is Icon.DotIcon -> DotIconSource(icon = this, profileSource = profileSource, profile = profile, rawDrawable = rawDrawable)
 
     is Icon.ProfileIcon -> ProfileIconSource(icon = icon, profile = this.profile, profileSource = profileSource, rawDrawable = rawDrawable)
 

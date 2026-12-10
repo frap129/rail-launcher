@@ -2,12 +2,16 @@ package core.data.testing
 
 import android.graphics.Bitmap
 import androidx.room.RoomDatabase
+import core.data.appearance.AccentColor
+import core.data.appearance.IAppearanceSettingsRepositoryImpl
 import core.data.favorites.FavoriteRecord
 import core.data.icons.IIconImageStore
 import core.data.icons.IIconImageStoreImpl
 import core.data.icons.IIconPackSource
 import core.data.icons.IIconRepositoryImpl
+import core.data.icons.model.DotColor
 import core.data.icons.model.IconShape
+import core.data.icons.model.IconStyle
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.IPreferencesRepositoryImpl
 import core.data.prefs.LaunchableCustomization
@@ -53,6 +57,8 @@ abstract class InMemoryDatabaseTest {
     lateinit var database: AppDatabase
         private set
 
+    private var databaseAppearanceSettingsRepository: IAppearanceSettingsRepositoryImpl? = null
+
     /** Whether [databaseTest] seeds Reshape old icons off; tests of the absent settings row turn it off. */
     protected open val seedsReshapeOldIconsOff: Boolean = true
 
@@ -70,6 +76,7 @@ abstract class InMemoryDatabaseTest {
 
     @Before
     fun createDatabase() {
+        databaseAppearanceSettingsRepository = null
         database = createInMemoryDatabase(
             context = RuntimeEnvironment.getApplication(),
             queryContext = databaseDispatcher,
@@ -109,6 +116,7 @@ abstract class InMemoryDatabaseTest {
         settingsDao = settingsDao,
         imageStore = iconImageStore,
         scope = this,
+        accentColorArgb = createDatabaseAppearanceSettingsRepository().accentColorArgb,
         dispatcher = dispatcher
     )
 
@@ -120,6 +128,36 @@ abstract class InMemoryDatabaseTest {
     /** Stores Reshape old icons [enabled] in this test database's settings row. */
     suspend fun setReshapeOldIcons(enabled: Boolean) {
         database.getSettingsDao().update { settings -> settings.copy(reshapeOldIcons = enabled) }
+    }
+
+    /** Stores the Icon style [style] in this test database's settings row. */
+    suspend fun setIconStyle(style: IconStyle) {
+        database.getSettingsDao().update { settings -> settings.copy(iconStyle = style) }
+    }
+
+    /** Stores the Dot colour [dotColor] in this test database's settings row. */
+    suspend fun setDotColor(dotColor: DotColor) {
+        database.getSettingsDao().update { settings -> settings.copy(dotColor = dotColor) }
+    }
+
+    /** Stores the Accent colour [accentColor] in this test database's Appearance settings row. */
+    suspend fun setAccentColor(accentColor: AccentColor) {
+        database.getAppearanceSettingsDao().update { settings -> settings.withAccentColor(accentColor) }
+    }
+
+    /** The one real [IAppearanceSettingsRepositoryImpl] over the test database, on this test scope. */
+    fun TestScope.createDatabaseAppearanceSettingsRepository(): IAppearanceSettingsRepositoryImpl {
+        val memoizedRepository: IAppearanceSettingsRepositoryImpl? = databaseAppearanceSettingsRepository
+        if (memoizedRepository != null) {
+            return memoizedRepository
+        }
+        val repository: IAppearanceSettingsRepositoryImpl = IAppearanceSettingsRepositoryImpl(
+            context = RuntimeEnvironment.getApplication(),
+            appearanceSettingsDao = database.getAppearanceSettingsDao(),
+            scope = backgroundScope
+        )
+        databaseAppearanceSettingsRepository = repository
+        return repository
     }
 
     /** A real [IIconRepositoryImpl] over the test database, reading packs through [iconPackSource]. */

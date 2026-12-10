@@ -25,8 +25,10 @@ import core.data.fonts.IImportedFontImporter
 import core.data.fonts.IImportedFontStore
 import core.data.fonts.ImportedFont
 import core.data.icons.IIconRepository
+import core.data.icons.model.DotColor
 import core.data.icons.model.IconPack
 import core.data.icons.model.IconShape
+import core.data.icons.model.IconStyle
 import core.data.launchables.ILaunchableRepository
 import core.data.launchables.model.Launchable
 import core.data.prefs.AppListOrder
@@ -90,6 +92,8 @@ data class SettingsUiState(
     val selectedIconPack: IconPack,
     val iconShape: IconShape,
     val reshapeOldIcons: Boolean,
+    val iconStyle: IconStyle,
+    val dotColor: DotColor,
     val appearance: AppearanceUiState?,
     val hidePrivateSpaceWhenLocked: Boolean,
     val isPrivateSpaceAvailable: Boolean,
@@ -145,6 +149,8 @@ private fun Settings.toSettingsUiState(
     selectedIconPack = iconPacks.selectedIconPack,
     iconShape = iconShape,
     reshapeOldIcons = reshapeOldIcons,
+    iconStyle = iconStyle,
+    dotColor = dotColor,
     appearance = appearanceInputs.toAppearanceUiState(),
     hidePrivateSpaceWhenLocked = hidePrivateSpaceWhenLocked,
     isPrivateSpaceAvailable = isPrivateSpaceAvailable,
@@ -329,6 +335,12 @@ class SettingsViewModel(
 
     /** Persists whether non-adaptive icons fit onto a tinted plate in the Icon shape. */
     fun setReshapeOldIcons(enabled: Boolean) = prefsRepo.setReshapeOldIcons(enabled = enabled)
+
+    /** Persists the Icon style every icon draws in: the icon itself, or a coloured dot. */
+    fun setIconStyle(iconStyle: IconStyle) = prefsRepo.setIconStyle(iconStyle = iconStyle)
+
+    /** Persists how a dot draws its colour: the icon's dominant colour, or the Accent colour. */
+    fun setDotColor(dotColor: DotColor) = prefsRepo.setDotColor(dotColor = dotColor)
 
     /** Persists the Theme mode that chooses Rail's light or dark colour scheme. */
     fun setThemeMode(themeMode: ThemeMode) {

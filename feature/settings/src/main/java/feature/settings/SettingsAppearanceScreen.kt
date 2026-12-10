@@ -78,8 +78,10 @@ import core.data.appearance.ThemeMode
 import core.data.appearance.formatAccentColorHex
 import core.data.appearance.parseAccentColorHex
 import core.data.fonts.ImportedFont
+import core.data.icons.model.DotColor
 import core.data.icons.model.IconPack
 import core.data.icons.model.IconShape
+import core.data.icons.model.IconStyle
 import core.data.prefs.AppListOrder
 import core.data.prefs.RailSide
 import core.data.prefs.ScrubEdges
@@ -190,6 +192,18 @@ private fun IconShape.labelResource(): Int = when (this) {
 }
 
 @StringRes
+private fun IconStyle.labelResource(): Int = when (this) {
+    IconStyle.ICONS -> R.string.icon_style_icons
+    IconStyle.DOTS -> R.string.icon_style_dots
+}
+
+@StringRes
+private fun DotColor.labelResource(): Int = when (this) {
+    DotColor.DOMINANT -> R.string.dot_color_dominant
+    DotColor.ACCENT -> R.string.dot_color_accent
+}
+
+@StringRes
 private fun IconSize.labelResource(): Int = when (this) {
     IconSize.SMALL -> R.string.size_small
     IconSize.DEFAULT -> R.string.size_default
@@ -202,6 +216,8 @@ class SettingsAppearanceActions(
     val onIconPackSelected: (IconPack) -> Unit,
     val onIconShapeSelected: (IconShape) -> Unit,
     val onReshapeOldIconsChange: (Boolean) -> Unit,
+    val onIconStyleSelected: (IconStyle) -> Unit,
+    val onDotColorSelected: (DotColor) -> Unit,
     val onThemeModeSelected: (ThemeMode) -> Unit,
     val onTextColorSelected: (TextColor) -> Unit,
     val onTextSizeChange: (TextSize) -> Unit,
@@ -234,6 +250,8 @@ fun SettingsAppearanceScreen(
     selectedIconPack: IconPack,
     iconShape: IconShape,
     reshapeOldIcons: Boolean,
+    iconStyle: IconStyle,
+    dotColor: DotColor,
     appearance: AppearanceUiState?,
     railSide: RailSide,
     scrubEdges: ScrubEdges,
@@ -279,20 +297,41 @@ fun SettingsAppearanceScreen(
         }
         item {
             AppearanceChoiceRow(
-                title = stringResource(R.string.icon_shape),
-                selected = iconShape,
-                options = IconShape.entries,
-                label = { shape -> stringResource(shape.labelResource()) },
-                onSelect = actions.onIconShapeSelected
+                title = stringResource(R.string.icon_style),
+                selected = iconStyle,
+                options = IconStyle.entries,
+                label = { style -> stringResource(style.labelResource()) },
+                onSelect = actions.onIconStyleSelected
             )
         }
-        item {
-            SettingsSwitchRow(
-                title = stringResource(R.string.reshape_old_icons),
-                checked = reshapeOldIcons,
-                supportingText = stringResource(R.string.reshape_old_icons_summary),
-                onCheckedChange = actions.onReshapeOldIconsChange
-            )
+        if (iconStyle == IconStyle.DOTS) {
+            item {
+                AppearanceChoiceRow(
+                    title = stringResource(R.string.dot_color),
+                    selected = dotColor,
+                    options = DotColor.entries,
+                    label = { color -> stringResource(color.labelResource()) },
+                    onSelect = actions.onDotColorSelected
+                )
+            }
+        } else {
+            item {
+                AppearanceChoiceRow(
+                    title = stringResource(R.string.icon_shape),
+                    selected = iconShape,
+                    options = IconShape.entries,
+                    label = { shape -> stringResource(shape.labelResource()) },
+                    onSelect = actions.onIconShapeSelected
+                )
+            }
+            item {
+                SettingsSwitchRow(
+                    title = stringResource(R.string.reshape_old_icons),
+                    checked = reshapeOldIcons,
+                    supportingText = stringResource(R.string.reshape_old_icons_summary),
+                    onCheckedChange = actions.onReshapeOldIconsChange
+                )
+            }
         }
         item {
             SettingsConfirmedDestructiveRow(

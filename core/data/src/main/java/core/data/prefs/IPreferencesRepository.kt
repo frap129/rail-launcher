@@ -1,14 +1,22 @@
 package core.data.prefs
 
 import core.data.icons.model.CustomIcon
+import core.data.icons.model.DotColor
+import core.data.icons.model.IconAppearance
 import core.data.icons.model.IconPack
 import core.data.icons.model.IconShape
+import core.data.icons.model.IconStyle
 import core.data.launchables.model.Launchable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 interface IPreferencesRepository {
     val launchableCustomizations: Flow<List<LaunchableCustomization>>
     val settings: Flow<Settings>
+
+    /** The stored settings with how every icon draws from them, resolved from the same emission. */
+    val settingsWithIconAppearance: Flow<SettingsWithIconAppearance>
 
     /** Whether Home rows show Notification previews. */
     val homeNotificationsEnabled: Flow<Boolean>
@@ -39,6 +47,12 @@ interface IPreferencesRepository {
 
     /** Sets whether non-adaptive App, Icon pack and Shortcut icons fit onto a tinted plate in the Icon shape. */
     fun setReshapeOldIcons(enabled: Boolean)
+
+    /** Sets the Icon style every icon draws in: the icon itself, or a coloured dot. */
+    fun setIconStyle(iconStyle: IconStyle)
+
+    /** Sets how a dot draws its colour: the icon's dominant colour, or the Accent colour. */
+    fun setDotColor(dotColor: DotColor)
 
     /** Sets whether Rail hides a Locked Private Space container. */
     fun setHidePrivateSpaceWhenLocked(hide: Boolean)
@@ -127,3 +141,7 @@ interface IPreferencesRepository {
     /** Stores [template] and makes it the custom Search engine the Web search row uses. */
     fun setCustomSearchEngineTemplate(template: String)
 }
+
+/** How every icon draws from these settings, with the resolved Accent colour. */
+val IPreferencesRepository.iconAppearance: Flow<IconAppearance>
+    get() = settingsWithIconAppearance.map { resolvedSettings -> resolvedSettings.iconAppearance }.distinctUntilChanged()

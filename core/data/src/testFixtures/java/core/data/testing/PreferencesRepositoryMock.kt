@@ -1,10 +1,13 @@
 package core.data.testing
 
+import core.data.icons.model.DotColor
 import core.data.icons.model.IconShape
+import core.data.icons.model.IconStyle
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.LaunchableCustomization
 import core.data.prefs.Settings
 import core.data.prefs.homeNotificationsEnabled
+import core.data.prefs.settingsWithIconAppearance
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.every
@@ -17,8 +20,19 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * The [Settings] a test stores or mocks: Reshape old icons off unless [reshapeOldIcons] opts in,
  * so tests that do not exercise reshaping see icons as they wrote them.
  */
-fun createSettings(iconPack: String? = null, iconShape: IconShape = IconShape.SYSTEM_DEFAULT, reshapeOldIcons: Boolean = false): Settings =
-    Settings(iconPack = iconPack, iconShape = iconShape, reshapeOldIcons = reshapeOldIcons)
+fun createSettings(
+    iconPack: String? = null,
+    iconShape: IconShape = IconShape.SYSTEM_DEFAULT,
+    reshapeOldIcons: Boolean = false,
+    iconStyle: IconStyle = IconStyle.ICONS,
+    dotColor: DotColor = DotColor.DOMINANT
+): Settings = Settings(
+    iconPack = iconPack,
+    iconShape = iconShape,
+    reshapeOldIcons = reshapeOldIcons,
+    iconStyle = iconStyle,
+    dotColor = dotColor
+)
 
 /**
  * A MockK [IPreferencesRepository] exposing [customizations], [settingsFlow] and the Home Notifications flow, with successful writes.
@@ -27,11 +41,14 @@ fun createSettings(iconPack: String? = null, iconShape: IconShape = IconShape.SY
 fun createPreferencesRepositoryMock(
     customizations: List<LaunchableCustomization> = emptyList(),
     settings: Settings = createSettings(),
-    settingsFlow: Flow<Settings> = MutableStateFlow(settings)
+    settingsFlow: Flow<Settings> = MutableStateFlow(settings),
+    accentColorArgbFlow: Flow<Int> = MutableStateFlow(value = TEST_MATERIAL_YOU_ACCENT_COLOR_ARGB)
 ): IPreferencesRepository {
     val mockPreferencesRepository: IPreferencesRepository = mockk()
     every { mockPreferencesRepository.launchableCustomizations } returns MutableStateFlow(customizations)
     every { mockPreferencesRepository.settings } returns settingsFlow
+    every { mockPreferencesRepository.settingsWithIconAppearance } returns
+        settingsFlow.settingsWithIconAppearance(accentColorArgb = accentColorArgbFlow)
     every { mockPreferencesRepository.homeNotificationsEnabled } returns settingsFlow.homeNotificationsEnabled
     every { mockPreferencesRepository.setItemName(any(), any()) } just Runs
     every { mockPreferencesRepository.setCustomIcon(any(), any()) } just Runs
@@ -41,6 +58,8 @@ fun createPreferencesRepositoryMock(
     every { mockPreferencesRepository.setIconPack(any()) } just Runs
     every { mockPreferencesRepository.setIconShape(any()) } just Runs
     every { mockPreferencesRepository.setReshapeOldIcons(any()) } just Runs
+    every { mockPreferencesRepository.setIconStyle(any()) } just Runs
+    every { mockPreferencesRepository.setDotColor(any()) } just Runs
     every { mockPreferencesRepository.setHidePrivateSpaceWhenLocked(any()) } just Runs
     every { mockPreferencesRepository.setScrubEdges(any()) } just Runs
     every { mockPreferencesRepository.setRailSide(any()) } just Runs
