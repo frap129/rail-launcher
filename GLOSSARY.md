@@ -140,6 +140,10 @@ _Avoid_: Retained key, stale key
 A key read from a database that Android cloud backup or device transfer restored. It resolves when its Profile token still matches a current Profile and its Launchable or Shortcut is still available; otherwise stale-key cleanup removes it, except for a Kept key, which survives until its Profile lists its Apps or is removed.
 _Avoid_: Backup key, old key
 
+**Activity-alias swap**:
+An App switching its launcher activity at runtime through activity aliases, so a key stored under the activity it enabled stops resolving. The stored key resolves the Restored-key way: when exactly one launcher activity of the same package remains in the same Profile, the key resolves to it, keeping its Favorite, Folder place, Pop-up, name, Custom icon and Hidden state; with zero or several remaining, the key behaves as before. When the remaining activity's own key also has a customization row, that row wins entirely over the stored one, while per-pack Custom icons merge per Icon pack, the current key's choice winning for each pack it has one for. Rank by use counts the launches recorded under every stored key resolving to the App, as Home suggestions do. Stale-key cleanup keeps rows resolving this way.
+_Avoid_: Icon swap (when meaning the key resolution), alias key
+
 **Stale-key cleanup**:
 The one job in `core:data` that classifies the keys stored by Launchable customizations, Favorites, Pop-up owners and items, Header tap actions, Standalone shortcuts and Stopped suggestions, then removes the rows whose key's Launchable, Shortcut or Profile is gone. Each stored row kind only supplies its keys and how to delete them.
 _Avoid_: Cleanup paths, stale purge, key sweep

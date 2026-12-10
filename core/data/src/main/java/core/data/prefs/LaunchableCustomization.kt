@@ -9,6 +9,7 @@ import core.data.icons.model.iconPackKeyFor
 import core.data.launchables.model.LaunchableCustomIcons
 import core.data.launchables.model.LaunchableIcons
 import core.data.launchables.model.LaunchableNames
+import core.data.launchables.withActivityAliasSwapResolvedKeys
 import core.data.room.BooleanColumnDefault
 
 /**
@@ -65,6 +66,18 @@ internal suspend fun List<LaunchableCustomization>.toLaunchableIcons(
     )
     return icons.copy(availableCustomIcons = iconRepository.getAvailableCustomIcons(customIcons = icons.applicableCustomIcons))
 }
+
+/**
+ * These customizations with each stored key in [resolutions] replaced by its resolved key. When
+ * both the stored key and the resolved key have a row, the resolved key's row wins entirely.
+ */
+internal fun List<LaunchableCustomization>.withActivityAliasSwapResolvedKeys(
+    resolutions: Map<String, String>
+): List<LaunchableCustomization> = withActivityAliasSwapResolvedKeys(
+    resolutions = resolutions,
+    keyOf = LaunchableCustomization::key,
+    merge = { current, _, resolvedKey -> current.copy(key = resolvedKey) }
+)
 
 /** The keys of the Hidden apps. */
 internal fun List<LaunchableCustomization>.toHiddenKeys(): Set<String> =

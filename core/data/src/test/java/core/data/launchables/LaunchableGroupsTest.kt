@@ -327,9 +327,9 @@ class LaunchableGroupsTest {
         val inputAlfred: Launchable = createLaunchable("alfred")
         val inputAmber: Launchable = createLaunchable("Amber")
         val inputAzure: Launchable = createLaunchable("azure")
-        val inputCounts: Map<String, LaunchCountRecord> = mapOf(
-            inputAlpine.key to createLaunchCountRecord(key = inputAlpine.key, launchCount = 3),
-            inputAlfred.key to createLaunchCountRecord(key = inputAlfred.key, launchCount = 3)
+        val inputCounts: Map<String, List<LaunchCountRecord>> = mapOf(
+            inputAlpine.key to listOf(createLaunchCountRecord(key = inputAlpine.key, launchCount = 3)),
+            inputAlfred.key to listOf(createLaunchCountRecord(key = inputAlfred.key, launchCount = 3))
         )
 
         val actualGroup: LaunchableGroup = listOf(inputAzure, inputAmber, inputAlpine, inputAlfred).toAppListGroups(
@@ -382,8 +382,8 @@ class LaunchableGroupsTest {
         val inputZulu: Launchable = createLaunchable("Zulu")
         val inputZebra: Launchable = createLaunchable("Zebra")
         val inputZanzibar: Launchable = createLaunchable("zanzibar")
-        val inputCounts: Map<String, LaunchCountRecord> = mapOf(
-            inputZulu.key to createLaunchCountRecord(key = inputZulu.key, launchCount = 1, recentUseScore = 1.0)
+        val inputCounts: Map<String, List<LaunchCountRecord>> = mapOf(
+            inputZulu.key to listOf(createLaunchCountRecord(key = inputZulu.key, launchCount = 1, recentUseScore = 1.0))
         )
 
         val actualGroup: LaunchableGroup = listOf(inputZebra, inputZanzibar, inputZulu).toAppListGroups(
@@ -435,18 +435,22 @@ class LaunchableGroupsTest {
     fun `Recently used ranks a Folder by its Recent use score when Rank Folders by use is on`() {
         val inputApp: Launchable = createLaunchable("Beta")
         val inputFolder: Folder = Folder(folderId = 1L, name = "Boulder folder")
-        val inputCounts: Map<String, LaunchCountRecord> = mapOf(
-            inputApp.key to createLaunchCountRecord(
-                key = inputApp.key,
-                launchCount = 10,
-                recentUseScore = 10.0,
-                scoreUpdatedAt = TEST_NOW_EPOCH_MS - TEST_FOURTEEN_DAYS_MS
+        val inputCounts: Map<String, List<LaunchCountRecord>> = mapOf(
+            inputApp.key to listOf(
+                createLaunchCountRecord(
+                    key = inputApp.key,
+                    launchCount = 10,
+                    recentUseScore = 10.0,
+                    scoreUpdatedAt = TEST_NOW_EPOCH_MS - TEST_FOURTEEN_DAYS_MS
+                )
             ),
-            inputFolder.key to createLaunchCountRecord(
-                key = inputFolder.key,
-                launchCount = 1,
-                recentUseScore = 3.0,
-                scoreUpdatedAt = TEST_NOW_EPOCH_MS
+            inputFolder.key to listOf(
+                createLaunchCountRecord(
+                    key = inputFolder.key,
+                    launchCount = 1,
+                    recentUseScore = 3.0,
+                    scoreUpdatedAt = TEST_NOW_EPOCH_MS
+                )
             )
         )
 
@@ -463,9 +467,9 @@ class LaunchableGroupsTest {
     fun `Most used ranks the Unlocked Private Space group`() {
         val inputZulu: Launchable = createPrivateApp(name = "Zulu", packageName = "com.example.zulu")
         val inputAlpha: Launchable = createPrivateApp(name = "alpha", packageName = "com.example.alpha")
-        val inputCounts: Map<String, LaunchCountRecord> = mapOf(
-            inputZulu.key to createLaunchCountRecord(key = inputZulu.key, launchCount = 5),
-            inputAlpha.key to createLaunchCountRecord(key = inputAlpha.key, launchCount = 1)
+        val inputCounts: Map<String, List<LaunchCountRecord>> = mapOf(
+            inputZulu.key to listOf(createLaunchCountRecord(key = inputZulu.key, launchCount = 5)),
+            inputAlpha.key to listOf(createLaunchCountRecord(key = inputAlpha.key, launchCount = 1))
         )
 
         val actualGroup: LaunchableGroup.PrivateSpace = listOf(inputAlpha, inputZulu).toAppListGroups(
@@ -480,8 +484,8 @@ class LaunchableGroupsTest {
     fun `keeps the group order and the Builtin group while ranking by use`() {
         val inputZulu: Launchable = createLaunchable("Zulu")
         val inputAlpha: Launchable = createLaunchable("Alpha")
-        val inputCounts: Map<String, LaunchCountRecord> = mapOf(
-            inputAlpha.key to createLaunchCountRecord(key = inputAlpha.key, launchCount = 3)
+        val inputCounts: Map<String, List<LaunchCountRecord>> = mapOf(
+            inputAlpha.key to listOf(createLaunchCountRecord(key = inputAlpha.key, launchCount = 3))
         )
 
         val actualGroups: List<LaunchableGroup> = listOf(inputZulu, inputAlpha).toAppListGroups(
@@ -629,18 +633,22 @@ class LaunchableGroupsTest {
         inputRecent: Launchable,
         inputRecentScore: Double
     ): List<Launchable> {
-        val inputCounts: Map<String, LaunchCountRecord> = mapOf(
-            inputOlder.key to createLaunchCountRecord(
-                key = inputOlder.key,
-                launchCount = 10,
-                recentUseScore = inputOlderScore,
-                scoreUpdatedAt = TEST_NOW_EPOCH_MS - inputOlderAgeMs
+        val inputCounts: Map<String, List<LaunchCountRecord>> = mapOf(
+            inputOlder.key to listOf(
+                createLaunchCountRecord(
+                    key = inputOlder.key,
+                    launchCount = 10,
+                    recentUseScore = inputOlderScore,
+                    scoreUpdatedAt = TEST_NOW_EPOCH_MS - inputOlderAgeMs
+                )
             ),
-            inputRecent.key to createLaunchCountRecord(
-                key = inputRecent.key,
-                launchCount = 3,
-                recentUseScore = inputRecentScore,
-                scoreUpdatedAt = TEST_NOW_EPOCH_MS
+            inputRecent.key to listOf(
+                createLaunchCountRecord(
+                    key = inputRecent.key,
+                    launchCount = 3,
+                    recentUseScore = inputRecentScore,
+                    scoreUpdatedAt = TEST_NOW_EPOCH_MS
+                )
             )
         )
         return listOf(inputOlder, inputRecent).toAppListGroups(
@@ -680,15 +688,15 @@ class LaunchableGroupsTest {
     private fun FolderRankingFixture.createUsage(firstFolderCount: Int, secondFolderCount: Int, rankFoldersByUse: Boolean): AppListUsage =
         AppListUsage(
             launchCountsByKey = mapOf(
-                app.key to createLaunchCountRecord(key = app.key, launchCount = 1),
-                otherApp.key to createLaunchCountRecord(key = otherApp.key, launchCount = 2),
-                firstFolder.key to createLaunchCountRecord(key = firstFolder.key, launchCount = firstFolderCount),
-                secondFolder.key to createLaunchCountRecord(key = secondFolder.key, launchCount = secondFolderCount)
+                app.key to listOf(createLaunchCountRecord(key = app.key, launchCount = 1)),
+                otherApp.key to listOf(createLaunchCountRecord(key = otherApp.key, launchCount = 2)),
+                firstFolder.key to listOf(createLaunchCountRecord(key = firstFolder.key, launchCount = firstFolderCount)),
+                secondFolder.key to listOf(createLaunchCountRecord(key = secondFolder.key, launchCount = secondFolderCount))
             ),
             rankFoldersByUse = rankFoldersByUse
         )
 
-    private fun createUsage(launchCountsByKey: Map<String, LaunchCountRecord>, rankFoldersByUse: Boolean): AppListUsage =
+    private fun createUsage(launchCountsByKey: Map<String, List<LaunchCountRecord>>, rankFoldersByUse: Boolean): AppListUsage =
         AppListUsage(launchCountsByKey = launchCountsByKey, rankFoldersByUse = rankFoldersByUse)
 
     private fun createLaunchable(name: String): Launchable = RailLaunchable(

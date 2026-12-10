@@ -7,7 +7,11 @@ import core.data.icons.model.IconPack
 import core.data.icons.model.IconShape
 import core.data.icons.model.IconStyle
 import core.data.icons.model.iconPackKeyFor
+import core.data.launchables.LaunchableState
+import core.data.launchables.awaitLoadedLaunchableState
 import core.data.launchables.model.Launchable
+import core.data.launchables.storedKeysResolvingTo
+import core.data.launchables.storedWriteKey
 import core.data.room.DatabaseTransaction
 import core.data.room.TransactionEffects
 import core.data.room.dao.LaunchableCustomizationDao
@@ -18,6 +22,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -29,7 +34,8 @@ class IPreferencesRepositoryImpl(
     private val imageStore: IIconImageStore,
     private val scope: CoroutineScope,
     private val accentColorArgb: Flow<Int>,
-    private val dispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val launchableStateProvider: () -> StateFlow<LaunchableState>
 ) : IPreferencesRepository {
     private val iconWriteMutex: Mutex = Mutex()
     override val launchableCustomizations: Flow<LaunchableCustomizations> = launchableCustomizationDao.observeAllWithPackCustomIcons()
@@ -38,19 +44,60 @@ class IPreferencesRepositoryImpl(
         settings.settingsWithIconAppearance(accentColorArgb = accentColorArgb)
     override val homeNotificationsEnabled: Flow<Boolean> = settings.homeNotificationsEnabled
 
+    /**
+     * The one stored key among [candidates] a set writes [item] to: the exact key if stored,
+     * else the stored key resolving to [item], else its own key.
+     */
+    private suspend fun storedWriteKeyFor(item: Launchable, candidates: List<String>): String {
+        val state: LaunchableState = launchableStateProvider().awaitLoadedLaunchableState()
+        return state.storedWriteKey(candidates = candidates, targetKey = item.key)
+    }
+
+    /** Every stored key among [candidates] resolving to [item], for resets and removals. */
+    private suspend fun storedKeysFor(item: Launchable, candidates: List<String>): List<String> {
+        val state: LaunchableState = launchableStateProvider().awaitLoadedLaunchableState()
+        return state.storedKeysResolvingTo(candidates = candidates, targetKey = item.key)
+    }
+
+    /** The stored customization key of [item] a set writes to. */
+    private suspend fun storedCustomizationWriteKey(item: Launchable): String = storedWriteKeyFor(
+        item = item,
+        candidates = launchableCustomizationDao.getAll().map { customization -> customization.key }
+    )
+
+    /** The stored customization keys of [item] a reset or removal acts on. */
+    private suspend fun storedCustomizationKeys(item: Launchable): List<String> = storedKeysFor(
+        item = item,
+        candidates = launchableCustomizationDao.getAll().map { customization -> customization.key }
+    )
+
+    /** The stored per-pack Custom icon key of [item] a set writes to. */
+    private suspend fun storedPackCustomIconWriteKey(item: Launchable): String = storedWriteKeyFor(
+        item = item,
+        candidates = launchablePackCustomIconDao.getAll().map { record -> record.key }.distinct()
+    )
+
+    /** The stored per-pack Custom icon keys of [item] a reset or removal acts on. */
+    private suspend fun storedPackCustomIconKeys(item: Launchable): List<String> = storedKeysFor(
+        item = item,
+        candidates = launchablePackCustomIconDao.getAll().map { record -> record.key }.distinct()
+    )
+
     override fun setItemName(item: Launchable, name: String) {
         if (name.isBlank()) {
             resetItemName(item)
             return
         }
         scope.launch(dispatcher) {
-            launchableCustomizationDao.setName(key = item.key, name = name)
+            launchableCustomizationDao.setName(key = storedCustomizationWriteKey(item = item), name = name)
         }
     }
 
     override fun resetItemName(item: Launchable) {
         scope.launch(dispatcher) {
-            launchableCustomizationDao.resetName(key = item.key)
+            storedCustomizationKeys(item = item).forEach { key ->
+                launchableCustomizationDao.resetName(key = key)
+            }
         }
     }
 
@@ -59,17 +106,18 @@ class IPreferencesRepositoryImpl(
             withIconWriteLock {
                 when (icon) {
                     is CustomIcon.Image -> {
-                        val previousIcon: CustomIcon.Image? = launchableCustomizationDao.get(key = item.key)?.icon
+                        val key: String = storedCustomizationWriteKey(item = item)
+                        val previousIcon: CustomIcon.Image? = launchableCustomizationDao.get(key = key)?.icon
                         // One transaction, so a pick is never half-applied.
                         launchableCustomizationDao.inTransaction {
-                            launchableCustomizationDao.setIcon(key = item.key, icon = icon)
+                            launchableCustomizationDao.setIcon(key = key, icon = icon)
                             deleteActivePackCustomIcons(item = item)
                         }
                         deleteReplacedImage(previousIcon = previousIcon, icon = icon)
                     }
 
                     is CustomIcon.PackDrawable -> launchablePackCustomIconDao.set(
-                        key = item.key,
+                        key = storedPackCustomIconWriteKey(item = item),
                         iconPack = activeIconPackKey(),
                         icon = icon
                     )
@@ -81,12 +129,15 @@ class IPreferencesRepositoryImpl(
     override fun resetCustomIcon(item: Launchable) {
         scope.launch(dispatcher) {
             withIconWriteLock {
-                val previousIcon: CustomIcon.Image? = launchableCustomizationDao.get(key = item.key)?.icon
+                val customizationKeys: List<String> = storedCustomizationKeys(item = item)
+                val previousIcons: List<CustomIcon.Image?> = customizationKeys.map { key ->
+                    launchableCustomizationDao.get(key = key)?.icon
+                }
                 launchableCustomizationDao.inTransaction {
-                    launchableCustomizationDao.resetIcon(key = item.key)
+                    customizationKeys.forEach { key -> launchableCustomizationDao.resetIcon(key = key) }
                     deleteActivePackCustomIcons(item = item)
                 }
-                deleteReplacedImage(previousIcon = previousIcon, icon = null)
+                previousIcons.forEach { previousIcon -> deleteReplacedImage(previousIcon = previousIcon, icon = null) }
             }
         }
     }
@@ -108,12 +159,21 @@ class IPreferencesRepositoryImpl(
 
     /** Deletes [item]'s Custom icon choice for the Icon pack active now, keeping every other pack's choice. */
     private suspend fun deleteActivePackCustomIcons(item: Launchable) {
-        launchablePackCustomIconDao.delete(key = item.key, iconPack = activeIconPackKey())
+        val currentIconPackKey: String = activeIconPackKey()
+        storedPackCustomIconKeys(item = item).forEach { packKey ->
+            launchablePackCustomIconDao.delete(key = packKey, iconPack = currentIconPackKey)
+        }
     }
 
     override fun setHidden(item: Launchable, hidden: Boolean) {
         scope.launch(dispatcher) {
-            launchableCustomizationDao.setHidden(key = item.key, hidden = hidden)
+            if (hidden) {
+                launchableCustomizationDao.setHidden(key = storedCustomizationWriteKey(item = item), hidden = true)
+            } else {
+                storedCustomizationKeys(item = item).forEach { key ->
+                    launchableCustomizationDao.setHidden(key = key, hidden = false)
+                }
+            }
         }
     }
 

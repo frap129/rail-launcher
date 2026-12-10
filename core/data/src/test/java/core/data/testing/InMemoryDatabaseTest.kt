@@ -13,6 +13,8 @@ import core.data.icons.model.CustomIcon
 import core.data.icons.model.DotColor
 import core.data.icons.model.IconShape
 import core.data.icons.model.IconStyle
+import core.data.launchables.LaunchableReadiness
+import core.data.launchables.LaunchableState
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.IPreferencesRepositoryImpl
 import core.data.prefs.LaunchableCustomization
@@ -33,6 +35,8 @@ import core.data.widgets.WidgetPlaceRecord
 import core.data.widgets.WidgetRecord
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -115,7 +119,16 @@ abstract class InMemoryDatabaseTest {
         launchablePackCustomIconDao: LaunchablePackCustomIconDao = database.getLaunchablePackCustomIconDao(),
         settingsDao: SettingsDao = database.getSettingsDao(),
         iconImageStore: IIconImageStore = createIconImageStore(),
-        dispatcher: CoroutineDispatcher = databaseDispatcher
+        dispatcher: CoroutineDispatcher = databaseDispatcher,
+        launchableStateProvider: () -> StateFlow<LaunchableState> = {
+            MutableStateFlow(
+                LaunchableState(
+                    groups = emptyList(),
+                    launchables = emptyList(),
+                    readiness = LaunchableReadiness.AppListReady
+                )
+            )
+        }
     ): IPreferencesRepository = IPreferencesRepositoryImpl(
         launchableCustomizationDao = launchableCustomizationDao,
         launchablePackCustomIconDao = launchablePackCustomIconDao,
@@ -123,7 +136,8 @@ abstract class InMemoryDatabaseTest {
         imageStore = iconImageStore,
         scope = this,
         accentColorArgb = createDatabaseAppearanceSettingsRepository().accentColorArgb,
-        dispatcher = dispatcher
+        dispatcher = dispatcher,
+        launchableStateProvider = launchableStateProvider
     )
 
     /** Stores a pack Custom icon for [key] chosen under [iconPack], as the preferences repository would. */

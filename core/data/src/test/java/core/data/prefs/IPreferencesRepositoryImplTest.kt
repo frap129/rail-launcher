@@ -1,5 +1,7 @@
 package core.data.prefs
 
+import android.content.ComponentName
+import core.data.apps.model.App
 import core.data.icons.IIconImageStore
 import core.data.icons.model.CustomIcon
 import core.data.icons.model.DotColor
@@ -7,6 +9,9 @@ import core.data.icons.model.Icon
 import core.data.icons.model.IconPack
 import core.data.icons.model.IconStyle
 import core.data.icons.model.SYSTEM_ICON_PACK_KEY
+import core.data.launchables.ILaunchableRepository
+import core.data.launchables.LaunchableReadiness
+import core.data.launchables.LaunchableState
 import core.data.launchables.model.Launchable
 import core.data.launchables.model.RailLaunchable
 import core.data.room.TransactionEffects
@@ -18,11 +23,17 @@ import core.data.testing.TEST_CUSTOM_ICON_DRAWABLE_NAME
 import core.data.testing.TEST_CUSTOM_SEARCH_ENGINE_TEMPLATE
 import core.data.testing.TEST_GOOGLE_SETTINGS
 import core.data.testing.TEST_ICON_PACK_PACKAGE
+import core.data.testing.TEST_MATERIAL_YOU_ACCENT_COLOR_ARGB
 import core.data.testing.TEST_RAIL_ICON_RES_ID
+import core.data.testing.afterActivityAliasSwap
+import core.data.testing.createApp
 import core.data.testing.createCustomIconPack
+import core.data.testing.createLaunchableRepositoryMock
+import core.data.testing.createLoadedLaunchableState
 import core.data.testing.createSettings
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.TestScope
@@ -1109,6 +1120,182 @@ class IPreferencesRepositoryImplTest : InMemoryDatabaseTest() {
 
     private suspend fun awaitSettings(settingsDao: SettingsDao, predicate: (Settings) -> Boolean = { true }): Settings =
         requireNotNull(settingsDao.observeRow().first { row -> row != null && predicate(row) })
+
+    @Test
+    fun `edits the stored customization after an activity swap`() = databaseTest {
+        val inputOriginalApp: App = createApp(packageName = "com.example.app")
+        val inputRemainingApp: App = inputOriginalApp.afterActivityAliasSwap()
+        database.getLaunchableCustomizationDao().setName(key = inputOriginalApp.key, name = ORIGINAL_ITEM_NAME)
+        val repository: IPreferencesRepository = createSwapAwarePreferencesRepository(
+            mockLaunchableRepository = createLaunchableRepositoryMock(launchables = listOf(inputRemainingApp))
+        )
+
+        repository.setItemName(item = inputRemainingApp, name = RENAMED_ITEM_NAME)
+        finishPendingWork()
+
+        assertEquals(
+            listOf(LaunchableCustomization(key = inputOriginalApp.key, name = RENAMED_ITEM_NAME)),
+            customizations()
+        )
+    }
+
+    @Test
+    fun `writes to the current key when both keys have a customization after a swap`() = databaseTest {
+        val inputOriginalApp: App = createApp(packageName = "com.example.app")
+        val inputRemainingApp: App = inputOriginalApp.afterActivityAliasSwap()
+        database.getLaunchableCustomizationDao().setName(key = inputOriginalApp.key, name = ORIGINAL_ITEM_NAME)
+        database.getLaunchableCustomizationDao().setName(key = inputRemainingApp.key, name = ORIGINAL_ITEM_NAME)
+        val repository: IPreferencesRepository = createSwapAwarePreferencesRepository(
+            mockLaunchableRepository = createLaunchableRepositoryMock(launchables = listOf(inputRemainingApp))
+        )
+
+        repository.setItemName(item = inputRemainingApp, name = RENAMED_ITEM_NAME)
+        finishPendingWork()
+
+        assertEquals(
+            listOf(
+                LaunchableCustomization(key = inputOriginalApp.key, name = ORIGINAL_ITEM_NAME),
+                LaunchableCustomization(key = inputRemainingApp.key, name = RENAMED_ITEM_NAME)
+            ).sortedBy { customization -> customization.key },
+            customizations().sortedBy { customization -> customization.key }
+        )
+    }
+
+    @Test
+    fun `resets the Custom icons after an activity swap`() = databaseTest {
+        val inputOriginalApp: App = createApp(packageName = "com.example.app")
+        val inputRemainingApp: App = inputOriginalApp.afterActivityAliasSwap()
+        database.getLaunchableCustomizationDao().setName(key = inputOriginalApp.key, name = ORIGINAL_ITEM_NAME)
+        database.getLaunchableCustomizationDao().setIcon(key = inputOriginalApp.key, icon = GALLERY_CUSTOM_ICON)
+        seedPackCustomIcon(key = inputOriginalApp.key, iconPack = SYSTEM_ICON_PACK_KEY, icon = CUSTOM_ICON)
+        val repository: IPreferencesRepository = createSwapAwarePreferencesRepository(
+            mockLaunchableRepository = createLaunchableRepositoryMock(launchables = listOf(inputRemainingApp))
+        )
+
+        repository.resetCustomIcon(item = inputRemainingApp)
+        finishPendingWork()
+
+        assertEquals(listOf(LaunchableCustomization(key = inputOriginalApp.key, name = ORIGINAL_ITEM_NAME)), customizations())
+        assertTrue(database.getLaunchablePackCustomIconDao().getAll().isEmpty())
+    }
+
+    @Test
+    fun `unhides after an activity swap`() = databaseTest {
+        val inputOriginalApp: App = createApp(packageName = "com.example.app")
+        val inputRemainingApp: App = inputOriginalApp.afterActivityAliasSwap()
+        database.getLaunchableCustomizationDao().setName(key = inputOriginalApp.key, name = ORIGINAL_ITEM_NAME)
+        database.getLaunchableCustomizationDao().setHidden(key = inputOriginalApp.key, hidden = true)
+        val repository: IPreferencesRepository = createSwapAwarePreferencesRepository(
+            mockLaunchableRepository = createLaunchableRepositoryMock(launchables = listOf(inputRemainingApp))
+        )
+
+        repository.setHidden(item = inputRemainingApp, hidden = false)
+        finishPendingWork()
+
+        assertEquals(listOf(LaunchableCustomization(key = inputOriginalApp.key, name = ORIGINAL_ITEM_NAME)), customizations())
+    }
+
+    @Test
+    fun `keeps an edit made after a swap when the activity swaps back`() = databaseTest {
+        val inputOriginalApp: App = createApp(packageName = "com.example.app")
+        val inputRemainingApp: App = inputOriginalApp.afterActivityAliasSwap()
+        database.getLaunchableCustomizationDao().setName(key = inputOriginalApp.key, name = ORIGINAL_ITEM_NAME)
+        database.getLaunchableCustomizationDao().setHidden(key = inputOriginalApp.key, hidden = true)
+        val inputState: MutableStateFlow<LaunchableState> = MutableStateFlow(
+            createLoadedLaunchableState(launchables = listOf(inputRemainingApp))
+        )
+        val repository: IPreferencesRepository = createSwapAwarePreferencesRepository(
+            mockLaunchableRepository = createLaunchableRepositoryMock(state = inputState)
+
+        )
+        repository.setItemName(item = inputRemainingApp, name = RENAMED_ITEM_NAME)
+        repository.setHidden(item = inputRemainingApp, hidden = false)
+        finishPendingWork()
+        assertEquals(
+            listOf(LaunchableCustomization(key = inputOriginalApp.key, name = RENAMED_ITEM_NAME)),
+            customizations()
+        )
+
+        inputState.value = createLoadedLaunchableState(launchables = listOf(inputOriginalApp))
+        repository.setItemName(item = inputOriginalApp, name = "")
+        finishPendingWork()
+
+        assertEquals(emptyList<LaunchableCustomization>(), customizations())
+    }
+
+    @Test
+    fun `keeps an edit across a double swap`() = databaseTest {
+        val inputOriginalApp: App = createApp(packageName = "com.example.app")
+        val inputSecondApp: App = inputOriginalApp.afterActivityAliasSwap()
+        val inputThirdApp: App = inputOriginalApp.copy(
+            componentName = ComponentName("com.example.app", "com.example.app.OtherActivity")
+        )
+        database.getLaunchableCustomizationDao().setName(key = inputOriginalApp.key, name = ORIGINAL_ITEM_NAME)
+        val inputState: MutableStateFlow<LaunchableState> = MutableStateFlow(
+            createLoadedLaunchableState(launchables = listOf(inputSecondApp))
+        )
+        val repository: IPreferencesRepository = createSwapAwarePreferencesRepository(
+            mockLaunchableRepository = createLaunchableRepositoryMock(state = inputState)
+        )
+
+        repository.setItemName(item = inputSecondApp, name = RENAMED_ITEM_NAME)
+        finishPendingWork()
+        inputState.value = createLoadedLaunchableState(launchables = listOf(inputThirdApp))
+        repository.setCustomIcon(item = inputThirdApp, icon = CUSTOM_ICON)
+        finishPendingWork()
+        repository.resetCustomIcon(item = inputThirdApp)
+        finishPendingWork()
+
+        assertEquals(
+            listOf(LaunchableCustomization(key = inputOriginalApp.key, name = RENAMED_ITEM_NAME)),
+            customizations()
+        )
+        assertTrue(database.getLaunchablePackCustomIconDao().getAll().isEmpty())
+    }
+
+    @Test
+    fun `writes to the stored key once the Launchables load`() = databaseTest {
+        val inputOriginalApp: App = createApp(packageName = "com.example.app")
+        val inputRemainingApp: App = inputOriginalApp.afterActivityAliasSwap()
+        val inputState: MutableStateFlow<LaunchableState> = MutableStateFlow(
+            LaunchableState(groups = emptyList(), launchables = emptyList(), readiness = LaunchableReadiness.Loading)
+        )
+        val mockLaunchableRepository: ILaunchableRepository = createLaunchableRepositoryMock(state = inputState)
+        database.getLaunchableCustomizationDao().setName(key = inputOriginalApp.key, name = ORIGINAL_ITEM_NAME)
+        val repository: IPreferencesRepository = createSwapAwarePreferencesRepository(mockLaunchableRepository = mockLaunchableRepository)
+
+        repository.setItemName(item = inputRemainingApp, name = RENAMED_ITEM_NAME)
+        finishPendingWork()
+        assertEquals(listOf(LaunchableCustomization(key = inputOriginalApp.key, name = ORIGINAL_ITEM_NAME)), customizations())
+
+        inputState.value = createLoadedLaunchableState(launchables = listOf(inputRemainingApp))
+        finishPendingWork()
+
+        assertEquals(
+            listOf(LaunchableCustomization(key = inputOriginalApp.key, name = RENAMED_ITEM_NAME)),
+            customizations()
+        )
+    }
+
+    private fun TestScope.createSwapAwarePreferencesRepository(
+        mockLaunchableRepository: ILaunchableRepository = createLaunchableRepositoryMock(
+            launchables = listOf(
+                createApp(packageName = "com.example.app").afterActivityAliasSwap(),
+                createApp(packageName = "com.example.app").copy(
+                    componentName = ComponentName("com.example.app", "com.example.app.OtherActivity")
+                )
+            )
+        )
+    ): IPreferencesRepository = IPreferencesRepositoryImpl(
+        launchableCustomizationDao = database.getLaunchableCustomizationDao(),
+        launchablePackCustomIconDao = database.getLaunchablePackCustomIconDao(),
+        settingsDao = database.getSettingsDao(),
+        imageStore = createIconImageStore(),
+        scope = this,
+        accentColorArgb = MutableStateFlow(value = TEST_MATERIAL_YOU_ACCENT_COLOR_ARGB),
+        dispatcher = databaseDispatcher,
+        launchableStateProvider = { mockLaunchableRepository.launchableState }
+    )
 
     private fun createLaunchable(): Launchable = RailLaunchable(
         defaultName = "Original Item",

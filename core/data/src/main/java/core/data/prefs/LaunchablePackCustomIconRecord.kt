@@ -3,6 +3,7 @@ package core.data.prefs
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import core.data.icons.model.CustomIcon
+import core.data.launchables.withActivityAliasSwapResolvedKeys
 
 /**
  * A Launchable's Custom icon chosen from an Icon pack under the Icon pack [iconPack] that was
@@ -25,3 +26,20 @@ data class LaunchablePackCustomIconRecord(
         const val COLUMN_ICON_PACK: String = "icon_pack"
     }
 }
+
+/**
+ * These records with each stored key in [resolutions] replaced by its resolved key, resolved per
+ * Icon pack: a record stored under the resolved key wins for its pack, and a pack the resolved
+ * key has no record for keeps the stored key's record. Per-pack choices are independent, unlike
+ * a Launchable customization row, which the current key's row wins entirely.
+ */
+internal fun List<LaunchablePackCustomIconRecord>.withActivityAliasSwapResolvedKeys(
+    resolutions: Map<String, String>
+): List<LaunchablePackCustomIconRecord> = withActivityAliasSwapResolvedKeys(
+    resolutions = resolutions,
+    keyOf = LaunchablePackCustomIconRecord::key,
+    identityOf = { record, launchableKey -> "$launchableKey\u0000${record.iconPack}" },
+    merge = { current, stored, resolvedKey ->
+        if (stored.key == resolvedKey) stored else current.copy(key = resolvedKey)
+    }
+)

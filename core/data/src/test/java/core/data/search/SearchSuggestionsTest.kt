@@ -5,6 +5,7 @@ import core.data.launchables.LaunchableState
 import core.data.launchables.model.Launchable
 import core.data.testing.TEST_NOW_EPOCH_MS
 import core.data.testing.TEST_SDK
+import core.data.testing.afterActivityAliasSwap
 import core.data.testing.createApp
 import core.data.testing.createLoadedLaunchableState
 import core.util.MILLIS_PER_DAY
@@ -259,6 +260,24 @@ class SearchSuggestionsTest {
             launchables = listOf(hiddenApp) + otherLaunchables,
             hiddenKeys = setOf(hiddenApp.key)
         )
+
+    @Test
+    fun `leaves out a removed Launchable stored under a swapped activity key`() {
+        val inputOriginalApp: App = createApp(
+            name = "Swapped",
+            packageName = "com.example.swapped",
+            firstInstallTime = TEST_NOW_EPOCH_MS - MILLIS_PER_MINUTE
+        )
+        val inputRemainingApp: App = inputOriginalApp.afterActivityAliasSwap()
+        val inputState: LaunchableState = createLoadedLaunchableState(launchables = listOf(inputRemainingApp))
+        val inputHistory: List<SearchHistoryRecord> = listOf(
+            historyRecord(key = inputOriginalApp.key, launchCount = 1, lastLaunchedAt = TEST_NOW_EPOCH_MS, isRemoved = true)
+        )
+
+        val actualSuggestions: List<Launchable> = inputState.searchSuggestions(history = inputHistory, nowEpochMs = TEST_NOW_EPOCH_MS)
+
+        assertEquals(emptyList<Launchable>(), actualSuggestions)
+    }
 
     private fun historyRecord(key: String, launchCount: Int, lastLaunchedAt: Long = 0, isRemoved: Boolean = false): SearchHistoryRecord =
         SearchHistoryRecord(
