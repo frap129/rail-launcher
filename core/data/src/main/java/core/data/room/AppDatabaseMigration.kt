@@ -10,9 +10,15 @@ import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
 import core.data.folders.FolderRecord
+import core.data.icons.model.CustomIcon
+import core.data.icons.model.DotColor
+import core.data.icons.model.IconShape
+import core.data.icons.model.IconStyle
+import core.data.icons.model.SYSTEM_ICON_PACK_KEY
 import core.data.launches.LaunchCountRecord
 import core.data.prefs.AppListOrder
 import core.data.prefs.LaunchableCustomization
+import core.data.prefs.LaunchablePackCustomIconRecord
 import core.data.prefs.RailSide
 import core.data.prefs.ScrubEdges
 import core.data.prefs.SearchEngine
@@ -441,6 +447,86 @@ val MIGRATION_47_48: Migration = object : Migration(47, 48) {
     }
 }
 
+/** Adds the Icon shape setting, defaulting to the system default so every icon keeps today's look. */
+val MIGRATION_48_49: Migration = object : Migration(48, 49) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.addColumn(
+            table = Settings.TABLE_NAME,
+            column = Settings.COLUMN_ICON_SHAPE,
+            definition = "TEXT NOT NULL DEFAULT '${IconShape.DEFAULT_NAME}'"
+        )
+    }
+}
+
+/** Adds the Reshape old icons setting, on by default so non-adaptive icons fit the Icon shape. */
+val MIGRATION_49_50: Migration = object : Migration(49, 50) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.addBooleanSetting(column = Settings.COLUMN_RESHAPE_OLD_ICONS, isEnabledByDefault = true)
+    }
+}
+
+/** Adds the Icon style and Dot colour settings, defaulting to Icons in the dominant colour so every icon keeps today's look. */
+val MIGRATION_50_51: Migration = object : Migration(50, 51) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.addColumn(
+            table = Settings.TABLE_NAME,
+            column = Settings.COLUMN_ICON_STYLE,
+            definition = "TEXT NOT NULL DEFAULT '${IconStyle.DEFAULT_NAME}'"
+        )
+        db.addColumn(
+            table = Settings.TABLE_NAME,
+            column = Settings.COLUMN_DOT_COLOR,
+            definition = "TEXT NOT NULL DEFAULT '${DotColor.DEFAULT_NAME}'"
+        )
+    }
+}
+
+/**
+ * Adds per-Icon-pack Custom icons. Every existing pack Custom icon that parses becomes a row under
+ * the Icon pack active in the settings row, or under the System pack when the System pack is
+ * active or the settings row is absent, so it draws exactly where it drew before; values that do
+ * not parse are skipped, so a corrupt value cannot break reads of the new table. A row that then
+ * holds no name, gallery icon or Hidden mark is removed. Gallery Custom icons stay on their
+ * Launchable customization, so they keep drawing under every Icon pack.
+ */
+val MIGRATION_51_52: Migration = object : Migration(51, 52) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE ${LaunchablePackCustomIconRecord.TABLE_NAME} " +
+                "(key TEXT NOT NULL, ${LaunchablePackCustomIconRecord.COLUMN_ICON_PACK} TEXT NOT NULL, icon TEXT NOT NULL, " +
+                "PRIMARY KEY(key, ${LaunchablePackCustomIconRecord.COLUMN_ICON_PACK}))"
+        )
+        val packIconPrefix: String = CustomIcon.PackDrawable.ENCODING_PREFIX
+        val packIconRemainder: String = "substr(icon, ${packIconPrefix.length + 1})"
+        val packIconSeparatorIndex: String =
+            "instr($packIconRemainder, '${CustomIcon.PackDrawable.ENCODING_SEPARATOR}')"
+        // Mirrors CustomIcon.parse: the exact prefix, then a non-empty pack, separator and drawable.
+        val packIconCondition: String = "substr(icon, 1, ${packIconPrefix.length}) = '$packIconPrefix' AND " +
+            "$packIconSeparatorIndex > 1 AND length(icon) > ${packIconPrefix.length} + $packIconSeparatorIndex"
+        db.execSQL(
+            "INSERT INTO ${LaunchablePackCustomIconRecord.TABLE_NAME} " +
+                "(key, ${LaunchablePackCustomIconRecord.COLUMN_ICON_PACK}, icon) " +
+                "SELECT key, COALESCE((SELECT ${Settings.COLUMN_ICON_PACK} FROM ${Settings.TABLE_NAME} LIMIT 1), " +
+                "'$SYSTEM_ICON_PACK_KEY'), icon " +
+                "FROM ${LaunchableCustomization.TABLE_NAME} WHERE $packIconCondition"
+        )
+        db.execSQL(
+            "UPDATE ${LaunchableCustomization.TABLE_NAME} SET icon = NULL WHERE $packIconCondition"
+        )
+        db.execSQL(
+            "DELETE FROM ${LaunchableCustomization.TABLE_NAME} " +
+                "WHERE name IS NULL AND icon IS NULL AND ${LaunchableCustomization.COLUMN_HIDDEN} = 0"
+        )
+    }
+}
+
+/** Adds the Auto-fill setting, defaulting to off so uncovered Apps keep their system icons. */
+val MIGRATION_52_53: Migration = object : Migration(52, 53) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.addBooleanSetting(column = Settings.COLUMN_AUTO_FILL, isEnabledByDefault = false)
+    }
+}
+
 /** Every migration Rail applies, so [core.data.room.AppDatabase] can open any database Rail shipped. */
 val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_11_12,
@@ -479,7 +565,12 @@ val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_44_45,
     MIGRATION_45_46,
     MIGRATION_46_47,
-    MIGRATION_47_48
+    MIGRATION_47_48,
+    MIGRATION_48_49,
+    MIGRATION_49_50,
+    MIGRATION_50_51,
+    MIGRATION_51_52,
+    MIGRATION_52_53
 )
 
 /** Adds [column] to [table] with [definition], keeping every other column. */

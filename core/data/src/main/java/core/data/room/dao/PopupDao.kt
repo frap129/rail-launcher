@@ -15,6 +15,9 @@ private const val ITEMS_FOR_OWNER_QUERY: String =
     "SELECT * FROM ${PopupItemRecord.TABLE_NAME} WHERE ${PopupItemRecord.COLUMN_OWNER_KEY} = :ownerKey"
 private const val ALL_ITEMS_QUERY: String = "SELECT * FROM ${PopupItemRecord.TABLE_NAME}"
 
+private const val HIDDEN_SHORTCUT_OWNER_KEYS_QUERY: String =
+    "SELECT DISTINCT ${PopupHiddenShortcut.COLUMN_OWNER_KEY} FROM ${PopupHiddenShortcut.TABLE_NAME}"
+
 @Dao
 interface PopupDao : TransactionalDao {
     @Query(
@@ -26,8 +29,12 @@ interface PopupDao : TransactionalDao {
     @Query("SELECT * FROM ${PopupHiddenShortcut.TABLE_NAME}")
     fun observeAllHiddenShortcuts(): Flow<List<PopupHiddenShortcut>>
 
-    @Query("SELECT DISTINCT ${PopupHiddenShortcut.COLUMN_OWNER_KEY} FROM ${PopupHiddenShortcut.TABLE_NAME}")
+    @Query(HIDDEN_SHORTCUT_OWNER_KEYS_QUERY)
     fun observeAllOwnerKeys(): Flow<List<String>>
+
+    /** The owners of hidden Shortcuts, read once so the read joins a caller's transaction. */
+    @Query(HIDDEN_SHORTCUT_OWNER_KEYS_QUERY)
+    suspend fun getAllOwnerKeys(): List<String>
 
     @Query(
         "INSERT OR IGNORE INTO ${PopupHiddenShortcut.TABLE_NAME} " +

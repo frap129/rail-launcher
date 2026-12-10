@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-17
 - Ticket: rail-5in.14
+- Amended: 2026-12-10, rail-e0l.1 (raw icons, no versioning)
 
 ## Context
 
@@ -46,17 +47,19 @@ removals delete the package's directory.
 ## Decision
 
 `IHomeIconCache` stores a PNG per icon and request size in `cacheDir` under the
-icon's package directory. Its files live in a versioned directory,
-`home-icons-v1`, where the version is one constant: it must be bumped whenever
-Rail's rendering changes (the rasterization, or a mask it applies), because
-stored bitmaps keep the rendering they were drawn with. At initialisation the
-cache deletes every sibling `home-icons*` directory of an earlier version, off
-the main thread.
+icon's package directory, in the `home-icons` directory. The cache is not
+versioned: it stores the App's raw icon, never Rail's rendering of it, so no
+change to how Rail draws icons can make a stored file stale. A non-adaptive
+icon is stored as drawn; an adaptive icon is stored with its layers unmasked
+over its whole bounds, and its file extension marks it adaptive, so the system
+mask or a chosen Icon shape clips it when it draws. Icon shape, Reshape old
+icons, Dots and the Profile badge all draw over the stored raw icon at fetch
+time, and none of them takes part in the key.
 
-Keys cover what changes an icon's pixels:
+Keys cover what changes the raw icon's pixels:
 
-- The icon's identity, `IconSource.identity`: the icon variant, including its
-  Profile badge and, for a pack icon, the pack that maps it.
+- The raw icon's identity, `Icon.identity`: the Activity icon under any shape,
+  with the Profile it belongs to.
 - The App's update time, carried on `Icon.ActivityIcon`. `IconKeyer` includes it
   in Coil's memory key too, so an App update withdraws both the in-memory and
   the stored bitmap.
@@ -101,10 +104,10 @@ it, so both reload the replaced icon and nothing else:
   without scrolling or recreating the icon. An icon whose entry did not change
   does not recompose or reload.
 
-Rail has no icon theme or shape setting: every icon is the system drawable, and
-an adaptive icon's mask comes with it, so there is no theme or shape token to
-key on. When such a setting lands, its value must join the key, and the render
-version bounds the stored bitmaps of the old setting.
+Appearance settings (Icon shape, Reshape old icons, Icon style) never join the
+key: the stored raw icon is the same under every appearance, so changing one
+reads the same file and draws it differently, and keeps one file per icon and
+size.
 
 `PackageChanged`, `PackageRemoved` and `PackagesUnavailable` changes evict the
 package's icons through the existing `IProfileSource.changes` callback, rather
@@ -118,8 +121,9 @@ Profile is known and not private, and an unbadged icon only when the personal
 Profile lists its App, so a Private Space's or an unknown Profile's icon cannot
 reach the disk even if it arrives unbadged.
 
-A miss renders the bitmap, returns it, and stores it on the application scope
-after the draw, so the draw never waits for the write.
+A miss renders the raw icon, draws the icon over it, returns that, and stores the
+raw icon on the application scope after the draw, so the draw never waits for
+the write.
 
 `cacheDir` is outside Android cloud backup and device transfer: the platform
 excludes an app's cache directories from both, so the existing backup and data
@@ -139,7 +143,7 @@ The cache is derived data, so the system may clear it at will.
 - A Private Space icon never reaches the disk, including while the Space is
   Unlocked.
 - The cache holds at most one file per App icon, density and size, so its size
-  grows with the icons Rail draws, not with App updates, and the version and
-  orphan sweeps reclaim what no icon needs.
+  grows with the icons Rail draws, not with App updates or appearance changes,
+  and the orphan sweep reclaims what no icon needs.
 - Icon pack, Custom and Shortcut icons gain nothing from the cache; caching pack
   icons would need the pack's own update time in the key.

@@ -1,5 +1,6 @@
 package core.data.appearance
 
+import androidx.core.content.ContextCompat
 import core.data.prefs.AppListOrder
 import core.data.prefs.RailSide
 import core.data.prefs.ScrubEdges
@@ -9,11 +10,15 @@ import core.data.room.dao.SettingsDao
 import core.data.testing.InMemoryDatabaseTest
 import core.data.testing.TEST_ACCENT_COLOR
 import core.data.testing.TEST_ICON_PACK_PACKAGE
+import core.data.testing.TEST_SDK_33
+import core.data.testing.nightModeToggled
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
 class IAppearanceSettingsRepositoryImplTest : InMemoryDatabaseTest() {
     @Test
@@ -23,6 +28,65 @@ class IAppearanceSettingsRepositoryImplTest : InMemoryDatabaseTest() {
         val actualSettings: AppearanceSettings = repository.appearanceSettings.first()
 
         assertEquals(AppearanceSettings(themeMode = ThemeMode.DARK), actualSettings)
+    }
+
+    @Test
+    fun `resolves Material You to the wallpaper primary of the Theme mode scheme on Android 14 and later`() = databaseTest {
+        // Arrange
+        val inputContext: android.app.Application = RuntimeEnvironment.getApplication()
+        val expectedDarkPrimary: Int = ContextCompat.getColor(inputContext, android.R.color.system_primary_dark)
+        val expectedLightPrimary: Int = ContextCompat.getColor(inputContext, android.R.color.system_primary_light)
+
+        // Act & Assert
+        assertMaterialYouPrimaries(expectedDarkPrimary = expectedDarkPrimary, expectedLightPrimary = expectedLightPrimary)
+    }
+
+    @Test
+    @Config(sdk = [TEST_SDK_33])
+    fun `resolves Material You to the accent1 tones of the Theme mode scheme before Android 14`() = databaseTest {
+        // Arrange
+        val inputContext: android.app.Application = RuntimeEnvironment.getApplication()
+        val expectedDarkPrimary: Int = ContextCompat.getColor(inputContext, android.R.color.system_accent1_200)
+        val expectedLightPrimary: Int = ContextCompat.getColor(inputContext, android.R.color.system_accent1_600)
+
+        // Act & Assert
+        assertMaterialYouPrimaries(expectedDarkPrimary = expectedDarkPrimary, expectedLightPrimary = expectedLightPrimary)
+    }
+
+    @Test
+    fun `resolves Material You in the system Theme mode from the system night mode live`() = databaseTest {
+        // Arrange
+        val inputContext: android.app.Application = RuntimeEnvironment.getApplication()
+        val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
+        repository.setThemeMode(ThemeMode.SYSTEM)
+        val actualInitialAccentColorArgb: Int = repository.accentColorArgb.first()
+
+        // Act
+        inputContext.onConfigurationChanged(nightModeToggled(configuration = inputContext.resources.configuration))
+        val actualToggledAccentColorArgb: Int = repository.accentColorArgb.first { accentColorArgb ->
+            accentColorArgb != actualInitialAccentColorArgb
+        }
+
+        // Assert: flipping the night mode recolours Material You to the other scheme's primary.
+        assertEquals(
+            setOf(
+                ContextCompat.getColor(inputContext, android.R.color.system_primary_light),
+                ContextCompat.getColor(inputContext, android.R.color.system_primary_dark)
+            ),
+            setOf(actualInitialAccentColorArgb, actualToggledAccentColorArgb)
+        )
+    }
+
+    @Test
+    fun `resolves a custom Accent colour to itself`() = databaseTest {
+        val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
+
+        repository.setAccentColor(AccentColor.Custom(TEST_ACCENT_COLOR.argb))
+
+        assertEquals(
+            TEST_ACCENT_COLOR.argb,
+            repository.accentColorArgb.first { accentColorArgb -> accentColorArgb == TEST_ACCENT_COLOR.argb }
+        )
     }
 
     @Test
@@ -296,7 +360,21 @@ class IAppearanceSettingsRepositoryImplTest : InMemoryDatabaseTest() {
         assertEquals(inputSettings, actualSettings)
     }
 
+    /** Material You resolves to [expectedDarkPrimary] in the dark Theme mode and [expectedLightPrimary] in the light one. */
+    private suspend fun TestScope.assertMaterialYouPrimaries(expectedDarkPrimary: Int, expectedLightPrimary: Int) {
+        val repository: IAppearanceSettingsRepository = createAppearanceSettingsRepository()
+        assertEquals(expectedDarkPrimary, repository.accentColorArgb.first())
+        repository.setThemeMode(ThemeMode.LIGHT)
+        assertEquals(
+            expectedLightPrimary,
+            repository.accentColorArgb.first { accentColorArgb ->
+                accentColorArgb == expectedLightPrimary
+            }
+        )
+    }
+
     private fun TestScope.createAppearanceSettingsRepository(): IAppearanceSettingsRepository = IAppearanceSettingsRepositoryImpl(
+        context = RuntimeEnvironment.getApplication(),
         appearanceSettingsDao = database.getAppearanceSettingsDao(),
         scope = backgroundScope
     )

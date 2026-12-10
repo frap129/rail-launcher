@@ -13,11 +13,11 @@ The overrides the user stores for a Launchable key, such as its custom name or C
 _Avoid_: Name customization (when meaning the whole stored row), app customization
 
 **Custom icon**:
-A user-chosen icon for a Launchable that replaces its normal icon: either an icon-pack drawable name, stored by name so pack updates keep it, or a copy of a gallery image stored in Rail's private icons directory.
+A user-chosen icon for a Launchable that replaces its normal icon: either an icon-pack drawable name, stored by name so pack updates keep it, or a copy of a gallery image stored in Rail's private icons directory. A pack Custom icon is remembered under the Icon pack active when it was chosen — under the System pack when the System pack is active — whichever Icon pack the chosen drawable came from, and draws only while that pack is active, ahead of the Launchable's gallery Custom icon, which draws under every Icon pack while the active pack has no choice of its own; with neither, the normal icon draws. Picking a gallery Custom icon clears the active Icon pack's choice for that Launchable, so the gallery icon draws under that pack while every other pack keeps its choice. Switching Icon packs never deletes a choice, so switching back restores it, and a choice made under the System pack draws only while the System pack is active. Resetting a Custom icon in the Icon picker clears the active pack's choice and the gallery icon and keeps every other pack's choice; Reset custom icons clears every pack's choices and every gallery icon.
 _Avoid_: Themed icon, custom image
 
 **Icon picker**:
-The bottom sheet that lists the Suggested icons, Original, Gallery and every installed Icon pack and applies a Custom icon or resets it.
+The bottom sheet that lists the Suggested icons, Original, Gallery and every installed Icon pack and applies a Custom icon or resets it. Picker artwork — the Suggested icons and Icon pack drawable artwork shown to choose from — is never dotted: it draws as Icons, still in the Icon shape and reshaping, until an icon is chosen for a Launchable.
 _Avoid_: Icon chooser, theme picker
 
 **Pending gallery pick**:
@@ -25,19 +25,51 @@ A Gallery choice the Icon picker is still waiting for. While one is pending, the
 _Avoid_: Open gallery, gallery import (until the image is actually imported)
 
 **Suggested icons**:
-The locally computed icons the Icon picker lists above Original: for an App, its original icon plus one icon from each installed Icon pack that maps it; for a Shortcut or Folder, the pack icons whose drawable names have one of its label's words of three or more characters as a whole word, with underscores read as word breaks, capped at 12.
+The locally computed icons the Icon picker lists above Original, all on the device with nothing leaving it: for an App, its original icon plus, from every installed Icon pack, the icons its appfilter maps to the App's exact component first, then to another component of the App's package, then the distinct drawable names in those appfilter entries that are similar to the App's name; for a Shortcut or Folder, the pack icons whose drawable names are similar to its label. Similarity is one rule for Apps, Shortcuts and Folders: under the Search normalization — case and accents folded, words split at punctuation and underscores — an exact name matches at any word length, otherwise words of three or more characters match as whole words, as a word start or within the Search typo allowance, strongest first with typo matches below prefix matches, capped at 12; a drawable a pack offers at several App tiers appears once, at its strongest.
 _Avoid_: Recommended icons, AI suggestions
 
 **Icon pack**:
 An installed app that publishes themed icons through a launcher icon-pack intent; Rail may use one globally or read its drawables as Custom icons.
 _Avoid_: Theme, icon theme
 
+**System pack**:
+The Icon pack choice that uses the system's own icons instead of an installed Icon pack. A pack Custom icon chosen while it is active is remembered under it and draws only while it is active again.
+_Avoid_: No Icon pack, default pack
+
 **Icon pack category**:
 A heading in an Icon pack's drawable list that groups the icons under it in the Icon picker; a pack without headings shows one untitled category.
 _Avoid_: Group, section
 
+**Icon shape**:
+The Appearance setting, stored in Room next to the Icon pack, that chooses the outline every App, Icon pack, gallery Custom, Shortcut and Folder icon draws in on Home, the App List, Search and the pickers: the system default, circle, squircle, rounded square or square. It defaults to the system default, which keeps today's look, and a chosen shape applies live because it is part of Coil's memory key; it draws over the Home icon cache's raw icon and never joins that cache's key. Like Icon style, it applies to Launchables and their pickers, not to App Widget picker icons.
+_Avoid_: Icon style (when meaning the outline), shape mode
+
+**Reshape old icons**:
+The Appearance setting, stored in Room next to the Icon shape and on by default, that fits a non-adaptive App, Icon pack or Shortcut icon scaled onto a plate tinted from the icon itself, clipped to the chosen Icon shape, so it matches adaptive icons beside it. While it is off, such an icon draws as before, clipped to the shape only. Adaptive icons are never plated, Folder and gallery icons are only clipped, and built-in Rail icons are returned unchanged. It applies live because it is part of Coil's memory key; like the Icon shape, it draws over the Home icon cache's raw icon.
+_Avoid_: Legacy icon reshaping, reshape legacy icons
+
+**Icon style**:
+The Appearance setting, stored in Room next to the Icon pack, that chooses what every Launchable draws as on Home, the App List, Search and the pickers: Icons, the system or Icon pack icon itself, or Dots. It defaults to Icons, which keeps today's look, and applies live because it is part of Coil's memory key; dots draw over the Home icon cache's raw icon. Changing it never changes a Launchable's content description. Like Icon shape, it applies to Launchables and their pickers, not to App Widget picker icons, which are not Launchable icons: a widget's host icon keeps its plain system or Icon pack look whatever the style or shape.
+_Avoid_: Icon mode, dot mode (when meaning the whole setting)
+
+**Dots**:
+The Icon style that draws every Launchable, App, Shortcut, Folder and Custom icon alike, as a coloured dot through the existing icon pipeline, never as a separate composable. A dot is coloured by the Dot colour setting, inside any Profile badge. A dot is always a circle: Icon shape and Reshape old icons do not apply while Dots is the Icon style, and their rows are hidden in Settings then.
+_Avoid_: Dot icons, minimal icons
+
+**Dot colour**:
+The Appearance setting, stored in Room next to the Icon style and shown while the Icon style is Dots, that chooses a dot's colour: the icon's dominant colour, the default, or the Accent colour, which follows the Accent colour setting live, Material You included as the wallpaper scheme Rail's Theme mode selects.
+_Avoid_: Dot tint, dot color mode
+
+**Auto-fill**:
+The Appearance setting, stored in Room next to the Icon pack and off by default, that fills an App the current Icon pack does not cover with the best on-device Suggested icon an installed Icon pack maps to the App's component or package, instead of its system icon; an icon a pack only offers under a similar name never fills, as name matches stay in the Icon picker, and a package-level match in the current Icon pack (another activity of the App) fills before a match in another pack. A Custom icon always wins over an auto-filled icon, a covered App keeps its Icon pack icon, and with the System pack Auto-fill does nothing and its switch is hidden. Auto-fill applies only while the Icon style is Icons, so under Dots it never colours a dot and its switch is hidden then. It applies live because the auto-filled icon takes the suggested pack drawable's place in the icon cache key.
+_Avoid_: Auto-fill icons (when meaning the setting), gap filling
+
+**Icons section**:
+The section of the Appearance screen holding the Icon pack, Icon style and Dot colour rows, the Icon shape row, Reshape old icons switch and Auto-fill switch while the Icon style is Icons, and the Reset custom icons action.
+_Avoid_: Icons settings, Icon settings
+
 **Home icon cache**:
-The rendered App icons Rail keeps on disk for every icon it draws (Home, the App List, Search and the pickers), keyed by the icon's identity, the App's update time, density and request size, so an icon draws without loading its App's resources; a background revalidation replaces a stored icon whose system icon changed, and the icons drawn from it reload in place.
+The raw App icons Rail keeps on disk for every icon it draws (Home, the App List, Search and the pickers), keyed by the raw icon's identity, the App's update time, density and request size, so an icon draws without loading its App's resources; an adaptive icon is stored unmasked, the Icon shape, Reshape old icons, Dots and the Profile badge draw over the stored icon and never join its key, and the cache is not versioned; a background revalidation replaces a stored icon whose system icon changed, and the icons drawn from it reload in place.
 _Avoid_: Icon disk cache, bitmap cache
 
 **App key**:
@@ -107,6 +139,10 @@ _Avoid_: Retained key, stale key
 **Restored key**:
 A key read from a database that Android cloud backup or device transfer restored. It resolves when its Profile token still matches a current Profile and its Launchable or Shortcut is still available; otherwise stale-key cleanup removes it, except for a Kept key, which survives until its Profile lists its Apps or is removed.
 _Avoid_: Backup key, old key
+
+**Activity-alias swap**:
+An App switching its launcher activity at runtime through activity aliases, so a key stored under the activity it enabled stops resolving. The stored key resolves the Restored-key way: when exactly one launcher activity of the same package remains in the same Profile, the key resolves to it, keeping its Favorite, Folder place, Pop-up, name, Custom icon and Hidden state; with zero or several remaining, the key behaves as before. When the remaining activity's own key also has a customization row, that row wins entirely over the stored one, while per-pack Custom icons merge per Icon pack, the current key's choice winning for each pack it has one for. Rank by use counts the launches recorded under every stored key resolving to the App, as Home suggestions do. Stale-key cleanup keeps rows resolving this way.
+_Avoid_: Icon swap (when meaning the key resolution), alias key
 
 **Stale-key cleanup**:
 The one job in `core:data` that classifies the keys stored by Launchable customizations, Favorites, Pop-up owners and items, Header tap actions, Standalone shortcuts and Stopped suggestions, then removes the rows whose key's Launchable, Shortcut or Profile is gone. Each stored row kind only supplies its keys and how to delete them.
@@ -265,7 +301,7 @@ The launcher's default state, showing the Widget Area and Favorites.
 _Avoid_: Favorites screen, home page, dashboard
 
 **Appearance screen**:
-The Rail Settings screen holding the Appearance settings, reached from the main Settings screen. It holds the colour, text, font and icon settings, the Icon pack and Reset appearance actions, and the App List and Rail settings.
+The Rail Settings screen holding the Appearance settings, reached from the main Settings screen. It holds the colour, text, font and icon settings, the Icons section and Reset appearance action, and the App List and Rail settings.
 _Avoid_: Appearance section, theme settings screen
 
 **Appearance settings**:
@@ -353,7 +389,7 @@ The wallpaper-derived colour scheme Rail uses while the Accent colour is Materia
 _Avoid_: Dynamic colour, Monet
 
 **Reset appearance**:
-The Appearance settings action that restores the Theme mode, Accent colour, Text colour, Text size, Font, Two-font mode, Decorative font, Icon size, Hide status bar and Dim wallpaper to their defaults, while keeping the Icon pack, Custom icons, names, Imported fonts and every other setting on the Appearance screen.
+The Appearance settings action that restores the Theme mode, Accent colour, Text colour, Text size, Font, Two-font mode, Decorative font, Icon size, Hide status bar and Dim wallpaper to their defaults, while keeping the Icon pack, Icon shape, Reshape old icons, Icon style, Dot colour, Auto-fill, Custom icons, names, Imported fonts and every other setting on the Appearance screen.
 _Avoid_: Reset theme, restore look
 
 **Rotate Home**:

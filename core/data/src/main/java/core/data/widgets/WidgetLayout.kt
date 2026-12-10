@@ -220,7 +220,8 @@ fun projectedHeightDp(
 internal fun projectPlaces(
     places: List<WidgetPlaceRecord>,
     widgets: List<WidgetRecord>,
-    availability: (WidgetRecord) -> WidgetAvailability = { WidgetAvailability.Available }
+    availability: (WidgetRecord) -> WidgetAvailability = { WidgetAvailability.Available },
+    resolveOwnerKey: (String) -> String = { ownerKey -> ownerKey }
 ): WidgetAreaResolution {
     val widgetsByPlace: Map<Long, List<WidgetRecord>> = widgets.groupBy { widget -> widget.placeId }
     var hasHeader: Boolean = false
@@ -248,7 +249,7 @@ internal fun projectPlaces(
                     heightDp = place.heightDp,
                     currentPage = place.currentPage.coerceIn(0, placedWidgets.lastIndex),
                     widgets = placedWidgets,
-                    ownerKey = place.ownerKey
+                    ownerKey = place.ownerKey?.let { resolveOwnerKey(it) }
                 )
             }
         }

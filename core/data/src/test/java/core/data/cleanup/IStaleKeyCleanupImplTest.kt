@@ -1,5 +1,6 @@
 package core.data.cleanup
 
+import core.data.apps.model.App
 import core.data.launchables.model.Launchable
 import core.data.search.IStoppedSuggestionRepository
 import core.data.search.IStoppedSuggestionRepositoryImpl
@@ -10,6 +11,7 @@ import core.data.testing.FIRST_SHORTCUT_ID
 import core.data.testing.InMemoryDatabaseTest
 import core.data.testing.PERSONAL_USER_ID
 import core.data.testing.StaleKeyCleanupOutcome
+import core.data.testing.afterActivityAliasSwap
 import core.data.testing.createApp
 import core.data.testing.createLaunchableRepositoryMock
 import core.data.testing.createLoadedLaunchableState
@@ -160,6 +162,24 @@ class IStaleKeyCleanupImplTest : InMemoryDatabaseTest() {
         )
 
         assertEquals(setOf(actualOutcome.presentKey, actualOutcome.keptKey), actualOutcome.survivingKeys)
+    }
+
+    @Test
+    fun `keeps a row stored under a key that resolves by activity swap`() = runTest {
+        val inputOriginalApp: App = createApp(packageName = "com.example.app")
+        val inputRemainingApp: App = inputOriginalApp.afterActivityAliasSwap()
+        val mockClassifier: IStoredKeyClassifier = IStoredKeyClassifierImpl(
+            launchableRepository = createLaunchableRepositoryMock(
+                MutableStateFlow(createLoadedLaunchableState(launchables = listOf(inputRemainingApp)))
+            ),
+            shortcutSource = createShortcutSourceMock(),
+            shortcutPlaceholderMarkDao = createShortcutPlaceholderMarkDaoMock()
+        )
+        val mockRow: RecordingRow = RecordingRow(keys = MutableStateFlow(setOf(inputOriginalApp.key)))
+        IStaleKeyCleanupImpl(classifier = mockClassifier, scope = backgroundScope).register(mockRow)
+        finishPendingWork()
+
+        assertTrue(mockRow.deletedKeys.isEmpty())
     }
 
     @Test

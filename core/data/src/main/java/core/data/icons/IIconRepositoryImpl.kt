@@ -8,22 +8,26 @@ import core.data.apps.model.App
 import core.data.folders.Folder
 import core.data.icons.model.CustomIcon
 import core.data.icons.model.Icon
+import core.data.icons.model.IconAppearance
 import core.data.icons.model.IconPack
 import core.data.icons.model.IconPackCategory
 import core.data.icons.model.UNKNOWN_APP_UPDATE_TIME
 import core.data.icons.model.activityIconFor
 import core.data.icons.model.badgedFor
+import core.data.icons.model.pickerArtwork
+import core.data.icons.model.shapedFor
 import core.data.icons.model.sortedCustomIconPacks
 import core.data.launchables.model.Launchable
+import core.data.prefs.IPreferencesRepository
+import core.data.prefs.iconAppearance
 import core.data.profiles.IProfileSource
 import core.data.profiles.ProfileChange
 import core.data.profiles.ProfileInfo
 import core.data.room.dao.CustomIconPackDao
 import core.data.room.dao.PackIconDao
 import core.data.shortcuts.ShortcutLaunchable
-import core.util.drawableNameHasWord
+import core.util.WarnOnce
 import core.util.reemittingFlow
-import core.util.wordsForSearch
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +35,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -41,8 +48,6 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 internal const val ICON_PACK_THEME_ACTION: String = "com.novalauncher.THEME"
-private const val MIN_LABEL_WORD_LENGTH: Int = 3
-private const val MAX_LABEL_SUGGESTIONS: Int = 12
 
 class IIconRepositoryImpl(
     private val context: Context,
@@ -51,6 +56,7 @@ class IIconRepositoryImpl(
     private val iconPackSource: IIconPackSource,
     private val imageStore: IIconImageStore,
     private val profileSource: IProfileSource,
+    private val preferencesRepository: IPreferencesRepository,
     private val scope: CoroutineScope,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : IIconRepository {
@@ -62,6 +68,9 @@ class IIconRepositoryImpl(
         Intent("app.lawnchair.icons.THEMED_ICON"),
         Intent("android.intent.action.MAIN").addCategory("com.anddoes.launcher.THEME")
     )
+
+    /** Warns once per stale pack icon, so a drawable a pack no longer provides does not warn on every pass. */
+    private val stalePackIconWarnings: WarnOnce<Icon.PackIcon> = WarnOnce()
 
     private val _iconPacks: MutableSharedFlow<Set<IconPack>> = reemittingFlow<Set<IconPack>>(
         initialValue = setOf(IconPack.SystemIconPack)
@@ -153,86 +162,206 @@ class IIconRepositoryImpl(
         }.toMap()
     }
 
-    override suspend fun getCustomIcon(customIcon: CustomIcon, profile: ProfileInfo?): Icon? = withContext(dispatcher) {
-        val isAvailable: Boolean = when (customIcon) {
-            is CustomIcon.Image -> imageStore.hasImage(fileName = customIcon.fileName)
-
-            is CustomIcon.PackDrawable -> iconPackSource.hasDrawable(
-                packPackageName = customIcon.packPackageName,
-                drawableName = customIcon.drawableName
+    override suspend fun getAutoFilledAppIcons(currentPackPackageName: String, apps: List<App>): Map<String, Icon> {
+        if (apps.isEmpty()) {
+            return emptyMap()
+        }
+        val packs: List<IconPack.CustomIconPack> = iconPacks.first().sortedCustomIconPacks()
+        if (packs.isEmpty()) {
+            return emptyMap()
+        }
+        val candidatesByPackage: Map<String, List<SuggestedIconCandidate>> =
+            autoFillCandidatesByPackage(packs = packs, apps = apps)
+        return apps.mapNotNull { app ->
+            val suggestedIcon: Icon.PackDrawableIcon? = autoFilledIconFor(
+                currentPackPackageName = currentPackPackageName,
+                app = app,
+                candidates = candidatesByPackage[app.packageName].orEmpty()
             )
+            suggestedIcon?.let { suggestedIcon ->
+                app.key to suggestedIcon.badgedFor(profile = app.profileInfo)
+            }
+        }.toMap()
+    }
+
+    /**
+     * The mapped Suggested icon candidates for [apps], grouped by the package their appfilter entry maps, built from
+     * one read of only the packs' cached icons for those packages: each pack's
+     * drawable names come from one batch read of its relevant entries' resIds, and no name candidates are built, as
+     * name matches stay picker-only.
+     */
+    private suspend fun autoFillCandidatesByPackage(
+        packs: List<IconPack.CustomIconPack>,
+        apps: List<App>
+    ): Map<String, List<SuggestedIconCandidate>> {
+        val packIconsByPack: Map<String, List<Icon.PackIcon>> = iconDao.getAllForPackages(
+            packPackageNames = packs.map { pack -> pack.packageName },
+            componentPackageNames = apps.map { app -> app.packageName }.distinct()
+        ).groupBy { packIcon -> packIcon.packPackageName }
+        val candidatesByPackage: MutableMap<String, MutableList<SuggestedIconCandidate>> = mutableMapOf()
+        for (pack in packs) {
+            val packIcons: List<Icon.PackIcon> = packIconsByPack[pack.packageName].orEmpty()
+            if (packIcons.isEmpty()) {
+                continue
+            }
+            val drawableNamesByResId: Map<Int, String> = drawableNamesByResId(pack = pack, packIcons = packIcons)
+            mappedCandidates(packIcons = packIcons, drawableNamesByResId = drawableNamesByResId)
+                .forEach { candidate ->
+                    val candidatePackageName: String = candidate.componentName?.packageName ?: return@forEach
+                    candidatesByPackage.getOrPut(key = candidatePackageName) { mutableListOf() }.add(candidate)
+                }
         }
-        if (!isAvailable) {
-            return@withContext null
+        return candidatesByPackage
+    }
+
+    /**
+     * The Auto-fill icon for [app] among its package's mapped [candidates]: a package-level match in the current pack
+     * (another activity of the App) fills before any other pack's match, and the current pack's exact-component icon
+     * never fills, as a covered App is the caller's to leave out.
+     */
+    private fun autoFilledIconFor(
+        currentPackPackageName: String,
+        app: App,
+        candidates: List<SuggestedIconCandidate>
+    ): Icon.PackDrawableIcon? {
+        val activePackageCandidates: List<SuggestedIconCandidate> = candidates.filter { candidate ->
+            candidate.packPackageName == currentPackPackageName && candidate.componentName != app.componentName
         }
-        val icon: Icon = customIcon.toIcon()
-        if (profile == null) icon else icon.badgedFor(profile = profile)
+        val otherPackCandidates: List<SuggestedIconCandidate> = candidates.filter { candidate ->
+            candidate.packPackageName != currentPackPackageName
+        }
+        val prioritizedCandidates: List<SuggestedIconCandidate> =
+            activePackageCandidates.ifEmpty { otherPackCandidates }
+        return rankSuggestedIcons(app = app, candidates = prioritizedCandidates).firstOrNull()
+    }
+
+    override suspend fun getAvailableCustomIcons(customIcons: Set<CustomIcon>): Set<CustomIcon> = withContext(dispatcher) {
+        val availablePackIcons: List<CustomIcon> = customIcons
+            .filterIsInstance<CustomIcon.PackDrawable>()
+            .groupBy(CustomIcon.PackDrawable::packPackageName)
+            .flatMap { (packPackageName, packIcons) ->
+                val availableNames: Set<String> = iconPackSource.availableDrawableNames(
+                    packPackageName = packPackageName,
+                    drawableNames = packIcons.mapTo(mutableSetOf(), CustomIcon.PackDrawable::drawableName)
+                )
+                packIcons.filter { packIcon -> packIcon.drawableName in availableNames }
+            }
+        val availableImages: List<CustomIcon> = customIcons
+            .filterIsInstance<CustomIcon.Image>()
+            .filter { image -> imageStore.hasImage(fileName = image.fileName) }
+        (availablePackIcons + availableImages).toSet()
     }
 
     override suspend fun getPackCategories(packPackageName: String): List<IconPackCategory> = withContext(dispatcher) {
+        val iconAppearance: IconAppearance = preferencesRepository.iconAppearance.first().pickerArtwork
         iconPackSource.drawableCategories(packPackageName = packPackageName).map { category ->
             IconPackCategory(
                 name = category.name,
                 icons = category.drawableNames.map { drawableName ->
                     Icon.PackDrawableIcon(packPackageName = packPackageName, drawableName = drawableName)
+                        .shapedFor(iconAppearance = iconAppearance)
                 }
             )
         }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    override fun getSuggestedIcons(launchable: Launchable): Flow<List<Icon>> = iconPacks
-        .map { packs -> packs.sortedCustomIconPacks() }
-        .flatMapLatest { packs -> suggestIcons(launchable = launchable, packs = packs) }
+    override fun getSuggestedIcons(launchable: Launchable): Flow<List<Icon>> = combine(
+        iconPacks,
+        preferencesRepository.iconAppearance.map { iconAppearance -> iconAppearance.pickerArtwork }.distinctUntilChanged()
+    ) { packs, iconAppearance -> packs.sortedCustomIconPacks() to iconAppearance }
+        .flatMapLatest { (packs, iconAppearance) ->
+            suggestIcons(launchable = launchable, packs = packs, iconAppearance = iconAppearance)
+        }
         .flowOn(dispatcher)
 
-    private fun suggestIcons(launchable: Launchable, packs: List<IconPack.CustomIconPack>): Flow<List<Icon>> = when (launchable) {
-        is App -> suggestAppIcons(app = launchable, packs = packs)
-        is Folder, is ShortcutLaunchable -> suggestLabelIcons(label = launchable.name, packs = packs)
+    private fun suggestIcons(
+        launchable: Launchable,
+        packs: List<IconPack.CustomIconPack>,
+        iconAppearance: IconAppearance
+    ): Flow<List<Icon>> = when (launchable) {
+        is App -> suggestAppIcons(app = launchable, packs = packs, iconAppearance = iconAppearance)
+
+        is Folder, is ShortcutLaunchable ->
+            suggestLabelIcons(label = launchable.name, packs = packs, iconAppearance = iconAppearance)
+
         else -> flowOf(emptyList())
     }
 
-    private fun suggestAppIcons(app: App, packs: List<IconPack.CustomIconPack>): Flow<List<Icon>> = flow {
-        val suggestions: MutableList<Icon> = mutableListOf(app.defaultIcon)
-        emit(suggestions.toList())
-        val iconsByPack: Map<String, Icon.PackIcon> = iconDao.getAllForComponent(componentName = app.componentName)
-            .associateBy { icon -> icon.packPackageName }
-        packs.forEach { pack ->
-            val packIcon: Icon.PackIcon = iconsByPack[pack.packageName] ?: return@forEach
-            val drawableName: String = iconPackSource.resolveDrawableName(packPackageName = pack.packageName, resId = packIcon.resId)
-                ?: run {
-                    Timber.w("Icon pack %s no longer provides %s", pack.packageName, app.componentName)
-                    return@forEach
-                }
-            suggestions.add(Icon.PackDrawableIcon(packPackageName = pack.packageName, drawableName = drawableName))
-            emit(suggestions.toList())
+    private fun suggestAppIcons(app: App, packs: List<IconPack.CustomIconPack>, iconAppearance: IconAppearance): Flow<List<Icon>> = flow {
+        val originalIcon: Icon = app.defaultIcon.shapedFor(iconAppearance = iconAppearance)
+        emit(listOf(originalIcon))
+        val packIconsByPack: Map<String, List<Icon.PackIcon>> = iconDao.getAll().groupBy { packIcon -> packIcon.packPackageName }
+        val candidates: List<SuggestedIconCandidate> = packs.flatMap { pack ->
+            appFilterCandidates(pack = pack, packIcons = packIconsByPack[pack.packageName].orEmpty())
+        }
+        val suggestedIcons: List<Icon> = rankSuggestedIcons(app = app, candidates = candidates)
+            .map { suggestedIcon -> suggestedIcon.shapedFor(iconAppearance = iconAppearance) }
+        if (suggestedIcons.isNotEmpty()) {
+            emit(listOf(originalIcon) + suggestedIcons)
         }
     }
 
-    private fun suggestLabelIcons(label: String, packs: List<IconPack.CustomIconPack>): Flow<List<Icon>> = flow {
-        val words: List<String> = extractLabelWords(label = label)
-        val suggestions: MutableList<Icon> = mutableListOf()
-        emit(suggestions.toList())
-        if (words.isEmpty()) {
-            return@flow
-        }
-        for (pack in packs) {
-            val matchingNames: List<String> = iconPackSource.drawableCategories(packPackageName = pack.packageName)
-                .flatMap { category -> category.drawableNames }
-                .distinct()
-                .filter { drawableName -> words.any { word -> drawableName.drawableNameHasWord(term = word) } }
-            for (drawableName in matchingNames) {
-                if (suggestions.size >= MAX_LABEL_SUGGESTIONS) {
-                    break
-                }
-                suggestions.add(Icon.PackDrawableIcon(packPackageName = pack.packageName, drawableName = drawableName))
-            }
-            emit(suggestions.toList())
-            if (suggestions.size >= MAX_LABEL_SUGGESTIONS) {
-                break
-            }
-        }
+    /** The Suggested icon candidates [pack]'s appfilter entries [packIcons] offer: each mapped entry, then each drawable by name. */
+    private fun appFilterCandidates(pack: IconPack.CustomIconPack, packIcons: List<Icon.PackIcon>): List<SuggestedIconCandidate> {
+        val drawableNamesByResId: Map<Int, String> = drawableNamesByResId(pack = pack, packIcons = packIcons)
+        val mappedCandidates: List<SuggestedIconCandidate> =
+            mappedCandidates(packIcons = packIcons, drawableNamesByResId = drawableNamesByResId)
+        val nameCandidates: List<SuggestedIconCandidate> = drawableNamesByResId.values.distinct()
+            .map { drawableName -> SuggestedIconCandidate(packPackageName = pack.packageName, drawableName = drawableName) }
+        return mappedCandidates + nameCandidates
     }
+
+    /** The drawable names [packIcons]' resIds resolve to in [pack], in one batch read, dropping any it no longer provides. */
+    private fun drawableNamesByResId(pack: IconPack.CustomIconPack, packIcons: List<Icon.PackIcon>): Map<Int, String> =
+        iconPackSource.resolveDrawableNames(
+            packPackageName = pack.packageName,
+            resIds = packIcons.map { packIcon -> packIcon.resId }
+        )
+
+    /**
+     * The candidates [packIcons] map, dropping any whose drawable its pack no longer provides: a dropped entry warns
+     * once per breakage, forgotten when it resolves again so a later breakage warns again.
+     */
+    private fun mappedCandidates(packIcons: List<Icon.PackIcon>, drawableNamesByResId: Map<Int, String>): List<SuggestedIconCandidate> =
+        packIcons.mapNotNull { packIcon ->
+            val drawableName: String? = drawableNamesByResId[packIcon.resId]
+            if (drawableName == null) {
+                stalePackIconWarnings.warnOnce(key = packIcon) {
+                    Timber.w("Icon pack %s no longer provides %s", packIcon.packPackageName, packIcon.componentName)
+                }
+                null
+            } else {
+                stalePackIconWarnings.forget(key = packIcon)
+                SuggestedIconCandidate(
+                    packPackageName = packIcon.packPackageName,
+                    drawableName = drawableName,
+                    componentName = packIcon.componentName
+                )
+            }
+        }
+
+    private fun suggestLabelIcons(label: String, packs: List<IconPack.CustomIconPack>, iconAppearance: IconAppearance): Flow<List<Icon>> =
+        flow {
+            val words: List<String> = suggestionWordsFor(name = label)
+            emit(emptyList())
+            if (words.isEmpty()) {
+                return@flow
+            }
+            val candidates: MutableList<SuggestedIconCandidate> = mutableListOf()
+            for (pack in packs) {
+                iconPackSource.drawableCategories(packPackageName = pack.packageName)
+                    .flatMapTo(candidates) { category ->
+                        category.drawableNames.map { drawableName ->
+                            SuggestedIconCandidate(packPackageName = pack.packageName, drawableName = drawableName)
+                        }
+                    }
+                emit(
+                    rankLabelSuggestedIcons(labelWords = words, candidates = candidates)
+                        .map { suggestedIcon -> suggestedIcon.shapedFor(iconAppearance = iconAppearance) }
+                )
+            }
+        }
 
     private suspend fun getIconPacksFromCache(): Set<IconPack> = mutableSetOf<IconPack>(IconPack.SystemIconPack).apply {
         iconPackDao.getAll().forEach { pack ->
@@ -258,6 +387,3 @@ class IIconRepositoryImpl(
             add(IconPack.SystemIconPack)
         }
 }
-
-private fun extractLabelWords(label: String): List<String> =
-    label.lowercase().wordsForSearch().filter { word -> word.length >= MIN_LABEL_WORD_LENGTH }

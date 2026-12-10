@@ -10,7 +10,10 @@ import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
 import core.data.icons.model.CustomIcon
+import core.data.icons.model.DotColor
 import core.data.icons.model.Icon
+import core.data.icons.model.IconShape
+import core.data.icons.model.IconStyle
 import core.data.prefs.AppListOrder
 import core.data.prefs.BatteryVisibility
 import core.data.prefs.ClockStyle
@@ -26,7 +29,7 @@ import core.data.widgets.MediaPlayerPlacement
 import core.data.widgets.WidgetAreaHeightLimit
 import core.data.widgets.WidgetKind
 import core.data.widgets.WidgetSpacing
-import java.util.concurrent.ConcurrentHashMap
+import core.util.WarnOnce
 import timber.log.Timber
 
 private const val TAP_TARGET_NONE: String = "none"
@@ -34,13 +37,13 @@ private const val TAP_TARGET_OPEN_AGENDA: String = "agenda"
 private const val TAP_TARGET_LAUNCHABLE_PREFIX: String = "launchable:"
 
 class Converters {
-    /** The unknown stored enum names already logged, so a query Room re-runs on every write logs each one once. */
-    private val loggedUnknownEnumNames: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    /** Logs each unknown stored enum name once, so a query Room re-runs on every write does not log it on every read. */
+    private val unknownEnumNameWarnings: WarnOnce<String> = WarnOnce()
 
     /** The [Enum] entry named [name], or [default] when a stored name no longer matches an entry. */
     private inline fun <reified T : Enum<T>> parseStoredEnum(name: String, default: T): T =
         enumValues<T>().firstOrNull { entry -> entry.name == name } ?: run {
-            if (loggedUnknownEnumNames.add("${T::class.java.name}.$name")) {
+            unknownEnumNameWarnings.warnOnce(key = "${T::class.java.name}.$name") {
                 Timber.w("Unknown %s name %s; using %s", T::class.java.simpleName, name, default.name)
             }
             default
@@ -207,10 +210,34 @@ class Converters {
     fun fromStringToSearchEngine(engine: String): SearchEngine = parseStoredEnum(name = engine, default = SearchEngine.None)
 
     @TypeConverter
+    fun fromIconShapeToString(iconShape: IconShape): String = iconShape.name
+
+    @TypeConverter
+    fun fromStringToIconShape(iconShape: String): IconShape = parseStoredEnum(name = iconShape, default = IconShape.DEFAULT)
+
+    @TypeConverter
+    fun fromIconStyleToString(iconStyle: IconStyle): String = iconStyle.name
+
+    @TypeConverter
+    fun fromStringToIconStyle(iconStyle: String): IconStyle = parseStoredEnum(name = iconStyle, default = IconStyle.DEFAULT)
+
+    @TypeConverter
+    fun fromDotColorToString(dotColor: DotColor): String = dotColor.name
+
+    @TypeConverter
+    fun fromStringToDotColor(dotColor: String): DotColor = parseStoredEnum(name = dotColor, default = DotColor.DEFAULT)
+
+    @TypeConverter
     fun fromCustomIconToString(icon: CustomIcon?): String? = icon?.format()
 
     @TypeConverter
     fun fromStringToCustomIcon(value: String?): CustomIcon? = CustomIcon.parse(value = value)
+
+    @TypeConverter
+    fun fromCustomIconImageToString(icon: CustomIcon.Image?): String? = icon?.format()
+
+    @TypeConverter
+    fun fromStringToCustomIconImage(value: String?): CustomIcon.Image? = CustomIcon.parse(value = value) as? CustomIcon.Image
 
     @TypeConverter
     fun fromCalendarIdSetToString(ids: Set<String>): String = ids.joinToString(separator = CALENDAR_ID_SEPARATOR)

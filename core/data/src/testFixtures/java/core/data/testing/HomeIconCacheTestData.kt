@@ -3,6 +3,7 @@ package core.data.testing
 import android.content.Context
 import android.content.res.Configuration
 import core.data.apps.IAppRepository
+import core.data.configuration.isSystemDark
 import core.data.icons.IHomeIconCache
 import core.data.icons.IHomeIconCacheImpl
 import core.data.icons.homeIconsDirectory
@@ -33,7 +34,7 @@ fun TestScope.createHomeIconCache(
 
 /** [configuration] with its night mode flipped, a change that can alter system icons. */
 fun nightModeToggled(configuration: Configuration): Configuration = Configuration(configuration).apply {
-    val nightMode: Int = if (uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES) {
+    val nightMode: Int = if (isSystemDark) {
         Configuration.UI_MODE_NIGHT_NO
     } else {
         Configuration.UI_MODE_NIGHT_YES

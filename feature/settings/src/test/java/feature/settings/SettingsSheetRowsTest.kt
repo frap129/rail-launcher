@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -38,7 +40,10 @@ import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
 import core.data.folders.Folder
 import core.data.fonts.ImportedFont
+import core.data.icons.model.DotColor
 import core.data.icons.model.IconPack
+import core.data.icons.model.IconShape
+import core.data.icons.model.IconStyle
 import core.data.prefs.AppListOrder
 import core.data.prefs.RailSide
 import core.data.prefs.ScrubEdges
@@ -48,6 +53,7 @@ import core.data.testing.TEST_IMPORTED_FONT_ID
 import core.data.testing.TEST_IMPORTED_FONT_NAME
 import core.data.testing.TEST_SDK
 import core.data.testing.TEST_SDK_36
+import core.data.testing.createCustomIconPack
 import core.ui.R as CoreUiR
 import core.ui.composables.RowTestContent
 import core.ui.composables.SHEET_TITLE_ICON_TEST_TAG
@@ -392,6 +398,125 @@ class SettingsSheetRowsTest {
 
         composeRule.showSettingsLabel(getString(R.string.icon_size))
         composeRule.onNodeWithText(getString(R.string.size_extra_large)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `shows the Icon shape choices and reports the chosen shape`() {
+        assertSingleChoiceRow(
+            title = getString(R.string.icon_shape),
+            selectedLabel = getString(R.string.icon_shape_circle),
+            optionLabel = getString(R.string.icon_shape_squircle),
+            expectedValue = IconShape.SQUIRCLE,
+            setContent = { onIconShapeSelected ->
+                setAppearanceContent(
+                    iconShape = IconShape.CIRCLE,
+                    onIconShapeSelected = onIconShapeSelected
+                )
+            }
+        )
+    }
+
+    @Test
+    fun `shows Reshape old icons with its summary and reports turning it off`() {
+        assertSwitchRow(
+            title = getString(R.string.reshape_old_icons),
+            summary = getString(R.string.reshape_old_icons_summary),
+            checked = true,
+            setContent = { onReshapeOldIconsChange ->
+                setAppearanceContent(
+                    reshapeOldIcons = true,
+                    onReshapeOldIconsChange = onReshapeOldIconsChange
+                )
+            }
+        )
+    }
+
+    @Test
+    fun `shows the Icon style choices and reports the chosen style`() {
+        assertSingleChoiceRow(
+            title = getString(R.string.icon_style),
+            selectedLabel = getString(R.string.icon_style_icons),
+            optionLabel = getString(R.string.icon_style_dots),
+            expectedValue = IconStyle.DOTS,
+            setContent = { onIconStyleSelected ->
+                setAppearanceContent(
+                    iconStyle = IconStyle.ICONS,
+                    onIconStyleSelected = onIconStyleSelected
+                )
+            }
+        )
+    }
+
+    @Test
+    fun `shows the Dot colour choices with the Dots style and reports the chosen colour`() {
+        assertSingleChoiceRow(
+            title = getString(R.string.dot_color),
+            selectedLabel = getString(R.string.dot_color_dominant),
+            optionLabel = getString(R.string.dot_color_accent),
+            expectedValue = DotColor.ACCENT,
+            setContent = { onDotColorSelected ->
+                setAppearanceContent(
+                    iconStyle = IconStyle.DOTS,
+                    dotColor = DotColor.DOMINANT,
+                    onDotColorSelected = onDotColorSelected
+                )
+            }
+        )
+    }
+
+    @Test
+    fun `shows Auto-fill with its summary and reports turning it on`() {
+        assertSwitchRow(
+            title = getString(R.string.auto_fill),
+            summary = getString(R.string.auto_fill_summary),
+            checked = false,
+            setContent = { onAutoFillChange ->
+                setAppearanceContent(
+                    autoFill = false,
+                    selectedIconPack = createCustomIconPack(),
+                    onAutoFillChange = onAutoFillChange
+                )
+            }
+        )
+    }
+
+    @Test
+    fun `hides Auto-fill while the System pack is selected`() {
+        setAppearanceContent(selectedIconPack = IconPack.SystemIconPack)
+
+        composeRule.onNodeWithText(getString(R.string.auto_fill)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `hides Auto-fill while the Icon style is Dots`() {
+        setAppearanceContent(selectedIconPack = createCustomIconPack(), iconStyle = IconStyle.DOTS)
+
+        composeRule.onNodeWithText(getString(R.string.auto_fill)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `hides the Dot colour row while the Icon style is Icons`() {
+        setAppearanceContent(iconStyle = IconStyle.ICONS)
+
+        composeRule.onNodeWithText(getString(R.string.dot_color)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `hides the Icon shape and Reshape old icons rows while the Icon style is Dots`() {
+        setAppearanceContent(iconStyle = IconStyle.DOTS)
+
+        composeRule.onNodeWithText(getString(R.string.icon_shape)).assertDoesNotExist()
+        composeRule.onNodeWithText(getString(R.string.reshape_old_icons)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `shows the chosen Icon shape in the Icons section`() {
+        setAppearanceContent(iconShape = IconShape.ROUNDED_SQUARE)
+
+        composeRule.showSettingsLabel(getString(R.string.icon_shape))
+        // Both the section title and the Icon style value read "Icons" here.
+        composeRule.onAllNodesWithText(getString(R.string.icons)).assertCountEquals(2)
+        composeRule.onNodeWithText(getString(R.string.icon_shape_rounded_square)).assertIsDisplayed()
     }
 
     @Test
@@ -795,7 +920,8 @@ class SettingsSheetRowsTest {
         setContent()
 
         composeRule.showSettingsLabel(title)
-        composeRule.onNodeWithText(getString(CoreUiR.string.system_default)).assertIsDisplayed()
+        // The Icon shape row also reads "System default", so take the first match: the Font rows compose first.
+        composeRule.onAllNodesWithText(getString(CoreUiR.string.system_default))[0].assertIsDisplayed()
         composeRule.showSettingsLabel(getString(R.string.font_unavailable))
     }
 
@@ -822,7 +948,18 @@ class SettingsSheetRowsTest {
         rotateHome: Boolean? = null,
         smallestScreenWidthDp: Int = 411,
         hasStoppedSuggestions: Boolean = false,
+        iconShape: IconShape = IconShape.SYSTEM_DEFAULT,
+        reshapeOldIcons: Boolean = true,
+        iconStyle: IconStyle = IconStyle.ICONS,
+        dotColor: DotColor = DotColor.DOMINANT,
+        autoFill: Boolean = false,
+        selectedIconPack: IconPack = IconPack.SystemIconPack,
         onThemeModeSelected: (ThemeMode) -> Unit = {},
+        onIconShapeSelected: (IconShape) -> Unit = {},
+        onReshapeOldIconsChange: (Boolean) -> Unit = {},
+        onIconStyleSelected: (IconStyle) -> Unit = {},
+        onDotColorSelected: (DotColor) -> Unit = {},
+        onAutoFillChange: (Boolean) -> Unit = {},
         onTextColorSelected: (TextColor) -> Unit = {},
         onTextSizeChange: (TextSize) -> Unit = {},
         onIconSizeSelected: (IconSize) -> Unit = {},
@@ -848,7 +985,12 @@ class SettingsSheetRowsTest {
             CompositionLocalProvider(LocalResolvedAppearance provides createResolvedAppearance()) {
                 SettingsAppearanceScreen(
                     iconPacks = setOf(IconPack.SystemIconPack),
-                    selectedIconPack = IconPack.SystemIconPack,
+                    selectedIconPack = selectedIconPack,
+                    iconShape = iconShape,
+                    reshapeOldIcons = reshapeOldIcons,
+                    iconStyle = iconStyle,
+                    dotColor = dotColor,
+                    autoFill = autoFill,
                     appearance = AppearanceUiState(
                         settings = AppearanceSettings(
                             themeMode = themeMode,
@@ -877,6 +1019,11 @@ class SettingsSheetRowsTest {
                     hasStoppedSuggestions = hasStoppedSuggestions,
                     actions = SettingsAppearanceActions(
                         onIconPackSelected = {},
+                        onIconShapeSelected = onIconShapeSelected,
+                        onReshapeOldIconsChange = onReshapeOldIconsChange,
+                        onIconStyleSelected = onIconStyleSelected,
+                        onDotColorSelected = onDotColorSelected,
+                        onAutoFillChange = onAutoFillChange,
                         onThemeModeSelected = onThemeModeSelected,
                         onTextColorSelected = onTextColorSelected,
                         onTextSizeChange = onTextSizeChange,

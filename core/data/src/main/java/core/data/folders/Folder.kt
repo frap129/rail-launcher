@@ -1,8 +1,9 @@
 package core.data.folders
 
 import android.content.Context
-import core.data.icons.IIconRepository
 import core.data.icons.model.Icon
+import core.data.icons.model.IconAppearance
+import core.data.icons.model.shapedFor
 import core.data.launchables.model.Launchable
 import core.data.launchables.model.LaunchableAppearance
 import core.data.launchables.model.LaunchableIcons
@@ -39,17 +40,26 @@ data class Folder(
 private fun folderShade(folderId: Long): Int = (folderId % FOLDER_SHADE_COUNT).toInt()
 
 /** Resolves stored Folder records with the names and Custom icons customized for their keys. */
-internal suspend fun List<FolderRecord>.resolveFolders(
+internal fun List<FolderRecord>.resolveFolders(
     names: LaunchableNames,
     icons: LaunchableIcons,
-    iconRepository: IIconRepository
-): List<Folder> = map { record -> record.toFolder(names = names, icons = icons, iconRepository = iconRepository) }
+    iconAppearance: IconAppearance
+): List<Folder> = map { record ->
+    record.toFolder(
+        names = names,
+        icons = icons,
+        iconAppearance = iconAppearance
+    )
+}
 
 /** Resolves a Folder record's Custom icon, falling back to its tile, and its stored name. */
-private suspend fun FolderRecord.toFolder(names: LaunchableNames, icons: LaunchableIcons, iconRepository: IIconRepository): Folder {
+private fun FolderRecord.toFolder(names: LaunchableNames, icons: LaunchableIcons, iconAppearance: IconAppearance): Folder {
     val folder: Folder = Folder(folderId = id)
-    val customIcon: Icon? = icons.resolveCustomIcon(key = folder.key, iconRepository = iconRepository)
+    val customIcon: Icon? = icons.resolveCustomIcon(key = folder.key)
     return folder.withCustomization(
-        LaunchableAppearance(name = folder.resolveName(names), icon = customIcon ?: folder.defaultIcon)
+        LaunchableAppearance(
+            name = folder.resolveName(names),
+            icon = (customIcon ?: folder.defaultIcon).shapedFor(iconAppearance = iconAppearance)
+        )
     )
 }

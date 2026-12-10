@@ -2,8 +2,13 @@ package core.data.icons
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Rect
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.InsetDrawable
 import coil3.Image
 import coil3.ImageLoader
 import coil3.asImage
@@ -23,10 +28,11 @@ import kotlinx.coroutines.launch
 
 /**
  * Serves an App's system icon, when it has a request size and a known update time, from the Home
- * icon cache; a miss loads the system drawable and stores its bitmap. A cached icon returns
- * without loading its App's resources and is revalidated once in the background. Icon pack,
- * Custom and Shortcut icons, and icons without a request size or update time, bypass the cache and
- * load their drawable as before.
+ * icon cache: the cache holds the raw icon, and the icon's shape and Profile badge draw over it. A
+ * miss loads the system drawable and stores its raw icon. A cached icon returns without loading its
+ * App's resources and is revalidated once in the background. Icon pack, Custom and Shortcut icons,
+ * and icons without a request size or update time, bypass the cache and load their drawable as
+ * before.
  */
 class IconFetcher private constructor(
     private val icon: Icon,
@@ -37,19 +43,25 @@ class IconFetcher private constructor(
     private val dispatcher: CoroutineDispatcher
 ) : Fetcher {
     override suspend fun fetch(): FetchResult {
-        val source: IconSource = icon.toSource(profileSource = profileSource)
-        val cacheKey: HomeIconCacheKey? = icon.toHomeIconCacheKey(options = options)
-        if (cacheKey == null) {
-            return source.loadDrawableOrFail().asImage(shareable = true).toFetchResult(dataSource = DataSource.MEMORY)
+        val cacheKey: HomeIconCacheKey = icon.toHomeIconCacheKey(options = options)
+            ?: return icon.toSource(profileSource = profileSource).loadDrawableOrFail()
+                .asImage(shareable = true)
+                .toFetchResult(dataSource = DataSource.MEMORY)
+        val rawSource: IconSource = cacheKey.rawIcon.toSource(profileSource = profileSource, profile = cacheKey.profile)
+        val storedIcon: HomeIcon? = homeIconCache.read(key = cacheKey)
+        val rawIcon: HomeIcon = if (storedIcon != null) {
+            scheduleRevalidation(cacheKey = cacheKey, rawSource = rawSource, storedIcon = storedIcon)
+            storedIcon
+        } else {
+            rawSource.loadDrawableOrFail().toHomeIcon(sizePx = cacheKey.sizePx).also { renderedIcon: HomeIcon ->
+                scheduleStore(cacheKey = cacheKey, icon = renderedIcon)
+            }
         }
-        val cachedBitmap: Bitmap? = homeIconCache.read(key = cacheKey)
-        if (cachedBitmap != null) {
-            scheduleRevalidation(cacheKey = cacheKey, source = source, cachedBitmap = cachedBitmap)
-            return cachedBitmap.asImage(shareable = true).toFetchResult(dataSource = DataSource.DISK)
-        }
-        val bitmap: Bitmap = source.loadDrawableOrFail().toHomeIconBitmap(sizePx = cacheKey.sizePx)
-        scheduleStore(cacheKey = cacheKey, bitmap = bitmap)
-        return bitmap.asImage(shareable = true).toFetchResult(dataSource = DataSource.MEMORY)
+        val bitmap: Bitmap = icon.toSource(profileSource = profileSource, rawDrawable = rawIcon.toDrawable())
+            .loadDrawableOrFail()
+            .toHomeIconBitmap(sizePx = cacheKey.sizePx)
+        val dataSource: DataSource = if (storedIcon != null) DataSource.DISK else DataSource.MEMORY
+        return bitmap.asImage(shareable = true).toFetchResult(dataSource = dataSource)
     }
 
     private fun IconSource.loadDrawableOrFail(): Drawable = loadDrawable(options.context) ?: error("Unable to load an icon")
@@ -65,33 +77,70 @@ class IconFetcher private constructor(
         return bitmap
     }
 
+    /**
+     * This raw App icon as the Home icon cache stores it at [sizePx]: an adaptive icon's layers
+     * unmasked over its whole bounds, so a shape can clip it later, or any other icon as it draws.
+     */
+    private fun Drawable.toHomeIcon(sizePx: Int): HomeIcon {
+        if (this !is AdaptiveIconDrawable) {
+            return HomeIcon(bitmap = toHomeIconBitmap(sizePx = sizePx), isAdaptive = false)
+        }
+        val bitmap: Bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val layerBounds: Rect = adaptiveLayerBounds(bounds = Rect(0, 0, sizePx, sizePx))
+        layers.forEach { layer: Drawable ->
+            layer.bounds = layerBounds
+            layer.draw(canvas)
+        }
+        return HomeIcon(bitmap = bitmap, isAdaptive = true)
+    }
+
+    /**
+     * This stored raw icon as a drawable: an adaptive one becomes an adaptive icon again, its unmasked
+     * bitmap filling the area inside the layers' extra inset, so the system mask or a shape clips it.
+     */
+    private fun HomeIcon.toDrawable(): Drawable {
+        val drawable = BitmapDrawable(options.context.resources, bitmap)
+        if (!isAdaptive) {
+            return drawable
+        }
+        val extraInsetFraction: Float = AdaptiveIconDrawable.getExtraInsetFraction()
+        return AdaptiveIconDrawable(
+            ColorDrawable(Color.TRANSPARENT),
+            InsetDrawable(drawable, extraInsetFraction / (1 + 2 * extraInsetFraction))
+        )
+    }
+
     private fun Image.toFetchResult(dataSource: DataSource): FetchResult =
         ImageFetchResult(image = this, isSampled = false, dataSource = dataSource)
 
     /** Stores a newly rendered icon without making the draw that rendered it wait for the write. */
-    private fun scheduleStore(cacheKey: HomeIconCacheKey, bitmap: Bitmap) {
+    private fun scheduleStore(cacheKey: HomeIconCacheKey, icon: HomeIcon) {
         scope.launch(dispatcher) {
-            runContained(message = "Could not store an icon") { homeIconCache.write(key = cacheKey, bitmap = bitmap) }
+            runContained(message = "Could not store an icon") { homeIconCache.write(key = cacheKey, icon = icon) }
         }
     }
 
     /**
      * Revalidates a cached icon at most once per key between configuration changes that can alter
-     * system icons, with the same rendering the miss path uses. A different system icon replaces the stored bitmap, and its generation makes the
-     * next load bypass Coil's memory cache.
+     * system icons, with the same raw rendering the miss path stores. A different system icon replaces
+     * the stored icon, and its generation makes the next load bypass Coil's memory cache.
      */
-    private fun scheduleRevalidation(cacheKey: HomeIconCacheKey, source: IconSource, cachedBitmap: Bitmap) {
+    private fun scheduleRevalidation(cacheKey: HomeIconCacheKey, rawSource: IconSource, storedIcon: HomeIcon) {
         if (!homeIconCache.claimRevalidation(key = cacheKey)) {
             return
         }
         scope.launch(dispatcher) {
             runContained(message = "Could not revalidate an icon") {
-                val revalidatedBitmap: Bitmap = source.loadDrawable(options.context)?.toHomeIconBitmap(sizePx = cacheKey.sizePx)
+                val revalidatedIcon: HomeIcon = rawSource.loadDrawable(options.context)?.toHomeIcon(sizePx = cacheKey.sizePx)
                     ?: return@runContained
+                val revalidatedBitmap: Bitmap = revalidatedIcon.bitmap
                 // The stored bitmap went through PNG; compare against the same round trip so
                 // premultiplied-alpha rounding alone never counts as a changed icon.
-                if (!cachedBitmap.sameAs(revalidatedBitmap.afterPngRoundTrip() ?: revalidatedBitmap)) {
-                    homeIconCache.write(key = cacheKey, bitmap = revalidatedBitmap)
+                val isUnchanged: Boolean = storedIcon.isAdaptive == revalidatedIcon.isAdaptive &&
+                    storedIcon.bitmap.sameAs(revalidatedBitmap.afterPngRoundTrip() ?: revalidatedBitmap)
+                if (!isUnchanged) {
+                    homeIconCache.write(key = cacheKey, icon = revalidatedIcon)
                 }
             }
         }

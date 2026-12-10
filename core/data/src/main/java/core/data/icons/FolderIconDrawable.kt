@@ -10,11 +10,12 @@ import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import androidx.core.content.ContextCompat
 import core.data.R
+import core.data.icons.model.IconShape
 
 private const val FOLDER_GLYPH_RATIO: Float = 0.5f
 
-/** A Rail-drawn Folder icon: a system-mask-shaped tile with a centered folder glyph. */
-internal class FolderIconDrawable(context: Context, shade: Int) : Drawable() {
+/** A Rail-drawn Folder icon: a tile in [iconShape] with a centered folder glyph. */
+internal class FolderIconDrawable(context: Context, shade: Int, private val iconShape: IconShape) : Drawable() {
     private val colors: AccentColors = accentColors(shade = shade)
     private val backgroundPaint: Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = ContextCompat.getColor(context, colors.background)
@@ -26,7 +27,7 @@ internal class FolderIconDrawable(context: Context, shade: Int) : Drawable() {
 
     override fun onBoundsChange(bounds: Rect) {
         super.onBoundsChange(bounds)
-        mask.setSystemIconMask(bounds = bounds)
+        mask.setIconShapeMask(bounds = bounds, iconShape = iconShape)
         val glyphSize: Int = (minOf(bounds.width(), bounds.height()) * FOLDER_GLYPH_RATIO).toInt()
         val left: Int = bounds.left + (bounds.width() - glyphSize) / 2
         val top: Int = bounds.top + (bounds.height() - glyphSize) / 2

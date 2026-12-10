@@ -2,17 +2,24 @@ package core.data.widgets
 
 import app.cash.turbine.test
 import core.data.apps.model.App
+import core.data.launchables.ILaunchableRepository
+import core.data.launchables.LaunchableState
+import core.data.launchables.model.Launchable
 import core.data.room.dao.WidgetAreaDao
 import core.data.testing.InMemoryDatabaseTest
 import core.data.testing.ProfileSourceState
+import core.data.testing.afterActivityAliasSwap
 import core.data.testing.createApp
 import core.data.testing.createAppWidgetHostMock
+import core.data.testing.createLaunchableRepositoryMock
+import core.data.testing.createLoadedLaunchableState
 import core.data.testing.createProfileSourceMock
 import core.data.testing.createWidgetSettingsRepositoryMock
 import core.data.testing.packageLevelKey
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -269,7 +276,8 @@ class IWidgetAreaRepositoryImplTest : InMemoryDatabaseTest() {
             widgetAreaDao = dao,
             appWidgetHost = mockHost,
             lifecycleReconciler = reconciler,
-            settingsRepository = createWidgetSettingsRepositoryMock()
+            settingsRepository = createWidgetSettingsRepositoryMock(),
+            launchableRepository = createLaunchableRepositoryMock()
         )
         repository.places.test {
             assertEquals(emptyList<WidgetPlace>(), awaitItem())
@@ -302,7 +310,8 @@ class IWidgetAreaRepositoryImplTest : InMemoryDatabaseTest() {
             widgetAreaDao = dao,
             appWidgetHost = mockHost,
             lifecycleReconciler = reconciler,
-            settingsRepository = createWidgetSettingsRepositoryMock()
+            settingsRepository = createWidgetSettingsRepositoryMock(),
+            launchableRepository = createLaunchableRepositoryMock()
         )
         backgroundScope.launch { reconciler.reconcileAtStartup(pendingIds = emptySet()) }
 
@@ -1056,7 +1065,8 @@ class IWidgetAreaRepositoryImplTest : InMemoryDatabaseTest() {
         dao: WidgetAreaDao,
         availabilityProvider: (AppWidgetId) -> WidgetAvailability = { WidgetAvailability.Available },
         providerChangesFlow: Flow<Unit> = emptyFlow(),
-        widgetAreaSettings: WidgetAreaSettings = WidgetAreaSettings.Default
+        widgetAreaSettings: WidgetAreaSettings = WidgetAreaSettings.Default,
+        launchableRepository: ILaunchableRepository = createLaunchableRepositoryMock()
     ): IWidgetAreaRepositoryImpl {
         val boundIds: Set<AppWidgetId> = dao.boundAppWidgetIds()
         val mockHost: IAppWidgetHostSource = createAppWidgetHostMock(
@@ -1071,8 +1081,190 @@ class IWidgetAreaRepositoryImplTest : InMemoryDatabaseTest() {
             widgetAreaDao = dao,
             appWidgetHost = mockHost,
             lifecycleReconciler = reconciler,
-            settingsRepository = createWidgetSettingsRepositoryMock(widgetAreaSettings = widgetAreaSettings)
+            settingsRepository = createWidgetSettingsRepositoryMock(widgetAreaSettings = widgetAreaSettings),
+            launchableRepository = launchableRepository
         )
+    }
+
+    @Test
+    fun `popupPlace returns a place stored under a swapped activity key`() = databaseTest {
+        val inputOriginalApp: App = createApp(packageName = "com.example.app")
+        val inputRemainingApp: App = inputOriginalApp.afterActivityAliasSwap()
+        val dao: WidgetAreaDao = widgetAreaDao()
+        seedWidgetArea(
+            places = listOf(popupPlace(id = 2L, ownerKey = inputOriginalApp.key)),
+            widgets = listOf(appWidget(id = 20L, placeId = 2L, appWidgetId = 200))
+        )
+        val mockLaunchableRepository: ILaunchableRepository = createLaunchableRepositoryMock(
+            launchables = listOf(inputRemainingApp)
+        )
+
+        val actualPlace: WidgetPlace? = repository(dao, launchableRepository = mockLaunchableRepository)
+            .popupPlace(ownerKey = inputRemainingApp.key).first()
+
+        assertEquals(2L, actualPlace?.id)
+        assertEquals(inputRemainingApp.key, actualPlace?.ownerKey)
+    }
+
+    private data class WidgetResolutionFixture(
+        val repository: IWidgetAreaRepository,
+        val launchableState: MutableStateFlow<LaunchableState>,
+        val providerChanges: MutableSharedFlow<Unit>,
+        val availabilityById: MutableMap<AppWidgetId, WidgetAvailability>,
+        val mockAvailabilityCalls: MutableList<AppWidgetId>
+    )
+
+    private suspend fun createWidgetResolutionFixture(
+        dao: WidgetAreaDao,
+        launchables: List<Launchable>,
+        appWidgetId: Int
+    ): WidgetResolutionFixture {
+        val mockAvailabilityCalls: MutableList<AppWidgetId> = mutableListOf()
+        val availabilityById: MutableMap<AppWidgetId, WidgetAvailability> =
+            mutableMapOf(AppWidgetId(appWidgetId) to WidgetAvailability.Available)
+        val providerChanges: MutableSharedFlow<Unit> = MutableSharedFlow(extraBufferCapacity = 1)
+        val launchableState: MutableStateFlow<LaunchableState> = MutableStateFlow(
+            createLoadedLaunchableState(launchables = launchables)
+        )
+        val repository: IWidgetAreaRepository = repository(
+            dao = dao,
+            availabilityProvider = { id ->
+                mockAvailabilityCalls.add(id)
+                availabilityById[id] ?: WidgetAvailability.Available
+            },
+            providerChangesFlow = providerChanges,
+            launchableRepository = createLaunchableRepositoryMock(state = launchableState)
+        )
+        return WidgetResolutionFixture(
+            repository = repository,
+            launchableState = launchableState,
+            providerChanges = providerChanges,
+            availabilityById = availabilityById,
+            mockAvailabilityCalls = mockAvailabilityCalls
+        )
+    }
+
+    @Test
+    fun `does not recompute Home places when the Launchables change`() = databaseTest {
+        val dao: WidgetAreaDao = widgetAreaDao()
+        seedWidgetArea(
+            places = listOf(place(id = 1L, position = 0)),
+            widgets = listOf(appWidget(id = 10L, placeId = 1L))
+        )
+        val inputFirstApp: App = createApp(name = "Alpha", packageName = "com.example.alpha")
+        val inputSecondApp: App = createApp(name = "Alpine", packageName = "com.example.alpine")
+        val fixture: WidgetResolutionFixture = createWidgetResolutionFixture(
+            dao = dao,
+            launchables = listOf(inputFirstApp, inputSecondApp),
+            appWidgetId = 42
+        )
+
+        fixture.repository.places.test {
+            val actualInitialPlaces: List<WidgetPlace> = awaitItem()
+            assertEquals(listOf(1L), actualInitialPlaces.map { widgetPlace -> widgetPlace.id })
+            val expectedAvailabilityCallCount: Int = fixture.mockAvailabilityCalls.size
+
+            fixture.launchableState.value = createLoadedLaunchableState(
+                launchables = listOf(inputSecondApp, inputFirstApp),
+                label = "B"
+            )
+            fixture.availabilityById[AppWidgetId(42)] = WidgetAvailability.Unknown
+            fixture.providerChanges.tryEmit(Unit)
+
+            val actualPlaces: List<WidgetPlace> = awaitItem()
+            assertEquals(WidgetAvailability.Unknown, model(actualPlaces).availability)
+            assertEquals(expectedAvailabilityCallCount + 1, fixture.mockAvailabilityCalls.size)
+
+            fixture.availabilityById[AppWidgetId(42)] = WidgetAvailability.Available
+            fixture.providerChanges.tryEmit(Unit)
+
+            val actualRestoredPlaces: List<WidgetPlace> = awaitItem()
+            assertEquals(WidgetAvailability.Available, model(actualRestoredPlaces).availability)
+            assertEquals(expectedAvailabilityCallCount + 2, fixture.mockAvailabilityCalls.size)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `does not recompute a Pop-up place until its owner resolution changes`() = databaseTest {
+        val inputOriginalApp: App = createApp(name = "Alpha", packageName = "com.example.alpha")
+        val inputRemainingApp: App = inputOriginalApp.afterActivityAliasSwap()
+        val inputOtherApp: App = createApp(name = "Alpine", packageName = "com.example.alpine")
+        val dao: WidgetAreaDao = widgetAreaDao()
+        seedWidgetArea(
+            places = listOf(popupPlace(id = 2L, ownerKey = inputOriginalApp.key)),
+            widgets = listOf(appWidget(id = 20L, placeId = 2L, appWidgetId = 200))
+        )
+        val fixture: WidgetResolutionFixture = createWidgetResolutionFixture(
+            dao = dao,
+            launchables = listOf(inputRemainingApp, inputOtherApp),
+            appWidgetId = 200
+        )
+
+        fixture.repository.popupPlace(ownerKey = inputRemainingApp.key).test {
+            val actualInitialPlace: WidgetPlace? = awaitItem()
+            assertEquals(2L, actualInitialPlace?.id)
+            assertEquals(inputRemainingApp.key, actualInitialPlace?.ownerKey)
+            val expectedAvailabilityCallCount: Int = fixture.mockAvailabilityCalls.size
+
+            fixture.launchableState.value = createLoadedLaunchableState(
+                launchables = listOf(inputOtherApp, inputRemainingApp),
+                label = "B"
+            )
+            fixture.availabilityById[AppWidgetId(200)] = WidgetAvailability.Unknown
+            fixture.providerChanges.tryEmit(Unit)
+
+            val actualBarrierPlace: WidgetPlace? = awaitItem()
+            assertEquals(
+                WidgetAvailability.Unknown,
+                (actualBarrierPlace?.widgets?.single() as PlacedWidget.AppWidget).availability
+            )
+            assertEquals(expectedAvailabilityCallCount + 1, fixture.mockAvailabilityCalls.size)
+
+            fixture.launchableState.value = createLoadedLaunchableState(
+                launchables = listOf(inputOriginalApp, inputOtherApp)
+            )
+
+            assertNull(awaitItem())
+            assertEquals(expectedAvailabilityCallCount + 1, fixture.mockAvailabilityCalls.size)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `addAppWidget with an owner key appends to the place stored under the current key`() = databaseTest {
+        val inputOriginalApp: App = createApp(packageName = "com.example.app")
+        val inputRemainingApp: App = inputOriginalApp.afterActivityAliasSwap()
+        val dao: WidgetAreaDao = widgetAreaDao()
+        seedWidgetArea(
+            places = listOf(
+                popupPlace(id = 2L, ownerKey = inputOriginalApp.key),
+                popupPlace(id = 3L, ownerKey = inputRemainingApp.key)
+            ),
+            widgets = listOf(
+                appWidget(id = 20L, placeId = 2L, appWidgetId = 200),
+                appWidget(id = 30L, placeId = 3L, appWidgetId = 300)
+            )
+        )
+        val mockLaunchableRepository: ILaunchableRepository = createLaunchableRepositoryMock(
+            launchables = listOf(inputRemainingApp)
+        )
+        val repository: IWidgetAreaRepository = repository(dao, launchableRepository = mockLaunchableRepository)
+
+        val actualAdded: AddedAppWidget = repository.addAppWidget(
+            request = AddAppWidget(
+                appWidgetId = AppWidgetId(77),
+                provider = WidgetProvider(packageName = "com.example", className = "Widget"),
+                profileSerial = 0L,
+                insertAt = InsertPosition.IntoStack(placeId = 3L),
+                defaultHeightDp = 48,
+                ownerKey = inputRemainingApp.key
+            )
+        )
+
+        assertEquals(3L, actualAdded.placeId)
+        assertEquals(listOf(30L, actualAdded.widgetId), dao.getWidgetsForPlace(placeId = 3L).map { widget -> widget.id })
+        assertEquals(listOf(20L), dao.getWidgetsForPlace(placeId = 2L).map { widget -> widget.id })
     }
 
     private suspend fun WidgetAreaDao.boundAppWidgetIds(): Set<AppWidgetId> =

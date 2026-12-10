@@ -5,14 +5,18 @@ import core.data.cleanup.IStoredKeyClassifier
 import core.data.cleanup.StoredKeyState
 import core.data.launchables.ILaunchableRepository
 import core.data.launchables.LaunchableState
+import core.data.launchables.awaitLoadedLaunchableState
 import core.data.launchables.isKeptKey
+import core.data.launchables.resolvedKey
+import core.data.launchables.resolvesTo
+import core.data.launchables.storedKeysResolvingTo
+import core.data.launchables.storedWriteKey
 import core.data.reorderedPinned
 import core.data.retryWithExponentialBackoff
 import core.data.room.DatabaseTransaction
 import core.data.room.TransactionEffects
 import core.data.room.dao.PopupDao
 import core.data.room.dao.ShortcutPlaceholderMarkDao
-import core.data.room.dao.mapToKeySet
 import core.data.shortcuts.IShortcutPinCoordinator
 import core.data.shortcuts.ShortcutKey
 import core.data.shortcuts.ShortcutLaunchable
@@ -62,16 +66,18 @@ class IPopupRepositoryImpl(
         .map<List<PopupItemRecord>, List<PopupItemRecord>?> { records -> records }
         .stateIn(scope = scope, started = SharingStarted.Eagerly, initialValue = null)
 
-    private val itemKeys: Flow<Set<String>> = itemRecords.filterNotNull()
-        .mapToKeySet(PopupItemRecord::itemKey)
+    private val classifiedKeys: Flow<Set<String>> = itemRecords.filterNotNull()
+        .map { records ->
+            records.flatMapTo(mutableSetOf()) { record -> listOf(record.itemKey, record.ownerKey) }
+        }
         .distinctUntilChanged()
 
     private val itemResolution: StateFlow<ItemResolution> = combine(
         itemRecords.filterNotNull(),
-        storedKeyClassifier.observe(itemKeys)
+        storedKeyClassifier.observe(classifiedKeys)
     ) { records, states ->
         // The classifier lags a key-set change, so wait for it to reach every stored key.
-        if (states == null || records.any { record -> record.itemKey !in states }) {
+        if (states == null || records.any { record -> record.itemKey !in states || record.ownerKey !in states }) {
             null
         } else {
             resolveItems(records = records, states = states)
@@ -81,20 +87,40 @@ class IPopupRepositoryImpl(
         .retryWithExponentialBackoff()
         .stateIn(scope = scope, started = SharingStarted.Eagerly, initialValue = UNLOADED_ITEMS)
 
-    override fun hiddenShortcuts(ownerKey: String): Flow<Set<String>> = popupDao.observeHiddenShortcuts(ownerKey = ownerKey)
-        .map { shortcutIds -> shortcutIds.toSet() }
-        .distinctUntilChanged()
+    override fun hiddenShortcuts(ownerKey: String): Flow<Set<String>> = combine(
+        popupDao.observeAllHiddenShortcuts(),
+        launchableRepository.launchableState
+    ) { allHiddenShortcuts, state ->
+        allHiddenShortcuts
+            .filter { shortcut -> state.resolvesTo(storedKey = shortcut.ownerKey, targetKey = ownerKey) }
+            .mapTo(mutableSetOf()) { shortcut -> shortcut.shortcutId }
+    }.distinctUntilChanged()
 
-    override val hiddenShortcutsByOwner: Flow<Map<String, Set<String>>> = popupDao.observeAllHiddenShortcuts()
-        .map { hiddenShortcuts ->
-            hiddenShortcuts
-                .groupBy({ shortcut -> shortcut.ownerKey }, { shortcut -> shortcut.shortcutId })
-                .mapValues { (_, shortcutIds) -> shortcutIds.toSet() }
-        }
-        .distinctUntilChanged()
+    override val hiddenShortcutsByOwner: Flow<Map<String, Set<String>>> = combine(
+        popupDao.observeAllHiddenShortcuts(),
+        launchableRepository.launchableState
+    ) { allHiddenShortcuts, state ->
+        allHiddenShortcuts
+            .groupBy(
+                { shortcut -> state.resolvedKey(key = shortcut.ownerKey) },
+                { shortcut -> shortcut.shortcutId }
+            )
+            .mapValues { (_, shortcutIds) -> shortcutIds.toSet() }
+    }.distinctUntilChanged()
 
     override suspend fun setShortcutHidden(ownerKey: String, shortcutId: String, hidden: Boolean) {
-        popupDao.setShortcutHidden(ownerKey = ownerKey, shortcutId = shortcutId, hidden = hidden)
+        val state: LaunchableState = launchableRepository.launchableState.awaitLoadedLaunchableState()
+        if (hidden) {
+            popupDao.setShortcutHidden(
+                ownerKey = state.storedWriteKey(candidates = storedOwnerCandidates(), targetKey = ownerKey),
+                shortcutId = shortcutId,
+                hidden = true
+            )
+        } else {
+            storedOwnerKeys(ownerKey = ownerKey, state = state).forEach { storedOwner ->
+                popupDao.setShortcutHidden(ownerKey = storedOwner, shortcutId = shortcutId, hidden = false)
+            }
+        }
     }
 
     override fun items(ownerKey: String): Flow<List<PopupItem>> = itemResolution
@@ -110,13 +136,33 @@ class IPopupRepositoryImpl(
             .filterNot { itemKey -> itemKey == ownerKey || itemKey in remove }
             .distinct()
         withItemLock {
+            val state: LaunchableState = launchableRepository.launchableState.awaitLoadedLaunchableState()
+            val ownerCandidates: List<String> = storedOwnerCandidates()
+            val storedOwners: List<String> = state.storedKeysResolvingTo(candidates = ownerCandidates, targetKey = ownerKey)
+            val recordsByOwner: Map<String, List<PopupItemRecord>> = storedOwners.associateWith { storedOwner ->
+                popupDao.getItems(ownerKey = storedOwner)
+            }
+            val removedKeysByOwner: List<Pair<String, List<String>>> = removedKeysByOwner(
+                recordsByOwner = recordsByOwner,
+                removedItemKeys = { storedItemKey ->
+                    storedItemKey in remove || remove.any { target -> state.resolvesTo(storedKey = storedItemKey, targetKey = target) }
+                }
+            )
+            val existingItemKeys: Set<String> = recordsByOwner.values
+                .flatMap { records -> records.map { record -> state.resolvedKey(key = record.itemKey) } }
+                .toSet()
+            val newAdditions: List<String> = additions.filterNot { itemKey -> itemKey in existingItemKeys }
+            val writeOwnerKey: String = state.storedWriteKey(candidates = ownerCandidates, targetKey = ownerKey)
             val affectedPins: Set<AppProfile> = pinsOf(additions + remove)
             popupDao.inTransaction {
-                if (remove.isNotEmpty()) {
-                    deleteItemKeys(itemKeys = remove) { popupDao.removeItems(ownerKey = ownerKey, itemKeys = remove.toList()) }
+                val removedItemKeys: List<String> = removedKeysByOwner.flatMap { (_, keys) -> keys }
+                if (removedItemKeys.isNotEmpty()) {
+                    deleteItemKeys(itemKeys = removedItemKeys) {
+                        removedKeysByOwner.forEach { (storedOwner, keys) -> popupDao.removeItems(ownerKey = storedOwner, itemKeys = keys) }
+                    }
                 }
-                if (additions.isNotEmpty()) {
-                    popupDao.appendItems(ownerKey = ownerKey, itemKeys = additions)
+                if (newAdditions.isNotEmpty()) {
+                    popupDao.appendItems(ownerKey = writeOwnerKey, itemKeys = newAdditions)
                 }
             }
             shortcutPinCoordinator.reapplyPins(affectedProfiles = affectedPins)
@@ -125,20 +171,31 @@ class IPopupRepositoryImpl(
 
     override suspend fun removeItem(ownerKey: String, itemKey: String) {
         withItemLock {
-            val itemKeys: List<String> = listOf(itemKey)
-            deleteItemKeys(itemKeys = itemKeys) { popupDao.removeItems(ownerKey = ownerKey, itemKeys = itemKeys) }
-            shortcutPinCoordinator.reapplyPins(affectedProfiles = pinsOf(itemKeys))
+            val state: LaunchableState = launchableRepository.launchableState.awaitLoadedLaunchableState()
+            val removedKeysByOwner: List<Pair<String, List<String>>> = removedKeysByOwner(
+                recordsByOwner = storedOwnerKeys(ownerKey = ownerKey, state = state).associateWith { storedOwner ->
+                    popupDao.getItems(ownerKey = storedOwner)
+                },
+                removedItemKeys = { storedItemKey -> state.resolvesTo(storedKey = storedItemKey, targetKey = itemKey) }
+            )
+            val removedItemKeys: List<String> = removedKeysByOwner.flatMap { (_, keys) -> keys }
+            deleteItemKeys(itemKeys = removedItemKeys) {
+                removedKeysByOwner.forEach { (storedOwner, keys) -> popupDao.removeItems(ownerKey = storedOwner, itemKeys = keys) }
+            }
+            shortcutPinCoordinator.reapplyPins(affectedProfiles = pinsOf(listOf(itemKey)))
         }
     }
 
     override suspend fun setItemOrder(ownerKey: String, orderedItemKeys: List<String>) {
         withItemLock {
-            val records: List<PopupItemRecord> = popupDao.getItems(ownerKey)
+            val state: LaunchableState = launchableRepository.launchableState.awaitLoadedLaunchableState()
+            val records: List<PopupItemRecord> = storedOwnerKeys(ownerKey = ownerKey, state = state)
+                .flatMap { storedOwner -> popupDao.getItems(ownerKey = storedOwner) }
                 .sortedBy { item -> item.position }
-            val state: LaunchableState = launchableRepository.launchableState.value
+                .distinctBy { record -> state.resolvedKey(key = record.itemKey) }
             val reordered: List<PopupItemRecord> = records.reorderedPinned(
                 orderedKeys = orderedItemKeys,
-                keyOf = { record -> record.itemKey },
+                keyOf = { record -> state.resolvedKey(key = record.itemKey) },
                 isPinned = { record -> state.isKeptKey(record.itemKey) }
             )
             if (reordered != records) {
@@ -147,10 +204,35 @@ class IPopupRepositoryImpl(
         }
     }
 
+    /** Every stored Pop-up owner key, from Pop-up items and hidden Shortcuts. */
+    private suspend fun storedOwnerCandidates(): List<String> = (
+        popupDao.getAllItems().map { record -> record.ownerKey } +
+            popupDao.getAllOwnerKeys()
+        ).distinct()
+
+    /** The stored Pop-up owner keys resolving to [ownerKey] in [state]. */
+    private suspend fun storedOwnerKeys(ownerKey: String, state: LaunchableState): List<String> =
+        state.storedKeysResolvingTo(candidates = storedOwnerCandidates(), targetKey = ownerKey)
+
+    /** The stored item keys in each owner's [recordsByOwner] that [removedItemKeys] selects. */
+    private fun removedKeysByOwner(
+        recordsByOwner: Map<String, List<PopupItemRecord>>,
+        removedItemKeys: (storedItemKey: String) -> Boolean
+    ): List<Pair<String, List<String>>> = recordsByOwner.mapNotNull { (storedOwner, records) ->
+        val removedKeys: List<String> = records
+            .map { record -> record.itemKey }
+            .filter(removedItemKeys)
+        removedKeys.takeIf { keys -> keys.isNotEmpty() }?.let { keys -> storedOwner to keys }
+    }
+
     override suspend fun deleteOwner(ownerKey: String): List<AppWidgetId> = withItemLock {
-        val removedKeys: List<String> = popupDao.getItems(ownerKey).map { item -> item.itemKey }
-        popupDao.deleteHiddenForOwner(ownerKey)
-        deleteItemKeys(itemKeys = removedKeys) { popupDao.deleteItemsForOwner(ownerKey) }
+        val state: LaunchableState = launchableRepository.launchableState.awaitLoadedLaunchableState()
+        val storedOwners: List<String> = storedOwnerKeys(ownerKey = ownerKey, state = state)
+        val removedKeys: List<String> = storedOwners.flatMap { storedOwner -> popupDao.getItems(storedOwner).map { item -> item.itemKey } }
+        storedOwners.forEach { storedOwner -> popupDao.deleteHiddenForOwner(storedOwner) }
+        deleteItemKeys(itemKeys = removedKeys) {
+            storedOwners.forEach { storedOwner -> popupDao.deleteItemsForOwner(storedOwner) }
+        }
         val effects: TransactionEffects? = coroutineContext[TransactionEffects.Key]
         shortcutPinCoordinator.reapplyPins(affectedProfiles = pinsOf(removedKeys))
         val freedIds: List<AppWidgetId> = if (effects == null) {
@@ -218,7 +300,8 @@ private fun resolveItems(records: List<PopupItemRecord>, states: Map<String, Sto
     records.sortedBy { record -> record.position }.forEach { record ->
         val state: StoredKeyState = states[record.itemKey] ?: return@forEach
         if (state is StoredKeyState.Present) {
-            itemsByOwner.getOrPut(record.ownerKey) { mutableListOf() }.add(state.toPopupItem())
+            val ownerKey: String = (states[record.ownerKey] as? StoredKeyState.Present)?.launchable?.key ?: record.ownerKey
+            itemsByOwner.getOrPut(ownerKey) { mutableListOf() }.add(state.toPopupItem())
         }
     }
     return ItemResolution(

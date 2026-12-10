@@ -27,7 +27,7 @@ sealed interface IconPickerState {
         val iconPack: IconPack.CustomIconPack,
         val categories: List<IconPackCategory>?,
         val query: String = "",
-        val results: List<Icon.PackDrawableIcon> = emptyList()
+        val results: List<Icon> = emptyList()
     ) : IconPickerState
 }
 

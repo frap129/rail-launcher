@@ -206,20 +206,28 @@ fun getIconsFromPack(context: Context, packPackageName: String): Set<Triple<Comp
 
 operator fun XmlPullParser.get(key: String): String? = this.getAttributeValue(null, key)
 
-/** Whether [packPackageName] provides [drawableName], tolerating a missing pack. */
-fun hasDrawable(context: Context, drawableName: String, packPackageName: String): Boolean =
-    resolveIconPack(context = context, packPackageName = packPackageName)?.hasDrawable(drawableName = drawableName) ?: false
+/**
+ * The names among [drawableNames] that [packPackageName] still provides, or none when the pack is
+ * not installed. The pack's resources are loaded once for the whole batch.
+ */
+fun getAvailableDrawableNames(context: Context, drawableNames: Set<String>, packPackageName: String): Set<String> {
+    val pack: IconPackResources = resolveIconPack(context = context, packPackageName = packPackageName) ?: return emptySet()
+    return drawableNames.filterTo(mutableSetOf()) { drawableName -> pack.hasDrawable(drawableName = drawableName) }
+}
 
-/** The drawable name [resId] resolves to in [packPackageName], or null when the pack no longer provides it. */
-fun getDrawableName(context: Context, resId: Int, packPackageName: String): String? =
-    resolveIconPack(context = context, packPackageName = packPackageName)?.getDrawableName(resId = resId)
+/**
+ * The drawable names [resIds] resolve to in [packPackageName], dropping any the pack no longer
+ * provides. The pack's resources are loaded once for the whole batch.
+ */
+fun getDrawableNames(context: Context, resIds: List<Int>, packPackageName: String): Map<Int, String> {
+    val pack: IconPackResources = resolveIconPack(context = context, packPackageName = packPackageName) ?: return emptyMap()
+    return resIds.distinct().mapNotNull { resId ->
+        pack.getDrawableName(resId = resId)?.let { drawableName -> resId to drawableName }
+    }.toMap()
+}
 
 /** Whether this drawable name contains [term], reading underscores as spaces and ignoring case. */
 fun String.drawableNameContains(term: String): Boolean = toNormalizedDrawableName().contains(term, ignoreCase = true)
-
-/** Whether this drawable name has [term] as a whole word, reading underscores as word breaks and ignoring case. */
-fun String.drawableNameHasWord(term: String): Boolean =
-    toNormalizedDrawableName().split(' ').any { token -> token.equals(term, ignoreCase = true) }
 
 /** This drawable name with its underscores read as spaces. */
 fun String.toNormalizedDrawableName(): String = replace('_', ' ')

@@ -1,15 +1,15 @@
 package core.data.icons
 
-import android.content.ComponentCallbacks
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.ActivityInfo
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.UserHandle
 import core.data.apps.HomeApps
 import core.data.apps.IAppRepository
+import core.data.configuration.CONFIG_ASSETS_PATHS
+import core.data.configuration.configurationChanges
 import core.data.profiles.IProfileSource
 import core.data.profiles.ProfileChange
 import core.data.profiles.ProfileInfo
@@ -22,6 +22,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,24 +37,20 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 private const val ICON_FILE_EXTENSION: String = ".png"
+private const val ADAPTIVE_ICON_FILE_EXTENSION: String = ".adaptive.png"
 private const val HASH_ALGORITHM: String = "SHA-256"
 private const val NAME_SEPARATOR: String = "_"
 private const val TEMPORARY_FILE_SUFFIX: String = ".tmp"
-
-/**
- * `ActivityInfo.CONFIG_ASSETS_PATHS`, hidden from the SDK: `Configuration.diff` reports it when the
- * system's resources or overlays change, as a wallpaper colour or theme change does.
- */
-private const val CONFIG_ASSETS_PATHS: Int = 0x80000000.toInt()
 
 /** The configuration changes that can change a system icon's pixels without an App update. */
 private const val ICON_CONFIGURATION_CHANGES: Int =
     ActivityInfo.CONFIG_UI_MODE or ActivityInfo.CONFIG_LOCALE or CONFIG_ASSETS_PATHS
 
 /**
- * Stores one PNG per icon and request size under the icon's package directory, in a versioned
- * directory in Rail's cache directory. An App update gets a new file name, so the icon is never
- * read stale, and the earlier file goes when the new one is written. Package changes and removals
+ * Stores one PNG per raw icon and request size under the icon's package directory in Rail's cache
+ * directory, its extension telling an unmasked adaptive icon from a non-adaptive one. An App update
+ * gets a new file name, so the icon is never read stale, and the earlier file goes when the new one
+ * is written. Package changes and removals
  * delete the package's directory, and the icons of packages the live App list no longer has go
  * after its first load.
  *
@@ -73,20 +70,14 @@ class IHomeIconCacheImpl(
     private val claimedRevalidations: MutableSet<HomeIconCacheKey> = ConcurrentHashMap.newKeySet()
     private val writeMutexes: ConcurrentHashMap<String, Mutex> = ConcurrentHashMap()
     private val configurationGenerationCount: AtomicLong = AtomicLong()
-    private val lastConfiguration: Configuration = Configuration(context.resources.configuration)
 
     init {
-        context.applicationContext.registerComponentCallbacks(object : ComponentCallbacks {
-            override fun onConfigurationChanged(newConfig: Configuration) {
-                this@IHomeIconCacheImpl.onConfigurationChanged(newConfiguration = newConfig)
-            }
-
-            @Deprecated("Deprecated in Java")
-            override fun onLowMemory() = Unit
-        })
-        scope.launch(dispatcher) {
-            runContained(message = "Could not delete an earlier Home icon cache") {
-                earlierHomeIconsDirectories(context).forEach { directory -> directory.deleteRecursively() }
+        // Unconfined, so a change releases the claims and bumps the generation inside the configuration callback,
+        // before any icon request made after it can read the old generation.
+        scope.launch(context = Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+            context.configurationChanges(changeMask = ICON_CONFIGURATION_CHANGES).collect {
+                claimedRevalidations.clear()
+                configurationGenerationCount.incrementAndGet()
             }
         }
         scope.launch(dispatcher) {
@@ -103,12 +94,13 @@ class IHomeIconCacheImpl(
         }
     }
 
-    override suspend fun read(key: HomeIconCacheKey): Bitmap? {
+    override suspend fun read(key: HomeIconCacheKey): HomeIcon? {
         if (!key.canRead()) {
             return null
         }
         return withContext(dispatcher) {
-            val file: File = key.iconFile()
+            val isAdaptive: Boolean = key.iconFile(isAdaptive = true).isFile
+            val file: File = key.iconFile(isAdaptive = isAdaptive)
             if (!file.isFile) {
                 return@withContext null
             }
@@ -116,16 +108,16 @@ class IHomeIconCacheImpl(
             if (bitmap == null) {
                 Timber.w("Could not read a stored icon")
             }
-            bitmap
+            bitmap?.let { decoded -> HomeIcon(bitmap = decoded, isAdaptive = isAdaptive) }
         }
     }
 
-    override suspend fun write(key: HomeIconCacheKey, bitmap: Bitmap) {
+    override suspend fun write(key: HomeIconCacheKey, icon: HomeIcon) {
         if (!key.canStore()) {
             return
         }
         key.writeMutex().withLock {
-            withContext(dispatcher) { storeIcon(key = key, bitmap = bitmap) }
+            withContext(dispatcher) { storeIcon(key = key, icon = icon) }
         }
     }
 
@@ -141,24 +133,12 @@ class IHomeIconCacheImpl(
 
     override val configurationGeneration: Long get() = configurationGenerationCount.get()
 
-    /** Lets every icon revalidate again and leave Coil's memory cache after a change that can alter system icons. */
-    private fun onConfigurationChanged(newConfiguration: Configuration) {
-        val changes: Int = synchronized(lastConfiguration) {
-            lastConfiguration.diff(newConfiguration).also { lastConfiguration.setTo(newConfiguration) }
-        }
-        if (changes and ICON_CONFIGURATION_CHANGES == 0) {
-            return
-        }
-        claimedRevalidations.clear()
-        configurationGenerationCount.incrementAndGet()
-    }
-
-    private fun storeIcon(key: HomeIconCacheKey, bitmap: Bitmap) {
-        val file: File = key.iconFile()
-        val replacesStoredIcon: Boolean = file.isFile
+    private fun storeIcon(key: HomeIconCacheKey, icon: HomeIcon) {
+        val file: File = key.iconFile(isAdaptive = icon.isAdaptive)
+        val replacesStoredIcon: Boolean = file.isFile || key.iconFile(isAdaptive = !icon.isAdaptive).isFile
         file.parentFile.mkdirs()
         val temporary: File = createTemporaryIconFile(file = file) ?: return
-        if (!writeIconPng(file = temporary, bitmap = bitmap)) {
+        if (!writeIconPng(file = temporary, bitmap = icon.bitmap)) {
             temporary.delete()
             return
         }
@@ -170,7 +150,7 @@ class IHomeIconCacheImpl(
         if (replacesStoredIcon) {
             _generations.update { current -> current + (key.identity to (current[key.identity] ?: 0L) + 1L) }
         }
-        deleteEarlierVersions(key = key)
+        deleteEarlierVersions(file = file, key = key)
     }
 
     private fun createTemporaryIconFile(file: File): File? = runCatching {
@@ -178,9 +158,8 @@ class IHomeIconCacheImpl(
     }.onFailure { exception -> Timber.w(exception, "Could not create a temporary icon file") }
         .getOrNull()
 
-    /** Removes the versions of [key]'s icon that another last update time identifies. */
-    private fun deleteEarlierVersions(key: HomeIconCacheKey) {
-        val file: File = key.iconFile()
+    /** Removes the versions of [key]'s icon other than [file]: another last update time's, or the other kind's. */
+    private fun deleteEarlierVersions(file: File, key: HomeIconCacheKey) {
         val prefix: String = key.versionName()
         file.parentFile?.listFiles { candidate -> candidate.name.startsWith(prefix) && candidate != file }
             ?.forEach { candidate -> candidate.delete() }
@@ -235,8 +214,10 @@ class IHomeIconCacheImpl(
 
     private fun HomeIconCacheKey.writeMutex(): Mutex = writeMutexes.computeIfAbsent(versionName()) { Mutex() }
 
-    private fun HomeIconCacheKey.iconFile(): File =
-        File(File(directory, packageName), "${versionName()}$lastUpdateTime$ICON_FILE_EXTENSION")
+    private fun HomeIconCacheKey.iconFile(isAdaptive: Boolean): File {
+        val extension: String = if (isAdaptive) ADAPTIVE_ICON_FILE_EXTENSION else ICON_FILE_EXTENSION
+        return File(File(directory, packageName), "${versionName()}$lastUpdateTime$extension")
+    }
 
     /** The name every version of this key's icon shares, whatever its last update time. */
     private fun HomeIconCacheKey.versionName(): String = "${identityHash()}$NAME_SEPARATOR$densityDpi$NAME_SEPARATOR$sizePx$NAME_SEPARATOR"

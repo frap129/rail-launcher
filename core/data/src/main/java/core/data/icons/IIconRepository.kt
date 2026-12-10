@@ -22,16 +22,31 @@ interface IIconRepository {
     /**
      * The pack icons [packPackageName] provides for [apps], keyed by App key, in one read of the
      * pack's cached icons regardless of the number of Apps. An App the pack does not map is
-     * absent, so its default icon applies; every mapped icon is badged for the App's Profile.
+     * absent, so its default icon applies; every mapped icon is badged for the App's Profile and
+     * left unshaped, as Launchable resolution draws it in the Icon appearance.
      */
     suspend fun getAppIcons(packPackageName: String, apps: List<App>): Map<String, Icon>
 
-    /** The icon [customIcon] resolves to, badged for [profile] when it is not null, or null when it is gone. */
-    suspend fun getCustomIcon(customIcon: CustomIcon, profile: ProfileInfo? = null): Icon?
+    /**
+     * The Auto-fill icon for each of [apps]: the best Suggested icon an installed Icon pack maps to
+     * the App's component or package, keyed by App key, read only from the cached icons the packs
+     * map to the Apps' packages. A package-level match in [currentPackPackageName] fills before
+     * another pack's match, and that pack's exact-component icon never fills. An App no pack maps is
+     * absent (a name-similar icon never fills), so its system icon applies; covered Apps are the
+     * caller's to leave out, and a Custom icon still draws ahead of the returned icon. Each icon is
+     * badged for its App's Profile and left unshaped, as Launchable resolution draws it.
+     */
+    suspend fun getAutoFilledAppIcons(currentPackPackageName: String, apps: List<App>): Map<String, Icon>
+
+    /**
+     * The Custom icons among [customIcons] that are still available, unshaped and unbadged: pack
+     * Custom icons in one read per Icon pack, gallery Custom icons by their stored image.
+     */
+    suspend fun getAvailableCustomIcons(customIcons: Set<CustomIcon>): Set<CustomIcon>
 
     /** The categories [packPackageName] lists, in pack order; a pack without headings has one untitled category. */
     suspend fun getPackCategories(packPackageName: String): List<IconPackCategory>
 
-    /** The likely icons for [launchable], emitting again as each installed Icon pack finishes loading. */
+    /** The likely icons for [launchable]: an App's Original icon first, then its ranked suggestions once every installed Icon pack is read. */
     fun getSuggestedIcons(launchable: Launchable): Flow<List<Icon>>
 }

@@ -114,6 +114,7 @@ import core.data.room.dao.HeaderSettingsDao
 import core.data.room.dao.LastKnownAppDao
 import core.data.room.dao.LaunchCountDao
 import core.data.room.dao.LaunchableCustomizationDao
+import core.data.room.dao.LaunchablePackCustomIconDao
 import core.data.room.dao.MediaPlayerSettingsDao
 import core.data.room.dao.PackIconDao
 import core.data.room.dao.PendingAppWidgetDao
@@ -313,6 +314,7 @@ class MainApplication :
         single<CustomIconPackDao> { database.getCachedIconPackDao() }
         single<PackIconDao> { database.getPackIconDao() }
         single<LaunchableCustomizationDao> { database.getLaunchableCustomizationDao() }
+        single<LaunchablePackCustomIconDao> { database.getLaunchablePackCustomIconDao() }
         single<SettingsDao> { database.getSettingsDao() }
         single<AppearanceSettingsDao> { database.getAppearanceSettingsDao() }
         single<HeaderSettingsDao> { database.getHeaderSettingsDao() }
@@ -394,13 +396,34 @@ class MainApplication :
         single<IImportedFontStore> { IImportedFontStoreImpl(context = androidContext()) }
         single<IImportedFontImporter> { IImportedFontImporterImpl(context = androidContext(), fontStore = get()) }
         single<IIconRepository> {
-            IIconRepositoryImpl(androidContext(), get(), get(), get(), get(), get(), get(named(APP_SCOPE_QUALIFIER)))
+            IIconRepositoryImpl(
+                context = androidContext(),
+                iconPackDao = get(),
+                iconDao = get(),
+                iconPackSource = get(),
+                imageStore = get(),
+                profileSource = get(),
+                preferencesRepository = get(),
+                scope = get(named(APP_SCOPE_QUALIFIER))
+            )
         }
         single<IPreferencesRepository> {
-            IPreferencesRepositoryImpl(get(), get(), get(), get(named(APP_SCOPE_QUALIFIER)))
+            IPreferencesRepositoryImpl(
+                get(),
+                get(),
+                get(),
+                get(),
+                get(named(APP_SCOPE_QUALIFIER)),
+                accentColorArgb = get<IAppearanceSettingsRepository>().accentColorArgb,
+                launchableStateProvider = { get<ILaunchableRepository>().launchableState }
+            )
         }
         single<IAppearanceSettingsRepository> {
-            IAppearanceSettingsRepositoryImpl(appearanceSettingsDao = get(), scope = get(named(APP_SCOPE_QUALIFIER)))
+            IAppearanceSettingsRepositoryImpl(
+                context = androidContext(),
+                appearanceSettingsDao = get(),
+                scope = get(named(APP_SCOPE_QUALIFIER))
+            )
         }
         single<IHomeRoleSource> { IHomeRoleSourceImpl(androidContext()) }
         single<ILockScreenSource> {
@@ -411,7 +434,13 @@ class MainApplication :
         }
         single<IShortcutListener> { IShortcutListenerImpl(context = androidContext()) }
         single<IShortcutSource> {
-            IShortcutSourceImpl(context = androidContext(), shortcutListener = get(), homeRoleSource = get())
+            IShortcutSourceImpl(
+                context = androidContext(),
+                shortcutListener = get(),
+                homeRoleSource = get(),
+                preferencesRepository = get(),
+                profileSource = get()
+            )
         }
         single<IStoredKeyClassifier> {
             IStoredKeyClassifierImpl(
@@ -507,8 +536,17 @@ class MainApplication :
         single<IStaleKeyCleanup> {
             IStaleKeyCleanupImpl(classifier = get(), scope = get(named(APP_SCOPE_QUALIFIER)))
         }
-        single<IFolderRepository> { IFolderRepositoryImpl(get(), get(), get(), get(), get(), get()) }
-        single<IWidgetAreaRepository> { IWidgetAreaRepositoryImpl(get(), get(), get(), get()) }
+        single<IFolderRepository> {
+            IFolderRepositoryImpl(
+                folderDao = get(),
+                favoritesRepository = get(),
+                popupRepository = get(),
+                preferencesRepository = get(),
+                launchableCustomizationDao = get(),
+                iconRepository = get()
+            )
+        }
+        single<IWidgetAreaRepository> { IWidgetAreaRepositoryImpl(get(), get(), get(), get(), get()) }
         single<IWidgetSettingsRepository> { IWidgetSettingsRepositoryImpl(get(), get(), get(), get()) }
         single { MediaArtworkStore() }
         single<IMediaSessionSource> {

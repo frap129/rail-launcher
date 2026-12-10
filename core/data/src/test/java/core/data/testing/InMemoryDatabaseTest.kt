@@ -2,17 +2,27 @@ package core.data.testing
 
 import android.graphics.Bitmap
 import androidx.room.RoomDatabase
+import core.data.appearance.AccentColor
+import core.data.appearance.IAppearanceSettingsRepositoryImpl
 import core.data.favorites.FavoriteRecord
 import core.data.icons.IIconImageStore
 import core.data.icons.IIconImageStoreImpl
 import core.data.icons.IIconPackSource
 import core.data.icons.IIconRepositoryImpl
+import core.data.icons.model.CustomIcon
+import core.data.icons.model.DotColor
+import core.data.icons.model.IconShape
+import core.data.icons.model.IconStyle
+import core.data.launchables.LaunchableReadiness
+import core.data.launchables.LaunchableState
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.IPreferencesRepositoryImpl
 import core.data.prefs.LaunchableCustomization
+import core.data.prefs.LaunchableCustomizations
 import core.data.profiles.IProfileSource
 import core.data.room.AppDatabase
 import core.data.room.dao.LaunchableCustomizationDao
+import core.data.room.dao.LaunchablePackCustomIconDao
 import core.data.room.dao.PackIconDao
 import core.data.room.dao.SettingsDao
 import core.data.room.dao.WidgetAreaDao
@@ -25,7 +35,10 @@ import core.data.widgets.WidgetPlaceRecord
 import core.data.widgets.WidgetRecord
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.TestResult
@@ -52,12 +65,26 @@ abstract class InMemoryDatabaseTest {
     lateinit var database: AppDatabase
         private set
 
-    /** Runs [testBody] with Room work on [databaseDispatcher] so it advances with the scheduler. */
-    protected fun databaseTest(testBody: suspend TestScope.() -> Unit): TestResult =
-        runTest(context = databaseDispatcher, testBody = testBody)
+    private var databaseAppearanceSettingsRepository: IAppearanceSettingsRepositoryImpl? = null
+
+    /** Whether [databaseTest] seeds Reshape old icons off; tests of the absent settings row turn it off. */
+    protected open val seedsReshapeOldIconsOff: Boolean = true
+
+    /**
+     * Runs [testBody] with Room work on [databaseDispatcher] so it advances with the scheduler,
+     * after seeding Reshape old icons off: tests that exercise it opt in with
+     * [setReshapeOldIcons] instead of repeating the opt-out everywhere.
+     */
+    protected fun databaseTest(testBody: suspend TestScope.() -> Unit): TestResult = runTest(context = databaseDispatcher) {
+        if (seedsReshapeOldIconsOff) {
+            database.getSettingsDao().update { settings -> settings.copy(reshapeOldIcons = false) }
+        }
+        testBody()
+    }
 
     @Before
     fun createDatabase() {
+        databaseAppearanceSettingsRepository = null
         database = createInMemoryDatabase(
             context = RuntimeEnvironment.getApplication(),
             queryContext = databaseDispatcher,
@@ -89,16 +116,74 @@ abstract class InMemoryDatabaseTest {
     /** A real [IPreferencesRepository] over the test database, writing on this test scope. */
     fun TestScope.createPreferencesRepository(
         launchableCustomizationDao: LaunchableCustomizationDao = database.getLaunchableCustomizationDao(),
+        launchablePackCustomIconDao: LaunchablePackCustomIconDao = database.getLaunchablePackCustomIconDao(),
         settingsDao: SettingsDao = database.getSettingsDao(),
         iconImageStore: IIconImageStore = createIconImageStore(),
-        dispatcher: CoroutineDispatcher = databaseDispatcher
+        dispatcher: CoroutineDispatcher = databaseDispatcher,
+        launchableStateProvider: () -> StateFlow<LaunchableState> = {
+            MutableStateFlow(
+                LaunchableState(
+                    groups = emptyList(),
+                    launchables = emptyList(),
+                    readiness = LaunchableReadiness.AppListReady
+                )
+            )
+        }
     ): IPreferencesRepository = IPreferencesRepositoryImpl(
         launchableCustomizationDao = launchableCustomizationDao,
+        launchablePackCustomIconDao = launchablePackCustomIconDao,
         settingsDao = settingsDao,
         imageStore = iconImageStore,
         scope = this,
-        dispatcher = dispatcher
+        accentColorArgb = createDatabaseAppearanceSettingsRepository().accentColorArgb,
+        dispatcher = dispatcher,
+        launchableStateProvider = launchableStateProvider
     )
+
+    /** Stores a pack Custom icon for [key] chosen under [iconPack], as the preferences repository would. */
+    suspend fun seedPackCustomIcon(key: String, iconPack: String, icon: CustomIcon) {
+        database.getLaunchablePackCustomIconDao().set(key = key, iconPack = iconPack, icon = icon)
+    }
+
+    /** Stores the Icon shape [shape] in this test database's settings row. */
+    suspend fun setIconShape(shape: IconShape) {
+        database.getSettingsDao().update { settings -> settings.copy(iconShape = shape) }
+    }
+
+    /** Stores Reshape old icons [enabled] in this test database's settings row. */
+    suspend fun setReshapeOldIcons(enabled: Boolean) {
+        database.getSettingsDao().update { settings -> settings.copy(reshapeOldIcons = enabled) }
+    }
+
+    /** Stores the Icon style [style] in this test database's settings row. */
+    suspend fun setIconStyle(style: IconStyle) {
+        database.getSettingsDao().update { settings -> settings.copy(iconStyle = style) }
+    }
+
+    /** Stores the Dot colour [dotColor] in this test database's settings row. */
+    suspend fun setDotColor(dotColor: DotColor) {
+        database.getSettingsDao().update { settings -> settings.copy(dotColor = dotColor) }
+    }
+
+    /** Stores the Accent colour [accentColor] in this test database's Appearance settings row. */
+    suspend fun setAccentColor(accentColor: AccentColor) {
+        database.getAppearanceSettingsDao().update { settings -> settings.withAccentColor(accentColor) }
+    }
+
+    /** The one real [IAppearanceSettingsRepositoryImpl] over the test database, on this test scope. */
+    fun TestScope.createDatabaseAppearanceSettingsRepository(): IAppearanceSettingsRepositoryImpl {
+        val memoizedRepository: IAppearanceSettingsRepositoryImpl? = databaseAppearanceSettingsRepository
+        if (memoizedRepository != null) {
+            return memoizedRepository
+        }
+        val repository: IAppearanceSettingsRepositoryImpl = IAppearanceSettingsRepositoryImpl(
+            context = RuntimeEnvironment.getApplication(),
+            appearanceSettingsDao = database.getAppearanceSettingsDao(),
+            scope = backgroundScope
+        )
+        databaseAppearanceSettingsRepository = repository
+        return repository
+    }
 
     /** A real [IIconRepositoryImpl] over the test database, reading packs through [iconPackSource]. */
     fun TestScope.createIconRepository(
@@ -114,6 +199,7 @@ abstract class InMemoryDatabaseTest {
         iconPackSource = iconPackSource,
         imageStore = createIconImageStore(),
         profileSource = profileSource,
+        preferencesRepository = createPreferencesRepository(),
         scope = scope,
         dispatcher = dispatcher
     )
@@ -154,5 +240,7 @@ abstract class InMemoryDatabaseTest {
 
     /** The stored Launchable name customizations, optionally waiting for [predicate]. */
     suspend fun customizations(predicate: (List<LaunchableCustomization>) -> Boolean = { true }): List<LaunchableCustomization> =
-        database.getLaunchableCustomizationDao().observeAll().first(predicate)
+        database.getLaunchableCustomizationDao().observeAllWithPackCustomIcons().map { customizations: LaunchableCustomizations ->
+            customizations.customizations
+        }.first(predicate)
 }

@@ -12,6 +12,13 @@ interface IAppearanceSettingsRepository {
      */
     val latestAppearanceSettings: AppearanceSettings?
 
+    /**
+     * The Accent colour resolved to an opaque ARGB: a stored custom Accent colour itself, or
+     * Material You resolved from the Theme mode, the system night mode and the wallpaper
+     * colours, so a change to any of them recolours what reads this flow.
+     */
+    val accentColorArgb: Flow<Int>
+
     /** Stores the Theme mode that chooses the light or dark colour scheme. */
     suspend fun setThemeMode(themeMode: ThemeMode)
 

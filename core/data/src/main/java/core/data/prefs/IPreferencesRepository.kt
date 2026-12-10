@@ -1,13 +1,26 @@
 package core.data.prefs
 
 import core.data.icons.model.CustomIcon
+import core.data.icons.model.DotColor
+import core.data.icons.model.IconAppearance
 import core.data.icons.model.IconPack
+import core.data.icons.model.IconShape
+import core.data.icons.model.IconStyle
 import core.data.launchables.model.Launchable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 interface IPreferencesRepository {
-    val launchableCustomizations: Flow<List<LaunchableCustomization>>
+    /**
+     * The Launchable customizations with the Custom icons chosen from an Icon pack, one row per
+     * Launchable and Icon pack, emitting one consistent snapshot per change to either.
+     */
+    val launchableCustomizations: Flow<LaunchableCustomizations>
     val settings: Flow<Settings>
+
+    /** The stored settings with how every icon draws from them, resolved from the same emission. */
+    val settingsWithIconAppearance: Flow<SettingsWithIconAppearance>
 
     /** Whether Home rows show Notification previews. */
     val homeNotificationsEnabled: Flow<Boolean>
@@ -17,13 +30,21 @@ interface IPreferencesRepository {
     /** Removes [item]'s stored name so it uses its default name again. */
     fun resetItemName(item: Launchable)
 
-    /** Stores [icon] as [item]'s Custom icon, keeping its stored name and deleting the image it replaces. */
+    /**
+     * Stores [icon] as [item]'s Custom icon, keeping its stored name and deleting the image it replaces.
+     * A pack icon is stored under the active Icon pack, or the System pack when the System pack is
+     * active, keeping every other pack's choice; a gallery icon replaces the stored gallery icon and
+     * clears the active Icon pack's choice, keeping every other pack's choice.
+     */
     fun setCustomIcon(item: Launchable, icon: CustomIcon)
 
-    /** Removes [item]'s Custom icon so it uses its normal icon again, deleting its image. */
+    /**
+     * Removes [item]'s Custom icon for the active Icon pack and its gallery icon, so it uses its normal
+     * icon again, deleting its image; choices made under other Icon packs are kept.
+     */
     fun resetCustomIcon(item: Launchable)
 
-    /** Removes every Custom icon, keeping custom names, and deletes every stored image. */
+    /** Removes every Custom icon of every Icon pack, keeping custom names, and deletes every stored image. */
     fun resetCustomIcons()
 
     /** Hides [item] from the App List, or shows it there again, keeping its name and Custom icon. */
@@ -32,6 +53,21 @@ interface IPreferencesRepository {
     /** Removes the stored customizations for [keys]. */
     suspend fun removeLaunchableCustomizations(keys: List<String>)
     fun setIconPack(iconPack: IconPack)
+
+    /** Sets the Icon shape every icon draws in, or the system default to keep each icon's own look. */
+    fun setIconShape(iconShape: IconShape)
+
+    /** Sets whether non-adaptive App, Icon pack and Shortcut icons fit onto a tinted plate in the Icon shape. */
+    fun setReshapeOldIcons(enabled: Boolean)
+
+    /** Sets the Icon style every icon draws in: the icon itself, or a coloured dot. */
+    fun setIconStyle(iconStyle: IconStyle)
+
+    /** Sets how a dot draws its colour: the icon's dominant colour, or the Accent colour. */
+    fun setDotColor(dotColor: DotColor)
+
+    /** Sets whether Apps the active Icon pack does not cover fill from the other installed Icon packs. */
+    fun setAutoFill(enabled: Boolean)
 
     /** Sets whether Rail hides a Locked Private Space container. */
     fun setHidePrivateSpaceWhenLocked(hide: Boolean)
@@ -120,3 +156,7 @@ interface IPreferencesRepository {
     /** Stores [template] and makes it the custom Search engine the Web search row uses. */
     fun setCustomSearchEngineTemplate(template: String)
 }
+
+/** How every icon draws from these settings, with the resolved Accent colour. */
+val IPreferencesRepository.iconAppearance: Flow<IconAppearance>
+    get() = settingsWithIconAppearance.map { resolvedSettings -> resolvedSettings.iconAppearance }.distinctUntilChanged()

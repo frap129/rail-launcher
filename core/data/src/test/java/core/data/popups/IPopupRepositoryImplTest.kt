@@ -33,6 +33,7 @@ import core.data.testing.SECOND_SHORTCUT_ID
 import core.data.testing.TEST_CUSTOM_ICON_DRAWABLE_NAME
 import core.data.testing.TEST_ICON_PACK_PACKAGE
 import core.data.testing.TimberLogRecorder
+import core.data.testing.afterActivityAliasSwap
 import core.data.testing.createApp
 import core.data.testing.createAppProfile
 import core.data.testing.createAppWidgetHostMock
@@ -1193,6 +1194,55 @@ class IPopupRepositoryImplTest : InMemoryDatabaseTest() {
     private suspend fun TestScope.assertItems(repository: IPopupRepositoryImpl, ownerKey: String, expected: List<PopupItem>) {
         finishPendingWork()
         assertEquals(expected, repository.items(ownerKey).first())
+    }
+
+    @Test
+    fun `deleteOwner deletes a Pop-up stored under a swapped activity key`() = databaseTest {
+        val inputOriginalApp: App = createApp(packageName = APP_PACKAGE_NAME)
+        val inputRemainingApp: App = inputOriginalApp.afterActivityAliasSwap()
+        val popupDao: PopupDao = database.getPopupDao()
+        popupDao.insertHiddenShortcut(ownerKey = inputOriginalApp.key, shortcutId = FIRST_SHORTCUT_ID)
+        popupDao.insertItems(listOf(PopupItemRecord(ownerKey = inputOriginalApp.key, itemKey = inputOtherOwner.key, position = 0)))
+        val repository: IPopupRepositoryImpl = createRepository(
+            popupDao = popupDao,
+            mockLaunchableRepository = createLaunchableRepositoryMock(launchables = listOf(inputRemainingApp, inputOtherOwner))
+        )
+
+        repository.deleteOwner(inputRemainingApp.key)
+
+        assertTrue(popupDao.observeHiddenShortcuts(inputOriginalApp.key).first().isEmpty())
+        assertTrue(allItems().isEmpty())
+    }
+
+    @Test
+    fun `setItems appends under the current owner key when both stored keys exist`() = databaseTest {
+        val inputOriginalApp: App = createApp(packageName = APP_PACKAGE_NAME)
+        val inputRemainingApp: App = inputOriginalApp.afterActivityAliasSwap()
+        val inputNewItem: RailLaunchable = createRailLaunchable(name = "New item")
+        val popupDao: PopupDao = database.getPopupDao()
+        popupDao.insertItems(
+            listOf(
+                PopupItemRecord(ownerKey = inputOriginalApp.key, itemKey = inputOtherOwner.key, position = 0),
+                PopupItemRecord(ownerKey = inputRemainingApp.key, itemKey = inputOwner.key, position = 0)
+            )
+        )
+        val repository: IPopupRepositoryImpl = createRepository(
+            popupDao = popupDao,
+            mockLaunchableRepository = createLaunchableRepositoryMock(
+                launchables = listOf(inputRemainingApp, inputOwner, inputOtherOwner, inputNewItem)
+            )
+        )
+
+        repository.setItems(ownerKey = inputRemainingApp.key, add = listOf(inputNewItem.key), remove = emptySet())
+
+        assertEquals(
+            listOf(inputOwner.key, inputNewItem.key),
+            popupDao.getItems(ownerKey = inputRemainingApp.key).sortedBy { item -> item.position }.map { item -> item.itemKey }
+        )
+        assertEquals(
+            listOf(inputOtherOwner.key),
+            popupDao.getItems(ownerKey = inputOriginalApp.key).map { item -> item.itemKey }
+        )
     }
 
     private fun TestScope.createRepository(

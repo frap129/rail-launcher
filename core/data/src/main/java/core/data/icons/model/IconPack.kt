@@ -6,6 +6,15 @@ import androidx.room.PrimaryKey
 
 const val SYSTEM_ICON_PACK_NAME: String = "System"
 
+/**
+ * The stored Icon pack key for a choice made under the System pack. Empty, so it can never be
+ * an installed Icon pack's package name.
+ */
+const val SYSTEM_ICON_PACK_KEY: String = ""
+
+/** The stored Icon pack key for [packageName], or the System pack key when the System pack is active. */
+fun iconPackKeyFor(packageName: String?): String = packageName ?: SYSTEM_ICON_PACK_KEY
+
 sealed class IconPack(open val name: String, open val icon: Icon) {
     data object SystemIconPack : IconPack(SYSTEM_ICON_PACK_NAME, Icon.ApplicationIcon("com.android.egg"))
 

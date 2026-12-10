@@ -10,9 +10,12 @@ import core.data.appearance.TextColor
 import core.data.appearance.ThemeMode
 import core.data.favorites.FavoriteRecord
 import core.data.folders.FolderRecord
+import core.data.icons.model.CustomIcon
+import core.data.icons.model.SYSTEM_ICON_PACK_KEY
 import core.data.launches.LaunchCountRecord
 import core.data.prefs.AppListOrder
 import core.data.prefs.LaunchableCustomization
+import core.data.prefs.LaunchablePackCustomIconRecord
 import core.data.prefs.RailSide
 import core.data.prefs.ScrubEdges
 import core.data.prefs.SearchEngine
@@ -1328,6 +1331,256 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
+    fun `adds the Icon shape defaulting to the system default and keeps the settings row`() {
+        withDatabase(
+            name = "migration-48-49-test",
+            version = 48,
+            createTables = { db -> db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE, searchSuggestions = false) }
+        ) { db ->
+            MIGRATION_48_49.migrate(db)
+
+            assertEquals(
+                listOf(
+                    "id",
+                    "icon_pack",
+                    Settings.COLUMN_SEARCH_SUGGESTIONS,
+                    Settings.COLUMN_ICON_SHAPE
+                ),
+                db.columnNames(table = Settings.TABLE_NAME)
+            )
+            assertEquals(
+                TableColumn(Settings.COLUMN_ICON_SHAPE, "TEXT", true, false),
+                db.tableColumns(table = Settings.TABLE_NAME).last()
+            )
+            assertEquals("SYSTEM_DEFAULT", db.iconShape())
+            assertEquals(TEST_ICON_PACK_PACKAGE, db.iconPack())
+            assertEquals(false, db.searchSuggestions())
+        }
+    }
+
+    @Test
+    fun `opens a version 48 database with Room after adding the Icon shape`() {
+        assertOpensAfterMigration(version = 48)
+    }
+
+    @Test
+    fun `adds Reshape old icons defaulting to on and keeps the settings row`() {
+        assertAddsBooleanSettingColumn(
+            migration = MIGRATION_49_50,
+            version = 49,
+            column = Settings.COLUMN_RESHAPE_OLD_ICONS,
+            expected = true
+        )
+    }
+
+    @Test
+    fun `opens a version 49 database with Room after adding Reshape old icons`() {
+        assertOpensAfterMigration(version = 49)
+    }
+
+    @Test
+    fun `adds the Icon style and Dot colour defaulting to Icons and dominant and keeps the settings row`() {
+        withDatabase(
+            name = "migration-50-51-test",
+            version = 50,
+            createTables = { db -> db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE, searchSuggestions = false) }
+        ) { db ->
+            MIGRATION_50_51.migrate(db)
+
+            assertEquals(
+                listOf(
+                    "id",
+                    "icon_pack",
+                    Settings.COLUMN_SEARCH_SUGGESTIONS,
+                    Settings.COLUMN_ICON_STYLE,
+                    Settings.COLUMN_DOT_COLOR
+                ),
+                db.columnNames(table = Settings.TABLE_NAME)
+            )
+            assertEquals(
+                listOf(
+                    TableColumn(Settings.COLUMN_ICON_STYLE, "TEXT", true, false),
+                    TableColumn(Settings.COLUMN_DOT_COLOR, "TEXT", true, false)
+                ),
+                db.tableColumns(table = Settings.TABLE_NAME).takeLast(2)
+            )
+            assertEquals("ICONS", db.iconStyle())
+            assertEquals("DOMINANT", db.dotColor())
+            assertEquals(TEST_ICON_PACK_PACKAGE, db.iconPack())
+            assertEquals(false, db.searchSuggestions())
+        }
+    }
+
+    @Test
+    fun `opens a version 50 database with Room after adding the Icon style`() {
+        assertOpensAfterMigration(version = 50)
+    }
+
+    @Test
+    fun `assigns existing pack Custom icons to the active Icon pack and keeps gallery Custom icons`() {
+        withDatabase(
+            name = "migration-51-52-test",
+            version = 51,
+            createTables = { db ->
+                db.createPerPackCustomIconTables(iconPack = TEST_ICON_PACK_PACKAGE)
+                db.execSQL(
+                    "INSERT INTO ${LaunchableCustomization.TABLE_NAME} (key, name, icon, hidden) VALUES ('pack-only', NULL, '${CustomIcon.PackDrawable.ENCODING_PREFIX}$TEST_ICON_PACK_PACKAGE:calendar', 0)"
+                )
+                db.execSQL(
+                    "INSERT INTO ${LaunchableCustomization.TABLE_NAME} (key, name, icon, hidden) VALUES ('named-pack', 'Renamed', '${CustomIcon.PackDrawable.ENCODING_PREFIX}$TEST_ICON_PACK_PACKAGE:mail', 0)"
+                )
+                db.execSQL(
+                    "INSERT INTO ${LaunchableCustomization.TABLE_NAME} (key, name, icon, hidden) VALUES ('gallery', NULL, 'image:gallery-icon.png', 0)"
+                )
+                db.execSQL("INSERT INTO ${LaunchableCustomization.TABLE_NAME} (key, name, icon, hidden) VALUES ('named', 'Named', NULL, 0)")
+            }
+        ) { db ->
+            MIGRATION_51_52.migrate(db)
+
+            assertEquals(
+                listOf(
+                    "named-pack" to TEST_ICON_PACK_PACKAGE,
+                    "pack-only" to TEST_ICON_PACK_PACKAGE
+                ),
+                db.packCustomIconKeysAndPacks()
+            )
+            assertEquals(
+                "${CustomIcon.PackDrawable.ENCODING_PREFIX}$TEST_ICON_PACK_PACKAGE:calendar",
+                db.columnValueForKey(table = LaunchablePackCustomIconRecord.TABLE_NAME, column = "icon", key = "pack-only")
+            )
+            assertEquals(
+                "${CustomIcon.PackDrawable.ENCODING_PREFIX}$TEST_ICON_PACK_PACKAGE:mail",
+                db.columnValueForKey(table = LaunchablePackCustomIconRecord.TABLE_NAME, column = "icon", key = "named-pack")
+            )
+            assertEquals(
+                "image:gallery-icon.png",
+                db.columnValueForKey(table = LaunchableCustomization.TABLE_NAME, column = "icon", key = "gallery")
+            )
+            assertEquals(null, db.columnValueForKey(table = LaunchableCustomization.TABLE_NAME, column = "icon", key = "named-pack"))
+            assertEquals("Renamed", db.columnValueForKey(table = LaunchableCustomization.TABLE_NAME, column = "name", key = "named-pack"))
+            assertEquals("Named", db.columnValueForKey(table = LaunchableCustomization.TABLE_NAME, column = "name", key = "named"))
+            assertEquals(false, db.rowExistsForKey(table = LaunchableCustomization.TABLE_NAME, key = "pack-only"))
+            assertEquals(true, db.rowExistsForKey(table = LaunchableCustomization.TABLE_NAME, key = "gallery"))
+            assertEquals(TEST_ICON_PACK_PACKAGE, db.iconPack())
+        }
+    }
+
+    @Test
+    fun `assigns existing pack Custom icons to the System pack when the System pack is active`() {
+        withDatabase(
+            name = "migration-51-52-system-test",
+            version = 51,
+            createTables = { db ->
+                db.createPerPackCustomIconTables(iconPack = null)
+                db.execSQL(
+                    "INSERT INTO ${LaunchableCustomization.TABLE_NAME} (key, name, icon, hidden) VALUES ('pack-only', NULL, '${CustomIcon.PackDrawable.ENCODING_PREFIX}$TEST_ICON_PACK_PACKAGE:calendar', 0)"
+                )
+                db.execSQL(
+                    "INSERT INTO ${LaunchableCustomization.TABLE_NAME} (key, name, icon, hidden) VALUES ('gallery', NULL, 'image:gallery-icon.png', 0)"
+                )
+            }
+        ) { db ->
+            MIGRATION_51_52.migrate(db)
+
+            assertEquals(listOf("pack-only" to SYSTEM_ICON_PACK_KEY), db.packCustomIconKeysAndPacks())
+            assertEquals(
+                "image:gallery-icon.png",
+                db.columnValueForKey(table = LaunchableCustomization.TABLE_NAME, column = "icon", key = "gallery")
+            )
+            assertEquals(false, db.rowExistsForKey(table = LaunchableCustomization.TABLE_NAME, key = "pack-only"))
+        }
+    }
+
+    @Test
+    fun `assigns existing pack Custom icons to the System pack when the settings row is absent`() {
+        withDatabase(
+            name = "migration-51-52-no-settings-test",
+            version = 51,
+            createTables = { db ->
+                db.createPerPackCustomIconTables(insertSettingsRow = false)
+                db.execSQL(
+                    "INSERT INTO ${LaunchableCustomization.TABLE_NAME} (key, name, icon, hidden) VALUES ('pack-only', NULL, '${CustomIcon.PackDrawable.ENCODING_PREFIX}$TEST_ICON_PACK_PACKAGE:calendar', 0)"
+                )
+            }
+        ) { db ->
+            MIGRATION_51_52.migrate(db)
+
+            assertEquals(listOf("pack-only" to SYSTEM_ICON_PACK_KEY), db.packCustomIconKeysAndPacks())
+            assertEquals(false, db.rowExistsForKey(table = LaunchableCustomization.TABLE_NAME, key = "pack-only"))
+        }
+    }
+
+    @Test
+    fun `skips pack Custom icon values that do not parse`() {
+        withDatabase(
+            name = "migration-51-52-unparseable-test",
+            version = 51,
+            createTables = { db ->
+                db.createPerPackCustomIconTables(iconPack = TEST_ICON_PACK_PACKAGE)
+                db.execSQL(
+                    "INSERT INTO ${LaunchableCustomization.TABLE_NAME} (key, name, icon, hidden) VALUES ('valid-pack', NULL, '${CustomIcon.PackDrawable.ENCODING_PREFIX}$TEST_ICON_PACK_PACKAGE:calendar', 0)"
+                )
+                db.execSQL(
+                    "INSERT INTO ${LaunchableCustomization.TABLE_NAME} (key, name, icon, hidden) VALUES ('corrupt-no-separator', NULL, '${CustomIcon.PackDrawable.ENCODING_PREFIX}$TEST_ICON_PACK_PACKAGE', 0)"
+                )
+                db.execSQL(
+                    "INSERT INTO ${LaunchableCustomization.TABLE_NAME} (key, name, icon, hidden) VALUES ('corrupt-empty-pack', NULL, '${CustomIcon.PackDrawable.ENCODING_PREFIX}:calendar', 0)"
+                )
+                db.execSQL(
+                    "INSERT INTO ${LaunchableCustomization.TABLE_NAME} (key, name, icon, hidden) VALUES ('corrupt-empty-drawable', NULL, '${CustomIcon.PackDrawable.ENCODING_PREFIX}$TEST_ICON_PACK_PACKAGE:', 0)"
+                )
+                db.execSQL(
+                    "INSERT INTO ${LaunchableCustomization.TABLE_NAME} (key, name, icon, hidden) VALUES ('corrupt-uppercase-prefix', NULL, 'PACK-DRAWABLE:$TEST_ICON_PACK_PACKAGE:calendar', 0)"
+                )
+            }
+        ) { db ->
+            MIGRATION_51_52.migrate(db)
+
+            assertEquals(
+                listOf("valid-pack" to TEST_ICON_PACK_PACKAGE),
+                db.packCustomIconKeysAndPacks()
+            )
+            assertEquals(false, db.rowExistsForKey(table = LaunchableCustomization.TABLE_NAME, key = "valid-pack"))
+            assertEquals(
+                "${CustomIcon.PackDrawable.ENCODING_PREFIX}$TEST_ICON_PACK_PACKAGE",
+                db.columnValueForKey(table = LaunchableCustomization.TABLE_NAME, column = "icon", key = "corrupt-no-separator")
+            )
+            assertEquals(
+                "${CustomIcon.PackDrawable.ENCODING_PREFIX}:calendar",
+                db.columnValueForKey(table = LaunchableCustomization.TABLE_NAME, column = "icon", key = "corrupt-empty-pack")
+            )
+            assertEquals(
+                "${CustomIcon.PackDrawable.ENCODING_PREFIX}$TEST_ICON_PACK_PACKAGE:",
+                db.columnValueForKey(table = LaunchableCustomization.TABLE_NAME, column = "icon", key = "corrupt-empty-drawable")
+            )
+            assertEquals(
+                "PACK-DRAWABLE:$TEST_ICON_PACK_PACKAGE:calendar",
+                db.columnValueForKey(table = LaunchableCustomization.TABLE_NAME, column = "icon", key = "corrupt-uppercase-prefix")
+            )
+        }
+    }
+
+    @Test
+    fun `opens a version 51 database with Room after adding per-pack Custom icons`() {
+        assertOpensAfterMigration(version = 51)
+    }
+
+    @Test
+    fun `adds Auto-fill defaulting to off and keeps the settings row`() {
+        assertAddsBooleanSettingColumn(
+            migration = MIGRATION_52_53,
+            version = 52,
+            column = Settings.COLUMN_AUTO_FILL,
+            expected = false
+        )
+    }
+
+    @Test
+    fun `opens a version 52 database with Room after adding Auto-fill`() {
+        assertOpensAfterMigration(version = 52)
+    }
+
+    @Test
     fun `opens a main database with Room after migrating it to the current version`() {
         assertOpensAfterMigration(version = SEARCH_ENTRIES_DATABASE_VERSION)
     }
@@ -1781,6 +2034,24 @@ private fun SupportSQLiteDatabase.searchEngineTemplate(): String? =
         cursor.getString(cursor.getColumnIndexOrThrow(Settings.COLUMN_SEARCH_ENGINE_TEMPLATE))
     }
 
+private fun SupportSQLiteDatabase.iconShape(): String =
+    query("SELECT ${Settings.COLUMN_ICON_SHAPE} FROM ${Settings.TABLE_NAME}").use { cursor ->
+        cursor.moveToFirst()
+        cursor.getString(cursor.getColumnIndexOrThrow(Settings.COLUMN_ICON_SHAPE))
+    }
+
+private fun SupportSQLiteDatabase.iconStyle(): String =
+    query("SELECT ${Settings.COLUMN_ICON_STYLE} FROM ${Settings.TABLE_NAME}").use { cursor ->
+        cursor.moveToFirst()
+        cursor.getString(cursor.getColumnIndexOrThrow(Settings.COLUMN_ICON_STYLE))
+    }
+
+private fun SupportSQLiteDatabase.dotColor(): String =
+    query("SELECT ${Settings.COLUMN_DOT_COLOR} FROM ${Settings.TABLE_NAME}").use { cursor ->
+        cursor.moveToFirst()
+        cursor.getString(cursor.getColumnIndexOrThrow(Settings.COLUMN_DOT_COLOR))
+    }
+
 private fun SupportSQLiteDatabase.iconPack(): String? = query("SELECT icon_pack FROM ${Settings.TABLE_NAME}").use { cursor ->
     cursor.moveToFirst()
     cursor.getString(cursor.getColumnIndexOrThrow("icon_pack"))
@@ -1800,3 +2071,44 @@ private fun SupportSQLiteDatabase.launchableCustomizationIcon(): String? =
 
 private fun SupportSQLiteDatabase.launchableCustomizationHidden(): Boolean =
     booleanColumn(columnName = LaunchableCustomization.COLUMN_HIDDEN, table = LaunchableCustomization.TABLE_NAME)
+
+/** Creates the settings and Launchable customization tables as version 51 stores them, with one settings row unless [insertSettingsRow] is false. */
+private fun SupportSQLiteDatabase.createPerPackCustomIconTables(
+    iconPack: String? = TEST_ICON_PACK_PACKAGE,
+    insertSettingsRow: Boolean = true
+) {
+    execSQL("CREATE TABLE ${Settings.TABLE_NAME} (id INTEGER NOT NULL, icon_pack TEXT, PRIMARY KEY(id))")
+    if (insertSettingsRow) {
+        val iconPackValue: String = iconPack?.let { pack -> "'$pack'" } ?: "NULL"
+        execSQL("INSERT INTO ${Settings.TABLE_NAME} (id, icon_pack) VALUES (0, $iconPackValue)")
+    }
+    execSQL(
+        "CREATE TABLE ${LaunchableCustomization.TABLE_NAME} " +
+            "(key TEXT NOT NULL, name TEXT, icon TEXT, ${LaunchableCustomization.COLUMN_HIDDEN} INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(key))"
+    )
+}
+
+private fun SupportSQLiteDatabase.packCustomIconKeysAndPacks(): List<Pair<String, String>> = query(
+    "SELECT key, ${LaunchablePackCustomIconRecord.COLUMN_ICON_PACK} FROM ${LaunchablePackCustomIconRecord.TABLE_NAME} ORDER BY key"
+).use { cursor ->
+    cursor.moveToFirst()
+    buildList {
+        while (!cursor.isAfterLast) {
+            add(cursor.getString(0) to cursor.getString(1))
+            cursor.moveToNext()
+        }
+    }
+}
+
+private fun SupportSQLiteDatabase.columnValueForKey(table: String, column: String, key: String): String? = query(
+    "SELECT $column FROM $table WHERE key = '$key'"
+).use { cursor ->
+    if (!cursor.moveToFirst()) null else cursor.getString(0)
+}
+
+private fun SupportSQLiteDatabase.rowExistsForKey(table: String, key: String): Boolean = query(
+    "SELECT COUNT(*) FROM $table WHERE key = '$key'"
+).use { cursor ->
+    cursor.moveToFirst()
+    cursor.getInt(0) > 0
+}

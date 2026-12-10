@@ -7,6 +7,11 @@ import android.os.UserHandle
 import android.os.UserManager
 import core.data.apps.model.AppProfile
 import core.data.homerole.IHomeRoleSource
+import core.data.icons.model.IconAppearance
+import core.data.prefs.IPreferencesRepository
+import core.data.prefs.iconAppearance
+import core.data.profiles.IProfileSource
+import core.data.profiles.ProfileInfo
 import core.util.logTypeName
 import java.io.Closeable
 import kotlinx.coroutines.CancellationException
@@ -17,6 +22,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -28,20 +34,30 @@ class IShortcutSourceImpl(
     context: Context,
     private val shortcutListener: IShortcutListener,
     private val homeRoleSource: IHomeRoleSource,
+    private val preferencesRepository: IPreferencesRepository,
+    private val profileSource: IProfileSource,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : IShortcutSource {
     private val launcherApps: LauncherApps = context.getSystemService(LauncherApps::class.java)
     private val userManager: UserManager = context.getSystemService(UserManager::class.java)
 
-    override fun shortcuts(app: AppProfile): Flow<ShortcutsResult> =
-        liveFlow(apps = setOf(app), unavailable = ShortcutsResult.Unavailable) { loadShortcuts(app = app) }
+    override fun shortcuts(app: AppProfile): Flow<ShortcutsResult> = liveFlow(
+        apps = setOf(app),
+        unavailable = ShortcutsResult.Unavailable,
+        iconAppearances = preferencesRepository.iconAppearance
+    ) { iconAppearance ->
+        loadShortcuts(app = app, iconAppearance = iconAppearance)
+    }
 
     override fun resolve(keys: Set<ShortcutKey>): Flow<ShortcutResolution> {
         if (keys.isEmpty()) {
             return flowOf(ShortcutResolution())
         }
         val keysByApp: Map<AppProfile, List<ShortcutKey>> = keys.groupBy { key -> key.toAppProfile() }
-        return liveFlow(apps = keysByApp.keys, unavailable = ShortcutResolution()) { loadResolution(keysByApp = keysByApp) }
+        // Resolved Shortcuts take their appearance in Launchable resolution, so an appearance change never reloads them.
+        return liveFlow(apps = keysByApp.keys, unavailable = ShortcutResolution(), iconAppearances = flowOf(IconAppearance.PLAIN)) {
+            loadResolution(keysByApp = keysByApp)
+        }
     }
 
     override suspend fun pin(packageName: String, profile: UserHandle, ids: Set<String>) {
@@ -60,10 +76,18 @@ class IShortcutSourceImpl(
         }
     }
 
-    /** Emits [load] now and whenever the Home role or Shortcut listener reports a change. */
+    /** Emits [load] now and whenever the Home role, one of [iconAppearances] or the Shortcut listener reports a change. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private fun <T> liveFlow(apps: Collection<AppProfile>, unavailable: T, load: suspend () -> T): Flow<T> = homeRoleSource.isHomeRoleHeld
-        .flatMapLatest { _: Boolean ->
+    private fun <T> liveFlow(
+        apps: Collection<AppProfile>,
+        unavailable: T,
+        iconAppearances: Flow<IconAppearance>,
+        load: suspend (IconAppearance) -> T
+    ): Flow<T> = combine(
+        homeRoleSource.isHomeRoleHeld,
+        iconAppearances
+    ) { _: Boolean, iconAppearance: IconAppearance -> iconAppearance }
+        .flatMapLatest { iconAppearance: IconAppearance ->
             callbackFlow {
                 val refresh: Channel<Unit> = Channel(Channel.CONFLATED)
                 val registration: Closeable? = shortcutListener.listen(apps = apps) { refresh.trySend(Unit) }
@@ -75,10 +99,10 @@ class IShortcutSourceImpl(
                 try {
                     launch {
                         for (ignored: Unit in refresh) {
-                            trySend(load())
+                            trySend(load(iconAppearance))
                         }
                     }
-                    trySend(load())
+                    trySend(load(iconAppearance))
                     awaitClose()
                 } finally {
                     registration.close()
@@ -86,7 +110,7 @@ class IShortcutSourceImpl(
             }
         }
 
-    private suspend fun loadShortcuts(app: AppProfile): ShortcutsResult = withContext(dispatcher) {
+    private suspend fun loadShortcuts(app: AppProfile, iconAppearance: IconAppearance): ShortcutsResult = withContext(dispatcher) {
         try {
             if (!launcherApps.hasShortcutHostPermission()) {
                 return@withContext ShortcutsResult.Unavailable
@@ -96,7 +120,10 @@ class IShortcutSourceImpl(
                 null -> return@withContext ShortcutsResult.Unavailable
                 false -> Unit
             }
-            val shortcuts: List<ShortcutLaunchable> = readShortcuts(app = app)
+            val shortcuts: List<ShortcutLaunchable> = readShortcuts(
+                app = app,
+                iconAppearance = iconAppearance
+            )
             ShortcutsResult.Available(shortcuts = shortcuts)
         } catch (exception: CancellationException) {
             throw exception
@@ -126,10 +153,11 @@ class IShortcutSourceImpl(
                 Timber.w("No shortcuts published by an App in %s; keeping requested shortcuts unresolved", app.profile)
                 continue
             }
+            val profileInfo: ProfileInfo? = profileSource.profileFor(user = app.profile)
             keys.forEach { key ->
                 val shortcut: ShortcutInfo? = shortcutsById[key.id]
                 if (shortcut != null) {
-                    shortcuts[key] = shortcut.toShortcutLaunchable(owner = app)
+                    shortcuts[key] = shortcut.toShortcutLaunchable(owner = app, profileInfo = profileInfo)
                 } else {
                     goneKeys += key
                 }
@@ -149,7 +177,7 @@ class IShortcutSourceImpl(
         null
     }
 
-    private fun readShortcuts(app: AppProfile): List<ShortcutLaunchable> {
+    private fun readShortcuts(app: AppProfile, iconAppearance: IconAppearance): List<ShortcutLaunchable> {
         val query: LauncherApps.ShortcutQuery = LauncherApps.ShortcutQuery().apply {
             setPackage(app.packageName)
             setQueryFlags(SHORTCUT_QUERY_FLAGS)
@@ -163,9 +191,16 @@ class IShortcutSourceImpl(
                 }
             }
         }
+        val profileInfo: ProfileInfo? = profileSource.profileFor(user = app.profile)
         return shortcutsById.values
             .sortedWith(compareBy({ shortcut -> if (shortcut.isDeclaredInManifest) 0 else 1 }, { shortcut -> shortcut.rank }))
-            .map { shortcut -> shortcut.toShortcutLaunchable(owner = app) }
+            .map { shortcut ->
+                shortcut.toShortcutLaunchable(
+                    owner = app,
+                    profileInfo = profileInfo,
+                    iconAppearance = iconAppearance
+                )
+            }
     }
 
     private fun readResolvedShortcuts(app: AppProfile): Map<String, ShortcutInfo>? = try {

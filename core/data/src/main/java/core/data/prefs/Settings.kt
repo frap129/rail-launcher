@@ -3,12 +3,25 @@ package core.data.prefs
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import core.data.icons.model.DotColor
+import core.data.icons.model.IconShape
+import core.data.icons.model.IconStyle
 import core.data.room.BooleanColumnDefault
 
 @Entity(tableName = Settings.TABLE_NAME)
 data class Settings(
     @PrimaryKey val id: Int = 0,
     @ColumnInfo(name = Settings.COLUMN_ICON_PACK) val iconPack: String? = null,
+    @ColumnInfo(name = Settings.COLUMN_ICON_SHAPE, defaultValue = IconShape.DEFAULT_NAME)
+    val iconShape: IconShape = IconShape.DEFAULT,
+    @ColumnInfo(name = Settings.COLUMN_RESHAPE_OLD_ICONS, defaultValue = BooleanColumnDefault.TRUE)
+    val reshapeOldIcons: Boolean = true,
+    @ColumnInfo(name = Settings.COLUMN_ICON_STYLE, defaultValue = IconStyle.DEFAULT_NAME)
+    val iconStyle: IconStyle = IconStyle.DEFAULT,
+    @ColumnInfo(name = Settings.COLUMN_DOT_COLOR, defaultValue = DotColor.DEFAULT_NAME)
+    val dotColor: DotColor = DotColor.DEFAULT,
+    @ColumnInfo(name = Settings.COLUMN_AUTO_FILL, defaultValue = BooleanColumnDefault.FALSE)
+    val autoFill: Boolean = false,
     @ColumnInfo(name = Settings.COLUMN_HIDE_PRIVATE_SPACE_WHEN_LOCKED, defaultValue = BooleanColumnDefault.FALSE)
     val hidePrivateSpaceWhenLocked: Boolean = false,
     @ColumnInfo(name = Settings.COLUMN_SCRUB_EDGES, defaultValue = "BOTH")
@@ -72,6 +85,11 @@ data class Settings(
     companion object {
         const val TABLE_NAME: String = "settings"
         const val COLUMN_ICON_PACK: String = "icon_pack"
+        const val COLUMN_ICON_SHAPE: String = "icon_shape"
+        const val COLUMN_RESHAPE_OLD_ICONS: String = "reshape_old_icons"
+        const val COLUMN_ICON_STYLE: String = "icon_style"
+        const val COLUMN_DOT_COLOR: String = "dot_color"
+        const val COLUMN_AUTO_FILL: String = "auto_fill"
         const val COLUMN_HIDE_PRIVATE_SPACE_WHEN_LOCKED: String = "hide_private_space_when_locked"
         const val COLUMN_SCRUB_EDGES: String = "scrub_edges"
         const val COLUMN_RAIL_SIDE: String = "rail_side"

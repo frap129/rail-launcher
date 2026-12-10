@@ -7,6 +7,10 @@ import core.data.widgets.WidgetPlaceRecord
 import core.data.widgets.WidgetRecord
 import kotlinx.coroutines.flow.Flow
 
+private const val POPUP_OWNER_KEYS_QUERY: String =
+    "SELECT ${WidgetPlaceRecord.COLUMN_OWNER_KEY} FROM ${WidgetPlaceRecord.TABLE_NAME} " +
+        "WHERE ${WidgetPlaceRecord.COLUMN_OWNER_KEY} IS NOT NULL"
+
 @Dao
 abstract class WidgetAreaDao : TransactionalDao {
     @Query("SELECT * FROM ${WidgetPlaceRecord.TABLE_NAME} ORDER BY ${WidgetPlaceRecord.COLUMN_POSITION}")
@@ -42,11 +46,12 @@ abstract class WidgetAreaDao : TransactionalDao {
     @Query("SELECT * FROM ${WidgetPlaceRecord.TABLE_NAME} WHERE ${WidgetPlaceRecord.COLUMN_OWNER_KEY} = :ownerKey LIMIT 1")
     abstract suspend fun getPlaceForOwner(ownerKey: String): WidgetPlaceRecord?
 
-    @Query(
-        "SELECT ${WidgetPlaceRecord.COLUMN_OWNER_KEY} FROM ${WidgetPlaceRecord.TABLE_NAME} " +
-            "WHERE ${WidgetPlaceRecord.COLUMN_OWNER_KEY} IS NOT NULL"
-    )
+    @Query(POPUP_OWNER_KEYS_QUERY)
     abstract fun observePopupOwnerKeys(): Flow<List<String>>
+
+    /** The Pop-up owners of Widget places, read once so the read joins a caller's transaction. */
+    @Query(POPUP_OWNER_KEYS_QUERY)
+    abstract suspend fun getPopupOwnerKeys(): List<String>
 
     @Query(
         "SELECT ${WidgetPlaceRecord.COLUMN_ID} FROM ${WidgetPlaceRecord.TABLE_NAME} " +
