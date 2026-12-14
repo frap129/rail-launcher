@@ -28,7 +28,7 @@ rough estimates.
 
 | # | Epic | Size | Notes |
 |---|---|---|---|
-| 11 | Icon styles (`rail-e0l`) | M | Shapes, Dots, per-pack memory and suggestions first; Rail icon artwork when ready. |
+| 11 | ~~Icon styles (`rail-e0l`)~~ | M | **Done.** Icon shape with Reshape for old icons, Dots style, per-pack Custom icon memory, on-device suggestions with Auto-fill, and stable icons across activity-alias swaps. |
 | 12 | Themes (`rail-krg`) | L | Needs Appearance settings. Ready-made themes need design work. |
 | 13 | Floating Home button (`rail-e9x`) | M | |
 | 14 | Wallpaper (`rail-bhv`) | M | Unblocks `/screenshot`. |
