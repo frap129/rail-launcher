@@ -59,18 +59,18 @@ All development commands must run inside the Nix flake. Do not export toolchain 
 ### Ticket delivery
 
 - One commit per ticket: amend review fixes into that commit instead of adding new ones.
-- Close a ticket (`bd close <id> --reason "<summary>"`) as soon as its work is committed and verified. Do not push unless asked.
+- Close a ticket (`kaneo comment add <id> -F <file>` with the summary, then `kaneo task status <id> done`) as soon as its work is committed and verified. Do not push unless asked.
 - Verify in order: `testDebugUnitTest` (with `--rerun` on the touched modules), `:app:assembleDebug`, `ktlintFormat`, then `ktlintCheck`.
 
 ## Agent skills
 
 ### Issue tracker
 
-Issues are tracked with beads (`bd` CLI, prefix `rail`, stored in `.beads/`). See `docs/agents/issue-tracker.md`.
+Issues are tracked in Kaneo (`kaneo` CLI, project `RL`, `.kaneo.json` committed). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
-Default five-role vocabulary as beads labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+Default five-role vocabulary as Kaneo workspace labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
