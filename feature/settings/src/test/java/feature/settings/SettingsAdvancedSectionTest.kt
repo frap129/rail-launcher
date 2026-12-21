@@ -204,7 +204,7 @@ class SettingsAdvancedSectionTest {
     @Test
     fun `given a saved backup, when Advanced settings load, then its file name is shown and announced`() {
         setMainContent(backupState = BackupState.Written(displayName = INPUT_BACKUP_FILE_NAME))
-        assertAnnouncedAsLiveRegion(text = getString(R.string.backup_saved, INPUT_BACKUP_FILE_NAME))
+        assertAnnouncedAsLiveRegion(text = getString(R.string.saved_to_downloads, INPUT_BACKUP_FILE_NAME))
     }
 
     @Test

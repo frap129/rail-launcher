@@ -32,6 +32,14 @@
     <string name="theme_duplicate_name_numbered">%1$s copy %2$d</string>
     <string name="delete_theme">Delete theme</string>
     <string name="delete_theme_body">Your current look stays as it is.</string>
+    <string name="save_theme_to_file">Save to file</string>
+    <string name="share_theme">Share</string>
+    <string name="theme_export_saving">Saving theme…</string>
+    <string name="theme_export_saved_with_left_out">Saved %1$s to Downloads. Fonts left out: %2$s</string>
+    <string name="font_name_separator">", "</string>
+    <string name="theme_export_failed">Could not save theme</string>
+    <string name="theme_export_share_failed">Could not share theme</string>
+    <string name="theme_export_share_failed_with_left_out">Could not share theme. Fonts left out: %1$s</string>
     <string name="reset_appearance">Reset appearance</string>
     <string name="reset_appearance_title">Reset appearance?</string>
     <string name="reset_appearance_body">Theme mode, Accent colour, Text colour, Text size, font settings, Icon size, Hide status
@@ -171,7 +179,7 @@
     <string name="share_backup">Share backup</string>
     <string name="share_backup_summary">Send a Backup file of your setup</string>
     <string name="backup_creating">Creating backup…</string>
-    <string name="backup_saved">Saved %1$s to Downloads</string>
+    <string name="saved_to_downloads">Saved %1$s to Downloads</string>
     <string name="backup_failed">Could not create backup</string>
     <string name="backup_share_failed">Could not share backup</string>
     <string name="restore_backup">Restore backup</string>

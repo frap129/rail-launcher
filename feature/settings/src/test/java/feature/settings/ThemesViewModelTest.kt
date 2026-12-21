@@ -3,28 +3,36 @@ package feature.settings
 import app.cash.turbine.test
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
+import core.data.files.FileShareRequest
 import core.data.fonts.IImportedFontStore
 import core.data.testing.MainDispatcherRule
 import core.data.testing.TEST_OTHER_THEME_NAME
 import core.data.testing.TEST_SDK
+import core.data.testing.TEST_THEME_FILE_NAME
 import core.data.testing.TEST_THEME_NAME
+import core.data.testing.TEST_THEME_URI
 import core.data.testing.createImportedFontStoreMock
 import core.data.testing.createTheme
+import core.data.testing.createThemeExportRepositoryMock
 import core.data.testing.formatDuplicateThemeName
+import core.data.themes.IThemeExportRepository
 import core.data.themes.IThemeRepository
 import core.data.themes.ReadyMadeTheme
 import core.data.themes.Theme
 import core.data.themes.ThemeDuplicateNameFormatter
+import core.data.themes.ThemeExportState
 import core.data.themes.ThemeSnapshot
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.just
+import io.mockk.verify
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -261,6 +269,80 @@ class ThemesViewModelTest {
     }
 
     @Test
+    fun `saves a theme's stored snapshot to a file`() {
+        val inputTheme: Theme = createTheme(snapshot = ThemeSnapshot(themeMode = ThemeMode.LIGHT), isCurrent = false)
+        val mockThemeExportRepository: IThemeExportRepository = createThemeExportRepositoryMock()
+        val viewModel: ThemesViewModel = createThemesViewModel(
+            themeRepository = createThemeRepositoryMock(),
+            themeExportRepository = mockThemeExportRepository
+        )
+
+        viewModel.saveThemeToFile(theme = inputTheme)
+
+        verify(exactly = 1) { mockThemeExportRepository.saveThemeToFile(theme = inputTheme) }
+    }
+
+    @Test
+    fun `shares a theme's stored snapshot`() {
+        val inputTheme: Theme = createTheme(snapshot = ThemeSnapshot(themeMode = ThemeMode.LIGHT), isCurrent = false)
+        val mockThemeExportRepository: IThemeExportRepository = createThemeExportRepositoryMock()
+        val viewModel: ThemesViewModel = createThemesViewModel(
+            themeRepository = createThemeRepositoryMock(),
+            themeExportRepository = mockThemeExportRepository
+        )
+
+        viewModel.shareTheme(theme = inputTheme)
+
+        verify(exactly = 1) { mockThemeExportRepository.shareTheme(theme = inputTheme) }
+    }
+
+    @Test
+    fun `reports a Theme file that could not be shared`() {
+        val mockThemeExportRepository: IThemeExportRepository = createThemeExportRepositoryMock()
+        val viewModel: ThemesViewModel = createThemesViewModel(
+            themeRepository = createThemeRepositoryMock(),
+            themeExportRepository = mockThemeExportRepository
+        )
+
+        viewModel.reportThemeShareFailure()
+
+        verify(exactly = 1) { mockThemeExportRepository.reportShareFailure() }
+    }
+
+    @Test
+    fun `exposes the repository's Theme export state`() = runTest {
+        val actualState: MutableStateFlow<ThemeExportState> = MutableStateFlow(ThemeExportState.Idle)
+        val viewModel: ThemesViewModel = createThemesViewModel(
+            themeRepository = createThemeRepositoryMock(),
+            themeExportRepository = createThemeExportRepositoryMock(state = actualState)
+        )
+
+        viewModel.themeExportState.test {
+            assertEquals(ThemeExportState.Idle, awaitItem())
+            actualState.value =
+                ThemeExportState.Written(displayName = TEST_THEME_FILE_NAME, leftOutFontNames = emptyList())
+            assertEquals(
+                ThemeExportState.Written(displayName = TEST_THEME_FILE_NAME, leftOutFontNames = emptyList()),
+                awaitItem()
+            )
+        }
+    }
+
+    @Test
+    fun `exposes the repository's Theme share requests`() = runTest {
+        val actualRequests: MutableSharedFlow<FileShareRequest> = MutableSharedFlow()
+        val viewModel: ThemesViewModel = createThemesViewModel(
+            themeRepository = createThemeRepositoryMock(),
+            themeExportRepository = createThemeExportRepositoryMock(shareRequests = actualRequests)
+        )
+
+        viewModel.themeShareRequests.test {
+            actualRequests.emit(FileShareRequest(contentUri = TEST_THEME_URI))
+            assertEquals(FileShareRequest(contentUri = TEST_THEME_URI), awaitItem())
+        }
+    }
+
+    @Test
     fun `reports each failed theme action until the next action starts`() = runTest {
         val inputTheme: Theme = createTheme()
         val inputFailure: IOException = IOException("No space")
@@ -287,7 +369,7 @@ class ThemesViewModelTest {
             action()
             advanceUntilIdle()
             assertTrue(name, viewModel.hasThemeActionFailed.value)
-            viewModel.discardKeptDraft(draft = createThemeEditorDraft())
+            viewModel.saveThemeToFile(theme = inputTheme)
             assertFalse(name, viewModel.hasThemeActionFailed.value)
         }
     }

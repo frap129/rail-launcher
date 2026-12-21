@@ -23,7 +23,9 @@ import androidx.lifecycle.compose.dropUnlessResumed
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.Copy
+import compose.icons.fontawesomeicons.solid.FileDownload
 import compose.icons.fontawesomeicons.solid.PencilAlt
+import compose.icons.fontawesomeicons.solid.ShareAlt
 import compose.icons.fontawesomeicons.solid.SlidersH
 import compose.icons.fontawesomeicons.solid.TrashAlt
 import core.data.themes.FIRST_THEME_COPY_NUMBER
@@ -106,6 +108,8 @@ internal fun ThemeDialogs(
     onRenameTheme: (Theme, String) -> Unit,
     onDuplicateTheme: (Theme, ThemeDuplicateNameFormatter) -> Unit,
     onDeleteTheme: (Theme) -> Unit,
+    onSaveThemeToFile: (Theme) -> Unit,
+    onShareTheme: (Theme) -> Unit,
     onEditTheme: (Long) -> Unit
 ) {
     val context: Context = LocalContext.current
@@ -152,6 +156,22 @@ internal fun ThemeDialogs(
                     onClick = dropUnlessResumed {
                         dialogKey = null
                         onEditTheme(currentDialog.theme.id)
+                    }
+                ),
+                ThemeAction(
+                    icon = FontAwesomeIcons.Solid.FileDownload,
+                    label = R.string.save_theme_to_file,
+                    onClick = {
+                        dialogKey = null
+                        onSaveThemeToFile(currentDialog.theme)
+                    }
+                ),
+                ThemeAction(
+                    icon = FontAwesomeIcons.Solid.ShareAlt,
+                    label = R.string.share_theme,
+                    onClick = {
+                        dialogKey = null
+                        onShareTheme(currentDialog.theme)
                     }
                 ),
                 ThemeAction(

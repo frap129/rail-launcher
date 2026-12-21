@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import core.data.accessibility.ILockScreenSource
 import core.data.cleanup.IStaleKeyCleanup
 import core.data.cleanup.IStoredKeyClassifier
+import core.data.files.IDownloadsFileWriter
 import core.data.fonts.IImportedFontImporter
 import core.data.fonts.IImportedFontStore
 import core.data.icons.IIconImageImporter
@@ -22,6 +23,8 @@ import core.data.shortcuts.IStandaloneShortcutPinSource
 import core.data.shortcuts.IStandaloneShortcutRepository
 import core.data.shortcuts.IStandaloneShortcutSource
 import core.data.themes.IReadyMadeThemeRepository
+import core.data.themes.IThemeExportRepository
+import core.data.themes.IThemeFileWriter
 import core.data.themes.IThemePreviewSource
 import core.data.themes.IThemeRepository
 import core.ui.IHomeIconsDrawn
@@ -82,6 +85,9 @@ class MainApplicationModulesTest {
         assertNotNull(koin.get<IThemeRepository>())
         assertNotNull(koin.get<IReadyMadeThemeRepository>())
         assertNotNull(koin.get<IThemePreviewSource>())
+        assertNotNull(koin.get<IThemeFileWriter>())
+        assertNotNull(koin.get<IThemeExportRepository>())
+        assertNotNull(koin.get<IDownloadsFileWriter>())
         assertNotNull(koin.get<IPopupRepository>())
         assertNotNull(koin.get<IStoredKeyClassifier>())
         assertNotNull(koin.get<IStaleKeyCleanup>())

@@ -53,6 +53,8 @@ import core.data.cleanup.standaloneShortcutCleanupRow
 import core.data.cleanup.stoppedSuggestionCleanupRow
 import core.data.favorites.IFavoritesRepository
 import core.data.favorites.IFavoritesRepositoryImpl
+import core.data.files.IDownloadsFileWriter
+import core.data.files.IDownloadsFileWriterImpl
 import core.data.folders.IFolderRepository
 import core.data.folders.IFolderRepositoryImpl
 import core.data.fonts.IImportedFontImporter
@@ -157,6 +159,10 @@ import core.data.shortcuts.IStandaloneShortcutSource
 import core.data.shortcuts.IStandaloneShortcutSourceImpl
 import core.data.themes.IReadyMadeThemeRepository
 import core.data.themes.IReadyMadeThemeRepositoryImpl
+import core.data.themes.IThemeExportRepository
+import core.data.themes.IThemeExportRepositoryImpl
+import core.data.themes.IThemeFileWriter
+import core.data.themes.IThemeFileWriterImpl
 import core.data.themes.IThemePreviewSource
 import core.data.themes.IThemePreviewSourceImpl
 import core.data.themes.IThemeRepository
@@ -384,6 +390,7 @@ class MainApplication :
                 railVersionCode = androidContext().readAppVersionCode()
             )
         }
+        single<IDownloadsFileWriter> { IDownloadsFileWriterImpl(context = androidContext()) }
         single<IBackupRepository> {
             IBackupRepositoryImpl(
                 context = androidContext(),
@@ -391,6 +398,7 @@ class MainApplication :
                 restoreSwapper = get(),
                 backupFileReader = get(),
                 backupFileWriter = get(),
+                downloadsFileWriter = get(),
                 scope = get(named(APP_SCOPE_QUALIFIER))
             )
         }
@@ -512,6 +520,16 @@ class MainApplication :
                 appRepository = get(),
                 iconRepository = get(),
                 importedFontStore = get()
+            )
+        }
+        single<IThemeFileWriter> { IThemeFileWriterImpl() }
+        single<IThemeExportRepository> {
+            IThemeExportRepositoryImpl(
+                clockSource = get(),
+                importedFontStore = get(),
+                themeFileWriter = get(),
+                downloadsFileWriter = get(),
+                scope = get(named(APP_SCOPE_QUALIFIER))
             )
         }
         single<IShortcutPickerSource> { IShortcutPickerSourceImpl(shortcutSource = get(), launchableRepository = get()) }
@@ -819,6 +837,7 @@ class MainApplication :
                 themeRepository = get(),
                 readyMadeThemeRepository = get(),
                 importedFontStore = get(),
+                themeExportRepository = get(),
                 keptDraftStore = get()
             )
         }

@@ -2,12 +2,15 @@ package feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import core.data.files.FileShareRequest
 import core.data.fonts.IImportedFontStore
 import core.data.themes.IReadyMadeThemeRepository
+import core.data.themes.IThemeExportRepository
 import core.data.themes.IThemeRepository
 import core.data.themes.ReadyMadeTheme
 import core.data.themes.Theme
 import core.data.themes.ThemeDuplicateNameFormatter
+import core.data.themes.ThemeExportState
 import core.data.themes.ThemeSnapshot
 import core.util.EventChannel
 import core.util.WHILE_SUBSCRIBED_TIMEOUT_MS
@@ -36,6 +39,7 @@ class ThemesViewModel(
     private val themeRepository: IThemeRepository,
     readyMadeThemeRepository: IReadyMadeThemeRepository,
     importedFontStore: IImportedFontStore,
+    private val themeExportRepository: IThemeExportRepository,
     private val keptDraftStore: IKeptThemeDraftStore
 ) : ViewModel() {
     private val themeAppliedEventChannel: EventChannel<ThemeAppliedEvent> = EventChannel()
@@ -68,6 +72,12 @@ class ThemesViewModel(
         started = SharingStarted.WhileSubscribed(WHILE_SUBSCRIBED_TIMEOUT_MS),
         initialValue = null
     )
+
+    /** Whether a Theme file is being written, and the last Theme file, write failure or share failure. */
+    val themeExportState: StateFlow<ThemeExportState> = themeExportRepository.state
+
+    /** The Theme files Themes must show in the system share sheet. */
+    val themeShareRequests: Flow<FileShareRequest> = themeExportRepository.shareRequests
 
     init {
         loadImportedFonts(importedFontStore = importedFontStore)
@@ -158,6 +168,21 @@ class ThemesViewModel(
     fun finishEditingReadyMadeTheme() {
         isEditingReadyMadeTheme = false
     }
+
+    /** Writes [theme]'s stored snapshot as a `.rlt` file in Downloads, unless one is already being written. */
+    fun saveThemeToFile(theme: Theme) {
+        clearThemeActionFailure()
+        themeExportRepository.saveThemeToFile(theme)
+    }
+
+    /** Writes [theme]'s stored snapshot as a `.rlt` file in Downloads and asks the screen to share it, unless one is already being written. */
+    fun shareTheme(theme: Theme) {
+        clearThemeActionFailure()
+        themeExportRepository.shareTheme(theme)
+    }
+
+    /** Shows that the written Theme file could not be shared, keeping the file in Downloads. */
+    fun reportThemeShareFailure() = themeExportRepository.reportShareFailure()
 
     /** Deletes the Kept Theme draft [draft]. */
     fun discardKeptDraft(draft: ThemeEditorDraft) {

@@ -2,8 +2,8 @@ package core.data.fonts
 
 import android.content.Context
 import android.net.Uri
-import android.provider.OpenableColumns
 import core.data.appearance.FontId
+import core.data.files.queryDisplayName
 import java.io.File
 import java.io.IOException
 import java.util.Locale
@@ -104,9 +104,7 @@ class IImportedFontImporterImpl(
     }
 
     private fun Uri.displayName(): String? = runCatching {
-        context.contentResolver.query(this, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getString(0) else null
-        }
+        context.contentResolver.queryDisplayName(uri = this)
     }.onFailure { exception -> Timber.w(exception, "Could not read the picked font file's name") }
         .getOrNull()
 }
