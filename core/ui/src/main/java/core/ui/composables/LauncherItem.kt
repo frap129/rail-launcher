@@ -152,7 +152,8 @@ fun LauncherItem(
     accessibilityAnnouncement: String? = null,
     menuSuggestion: MenuSuggestion = MenuSuggestion.None,
     onIconSettled: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isInteractive: Boolean = true
 ) {
     val hapticFeedback: HapticFeedback = LocalHapticFeedback.current
     val density: Float = LocalDensity.current.density
@@ -172,7 +173,7 @@ fun LauncherItem(
             hapticFeedback.performLongPressHaptic()
         }
     }
-    val canLongPressRow: Boolean = !isEditingFavorites
+    val canLongPressRow: Boolean = isInteractive && !isEditingFavorites
     val canOpenPopup: Boolean = canLongPressRow && (item is Folder || (isPopupSwipeEnabled && item is App))
     val canSwipePopup: Boolean = isPopupSwipeEnabled && canOpenPopup
     val isUnavailable: Boolean = item.isUnavailable()
@@ -216,15 +217,23 @@ fun LauncherItem(
         }
         previewState?.let { state -> addAll(state.accessibilityActions) }
     }
+    val rowAlpha: Float = if (isUnavailable) UNAVAILABLE_ALPHA else 1f
     CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.titleMedium) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Start,
             modifier = modifier
                 .fillMaxWidth()
-                .claimsEmptyAreaTouches()
-                .alpha(if (isUnavailable) UNAVAILABLE_ALPHA else 1f)
-                .rowHoverAndFocusIndicator(isRowFocusEnabled = canFocusRow)
+                .then(
+                    if (isInteractive) {
+                        Modifier
+                            .claimsEmptyAreaTouches()
+                            .alpha(rowAlpha)
+                            .rowHoverAndFocusIndicator(isRowFocusEnabled = canFocusRow)
+                    } else {
+                        Modifier.alpha(rowAlpha)
+                    }
+                )
                 .then(if (canFocusRow) Modifier.tracksRowFocus(onOpen = openRow) else Modifier)
                 .then(if (canLongPressRow) Modifier.longPressMenuOnSecondaryClick(onLongPress = openLongPressMenu) else Modifier)
                 .pointerInput(canLongPressRow) {
@@ -260,7 +269,9 @@ fun LauncherItem(
                         iconCenter = Offset(x = iconCenterX, y = bounds.top + iconCenterPx)
                     )
                     anchorHolder.anchor = anchor
-                    currentItemActions.onItemAnchorChanged(currentItem, anchor)
+                    if (isInteractive) {
+                        currentItemActions.onItemAnchorChanged(currentItem, anchor)
+                    }
                 }
                 .contentDescriptionSemantics(
                     description = rowDescription,

@@ -23,6 +23,7 @@ import core.data.launchables.model.Launchable
 import core.data.testing.TEST_SDK
 import core.data.testing.createApp
 import core.ui.R
+import core.ui.testing.BOUNDS_TOLERANCE_DP
 import core.ui.testing.createResolvedAppearance
 import core.ui.theme.LaunchableIconMetrics
 import core.ui.theme.LocalResolvedAppearance
@@ -33,8 +34,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-
-private const val BOUNDS_TOLERANCE_DP: Float = 0.5f
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [TEST_SDK])

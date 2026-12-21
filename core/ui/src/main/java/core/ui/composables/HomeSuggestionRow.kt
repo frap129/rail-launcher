@@ -51,7 +51,8 @@ fun HomeItem(
     folderSummaryLine: String? = null,
     notifications: NotificationPreviews = NotificationPreviews(),
     accessibilityAnnouncement: String? = null,
-    onIconSettled: (() -> Unit)? = null
+    onIconSettled: (() -> Unit)? = null,
+    isInteractive: Boolean = true
 ) {
     LauncherItem(
         item = item,
@@ -66,6 +67,7 @@ fun HomeItem(
         accessibilityAnnouncement = accessibilityAnnouncement,
         menuSuggestion = menuSuggestion,
         onIconSettled = onIconSettled,
-        modifier = modifier
+        modifier = modifier,
+        isInteractive = isInteractive
     )
 }

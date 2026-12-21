@@ -121,7 +121,9 @@ internal fun ThemesContent(
                         items(items = themes, key = { theme -> theme.id }) { theme ->
                             ThemeCard(
                                 theme = theme,
-                                onApplyTheme = onApplyTheme,
+                                onShowPreview = {
+                                    dialogKeyState.value = ThemeDialogKey(kind = ThemeDialogKind.PREVIEWING, savedThemeId = theme.id)
+                                },
                                 onShowActions = {
                                     dialogKeyState.value = ThemeDialogKey(kind = ThemeDialogKind.ACTIONS, savedThemeId = theme.id)
                                 }
@@ -137,6 +139,7 @@ internal fun ThemesContent(
         dialogKeyState = dialogKeyState,
         themes = themes,
         onSaveTheme = onSaveTheme,
+        onApplyTheme = onApplyTheme,
         onRenameTheme = onRenameTheme,
         onDuplicateTheme = onDuplicateTheme,
         onDeleteTheme = onDeleteTheme
@@ -144,7 +147,7 @@ internal fun ThemesContent(
 }
 
 @Composable
-private fun ThemeCard(theme: Theme, onApplyTheme: (Theme) -> Unit, onShowActions: () -> Unit) {
+private fun ThemeCard(theme: Theme, onShowPreview: () -> Unit, onShowActions: () -> Unit) {
     val description: String = stringResource(
         if (theme.isCurrent) R.string.theme_current_description else R.string.theme_not_current_description,
         theme.name
@@ -158,7 +161,11 @@ private fun ThemeCard(theme: Theme, onApplyTheme: (Theme) -> Unit, onShowActions
         Card(
             modifier = Modifier
                 .weight(1f)
-                .clickable(role = Role.Button, onClick = { onApplyTheme(theme) })
+                .clickable(
+                    onClickLabel = stringResource(R.string.preview_theme),
+                    role = Role.Button,
+                    onClick = onShowPreview
+                )
                 .semantics(mergeDescendants = true) { contentDescription = description }
         ) {
             Column(modifier = Modifier.padding(themeCardContentPadding).clearAndSetSemantics {}) {

@@ -145,7 +145,7 @@ private fun PickerWidgetRow(widget: WidgetProviderInfo, onPick: (WidgetProviderI
         Box(modifier = Modifier.size(56.dp)) {
             AsyncImage(
                 model = preview ?: widget.appIcon,
-                contentDescription = stringResource(CoreUiR.string.widget_preview, widget.label),
+                contentDescription = stringResource(CoreUiR.string.preview_of, widget.label),
                 modifier = Modifier.size(56.dp)
             )
             if (preview != null && profileBadge != null) {
