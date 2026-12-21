@@ -31,6 +31,8 @@ import core.data.room.buildAppDatabase
 import core.data.shortcuts.StandaloneShortcutRecord
 import core.data.testing.InMemoryDatabaseTest
 import core.data.testing.TEST_BACKUP_PREVIEW
+import core.data.testing.TEST_CUSTOM_NAME
+import core.data.testing.TEST_FAVORITE_KEY
 import core.data.testing.TEST_FONT_FILE_NAME
 import core.data.testing.TEST_ICON_FILE_NAME
 import core.data.testing.TEST_ICON_PACK_PACKAGE
@@ -79,7 +81,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 
-private const val INPUT_FAVORITE_KEY: String = "com.example.app/.MainActivity_UserHandle{0}"
 private const val INPUT_FOLDER_ID: Long = 1L
 private const val INPUT_FAVORITE_POSITION: Int = 0
 private const val INPUT_POPUP_SHORTCUT_POSITION: Int = INPUT_FAVORITE_POSITION + 1
@@ -101,7 +102,6 @@ private const val INPUT_POPUP_SHORTCUT_KEY: String = "shortcut:com.example.popup
 private const val INPUT_HIDDEN_SHORTCUT_ID: String = "com.example.shortcut/.Action"
 private const val INPUT_WIDGET_PROVIDER: String = "com.example.widget/.Provider"
 private const val INPUT_SETTING_ICON_PACK: String = TEST_ICON_PACK_PACKAGE
-private const val INPUT_CUSTOM_NAME: String = "Custom name"
 private const val INPUT_PACK_CUSTOM_ICON_DRAWABLE_NAME: String = "calendar"
 private const val INPUT_SECOND_ICON_PACK_PACKAGE: String = "com.example.othericonpack"
 private const val INPUT_GALLERY_ICON_FILE_NAME: String = "gallery-icon.png"
@@ -136,8 +136,8 @@ private val INPUT_RAIL_VERSION_CODE: Long = TEST_BACKUP_PREVIEW.railVersionCode
 private val INPUT_CREATED_AT: Instant = TEST_BACKUP_PREVIEW.createdAt
 private val INPUT_SETTINGS: Settings = Settings(showRail = false)
 private val INPUT_POPUP_ITEMS: List<PopupItemRecord> = listOf(
-    PopupItemRecord(ownerKey = INPUT_FAVORITE_KEY, itemKey = INPUT_POPUP_ITEM_KEY, position = INPUT_FAVORITE_POSITION),
-    PopupItemRecord(ownerKey = INPUT_FAVORITE_KEY, itemKey = INPUT_POPUP_SHORTCUT_KEY, position = INPUT_POPUP_SHORTCUT_POSITION)
+    PopupItemRecord(ownerKey = TEST_FAVORITE_KEY, itemKey = INPUT_POPUP_ITEM_KEY, position = INPUT_FAVORITE_POSITION),
+    PopupItemRecord(ownerKey = TEST_FAVORITE_KEY, itemKey = INPUT_POPUP_SHORTCUT_KEY, position = INPUT_POPUP_SHORTCUT_POSITION)
 )
 private val INPUT_WIDGET_PLACE: WidgetPlaceRecord = WidgetPlaceRecord(
     id = INPUT_WIDGET_PLACE_ID,
@@ -171,7 +171,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         database.getWidgetAreaDao().insertWidget(
             WidgetRecord(placeId = inputPlaceId, pagePosition = INPUT_WIDGET_PAGE_POSITION, kind = WidgetKind.HEADER)
         )
-        seedFavorite(key = INPUT_FAVORITE_KEY, position = INPUT_FAVORITE_POSITION)
+        seedFavorite(key = TEST_FAVORITE_KEY, position = INPUT_FAVORITE_POSITION)
         database.getFolderDao().insert(FolderRecord(id = INPUT_FOLDER_ID))
         writeAssetFile(
             directory = BackupAssetDirectory.ICONS.liveDirectory(context),
@@ -761,7 +761,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
                 expectedSettings = INPUT_SETTINGS.copy(onboardingCompleted = true)
             )
             assertEquals(
-                listOf(LaunchableCustomization(key = INPUT_FAVORITE_KEY, name = INPUT_CUSTOM_NAME)),
+                listOf(LaunchableCustomization(key = TEST_FAVORITE_KEY, name = TEST_CUSTOM_NAME)),
                 actualRestoredDatabase.getLaunchableCustomizationDao().getAll()
             )
             actualRestoredDatabase.assertRestoredPopupRows()
@@ -781,11 +781,11 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     fun `round-trips per-pack Custom icons and a gallery icon through a Backup file`() = databaseTest {
         seedRestoredSetup()
         database.getLaunchableCustomizationDao().setIcon(
-            key = INPUT_FAVORITE_KEY,
+            key = TEST_FAVORITE_KEY,
             icon = CustomIcon.Image(fileName = INPUT_GALLERY_ICON_FILE_NAME)
         )
         seedPackCustomIcon(
-            key = INPUT_FAVORITE_KEY,
+            key = TEST_FAVORITE_KEY,
             iconPack = INPUT_SETTING_ICON_PACK,
             icon = CustomIcon.PackDrawable(
                 packPackageName = INPUT_SETTING_ICON_PACK,
@@ -793,7 +793,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             )
         )
         seedPackCustomIcon(
-            key = INPUT_FAVORITE_KEY,
+            key = TEST_FAVORITE_KEY,
             iconPack = INPUT_SECOND_ICON_PACK_PACKAGE,
             icon = CustomIcon.PackDrawable(
                 packPackageName = INPUT_SECOND_ICON_PACK_PACKAGE,
@@ -823,7 +823,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             assertEquals(
                 setOf(
                     LaunchablePackCustomIconRecord(
-                        key = INPUT_FAVORITE_KEY,
+                        key = TEST_FAVORITE_KEY,
                         iconPack = INPUT_SETTING_ICON_PACK,
                         icon = CustomIcon.PackDrawable(
                             packPackageName = INPUT_SETTING_ICON_PACK,
@@ -831,7 +831,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
                         )
                     ),
                     LaunchablePackCustomIconRecord(
-                        key = INPUT_FAVORITE_KEY,
+                        key = TEST_FAVORITE_KEY,
                         iconPack = INPUT_SECOND_ICON_PACK_PACKAGE,
                         icon = CustomIcon.PackDrawable(
                             packPackageName = INPUT_SECOND_ICON_PACK_PACKAGE,
@@ -844,8 +844,8 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             assertEquals(
                 listOf(
                     LaunchableCustomization(
-                        key = INPUT_FAVORITE_KEY,
-                        name = INPUT_CUSTOM_NAME,
+                        key = TEST_FAVORITE_KEY,
+                        name = TEST_CUSTOM_NAME,
                         icon = CustomIcon.Image(fileName = INPUT_GALLERY_ICON_FILE_NAME)
                     )
                 ),
@@ -928,7 +928,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     @Test
     fun `swaps the database before the asset directories`() = databaseTest {
         val liveDatabase: AppDatabase = openRestoredDatabase()
-        liveDatabase.getFavoriteDao().add(INPUT_FAVORITE_KEY)
+        liveDatabase.getFavoriteDao().add(TEST_FAVORITE_KEY)
         val moves: MutableList<Pair<File, File>> = mutableListOf()
         val swapper: IRestoreSetupSwapper = createSwapper(
             database = liveDatabase,
@@ -987,13 +987,13 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     @Test
     fun `a closed App Database refuses DAO work instead of reopening its file`() = databaseTest {
         val liveDatabase: AppDatabase = openRestoredDatabase(journalMode = RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
-        liveDatabase.getFavoriteDao().add(INPUT_FAVORITE_KEY)
+        liveDatabase.getFavoriteDao().add(TEST_FAVORITE_KEY)
         val liveDatabaseFile: File = BackupRestoreFiles.liveDatabaseFile(context)
         assertTrue(databaseWalFile(databaseFile = liveDatabaseFile).exists())
         liveDatabase.close()
 
         val actualException: Throwable? = runCatching {
-            liveDatabase.getFavoriteDao().add(INPUT_FAVORITE_KEY)
+            liveDatabase.getFavoriteDao().add(TEST_FAVORITE_KEY)
         }.exceptionOrNull()
 
         assertNotNull(actualException)
@@ -1004,7 +1004,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     @Test
     fun `refuses to create or restore but still previews once a swap closed the database`() = databaseTest {
         val liveDatabase: AppDatabase = openLiveDatabase()
-        liveDatabase.getFavoriteDao().add(INPUT_FAVORITE_KEY)
+        liveDatabase.getFavoriteDao().add(TEST_FAVORITE_KEY)
         stubDownloadsEntry()
         stubStoredDisplayName(name = INPUT_REQUESTED_FILE_NAME)
         val repository: IBackupRepositoryImpl = createRepository(
@@ -1044,7 +1044,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     @Test
     fun `previews a Backup file across a swap without reopening the closed database`() = databaseTest {
         val liveDatabase: AppDatabase = openRestoredDatabase(journalMode = RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
-        liveDatabase.getFavoriteDao().add(INPUT_FAVORITE_KEY)
+        liveDatabase.getFavoriteDao().add(TEST_FAVORITE_KEY)
         // The swap runs inside the file read and blocks the test thread, so its staged database
         // must not dispatch back to the test dispatcher, which would deadlock. Default runs it elsewhere.
         val swapper: IRestoreSetupSwapper = createSwapper(database = liveDatabase, dispatcher = Dispatchers.Default)
@@ -1070,7 +1070,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     @Test
     fun `keeps the database rows when removing a sidecar fails during the swap`() = databaseTest {
         val liveDatabase: AppDatabase = openRestoredDatabase()
-        liveDatabase.getFavoriteDao().add(INPUT_FAVORITE_KEY)
+        liveDatabase.getFavoriteDao().add(TEST_FAVORITE_KEY)
         val liveDatabaseFile: File = BackupRestoreFiles.liveDatabaseFile(context)
         val inputBlockingSidecar: File = createBlockingSidecar(databaseFile = liveDatabaseFile)
         val swapper: IRestoreSetupSwapper = createSwapper(database = liveDatabase)
@@ -1117,7 +1117,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     @Test
     fun `fails before swapping when a leftover aside cannot be removed`() = databaseTest {
         val liveDatabase: AppDatabase = openRestoredDatabase()
-        liveDatabase.getFavoriteDao().add(INPUT_FAVORITE_KEY)
+        liveDatabase.getFavoriteDao().add(TEST_FAVORITE_KEY)
         val asideDatabaseFile: File = BackupRestoreFiles.asideDatabaseFile(context)
         writeAssetFile(directory = asideDatabaseFile, fileName = TEST_ICON_FILE_NAME, content = INPUT_DATABASE_CONTENT)
         val swapper: IRestoreSetupSwapper = createSwapper(database = liveDatabase)
@@ -1132,7 +1132,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         assertFalse(BackupRestoreFiles.journalFile(context).exists())
         assertTrue(asideDatabaseFile.exists())
         assertEquals(
-            listOf(FavoriteRecord(key = INPUT_FAVORITE_KEY, position = INPUT_FAVORITE_POSITION)),
+            listOf(FavoriteRecord(key = TEST_FAVORITE_KEY, position = INPUT_FAVORITE_POSITION)),
             liveDatabase.favoriteRecords()
         )
         asideDatabaseFile.deleteRecursively()
@@ -1294,7 +1294,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     private suspend fun seedSetup() {
-        seedFavorite(key = INPUT_FAVORITE_KEY, position = INPUT_FAVORITE_POSITION)
+        seedFavorite(key = TEST_FAVORITE_KEY, position = INPUT_FAVORITE_POSITION)
         database.getFolderDao().insert(FolderRecord(id = INPUT_FOLDER_ID))
         database.getWidgetAreaDao().insertPlace(
             WidgetPlaceRecord(id = INPUT_WIDGET_PLACE_ID, position = INPUT_WIDGET_PLACE_POSITION)
@@ -1318,16 +1318,16 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
 
     /** Seeds every kind the round-trip Restore must bring back, including App Widget ids that must not survive. */
     private suspend fun seedRestoredSetup() {
-        seedFavorite(key = INPUT_FAVORITE_KEY, position = INPUT_FAVORITE_POSITION)
+        seedFavorite(key = TEST_FAVORITE_KEY, position = INPUT_FAVORITE_POSITION)
         database.getFolderDao().insert(FolderRecord(id = INPUT_FOLDER_ID))
         database.getPopupDao().insertItems(INPUT_POPUP_ITEMS)
         database.getPopupDao().setShortcutHidden(
-            ownerKey = INPUT_FAVORITE_KEY,
+            ownerKey = TEST_FAVORITE_KEY,
             shortcutId = INPUT_HIDDEN_SHORTCUT_ID,
             hidden = true
         )
         database.getPopupDao().upsertSettings(PopupSettingsRecord(notificationsEnabled = true))
-        database.getLaunchableCustomizationDao().setName(key = INPUT_FAVORITE_KEY, name = INPUT_CUSTOM_NAME)
+        database.getLaunchableCustomizationDao().setName(key = TEST_FAVORITE_KEY, name = TEST_CUSTOM_NAME)
         database.getStandaloneShortcutDao().insert(
             StandaloneShortcutRecord(key = INPUT_STANDALONE_SHORTCUT_KEY, addedAt = INPUT_STANDALONE_SHORTCUT_ADDED_AT)
         )
@@ -1404,13 +1404,13 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     )
 
     /**
-     * Swaps a staged setup into a fresh live database holding [INPUT_FAVORITE_KEY], with the install
+     * Swaps a staged setup into a fresh live database holding [TEST_FAVORITE_KEY], with the install
      * of the staged asset directory at [blockedLiveDirectory] failing, and runs [assertRolledBack]
      * once the swap reports a rollback and removes the journal.
      */
     private suspend fun TestScope.restoreBlockedSwap(blockedLiveDirectory: File, assertRolledBack: suspend () -> Unit) {
         val liveDatabase: AppDatabase = openRestoredDatabase()
-        liveDatabase.getFavoriteDao().add(INPUT_FAVORITE_KEY)
+        liveDatabase.getFavoriteDao().add(TEST_FAVORITE_KEY)
         val swapper: IRestoreSetupSwapper = createSwapper(
             database = liveDatabase,
             fileMover = RestoreFileMover { source: File, target: File ->
@@ -1446,7 +1446,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         val actualReopenedDatabase: AppDatabase = openRestoredDatabase()
         try {
             assertEquals(
-                listOf(FavoriteRecord(key = INPUT_FAVORITE_KEY, position = INPUT_FAVORITE_POSITION)),
+                listOf(FavoriteRecord(key = TEST_FAVORITE_KEY, position = INPUT_FAVORITE_POSITION)),
                 actualReopenedDatabase.favoriteRecords()
             )
         } finally {
@@ -1507,7 +1507,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         expectedOnboardingCompleted: Boolean? = expectedSettings.onboardingCompleted
     ) {
         assertEquals(
-            listOf(FavoriteRecord(key = INPUT_FAVORITE_KEY, position = INPUT_FAVORITE_POSITION)),
+            listOf(FavoriteRecord(key = TEST_FAVORITE_KEY, position = INPUT_FAVORITE_POSITION)),
             favoriteRecords()
         )
         assertEquals(listOf(FolderRecord(id = INPUT_FOLDER_ID)), getFolderDao().observeAll().first())
@@ -1553,7 +1553,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
      */
     private suspend fun TestScope.restoreFailingSwap(canRollBack: Boolean) {
         val liveDatabase: AppDatabase = openRestoredDatabase()
-        liveDatabase.getFavoriteDao().add(INPUT_FAVORITE_KEY)
+        liveDatabase.getFavoriteDao().add(TEST_FAVORITE_KEY)
         stubBackupFile(bytes = createBackupFileWithDatabase(schemaVersion = APP_DATABASE_SCHEMA_VERSION))
         val liveDatabaseFile: File = BackupRestoreFiles.liveDatabaseFile(context)
         val stagingDatabaseFile: File = BackupRestoreFiles.stagingDatabaseFile(context)
@@ -1611,7 +1611,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             "INSERT INTO ${Settings.TABLE_NAME} (id, icon_pack, search_suggestions) " +
                 "VALUES (0, '$INPUT_SETTING_ICON_PACK', ${BooleanColumnDefault.FALSE})"
         )
-        execSQL("INSERT INTO ${FavoriteRecord.TABLE_NAME} (key, position) VALUES ('$INPUT_FAVORITE_KEY', $INPUT_FAVORITE_POSITION)")
+        execSQL("INSERT INTO ${FavoriteRecord.TABLE_NAME} (key, position) VALUES ('$TEST_FAVORITE_KEY', $INPUT_FAVORITE_POSITION)")
         execSQL("INSERT INTO ${FolderRecord.TABLE_NAME} (id) VALUES ($INPUT_FOLDER_ID)")
         INPUT_POPUP_ITEMS.forEach { item ->
             execSQL(
@@ -1623,20 +1623,20 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         execSQL(
             "INSERT INTO ${PopupHiddenShortcut.TABLE_NAME} " +
                 "(${PopupHiddenShortcut.COLUMN_OWNER_KEY}, ${PopupHiddenShortcut.COLUMN_SHORTCUT_ID}) " +
-                "VALUES ('$INPUT_FAVORITE_KEY', '$INPUT_HIDDEN_SHORTCUT_ID')"
+                "VALUES ('$TEST_FAVORITE_KEY', '$INPUT_HIDDEN_SHORTCUT_ID')"
         )
         execSQL("INSERT INTO popup_settings (id, notifications_enabled) VALUES (0, ${BooleanColumnDefault.TRUE})")
         if (schemaVersion >= INPUT_PER_PACK_CUSTOM_ICON_SCHEMA_VERSION) {
             execSQL(
                 "INSERT INTO ${LaunchablePackCustomIconRecord.TABLE_NAME} " +
                     "(key, ${LaunchablePackCustomIconRecord.COLUMN_ICON_PACK}, icon) " +
-                    "VALUES ('$INPUT_FAVORITE_KEY', '$INPUT_SETTING_ICON_PACK', " +
+                    "VALUES ('$TEST_FAVORITE_KEY', '$INPUT_SETTING_ICON_PACK', " +
                     "'${CustomIcon.PackDrawable.ENCODING_PREFIX}$INPUT_SETTING_ICON_PACK:$INPUT_PACK_CUSTOM_ICON_DRAWABLE_NAME')"
             )
         } else {
             execSQL(
                 "INSERT INTO ${LaunchableCustomization.TABLE_NAME} (key, name, icon) " +
-                    "VALUES ('$INPUT_FAVORITE_KEY', NULL, '${CustomIcon.PackDrawable.ENCODING_PREFIX}$INPUT_SETTING_ICON_PACK:$INPUT_PACK_CUSTOM_ICON_DRAWABLE_NAME')"
+                    "VALUES ('$TEST_FAVORITE_KEY', NULL, '${CustomIcon.PackDrawable.ENCODING_PREFIX}$INPUT_SETTING_ICON_PACK:$INPUT_PACK_CUSTOM_ICON_DRAWABLE_NAME')"
             )
         }
         execSQL(
@@ -1667,7 +1667,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         assertEquals(
             listOf(
                 LaunchablePackCustomIconRecord(
-                    key = INPUT_FAVORITE_KEY,
+                    key = TEST_FAVORITE_KEY,
                     iconPack = INPUT_SETTING_ICON_PACK,
                     icon = CustomIcon.PackDrawable(
                         packPackageName = INPUT_SETTING_ICON_PACK,
@@ -1684,7 +1684,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     private suspend fun AppDatabase.assertRestoredPopupRows() {
         assertEquals(INPUT_POPUP_ITEMS, getPopupDao().getAllItems())
         assertEquals(
-            listOf(PopupHiddenShortcut(ownerKey = INPUT_FAVORITE_KEY, shortcutId = INPUT_HIDDEN_SHORTCUT_ID)),
+            listOf(PopupHiddenShortcut(ownerKey = TEST_FAVORITE_KEY, shortcutId = INPUT_HIDDEN_SHORTCUT_ID)),
             getPopupDao().observeAllHiddenShortcuts().first()
         )
         assertEquals(PopupSettingsRecord(notificationsEnabled = true), getPopupDao().observeSettings().first())
@@ -1896,7 +1896,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         val snapshotDatabase: SQLiteDatabase = SQLiteDatabase.openDatabase(snapshotFile.path, null, SQLiteDatabase.OPEN_READONLY)
         try {
             assertEquals(expectedSchemaVersion, snapshotDatabase.version)
-            assertEquals(listOf(INPUT_FAVORITE_KEY), snapshotDatabase.keys(tableName = FavoriteRecord.TABLE_NAME))
+            assertEquals(listOf(TEST_FAVORITE_KEY), snapshotDatabase.keys(tableName = FavoriteRecord.TABLE_NAME))
             assertEquals(1, snapshotDatabase.countRows(tableName = FolderRecord.TABLE_NAME))
             assertEquals(1, snapshotDatabase.countRows(tableName = WidgetRecord.TABLE_NAME))
         } finally {

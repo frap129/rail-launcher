@@ -5,6 +5,7 @@ import core.data.calendar.ICalendarPermissionGate
 import core.data.calendar.UpcomingEventsOutcome
 import core.data.prefs.BatteryVisibility
 import core.data.prefs.ClockStyle
+import core.data.prefs.withClockStyle
 
 class IHeaderSettingsActionsImpl(
     private val settingsRepository: IWidgetSettingsRepository,
@@ -23,7 +24,7 @@ class IHeaderSettingsActionsImpl(
     }
 
     override suspend fun setClockStyle(style: ClockStyle) {
-        settingsRepository.updateHeaderSettings { settings -> settings.copy(clockStyle = style) }
+        settingsRepository.updateHeaderSettings { settings -> settings.withClockStyle(style = style) }
     }
 
     override suspend fun setUpcomingEventsEnabled(enabled: Boolean): UpcomingEventsOutcome {

@@ -124,7 +124,7 @@ class HiddenAppsScreenTest {
             }
         }
 
-        composeRule.onNodeWithText(getString(R.string.hidden_apps)).assertIsDisplayed().performClick()
+        composeRule.showSettingsLabel(getString(R.string.hidden_apps)).performClick()
 
         composeRule.onNodeWithText(getString(R.string.no_hidden_apps)).assertIsDisplayed()
     }

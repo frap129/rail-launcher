@@ -3,6 +3,7 @@ package core.data.fonts
 import core.data.appearance.FontId
 import core.data.testing.TEST_CORRUPT_FONT_BYTES
 import core.data.testing.TEST_FONT_BYTES
+import core.data.testing.TEST_FONT_MAX_BYTES
 import core.data.testing.TEST_IMPORTED_FONT
 import core.data.testing.TEST_IMPORTED_FONT_ID
 import core.data.testing.TEST_SDK
@@ -32,7 +33,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-private const val MAX_FILE_BYTES: Long = 1024L * 1024L
 private const val INTERRUPTED_FONT_BYTES: Int = 16
 private const val COPY_RELEASE_TIMEOUT_SECONDS: Long = 5L
 private val SECOND_IMPORTED_FONT_ID: FontId = FontId("a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d_Alpha.ttf")
@@ -69,7 +69,7 @@ class IImportedFontStoreImplTest {
         val actualResult: FontWriteResult = store.write(
             fileName = TEST_IMPORTED_FONT_ID.value,
             source = TEST_FONT_BYTES.inputStream(),
-            maxBytes = MAX_FILE_BYTES
+            maxBytes = TEST_FONT_MAX_BYTES
         )
 
         assertEquals(FontWriteResult.Written(file = File(inputDirectory, TEST_IMPORTED_FONT_ID.value)), actualResult)
@@ -81,7 +81,7 @@ class IImportedFontStoreImplTest {
         store.write(
             fileName = TEST_IMPORTED_FONT_ID.value,
             source = TEST_FONT_BYTES.inputStream(),
-            maxBytes = MAX_FILE_BYTES
+            maxBytes = TEST_FONT_MAX_BYTES
         )
 
         store.deleteFont(fontId = TEST_IMPORTED_FONT_ID)
@@ -119,7 +119,7 @@ class IImportedFontStoreImplTest {
         val actualResult: FontWriteResult = store.write(
             fileName = "../evil.ttf",
             source = TEST_FONT_BYTES.inputStream(),
-            maxBytes = MAX_FILE_BYTES
+            maxBytes = TEST_FONT_MAX_BYTES
         )
 
         assertEquals(FontWriteResult.Failed, actualResult)
@@ -142,7 +142,7 @@ class IImportedFontStoreImplTest {
         val actualResult: FontWriteResult = store.write(
             fileName = TEST_IMPORTED_FONT_ID.value,
             source = inputSource,
-            maxBytes = MAX_FILE_BYTES
+            maxBytes = TEST_FONT_MAX_BYTES
         )
 
         assertEquals(FontWriteResult.Written(file = File(inputDirectory, TEST_IMPORTED_FONT_ID.value)), actualResult)
@@ -174,7 +174,7 @@ class IImportedFontStoreImplTest {
             actualResult = store.write(
                 fileName = TEST_IMPORTED_FONT_ID.value,
                 source = inputSource,
-                maxBytes = MAX_FILE_BYTES
+                maxBytes = TEST_FONT_MAX_BYTES
             )
         }
 
@@ -203,7 +203,7 @@ class IImportedFontStoreImplTest {
                 store.write(
                     fileName = TEST_IMPORTED_FONT_ID.value,
                     source = inputSource,
-                    maxBytes = MAX_FILE_BYTES
+                    maxBytes = TEST_FONT_MAX_BYTES
                 )
             }
         } catch (exception: Throwable) {
@@ -226,7 +226,7 @@ class IImportedFontStoreImplTest {
             ioStore.write(
                 fileName = TEST_IMPORTED_FONT_ID.value,
                 source = inputSource,
-                maxBytes = MAX_FILE_BYTES
+                maxBytes = TEST_FONT_MAX_BYTES
             )
         }
 
@@ -272,7 +272,7 @@ class IImportedFontStoreImplTest {
             .resolve(SECOND_IMPORTED_FONT_ID.value + FONT_TEMP_FILE_SUFFIX)
             .apply { writeBytes(TEST_FONT_BYTES) }
 
-        store.write(fileName = TEST_IMPORTED_FONT_ID.value, source = TEST_FONT_BYTES.inputStream(), maxBytes = MAX_FILE_BYTES)
+        store.write(fileName = TEST_IMPORTED_FONT_ID.value, source = TEST_FONT_BYTES.inputStream(), maxBytes = TEST_FONT_MAX_BYTES)
 
         assertFalse(inputTempFile.exists())
     }
@@ -285,7 +285,7 @@ class IImportedFontStoreImplTest {
         val actualResult: FontWriteResult = store.write(
             fileName = TEST_IMPORTED_FONT_ID.value,
             source = TEST_FONT_BYTES.inputStream(),
-            maxBytes = MAX_FILE_BYTES
+            maxBytes = TEST_FONT_MAX_BYTES
         )
 
         assertEquals(FontWriteResult.Failed, actualResult)

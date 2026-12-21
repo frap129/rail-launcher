@@ -24,6 +24,7 @@ import core.data.folders.Folder
 import core.data.launchables.model.Launchable
 import core.ui.R
 import core.ui.composables.LauncherActionRow
+import core.ui.composables.NewFolderNameDialog
 import core.ui.composables.SheetDragHandle
 
 private val folderRowMinHeight: Dp = 56.dp
@@ -73,7 +74,7 @@ fun AddToFolderSheet(
         }
     }
     if (isNamingFolder) {
-        FolderNameDialog(
+        NewFolderNameDialog(
             onConfirm = { name ->
                 isNamingFolder = false
                 onNewFolder(name)

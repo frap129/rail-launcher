@@ -4,6 +4,9 @@ import android.content.Context
 import core.data.files.PrivateAssetDirectory
 import java.io.File
 
+/** The byte limit the Imported font store and Theme tests pass to font writes. */
+const val TEST_FONT_MAX_BYTES: Long = 1024L * 1024L
+
 /** The private fonts directory Rail stores Imported fonts in. */
 fun privateFontDirectory(context: Context): File = PrivateAssetDirectory.FONTS.liveDirectory(context)
 

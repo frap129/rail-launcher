@@ -1,0 +1,47 @@
+package core.data.room.dao
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Transaction
+import core.data.appearance.AppearanceSettings
+import core.data.prefs.HeaderSettings
+import core.data.prefs.Settings
+import core.data.room.AppDatabase
+import core.data.themes.ThemeRecord
+import core.data.themes.ThemeSnapshot
+import core.data.themes.themeSnapshotFrom
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+@Dao
+abstract class ThemeDao(private val database: AppDatabase) : TransactionalDao {
+    @Query("SELECT * FROM ${ThemeRecord.TABLE_NAME} ORDER BY id ASC")
+    abstract suspend fun getAll(): List<ThemeRecord>
+
+    @Insert
+    abstract suspend fun insert(record: ThemeRecord): Long
+
+    /** The snapshot of the live look, read in one transaction from every row a Theme owns. */
+    @Transaction
+    open suspend fun readLiveSnapshot(): ThemeSnapshot {
+        val appearanceSettings: AppearanceSettings = database.getAppearanceSettingsDao().getRow() ?: AppearanceSettings()
+        val settings: Settings = database.getSettingsDao().getRow() ?: Settings()
+        val headerSettings: HeaderSettings = database.getHeaderSettingsDao().getRow() ?: HeaderSettings()
+        return themeSnapshotFrom(
+            appearanceSettings = appearanceSettings,
+            settings = settings,
+            headerSettings = headerSettings
+        )
+    }
+
+    /** Emits once after any change to the stored Themes or to a table the live look reads. */
+    fun observeThemeAndLookChanges(): Flow<Unit> = database.invalidationTracker
+        .createFlow(
+            ThemeRecord.TABLE_NAME,
+            AppearanceSettings.TABLE_NAME,
+            Settings.TABLE_NAME,
+            HeaderSettings.TABLE_NAME
+        )
+        .map { }
+}

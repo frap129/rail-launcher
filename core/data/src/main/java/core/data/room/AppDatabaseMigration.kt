@@ -27,6 +27,7 @@ import core.data.search.SearchHistoryRecord
 import core.data.search.StoppedSuggestionRecord
 import core.data.shortcuts.ShortcutPlaceholderMark
 import core.data.shortcuts.StandaloneShortcutRecord
+import core.data.themes.ThemeRecord
 import core.data.widgets.PendingAppWidgetRecord
 import core.data.widgets.WidgetRecord
 
@@ -527,6 +528,16 @@ val MIGRATION_52_53: Migration = object : Migration(52, 53) {
     }
 }
 
+/** Adds the table that stores saved Themes as versioned JSON snapshots, keeping every other row. */
+val MIGRATION_53_54: Migration = object : Migration(53, 54) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS ${ThemeRecord.TABLE_NAME} " +
+                "(id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, snapshot TEXT NOT NULL)"
+        )
+    }
+}
+
 /** Every migration Rail applies, so [core.data.room.AppDatabase] can open any database Rail shipped. */
 val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_11_12,
@@ -570,7 +581,8 @@ val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_49_50,
     MIGRATION_50_51,
     MIGRATION_51_52,
-    MIGRATION_52_53
+    MIGRATION_52_53,
+    MIGRATION_53_54
 )
 
 /** Adds [column] to [table] with [definition], keeping every other column. */

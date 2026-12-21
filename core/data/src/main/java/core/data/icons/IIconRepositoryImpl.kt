@@ -77,6 +77,10 @@ class IIconRepositoryImpl(
     )
     override val iconPacks: Flow<Set<IconPack>> = _iconPacks.asSharedFlow()
 
+    override suspend fun getInstalledIconPacks(): Set<IconPack> = withContext(dispatcher) {
+        queryInstalledIconPacks()
+    }
+
     init {
         scope.launch(dispatcher) {
             updateIconPacks()
@@ -115,7 +119,7 @@ class IIconRepositoryImpl(
         emitIconPacks(iconPacks = cachedIconPacks, reemitUnchanged = false)
 
         // Query currently installed packs and update cache
-        val installedIconPacks = getInstalledIconPacks()
+        val installedIconPacks = queryInstalledIconPacks()
         val iconsToCache: List<Icon.PackIcon> = installedIconPacks
             .filterIsInstance<IconPack.CustomIconPack>()
             .flatMap { pack -> iconPackSource.appIcons(packPackageName = pack.packageName) }
@@ -375,7 +379,7 @@ class IIconRepositoryImpl(
         }
     }
 
-    private fun getInstalledIconPacks(): Set<IconPack> = iconPackIntents
+    private fun queryInstalledIconPacks(): Set<IconPack> = iconPackIntents
         .flatMap { packageManager.queryIntentActivities(it, 0) }
         .mapTo(mutableSetOf<IconPack>()) { info ->
             IconPack.CustomIconPack(

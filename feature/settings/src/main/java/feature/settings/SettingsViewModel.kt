@@ -15,6 +15,7 @@ import core.data.appearance.IconSize
 import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
+import core.data.appearance.canDrawFont
 import core.data.backup.BackupPreviewResult
 import core.data.backup.BackupRestoreState
 import core.data.backup.BackupShareRequest
@@ -46,7 +47,6 @@ import core.ui.model.data.SEARCH_SETTINGS_KEY
 import core.ui.model.data.SETTINGS_MAIN_KEY
 import core.ui.search.SearchContactsUiEvent
 import core.ui.search.SearchContactsUiEvents
-import core.ui.theme.canDrawFont
 import core.util.WHILE_SUBSCRIBED_TIMEOUT_MS
 import core.util.launchLogged
 import kotlinx.coroutines.Job
@@ -65,6 +65,7 @@ private val defaultSettings: Settings = Settings()
 enum class SettingsScreen(val key: String) {
     Main(SETTINGS_MAIN_KEY),
     Appearance("appearance"),
+    Themes("themes"),
     Widgets("widgets"),
     Popups(POPUPS_SETTINGS_KEY),
     Search(SEARCH_SETTINGS_KEY),
@@ -244,9 +245,7 @@ class SettingsViewModel(
     val isReadingBackupPreview: StateFlow<Boolean> = isReadingBackupPreviewState.asStateFlow()
 
     init {
-        viewModelScope.launchLogged(message = "Failed to load the Imported fonts") {
-            importedFontStore.refresh()
-        }
+        loadImportedFonts(importedFontStore = importedFontStore)
         viewModelScope.launchLogged(message = "Failed to follow the Restore result") {
             backupRepository.restoreState.collect { state: BackupRestoreState ->
                 if (state is BackupRestoreState.Rejected) {

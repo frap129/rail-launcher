@@ -1,0 +1,79 @@
+package feature.settings
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import core.data.fonts.IImportedFontStore
+import core.data.themes.IThemeRepository
+import core.data.themes.Theme
+import core.data.themes.ThemeSnapshot
+import core.util.EventChannel
+import core.util.WHILE_SUBSCRIBED_TIMEOUT_MS
+import core.util.runLogged
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/** A Theme event carrying the look before the Theme was applied, so Undo can restore that look. */
+data class ThemeAppliedEvent(val themeName: String, val previousLook: ThemeSnapshot)
+
+/** Owns the Themes screen's saved Themes, saving the current look, applying a Theme and its Undo. */
+class ThemesViewModel(private val themeRepository: IThemeRepository, importedFontStore: IImportedFontStore) : ViewModel() {
+    private val themeAppliedEventChannel: EventChannel<ThemeAppliedEvent> = EventChannel()
+    private val themeActionFailedStore: MutableStateFlow<Boolean> = MutableStateFlow(false)
+
+    /** Whether the last Theme action failed, until the next action starts. */
+    val hasThemeActionFailed: StateFlow<Boolean> = themeActionFailedStore.asStateFlow()
+
+    /** Every Theme applied, for the screen's Undo Snackbar. */
+    val themeAppliedEvents: Flow<ThemeAppliedEvent> = themeAppliedEventChannel.flow
+
+    /** The saved Themes with the current one pinned first, or null until they load. */
+    val themes: StateFlow<List<Theme>?> = themeRepository.themes.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(WHILE_SUBSCRIBED_TIMEOUT_MS),
+        initialValue = null
+    )
+
+    init {
+        loadImportedFonts(importedFontStore = importedFontStore)
+    }
+
+    /** Launches [action], logging any failure with [message] and reporting it until the next action starts. */
+    private fun launchThemeAction(message: String, action: suspend () -> Unit) {
+        themeActionFailedStore.value = false
+        viewModelScope.launch {
+            var isFinished: Boolean = false
+            runLogged(message = message) {
+                action()
+                isFinished = true
+            }
+            if (!isFinished) themeActionFailedStore.value = true
+        }
+    }
+
+    /** Saves the current look under [name] as a new Theme. */
+    fun saveTheme(name: String) {
+        launchThemeAction(message = "Failed to save the current look as a Theme") {
+            themeRepository.saveTheme(name = name.trim())
+        }
+    }
+
+    /** Applies [theme] and announces it with the look before it for Undo. */
+    fun applyTheme(theme: Theme) {
+        launchThemeAction(message = "Failed to apply a Theme") {
+            val previousLook: ThemeSnapshot = themeRepository.applyTheme(theme = theme)
+            themeAppliedEventChannel.send(event = ThemeAppliedEvent(themeName = theme.name, previousLook = previousLook))
+        }
+    }
+
+    /** Restores [previousLook], the look before a Theme was applied. */
+    fun undoApply(previousLook: ThemeSnapshot) {
+        launchThemeAction(message = "Failed to undo applying a Theme") {
+            themeRepository.undoApply(previousLook = previousLook)
+        }
+    }
+}

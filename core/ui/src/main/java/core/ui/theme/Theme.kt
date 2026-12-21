@@ -27,6 +27,7 @@ import core.data.appearance.DimLevel
 import core.data.appearance.FontId
 import core.data.appearance.IAppearanceSettingsRepository
 import core.data.appearance.TextColor
+import core.data.appearance.isImportedFont
 import core.data.fonts.IImportedFontStore
 import core.ui.composables.wallpaperScrimColor
 import kotlinx.coroutines.CancellationException

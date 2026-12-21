@@ -40,6 +40,7 @@ import core.data.folders.Folder
 import core.data.homerole.IHomeRoleSource
 import core.ui.R as CoreUiR
 import core.ui.composables.DoubleTapToSleepDialog
+import core.ui.composables.NewFolderNameDialog
 import core.ui.composables.NotificationAccessRow
 import core.ui.composables.SettingsActionRow
 import core.ui.composables.SettingsDestructiveRow
@@ -54,7 +55,6 @@ import core.ui.composables.settingsContentPadding
 import core.ui.composables.sheetContainerColor
 import core.ui.homerole.rememberHomeRoleRequest
 import core.ui.popups.FolderDeleteHost
-import core.ui.popups.FolderNameDialog
 import core.ui.popups.FolderRenameHost
 import core.ui.popups.IIconPicker
 import core.ui.popups.IPopupEditor
@@ -160,7 +160,7 @@ fun SettingsPopupsScreen(
         )
     }
     if (uiState.isNewFolderDialogOpen) {
-        FolderNameDialog(
+        NewFolderNameDialog(
             onConfirm = viewModel::createFolder,
             onDismiss = viewModel::closeNewFolderDialog
         )

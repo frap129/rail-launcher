@@ -17,6 +17,12 @@ interface IIconRepository {
      */
     val iconPacks: Flow<Set<IconPack>>
 
+    /**
+     * The Icon packs installed on this device right now, read from the system instead of the
+     * [iconPacks] flow, which starts with the System pack before its first read.
+     */
+    suspend fun getInstalledIconPacks(): Set<IconPack>
+
     suspend fun getIcon(packPackageName: String, componentName: ComponentName, profile: ProfileInfo): Icon
 
     /**

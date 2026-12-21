@@ -1,0 +1,740 @@
+package core.data.themes
+
+import android.content.Context
+import core.data.appearance.AccentColor
+import core.data.appearance.AppearanceSettings
+import core.data.appearance.DimLevel
+import core.data.appearance.FontId
+import core.data.appearance.IAppearanceSettingsRepository
+import core.data.appearance.IconSize
+import core.data.appearance.TextColor
+import core.data.appearance.TextSize
+import core.data.appearance.ThemeMode
+import core.data.favorites.FavoriteRecord
+import core.data.folders.FolderRecord
+import core.data.fonts.FontWriteResult
+import core.data.fonts.IImportedFontStore
+import core.data.fonts.IImportedFontStoreImpl
+import core.data.icons.IIconRepository
+import core.data.icons.model.CustomIcon
+import core.data.icons.model.DotColor
+import core.data.icons.model.Icon
+import core.data.icons.model.IconPack
+import core.data.icons.model.IconShape
+import core.data.icons.model.IconStyle
+import core.data.prefs.AppListOrder
+import core.data.prefs.BatteryVisibility
+import core.data.prefs.ClockStyle
+import core.data.prefs.DateFormatPreset
+import core.data.prefs.HeaderAlignment
+import core.data.prefs.HeaderSettings
+import core.data.prefs.HeaderSize
+import core.data.prefs.HeaderTapSetting
+import core.data.prefs.IPreferencesRepository
+import core.data.prefs.LaunchableCustomization
+import core.data.prefs.LaunchablePackCustomIconRecord
+import core.data.prefs.Settings
+import core.data.prefs.TimeFormat
+import core.data.prefs.canSetBatteryVisibility
+import core.data.room.dao.ThemeDao
+import core.data.testing.InMemoryDatabaseTest
+import core.data.testing.MISSING_ICON_PACK_PACKAGE
+import core.data.testing.TEST_ACCENT_COLOR
+import core.data.testing.TEST_CORRUPT_FONT_BYTES
+import core.data.testing.TEST_CUSTOM_ICON_DRAWABLE_NAME
+import core.data.testing.TEST_CUSTOM_NAME
+import core.data.testing.TEST_FAVORITE_KEY
+import core.data.testing.TEST_FONT_BYTES
+import core.data.testing.TEST_FONT_MAX_BYTES
+import core.data.testing.TEST_ICON_PACK_PACKAGE
+import core.data.testing.TEST_IMPORTED_FONT
+import core.data.testing.TEST_IMPORTED_FONT_ID
+import core.data.testing.TEST_OTHER_THEME_NAME
+import core.data.testing.TEST_SDK
+import core.data.testing.TEST_THEME_NAME
+import core.data.testing.createCustomIconPack
+import core.data.testing.createIconRepositoryMock
+import core.data.testing.createTestFontFile
+import core.data.testing.createTheme
+import core.data.testing.privateFontDirectory
+import core.data.widgets.IWidgetSettingsRepository
+import core.data.widgets.IWidgetSettingsRepositoryImpl
+import core.data.widgets.WidgetKind
+import core.data.widgets.WidgetPlaceRecord
+import core.data.widgets.WidgetRecord
+import io.mockk.coEvery
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runCurrent
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+private val INPUT_ALL_HIDDEN_HEADER: HeaderSettings = HeaderSettings(
+    clockVisible = false,
+    dateVisible = false,
+    clockStyle = ClockStyle.BOLD,
+    timeTapTarget = HeaderTapSetting.OpenAgenda,
+    dateTapTarget = HeaderTapSetting.Nothing,
+    batteryVisibility = BatteryVisibility.CHARGING_OR_LOW
+)
+private val INPUT_CUSTOM_ICON: CustomIcon = CustomIcon.PackDrawable(
+    packPackageName = TEST_ICON_PACK_PACKAGE,
+    drawableName = TEST_CUSTOM_ICON_DRAWABLE_NAME
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [TEST_SDK])
+class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
+    override val seedsReshapeOldIconsOff: Boolean = false
+
+    private val context: Context = RuntimeEnvironment.getApplication()
+    private val importedFontStore: IImportedFontStore = IImportedFontStoreImpl(
+        context = context,
+        dispatcher = databaseDispatcher
+    )
+
+    @Before
+    fun clearImportedFontsBeforeTest() {
+        privateFontDirectory(context = context).deleteRecursively()
+    }
+
+    @Test
+    fun `saves the current look and applying it restores every setting`() = databaseTest {
+        val inputAppearance: AppearanceSettings = AppearanceSettings(
+            themeMode = ThemeMode.LIGHT,
+            textColor = TextColor.WHITE,
+            textSize = TextSize(115),
+            iconSize = IconSize.LARGE,
+            hideStatusBar = true,
+            dimLevel = DimLevel(30),
+            fontId = FontId.FRAUNCES,
+            twoFontMode = true,
+            decorativeFontId = FontId.SPACE_GROTESK
+        ).withAccentColor(TEST_ACCENT_COLOR)
+        val inputSettings: Settings = Settings(
+            iconPack = TEST_ICON_PACK_PACKAGE,
+            iconShape = IconShape.SQUIRCLE,
+            reshapeOldIcons = false,
+            iconStyle = IconStyle.DOTS,
+            dotColor = DotColor.ACCENT,
+            autoFill = true,
+            showRail = false
+        )
+        val inputHeader: HeaderSettings = HeaderSettings(
+            clockVisible = false,
+            dateVisible = true,
+            clockStyle = ClockStyle.STACKED,
+            timeFormat = TimeFormat.H24,
+            showAmPm = true,
+            dateFormat = DateFormatPreset.DAY_AND_MONTH,
+            alignment = HeaderAlignment.CENTER,
+            size = HeaderSize.LARGE,
+            timeTapTarget = HeaderTapSetting.OpenAgenda,
+            dateTapTarget = HeaderTapSetting.Nothing,
+            batteryVisibility = BatteryVisibility.ALWAYS
+        )
+        seedLook(appearance = inputAppearance, settings = inputSettings, header = inputHeader)
+        val repository: IThemeRepository = createRepository(installedIconPacks = setOf(IconPack.SystemIconPack, createCustomIconPack()))
+        repository.saveTheme(name = TEST_THEME_NAME)
+        val inputLiveHeader: HeaderSettings = HeaderSettings(
+            clockVisible = true,
+            dateVisible = false,
+            clockStyle = ClockStyle.CLASSIC,
+            size = HeaderSize.SMALL,
+            timeTapTarget = HeaderTapSetting.Launchable(key = "com.example.other/.Main"),
+            dateTapTarget = HeaderTapSetting.OpenAgenda
+        )
+        seedLook(
+            appearance = AppearanceSettings(),
+            settings = Settings(showRail = true, appListOrder = AppListOrder.MOST_USED),
+            header = inputLiveHeader
+        )
+        val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
+
+        repository.applyTheme(theme = inputTheme)
+
+        assertEquals(inputAppearance, database.getAppearanceSettingsDao().getRow())
+        assertEquals(
+            Settings(
+                iconPack = TEST_ICON_PACK_PACKAGE,
+                iconShape = IconShape.SQUIRCLE,
+                reshapeOldIcons = false,
+                iconStyle = IconStyle.DOTS,
+                dotColor = DotColor.ACCENT,
+                autoFill = true,
+                showRail = true,
+                appListOrder = AppListOrder.MOST_USED
+            ),
+            database.getSettingsDao().getRow()
+        )
+        assertEquals(
+            inputLiveHeader.copy(
+                clockVisible = false,
+                dateVisible = true,
+                clockStyle = ClockStyle.STACKED,
+                timeFormat = TimeFormat.H24,
+                showAmPm = true,
+                dateFormat = DateFormatPreset.DAY_AND_MONTH,
+                alignment = HeaderAlignment.CENTER,
+                size = HeaderSize.LARGE,
+                batteryVisibility = BatteryVisibility.ALWAYS
+            ),
+            database.getHeaderSettingsDao().getRow()
+        )
+        assertTrue(repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }.isCurrent)
+    }
+
+    @Test
+    fun `apply leaves Tap actions, Favorites, Folders, widgets and Custom icons unchanged`() = databaseTest {
+        seedLook(appearance = AppearanceSettings(fontId = FontId.FRAUNCES), settings = Settings(iconShape = IconShape.CIRCLE))
+        val repository: IThemeRepository = createRepository()
+        repository.saveTheme(name = TEST_THEME_NAME)
+        val inputHeader: HeaderSettings = HeaderSettings(
+            timeTapTarget = HeaderTapSetting.Launchable(key = "com.example.live/.Main"),
+            dateTapTarget = HeaderTapSetting.OpenAgenda
+        )
+        seedLook(appearance = AppearanceSettings(), settings = Settings(), header = inputHeader)
+        seedFavorite(key = TEST_FAVORITE_KEY, position = 0)
+        val inputFolderId: Long = database.getFolderDao().insert(record = FolderRecord())
+        val inputPlaceId: Long = database.getWidgetAreaDao().insertPlace(place = WidgetPlaceRecord(position = 0))
+        val inputWidgetId: Long = database.getWidgetAreaDao().insertWidget(
+            widget = WidgetRecord(
+                placeId = inputPlaceId,
+                pagePosition = 0,
+                kind = WidgetKind.HEADER
+            )
+        )
+        database.getLaunchableCustomizationDao().setName(key = TEST_FAVORITE_KEY, name = TEST_CUSTOM_NAME)
+        seedPackCustomIcon(key = TEST_FAVORITE_KEY, iconPack = TEST_ICON_PACK_PACKAGE, icon = INPUT_CUSTOM_ICON)
+        val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
+
+        repository.applyTheme(theme = inputTheme)
+
+        assertEquals(inputHeader.timeTapTarget, database.getHeaderSettingsDao().getRow()?.timeTapTarget)
+        assertEquals(inputHeader.dateTapTarget, database.getHeaderSettingsDao().getRow()?.dateTapTarget)
+        assertEquals(
+            listOf(FavoriteRecord(key = TEST_FAVORITE_KEY, position = 0)),
+            database.getFavoriteDao().observeAll().first()
+        )
+        assertEquals(listOf(FolderRecord(id = inputFolderId)), database.getFolderDao().observeAll().first())
+        assertEquals(listOf(WidgetPlaceRecord(id = inputPlaceId, position = 0)), database.getWidgetAreaDao().observePlaces().first())
+        assertEquals(
+            listOf(WidgetRecord(id = inputWidgetId, placeId = inputPlaceId, pagePosition = 0, kind = WidgetKind.HEADER)),
+            database.getWidgetAreaDao().observeWidgets().first()
+        )
+        assertEquals(
+            listOf(LaunchableCustomization(key = TEST_FAVORITE_KEY, name = TEST_CUSTOM_NAME)),
+            database.getLaunchableCustomizationDao().getAll()
+        )
+        assertEquals(
+            listOf(
+                LaunchablePackCustomIconRecord(
+                    key = TEST_FAVORITE_KEY,
+                    iconPack = TEST_ICON_PACK_PACKAGE,
+                    icon = INPUT_CUSTOM_ICON
+                )
+            ),
+            database.getLaunchablePackCustomIconDao().getAll()
+        )
+    }
+
+    @Test
+    fun `a failing write leaves the Appearance, Settings and Header rows unchanged`() = databaseTest {
+        val inputAppearance: AppearanceSettings = AppearanceSettings(themeMode = ThemeMode.LIGHT, textSize = TextSize(115))
+        val inputSettings: Settings = Settings(iconShape = IconShape.CIRCLE)
+        val inputHeader: HeaderSettings = HeaderSettings(
+            clockStyle = ClockStyle.BOLD,
+            timeTapTarget = HeaderTapSetting.SystemDefault,
+            dateTapTarget = HeaderTapSetting.SystemDefault
+        )
+        seedLook(appearance = inputAppearance, settings = inputSettings, header = inputHeader)
+        val repository: IThemeRepository = createRepository()
+        repository.saveTheme(name = TEST_THEME_NAME)
+        val inputPreviousAppearance: AppearanceSettings = AppearanceSettings(themeMode = ThemeMode.DARK, fontId = FontId.FRAUNCES)
+        val inputPreviousSettings: Settings = Settings(iconShape = IconShape.SQUARE, iconStyle = IconStyle.DOTS)
+        val inputPreviousHeader: HeaderSettings = HeaderSettings(
+            clockStyle = ClockStyle.COMPACT,
+            alignment = HeaderAlignment.END,
+            timeTapTarget = HeaderTapSetting.SystemDefault,
+            dateTapTarget = HeaderTapSetting.SystemDefault
+        )
+        seedLook(appearance = inputPreviousAppearance, settings = inputPreviousSettings, header = inputPreviousHeader)
+        val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
+        database.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_header_write BEFORE INSERT ON ${HeaderSettings.TABLE_NAME} " +
+                "BEGIN SELECT RAISE(ABORT, 'header write failed'); END"
+        )
+
+        val actualFailure: Throwable? = runCatching { repository.applyTheme(theme = inputTheme) }.exceptionOrNull()
+
+        assertNotNull(actualFailure)
+        assertEquals(inputPreviousAppearance, database.getAppearanceSettingsDao().getRow())
+        assertEquals(inputPreviousSettings, database.getSettingsDao().getRow())
+        assertEquals(inputPreviousHeader, database.getHeaderSettingsDao().getRow())
+    }
+
+    @Test
+    fun `applying emits the applied look on the live settings flows`() = databaseTest {
+        val inputAppearance: AppearanceSettings = AppearanceSettings(themeMode = ThemeMode.LIGHT, textSize = TextSize(115))
+        val inputSettings: Settings = Settings(iconShape = IconShape.CIRCLE, iconStyle = IconStyle.DOTS)
+        val inputHeader: HeaderSettings = HeaderSettings(
+            clockStyle = ClockStyle.BOLD,
+            alignment = HeaderAlignment.CENTER,
+            timeTapTarget = HeaderTapSetting.SystemDefault,
+            dateTapTarget = HeaderTapSetting.SystemDefault
+        )
+        seedLook(appearance = inputAppearance, settings = inputSettings, header = inputHeader)
+        val repository: IThemeRepository = createRepository()
+        repository.saveTheme(name = TEST_THEME_NAME)
+        val inputLiveAppearance: AppearanceSettings = AppearanceSettings(themeMode = ThemeMode.DARK)
+        val inputLiveSettings: Settings = Settings(iconShape = IconShape.SQUARE, showRail = false)
+        val inputLiveHeader: HeaderSettings = HeaderSettings(
+            clockStyle = ClockStyle.COMPACT,
+            timeTapTarget = HeaderTapSetting.SystemDefault,
+            dateTapTarget = HeaderTapSetting.SystemDefault
+        )
+        seedLook(appearance = inputLiveAppearance, settings = inputLiveSettings, header = inputLiveHeader)
+        val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
+        val expectedAppearance: AppearanceSettings = inputAppearance
+        val expectedSettings: Settings = inputSettings.copy(showRail = inputLiveSettings.showRail)
+        val expectedHeader: HeaderSettings = inputHeader.copy(
+            timeTapTarget = inputLiveHeader.timeTapTarget,
+            dateTapTarget = inputLiveHeader.dateTapTarget
+        )
+        val appearanceRepository: IAppearanceSettingsRepository = createDatabaseAppearanceSettingsRepository()
+        val preferencesRepository: IPreferencesRepository = createPreferencesRepository()
+        val headerSettingsRepository: IWidgetSettingsRepository = IWidgetSettingsRepositoryImpl(
+            headerSettingsDao = database.getHeaderSettingsDao(),
+            eventSettingsDao = database.getEventSettingsDao(),
+            widgetAreaSettingsDao = database.getWidgetAreaSettingsDao(),
+            mediaPlayerSettingsDao = database.getMediaPlayerSettingsDao()
+        )
+        val actualLook: Deferred<Triple<AppearanceSettings, Settings, HeaderSettings>> = backgroundScope.async {
+            combine(
+                appearanceRepository.appearanceSettings,
+                preferencesRepository.settings,
+                headerSettingsRepository.headerSettings
+            ) { appearanceEvent: AppearanceSettings, settingsEvent: Settings, headerEvent: HeaderSettings ->
+                Triple(appearanceEvent, settingsEvent, headerEvent)
+            }.first { look: Triple<AppearanceSettings, Settings, HeaderSettings> ->
+                look.first == expectedAppearance && look.second == expectedSettings && look.third == expectedHeader
+            }
+        }
+        runCurrent()
+
+        repository.applyTheme(theme = inputTheme)
+
+        assertEquals(
+            Triple(expectedAppearance, expectedSettings, expectedHeader),
+            actualLook.await()
+        )
+    }
+
+    @Test
+    fun `apply then undo restores the look from before the theme was applied`() = databaseTest {
+        val inputSavedAppearance: AppearanceSettings = AppearanceSettings(
+            themeMode = ThemeMode.LIGHT,
+            textSize = TextSize(115)
+        ).withAccentColor(TEST_ACCENT_COLOR)
+        seedLook(appearance = inputSavedAppearance, settings = Settings(iconShape = IconShape.SQUIRCLE))
+        val repository: IThemeRepository = createRepository()
+        repository.saveTheme(name = TEST_THEME_NAME)
+        val inputPreviousAppearance: AppearanceSettings = AppearanceSettings(
+            themeMode = ThemeMode.SYSTEM,
+            textSize = TextSize(90),
+            fontId = FontId.FRAUNCES
+        )
+        val inputPreviousSettings: Settings = Settings(iconShape = IconShape.SQUARE, iconStyle = IconStyle.DOTS)
+        val inputPreviousHeader: HeaderSettings = HeaderSettings(
+            clockStyle = ClockStyle.COMPACT,
+            alignment = HeaderAlignment.END,
+            timeTapTarget = HeaderTapSetting.SystemDefault,
+            dateTapTarget = HeaderTapSetting.SystemDefault
+        )
+        seedLook(appearance = inputPreviousAppearance, settings = inputPreviousSettings, header = inputPreviousHeader)
+        val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
+
+        val actualPreviousLook: ThemeSnapshot = repository.applyTheme(theme = inputTheme)
+
+        assertEquals(inputSavedAppearance, database.getAppearanceSettingsDao().getRow())
+        assertEquals(Settings(iconShape = IconShape.SQUIRCLE), database.getSettingsDao().getRow())
+        assertEquals(
+            HeaderSettings(
+                timeTapTarget = HeaderTapSetting.SystemDefault,
+                dateTapTarget = HeaderTapSetting.SystemDefault
+            ),
+            database.getHeaderSettingsDao().getRow()
+        )
+        repository.undoApply(previousLook = actualPreviousLook)
+
+        assertEquals(inputPreviousAppearance, database.getAppearanceSettingsDao().getRow())
+        assertEquals(inputPreviousSettings, database.getSettingsDao().getRow())
+        assertEquals(inputPreviousHeader, database.getHeaderSettingsDao().getRow())
+    }
+
+    @Test
+    fun `applies the System pack when the theme names an Icon pack that is not installed`() = databaseTest {
+        seedLook(settings = Settings(iconPack = MISSING_ICON_PACK_PACKAGE))
+        val repository: IThemeRepository = createRepository(
+            installedIconPacks = setOf(IconPack.SystemIconPack, createCustomIconPack())
+        )
+        repository.saveTheme(name = TEST_THEME_NAME)
+        seedLook(settings = Settings(iconPack = TEST_ICON_PACK_PACKAGE))
+        val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
+
+        repository.applyTheme(theme = inputTheme)
+
+        assertNull(database.getSettingsDao().getRow()?.iconPack)
+        assertTrue(repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }.isCurrent)
+    }
+
+    @Test
+    fun `keeps an installed Icon pack when applying its theme`() = databaseTest {
+        seedLook(settings = Settings(iconPack = TEST_ICON_PACK_PACKAGE))
+        val repository: IThemeRepository = createRepository(
+            installedIconPacks = setOf(IconPack.SystemIconPack, createCustomIconPack())
+        )
+        repository.saveTheme(name = TEST_THEME_NAME)
+        seedLook(settings = Settings())
+        val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
+
+        repository.applyTheme(theme = inputTheme)
+
+        assertEquals(TEST_ICON_PACK_PACKAGE, database.getSettingsDao().getRow()?.iconPack)
+    }
+
+    @Test
+    fun `applies the system font when the theme names a font that is not stored`() = databaseTest {
+        seedLook(
+            appearance = AppearanceSettings(
+                fontId = TEST_IMPORTED_FONT_ID,
+                twoFontMode = true,
+                decorativeFontId = FontId.SPACE_GROTESK
+            )
+        )
+        val repository: IThemeRepository = createRepository()
+        repository.saveTheme(name = TEST_THEME_NAME)
+        seedLook(appearance = AppearanceSettings(fontId = FontId.FRAUNCES))
+        val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
+
+        repository.applyTheme(theme = inputTheme)
+
+        val actualAppearance: AppearanceSettings = requireNotNull(database.getAppearanceSettingsDao().getRow())
+        assertEquals(FontId.SYSTEM, actualAppearance.fontId)
+        assertEquals(FontId.SPACE_GROTESK, actualAppearance.decorativeFontId)
+        assertTrue(repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }.isCurrent)
+    }
+
+    @Test
+    fun `keeps a stored Imported font when applying its theme`() = databaseTest {
+        val actualWrite: FontWriteResult = importedFontStore.write(
+            fileName = TEST_IMPORTED_FONT_ID.value,
+            source = TEST_FONT_BYTES.inputStream(),
+            maxBytes = TEST_FONT_MAX_BYTES
+        )
+        assertTrue(actualWrite is FontWriteResult.Written)
+        seedLook(appearance = AppearanceSettings(fontId = TEST_IMPORTED_FONT_ID))
+        val repository: IThemeRepository = createRepository()
+        repository.saveTheme(name = TEST_THEME_NAME)
+        seedLook(appearance = AppearanceSettings(fontId = FontId.SYSTEM))
+        val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
+
+        repository.applyTheme(theme = inputTheme)
+
+        assertEquals(TEST_IMPORTED_FONT_ID, database.getAppearanceSettingsDao().getRow()?.fontId)
+    }
+
+    @Test
+    fun `applies the system font when the stored Imported font file is corrupt`() = databaseTest {
+        privateFontDirectory(context = context).mkdirs()
+        createTestFontFile(
+            directory = privateFontDirectory(context = context),
+            fileName = TEST_IMPORTED_FONT_ID.value,
+            bytes = TEST_CORRUPT_FONT_BYTES
+        )
+        seedLook(appearance = AppearanceSettings(fontId = TEST_IMPORTED_FONT_ID))
+        val repository: IThemeRepository = createRepository()
+        repository.saveTheme(name = TEST_THEME_NAME)
+        seedLook(appearance = AppearanceSettings(fontId = FontId.FRAUNCES))
+        val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
+
+        repository.applyTheme(theme = inputTheme)
+
+        assertEquals(FontId.SYSTEM, database.getAppearanceSettingsDao().getRow()?.fontId)
+    }
+
+    @Test
+    fun `keeps an installed Icon pack when applying before the Icon packs flow loads`() = databaseTest {
+        seedLook(settings = Settings(iconPack = TEST_ICON_PACK_PACKAGE))
+        val installedIconPacks: Set<IconPack> = setOf(IconPack.SystemIconPack, createCustomIconPack())
+        val repository: IThemeRepository = createRepository(
+            installedIconPacks = installedIconPacks,
+            iconPacks = MutableStateFlow(setOf(IconPack.SystemIconPack))
+        )
+        repository.saveTheme(name = TEST_THEME_NAME)
+        seedLook(settings = Settings())
+        val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
+
+        repository.applyTheme(theme = inputTheme)
+
+        assertEquals(TEST_ICON_PACK_PACKAGE, database.getSettingsDao().getRow()?.iconPack)
+        assertTrue(repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }.isCurrent)
+    }
+
+    @Test
+    fun `does not mark a Theme current from Icon packs before the packs flow loads`() = databaseTest {
+        seedLook(settings = Settings(iconPack = TEST_ICON_PACK_PACKAGE))
+        val installedIconPacks: Set<IconPack> = setOf(IconPack.SystemIconPack, createCustomIconPack())
+        val repository: IThemeRepository = createRepository(
+            installedIconPacks = installedIconPacks,
+            iconPacks = MutableStateFlow(setOf(IconPack.SystemIconPack))
+        )
+        repository.saveTheme(name = TEST_THEME_NAME)
+        database.getThemeDao().insert(
+            record = ThemeRecord(
+                name = TEST_OTHER_THEME_NAME,
+                snapshot = ThemeSnapshot(iconPack = MISSING_ICON_PACK_PACKAGE).toJson()
+            )
+        )
+
+        val actualThemes: List<Theme> = repository.themes.first()
+
+        assertEquals(
+            listOf(TEST_THEME_NAME to true, TEST_OTHER_THEME_NAME to false),
+            actualThemes.map { theme -> theme.name to theme.isCurrent }
+        )
+    }
+
+    @Test
+    fun `stores no fixed Accent colour for a Material You theme and applies Material You`() = databaseTest {
+        seedLook(appearance = AppearanceSettings().withAccentColor(AccentColor.MaterialYou))
+        val repository: IThemeRepository = createRepository()
+        repository.saveTheme(name = TEST_THEME_NAME)
+        val actualRecord: ThemeRecord = database.getThemeDao().getAll().single()
+        val actualSnapshot: JSONObject = JSONObject(actualRecord.snapshot)
+        assertEquals(1, actualSnapshot.getInt("version"))
+        assertFalse(actualSnapshot.has("accent_color"))
+        seedLook(appearance = AppearanceSettings().withAccentColor(TEST_ACCENT_COLOR))
+        val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
+
+        repository.applyTheme(theme = inputTheme)
+
+        val actualAppearance: AppearanceSettings = requireNotNull(database.getAppearanceSettingsDao().getRow())
+        assertEquals(AccentColor.MaterialYou, actualAppearance.accentColor)
+        assertNull(actualAppearance.storedAccentColor)
+    }
+
+    @Test
+    fun `reads a snapshot with a missing version, ignoring unknown fields and defaulting missing fields`() = databaseTest {
+        val inputThemeDao: ThemeDao = database.getThemeDao()
+        val inputSnapshot: String = """{"unknown_field":true,"theme_mode":"LIGHT","text_size":115}"""
+        val inputId: Long = inputThemeDao.insert(record = ThemeRecord(name = TEST_THEME_NAME, snapshot = inputSnapshot))
+        val repository: IThemeRepository = createRepository()
+
+        val actualThemes: List<Theme> = repository.themes.first()
+
+        assertEquals(
+            listOf(
+                Theme(
+                    id = inputId,
+                    name = TEST_THEME_NAME,
+                    snapshot = ThemeSnapshot(themeMode = ThemeMode.LIGHT, textSize = TextSize(115)),
+                    isCurrent = false
+                )
+            ),
+            actualThemes
+        )
+    }
+
+    @Test
+    fun `reads a newer snapshot leniently, ignoring unknown fields and defaulting missing fields`() = databaseTest {
+        val inputSnapshot: String =
+            """{"version":2,"unknown_field":{"nested":true},"theme_mode":"LIGHT","text_size":115}"""
+        val inputId: Long = database.getThemeDao().insert(
+            record = ThemeRecord(name = TEST_THEME_NAME, snapshot = inputSnapshot)
+        )
+        val repository: IThemeRepository = createRepository()
+
+        val actualTheme: Theme = repository.themes.first().single { theme -> theme.id == inputId }
+
+        assertEquals(
+            ThemeSnapshot(themeMode = ThemeMode.LIGHT, textSize = TextSize(115)),
+            actualTheme.snapshot
+        )
+    }
+
+    @Test
+    fun `marks the current theme first and marks none current when nothing matches`() = databaseTest {
+        val inputFirstAppearance: AppearanceSettings = AppearanceSettings(themeMode = ThemeMode.LIGHT)
+        val inputSecondAppearance: AppearanceSettings = AppearanceSettings(themeMode = ThemeMode.SYSTEM)
+        seedLook(appearance = inputFirstAppearance, settings = Settings(iconShape = IconShape.CIRCLE))
+        val repository: IThemeRepository = createRepository()
+        repository.saveTheme(name = TEST_THEME_NAME)
+        seedLook(appearance = inputSecondAppearance, settings = Settings(iconShape = IconShape.SQUARE))
+        repository.saveTheme(name = TEST_OTHER_THEME_NAME)
+        seedLook(appearance = inputSecondAppearance, settings = Settings(iconShape = IconShape.SQUARE))
+
+        val actualThemes: List<Theme> = repository.themes.first()
+
+        assertEquals(
+            listOf(TEST_OTHER_THEME_NAME to true, TEST_THEME_NAME to false),
+            actualThemes.map { theme -> theme.name to theme.isCurrent }
+        )
+        seedLook(appearance = AppearanceSettings(themeMode = ThemeMode.DARK), settings = Settings(iconShape = IconShape.SQUIRCLE))
+
+        val actualUnmatchedThemes: List<Theme> = repository.themes.first()
+
+        assertEquals(
+            listOf(TEST_THEME_NAME to false, TEST_OTHER_THEME_NAME to false),
+            actualUnmatchedThemes.map { theme -> theme.name to theme.isCurrent }
+        )
+    }
+
+    @Test
+    fun `keeps a Header part visible when a snapshot hides both Clock and Date without a Battery`() = databaseTest {
+        val inputSnapshot: String = """{"version":1,"clock_visible":false,"date_visible":false,"clock_style":"CLASSIC"}"""
+        val inputId: Long = database.getThemeDao().insert(
+            record = ThemeRecord(name = TEST_THEME_NAME, snapshot = inputSnapshot)
+        )
+        val repository: IThemeRepository = createRepository()
+
+        val actualSnapshot: ThemeSnapshot = repository.themes.first().single { theme -> theme.id == inputId }.snapshot
+
+        assertEquals(ThemeSnapshot(clockVisible = false, dateVisible = true), actualSnapshot)
+        val actualHeader: HeaderSettings = HeaderSettings(
+            clockVisible = actualSnapshot.clockVisible,
+            dateVisible = actualSnapshot.dateVisible,
+            clockStyle = actualSnapshot.clockStyle,
+            batteryVisibility = actualSnapshot.batteryVisibility
+        )
+        assertTrue(actualHeader.canSetBatteryVisibility(visibility = actualSnapshot.batteryVisibility))
+    }
+
+    @Test
+    fun `does not match a Theme naming an Imported font against a system-font look before or after reading fonts`() = databaseTest {
+        privateFontDirectory(context = context).mkdirs()
+        createTestFontFile(
+            directory = privateFontDirectory(context = context),
+            fileName = TEST_IMPORTED_FONT_ID.value,
+            bytes = TEST_FONT_BYTES
+        )
+        val inputId: Long = database.getThemeDao().insert(
+            record = ThemeRecord(
+                name = TEST_THEME_NAME,
+                snapshot = ThemeSnapshot(fontId = TEST_IMPORTED_FONT_ID).toJson()
+            )
+        )
+        seedLook(appearance = AppearanceSettings(fontId = FontId.SYSTEM))
+        val repository: IThemeRepository = createRepository(readImportedFonts = false)
+        val expectedTheme: Theme = Theme(
+            id = inputId,
+            name = TEST_THEME_NAME,
+            snapshot = ThemeSnapshot(fontId = TEST_IMPORTED_FONT_ID),
+            isCurrent = false
+        )
+
+        assertEquals(listOf(expectedTheme), repository.themes.first())
+        importedFontStore.refresh()
+        assertEquals(listOf(TEST_IMPORTED_FONT), importedFontStore.importedFonts.value)
+        assertEquals(listOf(expectedTheme), repository.themes.first())
+    }
+
+    @Test
+    fun `applying a snapshot that hides every Header part shows the date`() = databaseTest {
+        seedLook()
+        val repository: IThemeRepository = createRepository()
+
+        repository.applyTheme(theme = createTheme(snapshot = ThemeSnapshot(clockVisible = false, dateVisible = false)))
+
+        val actualHeader: HeaderSettings = requireNotNull(database.getHeaderSettingsDao().getRow())
+        assertFalse(actualHeader.clockVisible)
+        assertTrue(actualHeader.dateVisible)
+    }
+
+    @Test
+    fun `keeps the theme's Icon pack when the installed Icon packs cannot be read`() = databaseTest {
+        seedLook()
+        val mockIconRepository: IIconRepository = createIconRepositoryMock(
+            inputIcon = Icon.ApplicationIcon(packageName = TEST_ICON_PACK_PACKAGE)
+        )
+        coEvery { mockIconRepository.getInstalledIconPacks() } throws IllegalStateException("Cannot read packs")
+        val repository: IThemeRepository = createRepository(mockIconRepository = mockIconRepository)
+
+        repository.applyTheme(theme = createTheme(snapshot = ThemeSnapshot(iconPack = TEST_ICON_PACK_PACKAGE)))
+
+        assertEquals(TEST_ICON_PACK_PACKAGE, database.getSettingsDao().getRow()?.iconPack)
+    }
+
+    @Test
+    fun `marks a Theme saved from a Header that hid every part current`() = databaseTest {
+        seedLook(header = INPUT_ALL_HIDDEN_HEADER)
+        val repository: IThemeRepository = createRepository()
+
+        repository.saveTheme(name = TEST_THEME_NAME)
+
+        assertTrue(repository.themes.first().single().isCurrent)
+        assertEquals(INPUT_ALL_HIDDEN_HEADER, database.getHeaderSettingsDao().getRow())
+    }
+
+    @Test
+    fun `undo restores a Header that hid every part exactly`() = databaseTest {
+        seedLook(header = INPUT_ALL_HIDDEN_HEADER)
+        val repository: IThemeRepository = createRepository()
+        val inputTheme: Theme = createTheme(snapshot = ThemeSnapshot(clockStyle = ClockStyle.STACKED))
+        val inputPreviousLook: ThemeSnapshot = repository.applyTheme(theme = inputTheme)
+        assertEquals(ClockStyle.STACKED, database.getHeaderSettingsDao().getRow()?.clockStyle)
+
+        repository.undoApply(previousLook = inputPreviousLook)
+
+        assertEquals(INPUT_ALL_HIDDEN_HEADER, database.getHeaderSettingsDao().getRow())
+    }
+
+    private suspend fun seedLook(
+        appearance: AppearanceSettings = AppearanceSettings(),
+        settings: Settings = Settings(),
+        header: HeaderSettings = HeaderSettings()
+    ) {
+        database.getAppearanceSettingsDao().upsert(row = appearance)
+        database.getSettingsDao().upsert(row = settings)
+        database.getHeaderSettingsDao().upsert(row = header)
+    }
+
+    private suspend fun createRepository(
+        installedIconPacks: Set<IconPack> = setOf(IconPack.SystemIconPack),
+        iconPacks: Flow<Set<IconPack>> = MutableStateFlow(installedIconPacks),
+        readImportedFonts: Boolean = true,
+        mockIconRepository: IIconRepository = createIconRepositoryMock(
+            inputIcon = Icon.ApplicationIcon(packageName = TEST_ICON_PACK_PACKAGE),
+            iconPacks = iconPacks,
+            installedIconPacks = installedIconPacks
+        )
+    ): IThemeRepository {
+        if (readImportedFonts) {
+            importedFontStore.refresh()
+        }
+        return IThemeRepositoryImpl(
+            themeDao = database.getThemeDao(),
+            appearanceSettingsDao = database.getAppearanceSettingsDao(),
+            settingsDao = database.getSettingsDao(),
+            headerSettingsDao = database.getHeaderSettingsDao(),
+            iconRepository = mockIconRepository,
+            importedFontStore = importedFontStore
+        )
+    }
+}

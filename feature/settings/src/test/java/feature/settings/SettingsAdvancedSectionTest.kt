@@ -48,6 +48,14 @@ class SettingsAdvancedSectionTest {
     }
 
     @Test
+    fun `given main Settings, when Themes is tapped, then the Themes screen is requested`() {
+        var actualRequests: Int = 0
+        setMainContent(toThemes = { actualRequests++ })
+        composeRule.showSettingsLabel(getString(R.string.themes)).performClick()
+        composeRule.runOnIdle { assertEquals(1, actualRequests) }
+    }
+
+    @Test
     fun `given main Settings, when Advanced loads, then its labelled rows and version are shown`() {
         setMainContent()
         composeRule.showSettingsLabel(getString(R.string.advanced))
@@ -337,13 +345,15 @@ class SettingsAdvancedSectionTest {
         backupPreview: BackupPreviewResult? = null,
         isReadingBackupPreview: Boolean = false,
         advancedActions: SettingsAdvancedActions = createAdvancedActions(),
-        toLicences: () -> Unit = {}
+        toLicences: () -> Unit = {},
+        toThemes: () -> Unit = {}
     ) {
         composeRule.setContent {
             SettingsMainScreen(
                 hidePrivateSpaceWhenLocked = false,
                 isPrivateSpaceAvailable = false,
                 toAppearance = {},
+                toThemes = toThemes,
                 toWidgets = {},
                 toPopups = {},
                 toSearch = {},

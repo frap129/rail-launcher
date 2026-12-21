@@ -10,12 +10,12 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 abstract class HeaderSettingsDao : ISingleRowDao<HeaderSettings> {
-    @Query("SELECT * FROM header_settings WHERE id = 0")
+    @Query("SELECT * FROM ${HeaderSettings.TABLE_NAME} WHERE id = 0")
     abstract fun observeRow(): Flow<HeaderSettings?>
 
     open fun observe(): Flow<HeaderSettings> = observeRow().orDefault(defaultRow = HeaderSettings())
 
-    @Query("SELECT * FROM header_settings WHERE id = 0")
+    @Query("SELECT * FROM ${HeaderSettings.TABLE_NAME} WHERE id = 0")
     abstract override suspend fun getRow(): HeaderSettings?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

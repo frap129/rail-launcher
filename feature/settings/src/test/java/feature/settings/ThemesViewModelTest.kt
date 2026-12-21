@@ -1,0 +1,144 @@
+package feature.settings
+
+import app.cash.turbine.test
+import core.data.appearance.ThemeMode
+import core.data.fonts.IImportedFontStore
+import core.data.testing.MainDispatcherRule
+import core.data.testing.TEST_SDK
+import core.data.testing.TEST_THEME_NAME
+import core.data.testing.createImportedFontStoreMock
+import core.data.testing.createTheme
+import core.data.themes.IThemeRepository
+import core.data.themes.Theme
+import core.data.themes.ThemeSnapshot
+import io.mockk.Runs
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.just
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [TEST_SDK])
+class ThemesViewModelTest {
+    @get:Rule
+    val mainDispatcherRule: MainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun `loads the saved themes`() = runTest {
+        val inputTheme: Theme = createTheme()
+        val mockThemeRepository: IThemeRepository = createThemeRepositoryMock(MutableStateFlow(listOf(inputTheme)))
+        val viewModel: ThemesViewModel = createThemesViewModel(themeRepository = mockThemeRepository)
+
+        assertNull(viewModel.themes.value)
+        viewModel.themes.test {
+            advanceUntilIdle()
+            assertEquals(listOf(inputTheme), expectMostRecentItem())
+        }
+    }
+
+    @Test
+    fun `reads the stored Imported fonts when created`() = runTest {
+        val mockImportedFontStore: IImportedFontStore = createImportedFontStoreMock()
+        val mockThemeRepository: IThemeRepository = createThemeRepositoryMock()
+
+        createThemesViewModel(themeRepository = mockThemeRepository, importedFontStore = mockImportedFontStore)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { mockImportedFontStore.refresh() }
+    }
+
+    @Test
+    fun `saves the current look under the trimmed theme name`() = runTest {
+        val mockThemeRepository: IThemeRepository = createThemeRepositoryMock()
+        coEvery { mockThemeRepository.saveTheme(name = TEST_THEME_NAME) } just Runs
+        val viewModel: ThemesViewModel = createThemesViewModel(themeRepository = mockThemeRepository)
+
+        viewModel.saveTheme(name = "  $TEST_THEME_NAME  ")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { mockThemeRepository.saveTheme(name = TEST_THEME_NAME) }
+    }
+
+    @Test
+    fun `applies a theme and announces the look before it for Undo`() = runTest {
+        val inputTheme: Theme = createTheme(isCurrent = false)
+        val inputPreviousLook: ThemeSnapshot = ThemeSnapshot(themeMode = ThemeMode.LIGHT)
+        val mockThemeRepository: IThemeRepository = createThemeRepositoryMock()
+        coEvery { mockThemeRepository.applyTheme(theme = inputTheme) } returns inputPreviousLook
+        val viewModel: ThemesViewModel = createThemesViewModel(themeRepository = mockThemeRepository)
+
+        viewModel.themeAppliedEvents.test {
+            viewModel.applyTheme(theme = inputTheme)
+            assertEquals(
+                ThemeAppliedEvent(themeName = TEST_THEME_NAME, previousLook = inputPreviousLook),
+                awaitItem()
+            )
+        }
+        coVerify(exactly = 1) { mockThemeRepository.applyTheme(theme = inputTheme) }
+    }
+
+    @Test
+    fun `undoes applying a theme with the look before it`() = runTest {
+        val inputPreviousLook: ThemeSnapshot = ThemeSnapshot(themeMode = ThemeMode.LIGHT)
+        val mockThemeRepository: IThemeRepository = createThemeRepositoryMock()
+        coEvery { mockThemeRepository.undoApply(previousLook = inputPreviousLook) } just Runs
+        val viewModel: ThemesViewModel = createThemesViewModel(themeRepository = mockThemeRepository)
+
+        viewModel.undoApply(previousLook = inputPreviousLook)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { mockThemeRepository.undoApply(previousLook = inputPreviousLook) }
+    }
+
+    @Test
+    fun `reports each failed theme action until the next action starts`() = runTest {
+        val inputTheme: Theme = createTheme()
+        val inputFailure: IOException = IOException("No space")
+        val mockThemeRepository: IThemeRepository = createThemeRepositoryMock()
+        coEvery { mockThemeRepository.saveTheme(name = TEST_THEME_NAME) } throws inputFailure
+        coEvery { mockThemeRepository.saveTheme(name = TEST_NEW_THEME_NAME) } just Runs
+        coEvery { mockThemeRepository.applyTheme(any()) } throws inputFailure
+        coEvery { mockThemeRepository.undoApply(any()) } throws inputFailure
+        val viewModel: ThemesViewModel = createThemesViewModel(themeRepository = mockThemeRepository)
+        val inputActions: Map<String, () -> Unit> = mapOf(
+            "save" to { viewModel.saveTheme(name = TEST_THEME_NAME) },
+            "apply" to { viewModel.applyTheme(theme = inputTheme) },
+            "undo" to { viewModel.undoApply(previousLook = ThemeSnapshot()) }
+        )
+
+        inputActions.forEach { (name: String, action: () -> Unit) ->
+            action()
+            advanceUntilIdle()
+            assertTrue(name, viewModel.hasThemeActionFailed.value)
+            viewModel.saveTheme(name = TEST_NEW_THEME_NAME)
+            assertFalse(name, viewModel.hasThemeActionFailed.value)
+        }
+    }
+
+    @Test
+    fun `does not report a cancelled theme action as failed`() = runTest {
+        val mockThemeRepository: IThemeRepository = createThemeRepositoryMock()
+        coEvery { mockThemeRepository.saveTheme(any()) } throws CancellationException("Left Themes")
+        val viewModel: ThemesViewModel = createThemesViewModel(themeRepository = mockThemeRepository)
+
+        viewModel.saveTheme(name = TEST_THEME_NAME)
+        advanceUntilIdle()
+
+        assertFalse(viewModel.hasThemeActionFailed.value)
+    }
+}
