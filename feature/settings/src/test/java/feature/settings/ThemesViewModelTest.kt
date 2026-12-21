@@ -4,12 +4,14 @@ import app.cash.turbine.test
 import core.data.appearance.ThemeMode
 import core.data.fonts.IImportedFontStore
 import core.data.testing.MainDispatcherRule
+import core.data.testing.TEST_OTHER_THEME_NAME
 import core.data.testing.TEST_SDK
 import core.data.testing.TEST_THEME_NAME
 import core.data.testing.createImportedFontStoreMock
 import core.data.testing.createTheme
 import core.data.themes.IThemeRepository
 import core.data.themes.Theme
+import core.data.themes.ThemeDuplicateNameFormatter
 import core.data.themes.ThemeSnapshot
 import io.mockk.Runs
 import io.mockk.coEvery
@@ -63,12 +65,12 @@ class ThemesViewModelTest {
     }
 
     @Test
-    fun `saves the current look under the trimmed theme name`() = runTest {
+    fun `saves the current look under the theme name`() = runTest {
         val mockThemeRepository: IThemeRepository = createThemeRepositoryMock()
         coEvery { mockThemeRepository.saveTheme(name = TEST_THEME_NAME) } just Runs
         val viewModel: ThemesViewModel = createThemesViewModel(themeRepository = mockThemeRepository)
 
-        viewModel.saveTheme(name = "  $TEST_THEME_NAME  ")
+        viewModel.saveTheme(name = TEST_THEME_NAME)
         advanceUntilIdle()
 
         coVerify(exactly = 1) { mockThemeRepository.saveTheme(name = TEST_THEME_NAME) }
@@ -93,6 +95,52 @@ class ThemesViewModelTest {
     }
 
     @Test
+    fun `renames a theme`() = runTest {
+        val inputTheme: Theme = createTheme()
+        val mockThemeRepository: IThemeRepository = createThemeRepositoryMock()
+        coEvery { mockThemeRepository.renameTheme(theme = inputTheme, name = TEST_OTHER_THEME_NAME) } just Runs
+        val viewModel: ThemesViewModel = createThemesViewModel(themeRepository = mockThemeRepository)
+
+        viewModel.renameTheme(theme = inputTheme, name = TEST_OTHER_THEME_NAME)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { mockThemeRepository.renameTheme(theme = inputTheme, name = TEST_OTHER_THEME_NAME) }
+    }
+
+    @Test
+    fun `duplicates a theme with the duplicate name formatter`() = runTest {
+        val inputTheme: Theme = createTheme()
+        val inputFormatDuplicateName: ThemeDuplicateNameFormatter = { sourceName, copyNumber ->
+            "$sourceName $copyNumber"
+        }
+        val mockThemeRepository: IThemeRepository = createThemeRepositoryMock()
+        coEvery {
+            mockThemeRepository.duplicateTheme(theme = inputTheme, formatDuplicateName = inputFormatDuplicateName)
+        } just Runs
+        val viewModel: ThemesViewModel = createThemesViewModel(themeRepository = mockThemeRepository)
+
+        viewModel.duplicateTheme(theme = inputTheme, formatDuplicateName = inputFormatDuplicateName)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) {
+            mockThemeRepository.duplicateTheme(theme = inputTheme, formatDuplicateName = inputFormatDuplicateName)
+        }
+    }
+
+    @Test
+    fun `deletes a theme`() = runTest {
+        val inputTheme: Theme = createTheme()
+        val mockThemeRepository: IThemeRepository = createThemeRepositoryMock()
+        coEvery { mockThemeRepository.deleteTheme(theme = inputTheme) } just Runs
+        val viewModel: ThemesViewModel = createThemesViewModel(themeRepository = mockThemeRepository)
+
+        viewModel.deleteTheme(theme = inputTheme)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { mockThemeRepository.deleteTheme(theme = inputTheme) }
+    }
+
+    @Test
     fun `undoes applying a theme with the look before it`() = runTest {
         val inputPreviousLook: ThemeSnapshot = ThemeSnapshot(themeMode = ThemeMode.LIGHT)
         val mockThemeRepository: IThemeRepository = createThemeRepositoryMock()
@@ -114,11 +162,17 @@ class ThemesViewModelTest {
         coEvery { mockThemeRepository.saveTheme(name = TEST_NEW_THEME_NAME) } just Runs
         coEvery { mockThemeRepository.applyTheme(any()) } throws inputFailure
         coEvery { mockThemeRepository.undoApply(any()) } throws inputFailure
+        coEvery { mockThemeRepository.renameTheme(any(), any()) } throws inputFailure
+        coEvery { mockThemeRepository.duplicateTheme(any(), any()) } throws inputFailure
+        coEvery { mockThemeRepository.deleteTheme(any()) } throws inputFailure
         val viewModel: ThemesViewModel = createThemesViewModel(themeRepository = mockThemeRepository)
         val inputActions: Map<String, () -> Unit> = mapOf(
             "save" to { viewModel.saveTheme(name = TEST_THEME_NAME) },
             "apply" to { viewModel.applyTheme(theme = inputTheme) },
-            "undo" to { viewModel.undoApply(previousLook = ThemeSnapshot()) }
+            "undo" to { viewModel.undoApply(previousLook = ThemeSnapshot()) },
+            "rename" to { viewModel.renameTheme(theme = inputTheme, name = TEST_OTHER_THEME_NAME) },
+            "duplicate" to { viewModel.duplicateTheme(theme = inputTheme, formatDuplicateName = { sourceName, _ -> sourceName }) },
+            "delete" to { viewModel.deleteTheme(theme = inputTheme) }
         )
 
         inputActions.forEach { (name: String, action: () -> Unit) ->

@@ -10,7 +10,7 @@ import core.ui.composables.DestructiveConfirmationDialog
 @Composable
 fun FolderDeleteDialog(folder: Folder, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     DestructiveConfirmationDialog(
-        title = stringResource(R.string.delete_folder_title, folder.name),
+        title = stringResource(R.string.delete_title, folder.name),
         body = stringResource(R.string.delete_folder_body),
         confirmLabel = stringResource(R.string.delete_folder),
         onConfirm = onConfirm,

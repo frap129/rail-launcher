@@ -393,7 +393,7 @@ The Appearance settings action that restores the Theme mode, Accent colour, Text
 _Avoid_: Reset theme, restore look
 
 **Theme**:
-A named look the user saves on the Themes screen, stored in a Room table behind `IThemeRepository`. It owns the Appearance settings, the Icon pack by package name, Icon shape, Reshape old icons, Icon style, Dot colour, Auto-fill, the clock style and the Header layout options (Clock and Date visibility, time and date formats, Show AM/PM, Alignment, Size and Battery visibility), and never holds Tap actions, Favorites, Folders, widgets or Custom icons. Applying a Theme writes its snapshot in one transaction and can be undone from a Snackbar; an Icon pack that is not installed applies with the System pack, a Font that cannot be drawn applies with the system font, and a Material You Theme stores no fixed Accent colour, so it follows wallpaper changes.
+A named look the user saves on the Themes screen, stored in a Room table behind `IThemeRepository`. It owns the Appearance settings, the Icon pack by package name, Icon shape, Reshape old icons, Icon style, Dot colour, Auto-fill, the clock style and the Header layout options (Clock and Date visibility, time and date formats, Show AM/PM, Alignment, Size and Battery visibility), and never holds Tap actions, Favorites, Folders, widgets or Custom icons. Applying a Theme writes its snapshot in one transaction and can be undone from a Snackbar; an Icon pack that is not installed applies with the System pack, a Font that cannot be drawn applies with the system font, and a Material You Theme stores no fixed Accent colour, so it follows wallpaper changes. Renaming a Theme changes only its name and refuses a blank name; Duplicate saves an independent copy of its snapshot under a name different from every saved Theme; deleting a Theme removes only that saved Theme and never changes the live look, even for the Current theme.
 _Avoid_: Theme file, skin, preset
 
 **Theme snapshot**:
@@ -405,11 +405,11 @@ The saved Theme whose snapshot, after its Icon pack and Font fallbacks resolve, 
 _Avoid_: Active theme, applied theme
 
 **My themes**:
-The Themes screen's list of the user's saved Themes, with the Current theme pinned first.
+The Themes screen's list of the user's saved Themes, with the Current theme pinned first and Rename, Duplicate and Delete offered on each.
 _Avoid_: Saved themes list, theme library
 
 **Themes screen**:
-The Rail Settings screen holding Save current look, My themes, a message when a Theme action fails and the Undo Snackbar after applying a Theme.
+The Rail Settings screen holding Save current look, My themes with its theme actions sheet, rename dialog, delete confirmation and a message when a Theme action fails, and the Undo Snackbar after applying a Theme.
 _Avoid_: Theme settings, Theme Studio (when meaning the editor)
 
 **Rotate Home**:

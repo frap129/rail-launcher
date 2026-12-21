@@ -22,6 +22,12 @@ abstract class ThemeDao(private val database: AppDatabase) : TransactionalDao {
     @Insert
     abstract suspend fun insert(record: ThemeRecord): Long
 
+    @Query("UPDATE ${ThemeRecord.TABLE_NAME} SET name = :name WHERE id = :id")
+    abstract suspend fun rename(id: Long, name: String)
+
+    @Query("DELETE FROM ${ThemeRecord.TABLE_NAME} WHERE id = :id")
+    abstract suspend fun delete(id: Long)
+
     /** The snapshot of the live look, read in one transaction from every row a Theme owns. */
     @Transaction
     open suspend fun readLiveSnapshot(): ThemeSnapshot {

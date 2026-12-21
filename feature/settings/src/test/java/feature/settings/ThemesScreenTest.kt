@@ -1,26 +1,40 @@
 package feature.settings
 
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextReplacement
 import core.data.appearance.ThemeMode
 import core.data.testing.MainDispatcherRule
 import core.data.testing.TEST_OTHER_THEME_NAME
 import core.data.testing.TEST_SDK
 import core.data.testing.TEST_THEME_NAME
 import core.data.testing.createTheme
+import core.data.themes.FIRST_THEME_COPY_NUMBER
 import core.data.themes.IThemeRepository
 import core.data.themes.Theme
+import core.data.themes.ThemeDuplicateNameFormatter
 import core.data.themes.ThemeSnapshot
 import core.ui.R as CoreUiR
 import core.ui.composables.getString
@@ -32,6 +46,7 @@ import io.mockk.just
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,6 +63,8 @@ class ThemesScreenTest {
     @get:Rule
     val composeRule: ComposeContentTestRule = createComposeRule()
 
+    private val restorationTester: StateRestorationTester = StateRestorationTester(composeRule)
+
     private val inputTheme: Theme = createTheme()
     private val inputOtherTheme: Theme = createTheme(
         id = 2L,
@@ -55,6 +72,16 @@ class ThemesScreenTest {
         snapshot = ThemeSnapshot(themeMode = ThemeMode.LIGHT),
         isCurrent = false
     )
+
+    @Test
+    fun `applies a theme when its card is tapped`() {
+        var actualApplied: Theme? = null
+        setContent(themes = listOf(inputTheme), onApplyTheme = { theme -> actualApplied = theme })
+
+        composeRule.onNodeWithContentDescription(getString(R.string.theme_current_description, TEST_THEME_NAME)).performClick()
+
+        composeRule.runOnIdle { assertEquals(inputTheme, actualApplied) }
+    }
 
     @Test
     fun `announces each theme card with its name and whether it is current`() {
@@ -69,16 +96,6 @@ class ThemesScreenTest {
         )
         composeRule.onNodeWithContentDescription(getString(R.string.theme_not_current_description, TEST_OTHER_THEME_NAME))
             .assertIsDisplayed()
-    }
-
-    @Test
-    fun `applies a theme when its card is tapped`() {
-        var actualApplied: Theme? = null
-        setContent(themes = listOf(inputTheme), onApplyTheme = { theme -> actualApplied = theme })
-
-        composeRule.onNodeWithContentDescription(getString(R.string.theme_current_description, TEST_THEME_NAME)).performClick()
-
-        composeRule.runOnIdle { assertEquals(inputTheme, actualApplied) }
     }
 
     @Test
@@ -156,12 +173,130 @@ class ThemesScreenTest {
     }
 
     @Test
+    fun `duplicates a theme with the localized copy name formatter`() {
+        var actualDuplicated: Theme? = null
+        var actualFormatter: ThemeDuplicateNameFormatter? = null
+        setContent(
+            themes = listOf(inputTheme, inputOtherTheme),
+            onDuplicateTheme = { theme, formatter ->
+                actualDuplicated = theme
+                actualFormatter = formatter
+            }
+        )
+
+        clickThemeAction(themeName = TEST_OTHER_THEME_NAME, actionLabel = getString(R.string.duplicate_theme))
+
+        composeRule.runOnIdle {
+            assertEquals(inputOtherTheme, actualDuplicated)
+            assertEquals(
+                getString(R.string.theme_duplicate_name, TEST_OTHER_THEME_NAME),
+                actualFormatter?.invoke(TEST_OTHER_THEME_NAME, FIRST_THEME_COPY_NUMBER)
+            )
+            assertEquals(
+                getString(R.string.theme_duplicate_name_numbered, TEST_OTHER_THEME_NAME, FIRST_THEME_COPY_NUMBER + 1),
+                actualFormatter?.invoke(TEST_OTHER_THEME_NAME, FIRST_THEME_COPY_NUMBER + 1)
+            )
+        }
+    }
+
+    @Test
+    fun `renames a theme from its actions and does not accept a blank name`() {
+        var actualRenamedTheme: Theme? = null
+        var actualName: String? = null
+        setContent(
+            themes = listOf(inputTheme, inputOtherTheme),
+            onRenameTheme = { theme, name ->
+                actualRenamedTheme = theme
+                actualName = name
+            }
+        )
+        val renameTitle: String = getString(R.string.rename_theme)
+        val doneLabel: String = getString(CoreUiR.string.done)
+
+        clickThemeAction(themeName = TEST_OTHER_THEME_NAME, actionLabel = renameTitle)
+
+        composeRule.onNode(hasText(renameTitle) and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        composeRule.onNode(hasSetTextAction()).assertTextContains(TEST_OTHER_THEME_NAME)
+        composeRule.onNode(hasSetTextAction()).performTextReplacement("   ")
+        composeRule.onNodeWithText(doneLabel).assertIsNotEnabled()
+        composeRule.onNode(hasSetTextAction()).performTextReplacement(TEST_THEME_NAME)
+        composeRule.onNodeWithText(doneLabel).assertIsEnabled().performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(inputOtherTheme, actualRenamedTheme)
+            assertEquals(TEST_THEME_NAME, actualName)
+        }
+    }
+
+    @Test
+    fun `deletes a theme only after confirmation`() {
+        var actualDeleted: Theme? = null
+        setContent(themes = listOf(inputTheme, inputOtherTheme), onDeleteTheme = { theme -> actualDeleted = theme })
+        val deleteTitle: String = getString(CoreUiR.string.delete_title, TEST_OTHER_THEME_NAME)
+        val deleteLabel: String = getString(R.string.delete_theme)
+
+        clickThemeAction(themeName = TEST_OTHER_THEME_NAME, actionLabel = deleteLabel)
+        composeRule.onNode(hasText(deleteTitle) and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(CoreUiR.string.cancel)).performClick()
+        composeRule.runOnIdle { assertNull(actualDeleted) }
+        clickThemeAction(themeName = TEST_OTHER_THEME_NAME, actionLabel = deleteLabel)
+        composeRule.onNode(hasText(deleteLabel) and hasAnyAncestor(isDialog())).performClick()
+
+        composeRule.runOnIdle { assertEquals(inputOtherTheme, actualDeleted) }
+    }
+
+    @Test
     fun `shows and announces a failed theme action while scrolled to the last theme`() {
         setContent(themes = createThemesForScrolling(), hasThemeActionFailed = true)
 
         scrollToLastTheme()
 
         composeRule.onNodeWithText(getString(R.string.theme_action_failed)).assertIsDisplayed().assertPoliteLiveRegion()
+    }
+
+    @Test
+    fun `keeps a typed rename when the Activity is recreated and renames the same theme`() {
+        var actualRenamed: Pair<Theme, String>? = null
+        setContent(themes = listOf(inputTheme, inputOtherTheme), onRenameTheme = { theme, name -> actualRenamed = theme to name })
+        clickThemeAction(themeName = TEST_OTHER_THEME_NAME, actionLabel = getString(R.string.rename_theme))
+        composeRule.onNode(hasSetTextAction()).performTextReplacement(TEST_NEW_THEME_NAME)
+
+        restorationTester.emulateSavedInstanceStateRestore()
+
+        composeRule.onNode(hasSetTextAction()).assertTextContains(TEST_NEW_THEME_NAME)
+        composeRule.onNodeWithText(getString(CoreUiR.string.done)).performClick()
+        composeRule.runOnIdle { assertEquals(inputOtherTheme to TEST_NEW_THEME_NAME, actualRenamed) }
+    }
+
+    @Test
+    fun `offers Rename, Duplicate and Delete from each theme's actions button`() {
+        setContent(themes = listOf(inputTheme, inputOtherTheme))
+        val currentActionsDescription: String = getString(R.string.theme_actions, TEST_THEME_NAME)
+        val otherActionsDescription: String = getString(R.string.theme_actions, TEST_OTHER_THEME_NAME)
+
+        composeRule.onNodeWithContentDescription(currentActionsDescription).assertIsDisplayed().assertHasClickAction()
+        composeRule.onNodeWithContentDescription(otherActionsDescription).assertIsDisplayed().assertHasClickAction()
+        composeRule.onNodeWithContentDescription(otherActionsDescription).performClick()
+
+        composeRule.onNodeWithText(TEST_OTHER_THEME_NAME).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.rename_theme)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.duplicate_theme)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.delete_theme)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `closes a theme's dialog for good when the theme is gone`() {
+        val inputThemesState: MutableState<List<Theme>> = mutableStateOf(listOf(inputTheme, inputOtherTheme))
+        setContent(themes = emptyList(), inputThemesState = inputThemesState)
+        clickThemeAction(themeName = TEST_OTHER_THEME_NAME, actionLabel = getString(R.string.delete_theme))
+        val deleteTitle: String = getString(CoreUiR.string.delete_title, TEST_OTHER_THEME_NAME)
+        composeRule.onNodeWithText(deleteTitle).assertIsDisplayed()
+
+        composeRule.runOnIdle { inputThemesState.value = listOf(inputTheme) }
+        composeRule.onNodeWithText(deleteTitle).assertDoesNotExist()
+        composeRule.runOnIdle { inputThemesState.value = listOf(inputTheme, inputOtherTheme) }
+
+        composeRule.onNodeWithText(deleteTitle).assertDoesNotExist()
     }
 
     private fun createThemesForScrolling(): List<Theme> = (1..20).map { index ->
@@ -174,6 +309,11 @@ class ThemesScreenTest {
         composeRule.onNodeWithContentDescription(lastThemeDescription).assertIsDisplayed()
     }
 
+    private fun clickThemeAction(themeName: String, actionLabel: String) {
+        composeRule.onNodeWithContentDescription(getString(R.string.theme_actions, themeName)).performClick()
+        composeRule.onNodeWithText(actionLabel).performClick()
+    }
+
     private fun setThemesScreenContent(viewModel: ThemesViewModel) {
         composeRule.setContent { ThemesScreen(viewModel = viewModel) }
     }
@@ -182,13 +322,20 @@ class ThemesScreenTest {
         themes: List<Theme>,
         onSaveTheme: (String) -> Unit = {},
         onApplyTheme: (Theme) -> Unit = {},
-        hasThemeActionFailed: Boolean = false
+        onRenameTheme: (Theme, String) -> Unit = { _, _ -> },
+        onDuplicateTheme: (Theme, ThemeDuplicateNameFormatter) -> Unit = { _, _ -> },
+        onDeleteTheme: (Theme) -> Unit = {},
+        hasThemeActionFailed: Boolean = false,
+        inputThemesState: State<List<Theme>> = mutableStateOf(themes)
     ) {
-        composeRule.setContent {
+        restorationTester.setContent {
             ThemesContent(
-                themes = themes,
+                themes = inputThemesState.value,
                 onSaveTheme = onSaveTheme,
                 onApplyTheme = onApplyTheme,
+                onRenameTheme = onRenameTheme,
+                onDuplicateTheme = onDuplicateTheme,
+                onDeleteTheme = onDeleteTheme,
                 hasThemeActionFailed = hasThemeActionFailed
             )
         }
