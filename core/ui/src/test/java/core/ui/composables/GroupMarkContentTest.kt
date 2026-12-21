@@ -4,10 +4,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.AccessibilityAction
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsNode
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -17,7 +13,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -36,6 +31,7 @@ import core.ui.composables.scrollrail.ScrollRail
 import core.ui.composables.scrollrail.railScrubInput
 import core.ui.composables.scrollrail.rememberRailScrubState
 import core.ui.testing.createResolvedAppearance
+import core.ui.testing.textStyle
 import core.ui.theme.LocalResolvedAppearance
 import core.ui.theme.ResolvedAppearance
 import core.ui.theme.withTextSize
@@ -247,14 +243,6 @@ class GroupMarkContentTest {
         }
         composeRule.waitForIdle()
         return requireNotNull(actualMetrics)
-    }
-
-    private fun SemanticsNode.textStyle(): TextStyle? {
-        val actualTextLayoutResultAction: AccessibilityAction<(MutableList<TextLayoutResult>) -> Boolean> =
-            config.getOrNull(SemanticsActions.GetTextLayoutResult) ?: return null
-        val actualTextLayoutResults: MutableList<TextLayoutResult> = mutableListOf()
-        actualTextLayoutResultAction.action?.invoke(actualTextLayoutResults)
-        return actualTextLayoutResults.firstOrNull()?.layoutInput?.style
     }
 
     private fun assertPrivateSpaceShield() {

@@ -155,6 +155,8 @@ import core.data.shortcuts.IStandaloneShortcutRepository
 import core.data.shortcuts.IStandaloneShortcutRepositoryImpl
 import core.data.shortcuts.IStandaloneShortcutSource
 import core.data.shortcuts.IStandaloneShortcutSourceImpl
+import core.data.themes.IThemePreviewSource
+import core.data.themes.IThemePreviewSourceImpl
 import core.data.themes.IThemeRepository
 import core.data.themes.IThemeRepositoryImpl
 import core.data.time.IClockSource
@@ -487,6 +489,13 @@ class MainApplication :
                 appearanceSettingsDao = get(),
                 settingsDao = get(),
                 headerSettingsDao = get(),
+                iconRepository = get(),
+                importedFontStore = get()
+            )
+        }
+        single<IThemePreviewSource> {
+            IThemePreviewSourceImpl(
+                appRepository = get(),
                 iconRepository = get(),
                 importedFontStore = get()
             )

@@ -4,6 +4,10 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -14,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.Copy
@@ -24,16 +29,22 @@ import core.data.themes.Theme
 import core.data.themes.ThemeDuplicateNameFormatter
 import core.ui.R as CoreUiR
 import core.ui.composables.DestructiveConfirmationDialog
+import core.ui.composables.FullScreenDialog
 import core.ui.composables.NameDialog
 import core.ui.composables.RailBottomSheet
+import core.ui.composables.SettingsDialogHeader
 import core.ui.composables.SheetActionRow
 import core.ui.composables.SheetTextTitle
+import core.ui.composables.settingsContentPadding
+import core.ui.themes.ThemePreview
 import java.io.Serializable
 
 internal sealed interface ThemeDialogState {
     data object Closed : ThemeDialogState
 
     data object Saving : ThemeDialogState
+
+    data class Previewing(val theme: Theme) : ThemeDialogState
 
     data class Actions(val theme: Theme) : ThemeDialogState
 
@@ -43,7 +54,7 @@ internal sealed interface ThemeDialogState {
 }
 
 /** The dialogs Themes opens on itself or on one Theme. */
-internal enum class ThemeDialogKind { SAVING, ACTIONS, RENAMING, DELETING }
+internal enum class ThemeDialogKind { SAVING, PREVIEWING, ACTIONS, RENAMING, DELETING }
 
 /** The open dialog and the id of its Theme, small enough to survive Activity recreation. */
 internal data class ThemeDialogKey(val kind: ThemeDialogKind, val savedThemeId: Long? = null) : Serializable {
@@ -55,6 +66,7 @@ internal data class ThemeDialogKey(val kind: ThemeDialogKind, val savedThemeId: 
 
     private fun resolveSaved(theme: Theme): ThemeDialogState = when (kind) {
         ThemeDialogKind.SAVING -> ThemeDialogState.Saving
+        ThemeDialogKind.PREVIEWING -> ThemeDialogState.Previewing(theme = theme)
         ThemeDialogKind.ACTIONS -> ThemeDialogState.Actions(theme = theme)
         ThemeDialogKind.RENAMING -> ThemeDialogState.Renaming(theme = theme)
         ThemeDialogKind.DELETING -> ThemeDialogState.Deleting(theme = theme)
@@ -67,6 +79,7 @@ internal fun ThemeDialogs(
     dialogKeyState: MutableState<ThemeDialogKey?>,
     themes: List<Theme>?,
     onSaveTheme: (String) -> Unit,
+    onApplyTheme: (Theme) -> Unit,
     onRenameTheme: (Theme, String) -> Unit,
     onDuplicateTheme: (Theme, ThemeDuplicateNameFormatter) -> Unit,
     onDeleteTheme: (Theme) -> Unit
@@ -93,6 +106,15 @@ internal fun ThemeDialogs(
             onConfirm = { name ->
                 dialogKey = null
                 onSaveTheme(name)
+            },
+            onDismiss = { dialogKey = null }
+        )
+
+        is ThemeDialogState.Previewing -> ThemePreviewDialog(
+            theme = currentDialog.theme,
+            onApply = {
+                dialogKey = null
+                onApplyTheme(currentDialog.theme)
             },
             onDismiss = { dialogKey = null }
         )
@@ -144,6 +166,28 @@ internal fun ThemeDialogs(
             },
             onDismiss = { dialogKey = null }
         )
+    }
+}
+
+@Composable
+private fun ThemePreviewDialog(theme: Theme, onApply: () -> Unit, onDismiss: () -> Unit) {
+    FullScreenDialog(onDismissRequest = onDismiss, modifier = Modifier.safeDrawingPadding()) {
+        SettingsDialogHeader(
+            title = theme.name,
+            onDismiss = onDismiss,
+            modifier = Modifier.fillMaxWidth().padding(end = settingsContentPadding)
+        )
+        ThemePreview(
+            snapshot = theme.snapshot,
+            contentDescription = stringResource(CoreUiR.string.preview_of, theme.name),
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        )
+        Button(
+            onClick = onApply,
+            modifier = Modifier.fillMaxWidth().padding(settingsContentPadding)
+        ) {
+            Text(text = stringResource(R.string.apply))
+        }
     }
 }
 

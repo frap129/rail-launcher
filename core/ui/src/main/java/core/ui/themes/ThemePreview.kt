@@ -1,0 +1,174 @@
+package core.ui.themes
+
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import core.data.appearance.resolveAccentColorArgb
+import core.data.battery.BatteryStatus
+import core.data.fonts.IImportedFontStore
+import core.data.launchables.model.Launchable
+import core.data.prefs.EventSettings
+import core.data.prefs.HeaderSettings
+import core.data.prefs.RailSide
+import core.data.themes.IThemePreviewSource
+import core.data.themes.ThemePreviewContent
+import core.data.themes.ThemeSnapshot
+import core.data.themes.toAppearanceSettings
+import core.data.themes.toHeaderSettings
+import core.data.time.ClockReading
+import core.data.time.isSystem24Hour
+import core.ui.composables.HomeItem
+import core.ui.composables.LauncherItemActions
+import core.ui.composables.MenuSuggestion
+import core.ui.composables.PrivateSpaceActions
+import core.ui.layout.favoritesContentPadding
+import core.ui.layout.homeContentPaddingValues
+import core.ui.layout.homeEdgePadding
+import core.ui.theme.AppTheme
+import core.ui.theme.ProvideLauncherTextColor
+import core.ui.theme.launcherTextColor
+import core.ui.widgets.HeaderContent
+import core.ui.widgets.HeaderFormatter
+import core.ui.widgets.HeaderModel
+import java.time.Instant
+import java.time.ZoneId
+import java.util.Locale
+import org.koin.compose.koinInject
+
+private const val THEME_PREVIEW_HEADER_ID: Long = 0L
+private val themePreviewHeaderInstant: Instant = Instant.parse("2026-10-20T14:05:00Z")
+private val themePreviewHeaderZone: ZoneId = ZoneId.of("UTC")
+private val themePreviewRailSide: RailSide = RailSide.DEFAULT
+private val themePreviewBattery: BatteryStatus = BatteryStatus(percent = 80, isCharging = true)
+private val themePreviewItemActions: LauncherItemActions = LauncherItemActions(
+    onItemTap = { _, _ -> },
+    onItemLongPress = { _, _ -> },
+    onToggleFavorite = {},
+    onItemOpenPopup = { _, _ -> },
+    onItemAnchorChanged = { _, _ -> },
+    onOpenNotification = {},
+    onDismissNotification = {},
+    onReplyNotification = {},
+    privateSpaceActions = PrivateSpaceActions(onUnlock = {}, onLock = {}, onSettings = null),
+    railBounds = { null },
+    railSide = RailSide.DEFAULT
+)
+
+/**
+ * A Theme preview on a mock Home: the theme's colours, fonts, Text size and Icon size, Header
+ * layout and sample Launchables drawn with Home's own composables under an [AppTheme] scoped to
+ * [snapshot], never from the live settings, below a mock status bar unless [snapshot] hides it.
+ * It is not interactive and TalkBack hears one described element.
+ */
+@Composable
+fun ThemePreview(
+    snapshot: ThemeSnapshot,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    previewSource: IThemePreviewSource = koinInject(),
+    headerFormatter: HeaderFormatter = koinInject(),
+    importedFontStore: IImportedFontStore = koinInject()
+) {
+    val context: Context = LocalContext.current
+    val isSystemDark: Boolean = isSystemInDarkTheme()
+    val isSystem24HourFormat: Boolean = isSystem24Hour(context = context)
+    val accentColorArgb: Int = remember(snapshot.themeMode, snapshot.accentColor, isSystemDark, context) {
+        snapshot.toAppearanceSettings().resolveAccentColorArgb(context = context, isSystemDark = isSystemDark)
+    }
+    val preview: ThemePreviewContent? by remember(previewSource, snapshot, accentColorArgb) {
+        previewSource.preview(snapshot = snapshot, accentColorArgb = accentColorArgb)
+    }.collectAsState(initial = null)
+    Box(modifier = modifier.clipToBounds().clearAndSetSemantics { this.contentDescription = contentDescription }) {
+        val currentPreview: ThemePreviewContent? = preview
+        if (currentPreview != null) {
+            val resolvedSnapshot: ThemeSnapshot = currentPreview.snapshot
+            val locale: Locale = LocalConfiguration.current.locales[0]
+            val reading: ClockReading = remember(locale, isSystem24HourFormat) {
+                ClockReading(
+                    instant = themePreviewHeaderInstant,
+                    zoneId = themePreviewHeaderZone,
+                    locale = locale,
+                    isSystem24Hour = isSystem24HourFormat
+                )
+            }
+            val headerModel: HeaderModel = remember(headerFormatter, resolvedSnapshot, reading) {
+                headerFormatter.format(
+                    id = THEME_PREVIEW_HEADER_ID,
+                    reading = reading,
+                    settings = resolvedSnapshot.toHeaderSettings(),
+                    battery = themePreviewBattery,
+                    events = emptyList(),
+                    eventSettings = EventSettings(enabled = false)
+                )
+            }
+            AppTheme(
+                appearanceSettings = resolvedSnapshot.toAppearanceSettings(),
+                importedFontStore = importedFontStore
+            ) {
+                ProvideLauncherTextColor {
+                    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .wrapContentHeight(align = Alignment.Top, unbounded = true)
+                                .padding(homeEdgePadding)
+                        ) {
+                            if (!resolvedSnapshot.hideStatusBar) {
+                                ThemePreviewStatusBar(headerFormatter = headerFormatter, reading = reading)
+                            }
+                            HeaderContent(
+                                model = headerModel,
+                                menuEnabled = false,
+                                onTapTarget = {},
+                                onLongPress = {},
+                                modifier = Modifier.padding(homeContentPaddingValues(railSide = themePreviewRailSide)),
+                                interactive = false
+                            )
+                            currentPreview.launchables.forEach { launchable: Launchable ->
+                                HomeItem(
+                                    item = launchable,
+                                    isFavorite = true,
+                                    isEditingFavorites = false,
+                                    isRowFocusEnabled = false,
+                                    isPopupSwipeEnabled = false,
+                                    itemActions = themePreviewItemActions,
+                                    menuSuggestion = MenuSuggestion.None,
+                                    modifier = Modifier.favoritesContentPadding(railSide = themePreviewRailSide),
+                                    isInteractive = false
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A mock status bar showing [reading]'s time as the system formats it, whatever the Theme's Header settings. */
+@Composable
+private fun ThemePreviewStatusBar(headerFormatter: HeaderFormatter, reading: ClockReading) {
+    val time: String = remember(headerFormatter, reading) {
+        headerFormatter.format(id = THEME_PREVIEW_HEADER_ID, reading = reading, settings = HeaderSettings()).time?.text.orEmpty()
+    }
+    Text(text = time, color = launcherTextColor(), style = MaterialTheme.typography.labelMedium)
+}

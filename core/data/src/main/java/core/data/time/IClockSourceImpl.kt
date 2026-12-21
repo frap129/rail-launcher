@@ -9,7 +9,6 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.text.format.DateFormat
 import androidx.core.content.ContextCompat
 import core.util.MILLIS_PER_MINUTE
 import core.util.WHILE_SUBSCRIBED_TIMEOUT_MS
@@ -91,7 +90,7 @@ class IClockSourceImpl(
         instant = now(),
         zoneId = currentZone(),
         locale = currentLocale(),
-        isSystem24Hour = DateFormat.is24HourFormat(appContext)
+        isSystem24Hour = isSystem24Hour(context = appContext)
     )
 
     private fun millisUntilNextMinute(): Long {

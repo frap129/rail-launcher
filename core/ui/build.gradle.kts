@@ -20,6 +20,8 @@ dependencies {
     testImplementation(testFixtures(project(":core:data")))
     testImplementation(testFixtures(project(":core:ui")))
     testImplementation(libs.compose.ui.test.junit4)
+    testFixturesImplementation(platform(libs.koin.bom))
+    testFixturesImplementation(libs.koin.android)
     testFixturesImplementation(libs.test.robolectric)
     debugImplementation(libs.test.compose.ui.testManifest)
     // The compose compiler plugin also runs on testFixtures and needs the runtime.

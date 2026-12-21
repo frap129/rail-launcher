@@ -404,12 +404,16 @@ _Avoid_: Theme data, theme payload
 The saved Theme whose snapshot, after its Icon pack and Font fallbacks resolve, matches the live look. My themes marks it Current and pins it first; no Theme is current when none matches.
 _Avoid_: Active theme, applied theme
 
+**Theme preview**:
+A Theme shown on a mock Home before applying it: a mock status bar unless the Theme hides it, Home's Header and a few sample Launchables drawn with Home's own composables under an `AppTheme` scoped to the Theme's snapshot, with its Icon pack and Font fallbacks resolved as applying resolves them. Its sample Launchables are installed personal Apps when any are eligible, or built-in sample Launchables otherwise, resolved through the same icon settings. It shows sample Launchables instead of live Favorites, notifications, calendar, media or battery data; it waits for the Apps to load while keeping the same blank, theme-independent surface and described semantics node, is never interactive, TalkBack hears it as one described element, and an Apply action stays separately reachable. Opening a Theme from My themes shows its Theme preview; leaving without applying changes nothing.
+_Avoid_: Theme thumbnail, mockup, theme card preview
+
 **My themes**:
-The Themes screen's list of the user's saved Themes, with the Current theme pinned first and Rename, Duplicate and Delete offered on each.
+The Themes screen's list of the user's saved Themes, with the Current theme pinned first; opening one shows its Theme preview, and Rename, Duplicate and Delete are offered on each.
 _Avoid_: Saved themes list, theme library
 
 **Themes screen**:
-The Rail Settings screen holding Save current look, My themes with its theme actions sheet, rename dialog, delete confirmation and a message when a Theme action fails, and the Undo Snackbar after applying a Theme.
+The Rail Settings screen holding Save current look, My themes with its Theme preview, theme actions sheet, rename dialog, delete confirmation and a message when a Theme action fails, and the Undo Snackbar after applying a Theme.
 _Avoid_: Theme settings, Theme Studio (when meaning the editor)
 
 **Rotate Home**:

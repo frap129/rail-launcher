@@ -1,8 +1,10 @@
 package core.data.themes
 
 import core.data.appearance.AppearanceSettings
+import core.data.icons.model.IconAppearance
 import core.data.prefs.HeaderSettings
 import core.data.prefs.Settings
+import core.data.prefs.iconAppearance
 import core.data.prefs.withVisiblePart
 
 /** The snapshot of the current stored look in [appearanceSettings], [settings] and [headerSettings]. */
@@ -35,8 +37,8 @@ internal fun themeSnapshotFrom(appearanceSettings: AppearanceSettings, settings:
         batteryVisibility = headerSettings.batteryVisibility
     )
 
-/** This snapshot as the live Appearance settings row. */
-internal fun ThemeSnapshot.toAppearanceSettings(): AppearanceSettings = AppearanceSettings(
+/** This snapshot as the Appearance settings row AppTheme resolves. */
+fun ThemeSnapshot.toAppearanceSettings(): AppearanceSettings = AppearanceSettings(
     themeMode = themeMode,
     textColor = textColor,
     textSize = textSize,
@@ -47,6 +49,10 @@ internal fun ThemeSnapshot.toAppearanceSettings(): AppearanceSettings = Appearan
     twoFontMode = twoFontMode,
     decorativeFontId = decorativeFontId
 ).withAccentColor(accentColor = accentColor)
+
+/** How every icon draws in this snapshot, with [accentColorArgb] the resolved Accent colour. */
+fun ThemeSnapshot.iconAppearance(accentColorArgb: Int): IconAppearance =
+    Settings().withThemeSnapshot(snapshot = this).iconAppearance(accentColorArgb = accentColorArgb)
 
 /** These settings with the settings a Theme owns replaced from [snapshot], keeping every other setting. */
 internal fun Settings.withThemeSnapshot(snapshot: ThemeSnapshot): Settings = copy(
@@ -75,4 +81,4 @@ internal fun HeaderSettings.withThemeSnapshot(snapshot: ThemeSnapshot): HeaderSe
 internal fun ThemeSnapshot.withValidHeaderLayout(): ThemeSnapshot = copy(dateVisible = toHeaderSettings().dateVisible)
 
 /** This snapshot's Header layout, showing the Date when the layout hides every Header part. */
-private fun ThemeSnapshot.toHeaderSettings(): HeaderSettings = HeaderSettings().withThemeSnapshot(snapshot = this).withVisiblePart()
+fun ThemeSnapshot.toHeaderSettings(): HeaderSettings = HeaderSettings().withThemeSnapshot(snapshot = this).withVisiblePart()

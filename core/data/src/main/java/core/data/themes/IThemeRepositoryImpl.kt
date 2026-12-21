@@ -1,20 +1,16 @@
 package core.data.themes
 
 import core.data.appearance.FontId
-import core.data.appearance.isImportedFont
 import core.data.fonts.IImportedFontStore
 import core.data.fonts.ImportedFont
 import core.data.fonts.importedFontIds
-import core.data.fonts.isFontFile
 import core.data.icons.IIconRepository
-import core.data.icons.model.IconPack
+import core.data.icons.readInstalledIconPackPackages
 import core.data.room.dao.AppearanceSettingsDao
 import core.data.room.dao.HeaderSettingsDao
 import core.data.room.dao.SettingsDao
 import core.data.room.dao.ThemeDao
 import core.util.MAX_LAUNCHABLE_NAME_LENGTH
-import java.io.File
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -36,8 +32,8 @@ class IThemeRepositoryImpl(
         themeDao.observeThemeAndLookChanges().map { themeDao.inTransaction { readStoredThemes() } },
         iconRepository.iconPacks,
         importedFontStore.importedFonts
-    ) { stored: StoredThemes, _: Set<IconPack>, importedFonts: List<ImportedFont>? ->
-        val installedIconPackPackages: Set<String>? = readInstalledIconPackPackages()
+    ) { stored: StoredThemes, _, importedFonts: List<ImportedFont>? ->
+        val installedIconPackPackages: Set<String>? = iconRepository.readInstalledIconPackPackages()
         val availableLook: AvailableLook? = if (installedIconPackPackages == null || importedFonts == null) {
             null
         } else {
@@ -113,17 +109,10 @@ class IThemeRepositoryImpl(
     }
 
     override suspend fun applyTheme(theme: Theme): ThemeSnapshot {
-        val installedIconPackPackages: Set<String>? = readInstalledIconPackPackages()
-        val importedFontIds: Set<FontId> = listOfNotNull(theme.snapshot.fontId, theme.snapshot.decorativeFontId)
-            .filter(::isImportedFont)
-            .distinct()
-            .filterTo(mutableSetOf()) { fontId ->
-                val file: File? = importedFontStore.fontFile(fontId = fontId)
-                file != null && isFontFile(file = file)
-            }
-        val resolvedSnapshot: ThemeSnapshot = theme.snapshot.withValidHeaderLayout().resolved(
-            installedIconPackPackages = installedIconPackPackages,
-            availableImportedFontIds = importedFontIds
+        val resolvedSnapshot: ThemeSnapshot = resolveThemeSnapshot(
+            snapshot = theme.snapshot.withValidHeaderLayout(),
+            iconRepository = iconRepository,
+            importedFontStore = importedFontStore
         )
         return themeDao.inTransaction {
             val previousLook: ThemeSnapshot = themeDao.readLiveSnapshot()
@@ -147,18 +136,6 @@ class IThemeRepositoryImpl(
         appearanceSettingsDao.upsert(row = snapshot.toAppearanceSettings())
         settingsDao.update { settings -> settings.withThemeSnapshot(snapshot = snapshot) }
         headerSettingsDao.update { header -> header.withThemeSnapshot(snapshot = snapshot) }
-    }
-
-    private fun Set<IconPack>.installedIconPackPackages(): Set<String> =
-        filterIsInstance<IconPack.CustomIconPack>().mapTo(mutableSetOf()) { pack -> pack.packageName }
-
-    private suspend fun readInstalledIconPackPackages(): Set<String>? = try {
-        iconRepository.getInstalledIconPacks().installedIconPackPackages()
-    } catch (exception: CancellationException) {
-        throw exception
-    } catch (exception: Exception) {
-        Timber.w(exception, "Could not read the installed Icon packs")
-        null
     }
 }
 

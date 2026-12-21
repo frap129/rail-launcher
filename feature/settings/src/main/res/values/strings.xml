@@ -14,6 +14,8 @@
     <string name="theme_not_current_description">%1$s, not current</string>
     <string name="theme_applied">%1$s applied</string>
     <string name="theme_actions">Actions for %1$s</string>
+    <string name="preview_theme">Preview</string>
+    <string name="apply">Apply</string>
     <string name="rename_theme">Rename theme</string>
     <string name="duplicate_theme">Duplicate theme</string>
     <string name="theme_duplicate_name">%1$s copy</string>

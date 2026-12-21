@@ -234,17 +234,38 @@ fun AppTheme(wallpaperColorHints: Int? = null, content: @Composable () -> Unit) 
     val appearanceSettings: AppearanceSettings? by appearanceSettingsRepository.appearanceSettings
         .collectAsState(initial = appearanceSettingsRepository.latestAppearanceSettings)
     val storedSettings: AppearanceSettings = appearanceSettings ?: return
+    AppTheme(
+        appearanceSettings = storedSettings,
+        wallpaperColorHints = wallpaperColorHints,
+        importedFontStore = importedFontStore,
+        content = content
+    )
+}
+
+/**
+ * Draws [content] with [appearanceSettings]'s colour scheme, fonts, Text colour, Text size, Icon
+ * size, Dim level and Hide status bar, loading Imported font files from [importedFontStore]. It
+ * reads no live Appearance settings, so a Theme preview can draw its snapshot through it.
+ */
+@Composable
+fun AppTheme(
+    appearanceSettings: AppearanceSettings,
+    wallpaperColorHints: Int? = null,
+    importedFontStore: IImportedFontStore = koinInject(),
+    content: @Composable () -> Unit
+) {
     val appearanceFontIds: AppearanceFontIds = resolveAppearanceFontIds(
-        fontId = storedSettings.fontId,
-        decorativeFontId = storedSettings.decorativeFontId,
-        twoFontMode = storedSettings.twoFontMode
+        fontId = appearanceSettings.fontId,
+        decorativeFontId = appearanceSettings.decorativeFontId,
+        twoFontMode = appearanceSettings.twoFontMode
     )
     val fontFamilyResolver: FontFamily.Resolver = LocalFontFamilyResolver.current
     val initialTypography: ResolvedTypography? = remember { resolveTypographyWithoutFiles(fontIds = appearanceFontIds) }
     val resolvedTypography: ResolvedTypography? by produceState(
         initialValue = initialTypography,
         appearanceFontIds,
-        fontFamilyResolver
+        fontFamilyResolver,
+        importedFontStore
     ) {
         value = withContext(Dispatchers.IO) {
             resolveTypography(fontIds = appearanceFontIds) { fontId: FontId ->
@@ -262,7 +283,7 @@ fun AppTheme(wallpaperColorHints: Int? = null, content: @Composable () -> Unit) 
     }
     val isSystemDark: Boolean = isSystemInDarkTheme()
     val resolvedAppearance: ResolvedAppearance = remember(
-        storedSettings,
+        appearanceSettings,
         isSystemDark,
         wallpaperColorHints,
         wallpaperLightColorScheme,
@@ -270,7 +291,7 @@ fun AppTheme(wallpaperColorHints: Int? = null, content: @Composable () -> Unit) 
         fonts
     ) {
         resolveAppearance(
-            appearanceSettings = storedSettings,
+            appearanceSettings = appearanceSettings,
             isSystemDark = isSystemDark,
             wallpaperColorHints = wallpaperColorHints,
             wallpaperLightColorScheme = wallpaperLightColorScheme,

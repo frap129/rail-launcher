@@ -1,7 +1,6 @@
 package core.data.launchables
 
 import android.os.UserHandle
-import core.data.R
 import core.data.apps.HomeApps
 import core.data.apps.IAppRepository
 import core.data.apps.model.App
@@ -14,14 +13,11 @@ import core.data.folders.resolveFolders
 import core.data.icons.IIconRepository
 import core.data.icons.model.Icon
 import core.data.icons.model.IconAppearance
-import core.data.icons.model.IconStyle
-import core.data.icons.model.shapedFor
 import core.data.launchables.model.Launchable
 import core.data.launchables.model.LaunchableAppearance
 import core.data.launchables.model.LaunchableGroup
 import core.data.launchables.model.LaunchableIcons
 import core.data.launchables.model.LaunchableNames
-import core.data.launchables.model.RailLaunchable
 import core.data.launchables.model.resolveCustomIcon
 import core.data.launchables.model.resolveLaunchableIcons
 import core.data.launchables.model.toPickerGroups
@@ -102,13 +98,7 @@ class ILaunchableRepositoryImpl(
     private val scope: CoroutineScope
 ) : ILaunchableRepository {
     private val builtinGroup: LaunchableGroup.Builtin = LaunchableGroup.Builtin(
-        items = listOf(
-            RailLaunchable(
-                defaultName = "Rail Settings",
-                defaultIcon = Icon.RailIcon(R.drawable.settings_icon),
-                deeplink = "rail-launcher://settings/main"
-            )
-        )
+        items = listOf(railSettingsLaunchable())
     )
 
     private val folderAppList: Flow<FolderAppList> = combine(
@@ -256,30 +246,19 @@ class ILaunchableRepositoryImpl(
         val names: LaunchableNames = resolvedCustomizations.toLaunchableNames()
         val hiddenKeys: Set<String> = resolvedCustomizations.toHiddenKeys()
         val packageRepresentativeNames: Map<AppProfile, String> = apps.packageRepresentativeNames()
-        // One read of the selected pack's icons, instead of one per App.
-        val packIcons: Map<String, Icon> = settings.iconPack
-            ?.let { packPackageName -> iconRepository.getAppIcons(packPackageName = packPackageName, apps = apps) }
-            .orEmpty()
-        // Auto-fill reads the packs' icons in one pass for the Apps the selected pack leaves out, under Icons only,
-        // so it never colours a dot while Dots hides its switch.
-        val autoFilledIcons: Map<String, Icon> = settings.iconPack
-            ?.takeIf { settings.autoFill && settings.iconStyle == IconStyle.ICONS }
-            ?.let { packPackageName ->
-                val uncoveredApps: List<App> = apps.filter { app -> app.key !in packIcons }
-                if (uncoveredApps.isEmpty()) {
-                    emptyMap()
-                } else {
-                    iconRepository.getAutoFilledAppIcons(currentPackPackageName = packPackageName, apps = uncoveredApps)
-                }
-            }
-            .orEmpty()
+        val appPackIcons: AppPackIcons = iconRepository.readAppPackIcons(
+            apps = apps,
+            iconPack = settings.iconPack,
+            autoFill = settings.autoFill,
+            iconStyle = settings.iconStyle
+        )
         val listedLaunchables: List<Launchable> = apps
             .map { app ->
                 app.resolve(
                     names = names,
                     icons = resolvedIcons,
-                    packIcons = packIcons,
-                    autoFilledIcons = autoFilledIcons,
+                    packIcons = appPackIcons.packIcons,
+                    autoFilledIcons = appPackIcons.autoFilledIcons,
                     iconAppearance = iconAppearance
                 )
             } +
@@ -304,7 +283,7 @@ class ILaunchableRepositoryImpl(
                 item.resolve(
                     names = names,
                     icons = resolvedIcons,
-                    packIcons = packIcons,
+                    packIcons = appPackIcons.packIcons,
                     iconAppearance = iconAppearance
                 )
             }
@@ -386,7 +365,12 @@ class ILaunchableRepositoryImpl(
         iconAppearance: IconAppearance
     ): Icon {
         val customIcon: Icon? = icons.resolveCustomIcon(key = key, profile = profileInfo)
-        return (customIcon ?: packIcons[key] ?: autoFilledIcons[key] ?: defaultIcon).shapedFor(iconAppearance = iconAppearance)
+        return resolveAppIcon(
+            customIcon = customIcon,
+            packIcons = packIcons,
+            autoFilledIcons = autoFilledIcons,
+            iconAppearance = iconAppearance
+        )
     }
 
     private fun ShortcutLaunchable.resolve(

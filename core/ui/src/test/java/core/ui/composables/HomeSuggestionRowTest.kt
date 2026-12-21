@@ -4,8 +4,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -17,6 +21,7 @@ import core.data.testing.TEST_SDK
 import core.data.testing.createApp
 import core.ui.testing.createLauncherItemActions
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,6 +61,42 @@ class HomeSuggestionRowTest {
         composeRule.onNodeWithText("Suggestion").performTouchInput { swipeRight() }
         composeRule.waitForIdle()
         assertEquals(listOf(inputSuggestion), actualOpened)
+    }
+
+    @Test
+    fun `a non-interactive Home row runs no tap, long-press or swipe`() {
+        val actualTapped: MutableList<Launchable> = mutableListOf()
+        val actualLongPresses: MutableList<Pair<Launchable, MenuSuggestion>> = mutableListOf()
+        val actualOpened: MutableList<Launchable> = mutableListOf()
+        composeRule.setContent {
+            RowTestContent {
+                HomeItem(
+                    item = inputSuggestion,
+                    isFavorite = true,
+                    isEditingFavorites = false,
+                    isRowFocusEnabled = false,
+                    isPopupSwipeEnabled = true,
+                    itemActions = createLauncherItemActions().copy(
+                        onItemTap = { launchable, _ -> actualTapped += launchable },
+                        onItemLongPress = { launchable, suggestion -> actualLongPresses += launchable to suggestion },
+                        onItemOpenPopup = { launchable, _ -> actualOpened += launchable }
+                    ),
+                    menuSuggestion = MenuSuggestion.None,
+                    modifier = Modifier.size(width = ROW_WIDTH, height = ROW_HEIGHT),
+                    isInteractive = false
+                )
+            }
+        }
+        val actualRow = composeRule.onAllNodesWithText("Suggestion").onFirst()
+
+        actualRow.performTouchInput { click() }
+        actualRow.performTouchInput { longClick() }
+        actualRow.performTouchInput { swipeRight() }
+        composeRule.waitForIdle()
+
+        assertTrue(actualTapped.isEmpty())
+        assertTrue(actualLongPresses.isEmpty())
+        assertTrue(actualOpened.isEmpty())
     }
 
     private fun setRow(itemActions: LauncherItemActions) {

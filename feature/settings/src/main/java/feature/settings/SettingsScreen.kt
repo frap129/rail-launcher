@@ -33,13 +33,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -47,7 +44,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -74,8 +70,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.NavDeepLink
@@ -115,6 +109,7 @@ import core.ui.backup.ReceiveBackupOpenRequestEffect
 import core.ui.backup.ShareBackupRequests
 import core.ui.backup.shareBackup
 import core.ui.composables.CalendarPermissionResumeRefresh
+import core.ui.composables.FullScreenDialog
 import core.ui.composables.NotificationAccessRow
 import core.ui.composables.OnResume
 import core.ui.composables.PermissionDeniedDialog
@@ -122,7 +117,10 @@ import core.ui.composables.PermissionRequestState
 import core.ui.composables.RowRemoveButton
 import core.ui.composables.RuntimePermission
 import core.ui.composables.SettingsActionRow
+import core.ui.composables.SettingsBackButton
+import core.ui.composables.SettingsDialogHeader
 import core.ui.composables.SettingsEmptyState
+import core.ui.composables.SettingsHeaderTitle
 import core.ui.composables.SettingsNavigationRow
 import core.ui.composables.SettingsSectionTitle
 import core.ui.composables.SettingsSegmentedRow
@@ -277,33 +275,20 @@ fun SettingsScreen(
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             topBar = {
+                val title: String = when (screen) {
+                    SettingsScreen.Main -> stringResource(CoreUiR.string.settings)
+                    SettingsScreen.Appearance -> stringResource(R.string.appearance)
+                    SettingsScreen.Themes -> stringResource(R.string.themes)
+                    SettingsScreen.Widgets -> stringResource(R.string.widgets)
+                    SettingsScreen.Popups -> stringResource(R.string.gestures_and_popups)
+                    SettingsScreen.Search -> stringResource(CoreUiR.string.search)
+                    SettingsScreen.HiddenApps -> stringResource(R.string.hidden_apps)
+                    SettingsScreen.Licences -> stringResource(R.string.licences)
+                }
                 TopAppBar(
-                    title = {
-                        val title = when (screen) {
-                            SettingsScreen.Main -> stringResource(CoreUiR.string.settings)
-                            SettingsScreen.Appearance -> stringResource(R.string.appearance)
-                            SettingsScreen.Themes -> stringResource(R.string.themes)
-                            SettingsScreen.Widgets -> stringResource(R.string.widgets)
-                            SettingsScreen.Popups -> stringResource(R.string.gestures_and_popups)
-                            SettingsScreen.Search -> stringResource(CoreUiR.string.search)
-                            SettingsScreen.HiddenApps -> stringResource(R.string.hidden_apps)
-                            SettingsScreen.Licences -> stringResource(R.string.licences)
-                        }
-
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleLarge
-                        )
-                    },
+                    title = { SettingsHeaderTitle(text = title) },
                     navigationIcon = {
-                        IconButton(
-                            onClick = { navController.navigateUp() }
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Default.ArrowBack,
-                                contentDescription = stringResource(CoreUiR.string.back)
-                            )
-                        }
+                        SettingsBackButton(onClick = { navController.navigateUp() })
                     }
                 )
             }
@@ -1478,63 +1463,51 @@ private fun MediaPlayerExclusionsDialog(
     onExcludedChange: (String, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Surface(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(
-                        start = exclusionsHeaderStartPadding,
-                        top = exclusionsHeaderPadding,
-                        end = exclusionsHeaderPadding
-                    ),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onDismiss) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = stringResource(CoreUiR.string.cancel))
-                    }
-                    Text(
-                        text = stringResource(R.string.excluded_apps),
-                        modifier = Modifier.padding(start = exclusionsHeaderPadding),
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                }
-                OutlinedTextField(
-                    value = state.query,
-                    onValueChange = onQueryChange,
-                    modifier = Modifier.fillMaxWidth().padding(
-                        horizontal = settingsContentPadding,
-                        vertical = exclusionsHeaderPadding
-                    ),
-                    placeholder = { Text(stringResource(R.string.search_apps)) },
-                    singleLine = true
-                )
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    items(items = state.apps, key = { app -> app.packageName }) { app ->
-                        ListItem(
-                            modifier = Modifier.clickable { onExcludedChange(app.packageName, !app.isExcluded) },
-                            headlineContent = { Text(app.label) },
-                            leadingContent = {
-                                AsyncImage(
-                                    model = app.icon,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(exclusionsAppIconSize)
-                                )
-                            },
-                            trailingContent = {
-                                Checkbox(
-                                    checked = app.isExcluded,
-                                    onCheckedChange = { checked -> onExcludedChange(app.packageName, checked) }
-                                )
-                            }
+    FullScreenDialog(onDismissRequest = onDismiss) {
+        SettingsDialogHeader(
+            title = stringResource(R.string.excluded_apps),
+            onDismiss = onDismiss,
+            modifier = Modifier.fillMaxWidth().padding(
+                start = exclusionsHeaderStartPadding,
+                top = exclusionsHeaderPadding,
+                end = exclusionsHeaderPadding
+            ),
+            titleStartPadding = exclusionsHeaderPadding,
+            imageVector = Icons.Default.Close,
+            contentDescription = stringResource(CoreUiR.string.cancel)
+        )
+        OutlinedTextField(
+            value = state.query,
+            onValueChange = onQueryChange,
+            modifier = Modifier.fillMaxWidth().padding(
+                horizontal = settingsContentPadding,
+                vertical = exclusionsHeaderPadding
+            ),
+            placeholder = { Text(stringResource(R.string.search_apps)) },
+            singleLine = true
+        )
+        LazyColumn(modifier = Modifier.fillMaxSize()) {
+            items(items = state.apps, key = { app -> app.packageName }) { app ->
+                ListItem(
+                    modifier = Modifier.clickable { onExcludedChange(app.packageName, !app.isExcluded) },
+                    headlineContent = { Text(app.label) },
+                    leadingContent = {
+                        AsyncImage(
+                            model = app.icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(exclusionsAppIconSize)
+                        )
+                    },
+                    trailingContent = {
+                        Checkbox(
+                            checked = app.isExcluded,
+                            onCheckedChange = { checked -> onExcludedChange(app.packageName, checked) }
                         )
                     }
-                    if (state.isLoaded && state.apps.isEmpty()) {
-                        item { SettingsEmptyState(text = R.string.no_apps_found, style = MaterialTheme.typography.bodyMedium) }
-                    }
-                }
+                )
+            }
+            if (state.isLoaded && state.apps.isEmpty()) {
+                item { SettingsEmptyState(text = R.string.no_apps_found, style = MaterialTheme.typography.bodyMedium) }
             }
         }
     }
