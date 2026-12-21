@@ -3,6 +3,7 @@ package core.data.themes
 import core.data.appearance.FontId
 import core.data.files.ZIP_DOCUMENT_MIME_TYPES
 import core.data.files.ZIP_MIME_TYPE
+import core.data.wallpapers.WALLPAPER_FILE_NAME
 import java.time.LocalDate
 import java.time.Month
 import java.time.ZoneId
@@ -47,6 +48,7 @@ object ThemeFileFormat {
 
     internal const val ASSETS_ENTRY: String = "assets/"
     internal const val FONTS_ENTRY: String = "assets/fonts/"
+    internal const val WALLPAPER_ENTRY: String = ASSETS_ENTRY + WALLPAPER_FILE_NAME
 
     internal const val KEY_FORMAT_VERSION: String = "format_version"
     internal const val KEY_CREATED_AT: String = "created_at"
@@ -54,6 +56,8 @@ object ThemeFileFormat {
     internal const val KEY_THEME: String = "theme"
     internal const val KEY_FONTS: String = "fonts"
     internal const val KEY_OMITTED_FONTS: String = "omitted_fonts"
+    internal const val KEY_WALLPAPER: String = "wallpaper"
+    internal const val KEY_OMITTED_WALLPAPER: String = "omitted_wallpaper"
     internal const val KEY_ID: String = "id"
     internal const val KEY_ENTRY: String = "entry"
 

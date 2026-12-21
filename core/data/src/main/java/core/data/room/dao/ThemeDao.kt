@@ -28,8 +28,11 @@ abstract class ThemeDao(private val database: AppDatabase) : TransactionalDao {
     @Query("UPDATE ${ThemeRecord.TABLE_NAME} SET name = :name WHERE id = :id")
     abstract suspend fun rename(id: Long, name: String)
 
-    @Query("UPDATE ${ThemeRecord.TABLE_NAME} SET snapshot = :snapshot WHERE id = :id")
-    abstract suspend fun updateSnapshot(id: Long, snapshot: String)
+    @Query("UPDATE ${ThemeRecord.TABLE_NAME} SET snapshot = :snapshot, ${ThemeRecord.COLUMN_WALLPAPER} = :wallpaperFileName WHERE id = :id")
+    abstract suspend fun update(id: Long, snapshot: String, wallpaperFileName: String?)
+
+    @Query("UPDATE ${ThemeRecord.TABLE_NAME} SET ${ThemeRecord.COLUMN_WALLPAPER} = NULL")
+    abstract suspend fun clearWallpapers()
 
     @Query("DELETE FROM ${ThemeRecord.TABLE_NAME} WHERE id = :id")
     abstract suspend fun delete(id: Long)

@@ -11,16 +11,29 @@ internal data class ThemeFileManifest(
     val snapshot: ThemeSnapshot,
     val createdAt: Instant,
     val fontIds: List<FontId>,
-    val omittedFontIds: List<FontId>
+    val omittedFontIds: List<FontId>,
+    val includesWallpaper: Boolean,
+    val omitsWallpaper: Boolean
 ) {
-    fun toJson(): String = JSONObject()
-        .put(ThemeFileFormat.KEY_FORMAT_VERSION, ThemeFileFormat.CURRENT_FORMAT_VERSION)
-        .put(ThemeFileFormat.KEY_CREATED_AT, createdAt.toString())
-        .put(ThemeFileFormat.KEY_NAME, name)
-        .put(ThemeFileFormat.KEY_THEME, JSONObject(snapshot.toJson()))
-        .put(ThemeFileFormat.KEY_FONTS, fontArray(fontIds = fontIds))
-        .put(ThemeFileFormat.KEY_OMITTED_FONTS, omittedFontArray(fontIds = omittedFontIds))
-        .toString()
+    fun toJson(): String {
+        val json: JSONObject = JSONObject()
+            .put(ThemeFileFormat.KEY_FORMAT_VERSION, ThemeFileFormat.CURRENT_FORMAT_VERSION)
+            .put(ThemeFileFormat.KEY_CREATED_AT, createdAt.toString())
+            .put(ThemeFileFormat.KEY_NAME, name)
+            .put(ThemeFileFormat.KEY_THEME, JSONObject(snapshot.toJson()))
+            .put(ThemeFileFormat.KEY_FONTS, fontArray(fontIds = fontIds))
+            .put(ThemeFileFormat.KEY_OMITTED_FONTS, omittedFontArray(fontIds = omittedFontIds))
+        if (includesWallpaper) {
+            json.put(
+                ThemeFileFormat.KEY_WALLPAPER,
+                JSONObject().put(ThemeFileFormat.KEY_ENTRY, ThemeFileFormat.WALLPAPER_ENTRY)
+            )
+        }
+        if (omitsWallpaper) {
+            json.put(ThemeFileFormat.KEY_OMITTED_WALLPAPER, true)
+        }
+        return json.toString()
+    }
 
     private fun fontArray(fontIds: List<FontId>): JSONArray = JSONArray(
         fontIds.map { fontId ->

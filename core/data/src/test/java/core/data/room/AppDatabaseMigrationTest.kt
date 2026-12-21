@@ -91,7 +91,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = FOLDER_DATABASE_NAME,
             version = MIGRATION_START_DATABASE_VERSION,
-            createTables = { db ->
+            createTables = { db: SupportSQLiteDatabase ->
                 db.execSQL(
                     "CREATE TABLE ${FolderRecord.TABLE_NAME} (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, show_in_app_list INTEGER NOT NULL)"
                 )
@@ -114,7 +114,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = SETTINGS_DATABASE_NAME,
             version = SETTINGS_DATABASE_VERSION,
-            createTables = { db ->
+            createTables = { db: SupportSQLiteDatabase ->
                 db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE)
             }
         ) { db ->
@@ -135,7 +135,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = STANDALONE_SHORTCUTS_DATABASE_NAME,
             version = STANDALONE_SHORTCUTS_DATABASE_VERSION,
-            createTables = { db ->
+            createTables = { db: SupportSQLiteDatabase ->
                 db.execSQL(
                     "CREATE TABLE ${FavoriteRecord.TABLE_NAME} (key TEXT NOT NULL, position INTEGER NOT NULL, PRIMARY KEY(key))"
                 )
@@ -154,7 +154,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = SCRUB_EDGES_DATABASE_NAME,
             version = SCRUB_EDGES_DATABASE_VERSION,
-            createTables = { db ->
+            createTables = { db: SupportSQLiteDatabase ->
                 db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE, hidePrivateSpaceWhenLocked = true)
             }
         ) { db ->
@@ -180,7 +180,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = LAUNCHABLE_CUSTOMIZATIONS_DATABASE_NAME,
             version = LAUNCHABLE_CUSTOMIZATIONS_DATABASE_VERSION,
-            createTables = { db ->
+            createTables = { db: SupportSQLiteDatabase ->
                 db.execSQL("CREATE TABLE ${LaunchableCustomization.TABLE_NAME} (key TEXT NOT NULL, name TEXT, PRIMARY KEY(key))")
                 db.execSQL("INSERT INTO ${LaunchableCustomization.TABLE_NAME} (key, name) VALUES ('$TEST_FAVORITE_KEY', 'Renamed')")
             }
@@ -198,7 +198,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = SEARCH_ENTRIES_DATABASE_NAME,
             version = SEARCH_ENTRIES_DATABASE_VERSION,
-            createTables = { db ->
+            createTables = { db: SupportSQLiteDatabase ->
                 db.createSettingsRow(
                     iconPack = TEST_ICON_PACK_PACKAGE,
                     hidePrivateSpaceWhenLocked = true,
@@ -239,7 +239,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = SEARCH_SUGGESTIONS_DATABASE_NAME,
             version = SEARCH_SUGGESTIONS_DATABASE_VERSION,
-            createTables = { db ->
+            createTables = { db: SupportSQLiteDatabase ->
                 db.createSettingsRow(
                     iconPack = TEST_ICON_PACK_PACKAGE,
                     hidePrivateSpaceWhenLocked = true,
@@ -284,7 +284,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = SEARCH_ROWS_DATABASE_NAME,
             version = SEARCH_ROWS_DATABASE_VERSION,
-            createTables = { db ->
+            createTables = { db: SupportSQLiteDatabase ->
                 db.createSettingsRow(
                     iconPack = TEST_ICON_PACK_PACKAGE,
                     hidePrivateSpaceWhenLocked = true,
@@ -336,7 +336,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = AUTO_LAUNCH_DATABASE_NAME,
             version = AUTO_LAUNCH_DATABASE_VERSION,
-            createTables = { db ->
+            createTables = { db: SupportSQLiteDatabase ->
                 db.createSettingsRow(
                     iconPack = TEST_ICON_PACK_PACKAGE,
                     hidePrivateSpaceWhenLocked = true,
@@ -397,7 +397,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = CONTACTS_DATABASE_NAME,
             version = CONTACTS_DATABASE_VERSION,
-            createTables = { db ->
+            createTables = { db: SupportSQLiteDatabase ->
                 db.createSettingsRow(
                     iconPack = TEST_ICON_PACK_PACKAGE,
                     hidePrivateSpaceWhenLocked = true,
@@ -462,7 +462,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = WEB_SUGGESTIONS_DATABASE_NAME,
             version = WEB_SUGGESTIONS_DATABASE_VERSION,
-            createTables = { db ->
+            createTables = { db: SupportSQLiteDatabase ->
                 db.createSettingsRow(
                     iconPack = TEST_ICON_PACK_PACKAGE,
                     hidePrivateSpaceWhenLocked = true,
@@ -530,7 +530,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = SWIPE_DOWN_DATABASE_NAME,
             version = SWIPE_DOWN_DATABASE_VERSION,
-            createTables = { db ->
+            createTables = { db: SupportSQLiteDatabase ->
                 db.createSettingsRow(
                     iconPack = TEST_ICON_PACK_PACKAGE,
                     openSearchOnSwipeUp = false,
@@ -562,7 +562,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = MIGRATION_24_25_DATABASE_NAME,
             version = MIGRATION_24_25_DATABASE_VERSION,
-            createTables = { db ->
+            createTables = { db: SupportSQLiteDatabase ->
                 db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE, openSearchOnSwipeUp = false)
             }
         ) { db ->
@@ -599,7 +599,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = MIGRATION_25_26_DATABASE_NAME,
             version = MIGRATION_25_26_DATABASE_VERSION,
-            createTables = { db ->
+            createTables = { db: SupportSQLiteDatabase ->
                 db.execSQL(
                     "CREATE TABLE ${LaunchableCustomization.TABLE_NAME} (key TEXT NOT NULL, name TEXT, icon TEXT, PRIMARY KEY(key))"
                 )
@@ -678,7 +678,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = "migration-30-31-test",
             version = 30,
-            createTables = { db -> db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE) }
+            createTables = { db: SupportSQLiteDatabase -> db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE) }
         ) { db ->
             MIGRATION_30_31.migrate(db)
 
@@ -695,7 +695,9 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = "migration-31-32-test",
             version = 31,
-            createTables = { db -> db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE, searchSuggestions = false) }
+            createTables = { db: SupportSQLiteDatabase ->
+                db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE, searchSuggestions = false)
+            }
         ) { db ->
             MIGRATION_31_32.migrate(db)
             val actualColumns: List<String> = db.columnNames(table = Settings.TABLE_NAME)
@@ -736,7 +738,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = "migration-33-34-existing-settings-test",
             version = 33,
-            createTables = { db ->
+            createTables = { db: SupportSQLiteDatabase ->
                 db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE, searchSuggestions = false)
             }
         ) { db ->
@@ -761,7 +763,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = "migration-33-34-empty-settings-test",
             version = 33,
-            createTables = { db -> db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE, insertRow = false) }
+            createTables = { db: SupportSQLiteDatabase -> db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE, insertRow = false) }
         ) { db ->
             MIGRATION_33_34.migrate(db)
             val actualOnboardingCompleted: Boolean = db.booleanColumn(Settings.COLUMN_ONBOARDING_COMPLETED)
@@ -782,7 +784,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = "migration-34-35-settings-test",
             version = 34,
-            createTables = { db ->
+            createTables = { db: SupportSQLiteDatabase ->
                 db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE, searchSuggestions = false)
             }
         ) { db ->
@@ -823,7 +825,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = RAIL_SIDE_DATABASE_NAME,
             version = RAIL_SIDE_DATABASE_VERSION,
-            createTables = { db ->
+            createTables = { db: SupportSQLiteDatabase ->
                 db.createSettingsRow(
                     iconPack = TEST_ICON_PACK_PACKAGE,
                     hidePrivateSpaceWhenLocked = true,
@@ -861,7 +863,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = "migration-36-37-test",
             version = 36,
-            createTables = { db -> db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE) }
+            createTables = { db: SupportSQLiteDatabase -> db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE) }
         ) { db ->
             MIGRATION_36_37.migrate(db)
 
@@ -888,7 +890,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = "migration-37-38-test",
             version = 37,
-            createTables = { db ->
+            createTables = { db: SupportSQLiteDatabase ->
                 db.createAppearanceSettingsRow(
                     AppearanceSettingsColumn(
                         name = AppearanceSettings.COLUMN_THEME_MODE,
@@ -923,7 +925,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = "migration-38-39-test",
             version = 38,
-            createTables = { db ->
+            createTables = { db: SupportSQLiteDatabase ->
                 db.createAppearanceSettingsRow(
                     AppearanceSettingsColumn(
                         name = AppearanceSettings.COLUMN_THEME_MODE,
@@ -968,7 +970,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = "migration-39-40-test",
             version = 39,
-            createTables = { db ->
+            createTables = { db: SupportSQLiteDatabase ->
                 db.createAppearanceSettingsRow(
                     AppearanceSettingsColumn(
                         name = AppearanceSettings.COLUMN_THEME_MODE,
@@ -1019,7 +1021,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = "migration-40-41-test",
             version = 40,
-            createTables = { db ->
+            createTables = { db: SupportSQLiteDatabase ->
                 db.createAppearanceSettingsRow(*appearanceSettingsColumnsBeforeFont().toTypedArray())
             }
         ) { db ->
@@ -1055,7 +1057,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = "migration-41-42-test",
             version = 41,
-            createTables = { db -> db.createVersion41AppearanceSettingsRow() }
+            createTables = { db: SupportSQLiteDatabase -> db.createVersion41AppearanceSettingsRow() }
         ) { db ->
             MIGRATION_41_42.migrate(db)
 
@@ -1101,7 +1103,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = "migration-42-43-test",
             version = 42,
-            createTables = { db -> db.createVersion42AppearanceSettingsRow() }
+            createTables = { db: SupportSQLiteDatabase -> db.createVersion42AppearanceSettingsRow() }
         ) { db ->
             MIGRATION_42_43.migrate(db)
 
@@ -1146,7 +1148,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = "migration-43-44-test",
             version = 43,
-            createTables = { db -> db.createVersion43AppearanceSettingsRow() }
+            createTables = { db: SupportSQLiteDatabase -> db.createVersion43AppearanceSettingsRow() }
         ) { db ->
             MIGRATION_43_44.migrate(db)
 
@@ -1193,7 +1195,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = "migration-44-45-test",
             version = 44,
-            createTables = { db -> db.createVersion44AppearanceSettingsRow() }
+            createTables = { db: SupportSQLiteDatabase -> db.createVersion44AppearanceSettingsRow() }
         ) { db ->
             MIGRATION_44_45.migrate(db)
 
@@ -1290,7 +1292,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = SHORTCUT_PLACEHOLDER_DATABASE_NAME,
             version = SHORTCUT_PLACEHOLDER_DATABASE_VERSION,
-            createTables = { db ->
+            createTables = { db: SupportSQLiteDatabase ->
                 db.execSQL(
                     "CREATE TABLE ${StandaloneShortcutRecord.TABLE_NAME} " +
                         "(key TEXT NOT NULL, added_at INTEGER NOT NULL, PRIMARY KEY(key))"
@@ -1336,7 +1338,9 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = "migration-48-49-test",
             version = 48,
-            createTables = { db -> db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE, searchSuggestions = false) }
+            createTables = { db: SupportSQLiteDatabase ->
+                db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE, searchSuggestions = false)
+            }
         ) { db ->
             MIGRATION_48_49.migrate(db)
 
@@ -1384,7 +1388,9 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = "migration-50-51-test",
             version = 50,
-            createTables = { db -> db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE, searchSuggestions = false) }
+            createTables = { db: SupportSQLiteDatabase ->
+                db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE, searchSuggestions = false)
+            }
         ) { db ->
             MIGRATION_50_51.migrate(db)
 
@@ -1422,7 +1428,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = "migration-51-52-test",
             version = 51,
-            createTables = { db ->
+            createTables = { db: SupportSQLiteDatabase ->
                 db.createPerPackCustomIconTables(iconPack = TEST_ICON_PACK_PACKAGE)
                 db.execSQL(
                     "INSERT INTO ${LaunchableCustomization.TABLE_NAME} (key, name, icon, hidden) VALUES ('pack-only', NULL, '${CustomIcon.PackDrawable.ENCODING_PREFIX}$TEST_ICON_PACK_PACKAGE:calendar', 0)"
@@ -1471,7 +1477,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = "migration-51-52-system-test",
             version = 51,
-            createTables = { db ->
+            createTables = { db: SupportSQLiteDatabase ->
                 db.createPerPackCustomIconTables(iconPack = null)
                 db.execSQL(
                     "INSERT INTO ${LaunchableCustomization.TABLE_NAME} (key, name, icon, hidden) VALUES ('pack-only', NULL, '${CustomIcon.PackDrawable.ENCODING_PREFIX}$TEST_ICON_PACK_PACKAGE:calendar', 0)"
@@ -1497,7 +1503,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = "migration-51-52-no-settings-test",
             version = 51,
-            createTables = { db ->
+            createTables = { db: SupportSQLiteDatabase ->
                 db.createPerPackCustomIconTables(insertSettingsRow = false)
                 db.execSQL(
                     "INSERT INTO ${LaunchableCustomization.TABLE_NAME} (key, name, icon, hidden) VALUES ('pack-only', NULL, '${CustomIcon.PackDrawable.ENCODING_PREFIX}$TEST_ICON_PACK_PACKAGE:calendar', 0)"
@@ -1516,7 +1522,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = "migration-51-52-unparseable-test",
             version = 51,
-            createTables = { db ->
+            createTables = { db: SupportSQLiteDatabase ->
                 db.createPerPackCustomIconTables(iconPack = TEST_ICON_PACK_PACKAGE)
                 db.execSQL(
                     "INSERT INTO ${LaunchableCustomization.TABLE_NAME} (key, name, icon, hidden) VALUES ('valid-pack', NULL, '${CustomIcon.PackDrawable.ENCODING_PREFIX}$TEST_ICON_PACK_PACKAGE:calendar', 0)"
@@ -1586,7 +1592,7 @@ class AppDatabaseMigrationTest {
         withDatabase(
             name = "migration-53-54-test",
             version = 53,
-            createTables = { db -> db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE) }
+            createTables = { db: SupportSQLiteDatabase -> db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE) }
         ) { db ->
             MIGRATION_53_54.migrate(db)
 
@@ -1605,6 +1611,45 @@ class AppDatabaseMigrationTest {
     @Test
     fun `opens a version 53 database with Room after adding the Themes table`() {
         assertOpensAfterMigration(version = 53)
+    }
+
+    @Test
+    fun `adds the Theme wallpaper column and keeps every saved Theme`() {
+        withDatabase(
+            name = "migration-54-55-test",
+            version = 54,
+            createTables = { db: SupportSQLiteDatabase ->
+                db.execSQL(
+                    "CREATE TABLE ${ThemeRecord.TABLE_NAME} " +
+                        "(id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, snapshot TEXT NOT NULL)"
+                )
+                db.execSQL("INSERT INTO ${ThemeRecord.TABLE_NAME} (id, name, snapshot) VALUES (1, 'Work', '{}')")
+            }
+        ) { db: SupportSQLiteDatabase ->
+            MIGRATION_54_55.migrate(db)
+            assertEquals(
+                listOf(
+                    TableColumn(name = "id", type = "INTEGER", isNotNull = true, isPrimaryKey = true),
+                    TableColumn(name = "name", type = "TEXT", isNotNull = true, isPrimaryKey = false),
+                    TableColumn(name = "snapshot", type = "TEXT", isNotNull = true, isPrimaryKey = false),
+                    TableColumn(name = ThemeRecord.COLUMN_WALLPAPER, type = "TEXT", isNotNull = false, isPrimaryKey = false)
+                ),
+                db.tableColumns(table = ThemeRecord.TABLE_NAME)
+            )
+            db.query(
+                "SELECT name, snapshot, ${ThemeRecord.COLUMN_WALLPAPER} FROM ${ThemeRecord.TABLE_NAME} WHERE id = 1"
+            ).use { cursor: Cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("Work", cursor.getString(0))
+                assertEquals("{}", cursor.getString(1))
+                assertTrue(cursor.isNull(2))
+            }
+        }
+    }
+
+    @Test
+    fun `opens a version 54 database with Room after adding the Theme wallpaper column`() {
+        assertOpensAfterMigration(version = 54)
     }
 
     @Test
@@ -1688,7 +1733,7 @@ private fun assertAddsBooleanSettingColumn(migration: Migration, version: Int, c
     withDatabase(
         name = "migration-$version-${version + 1}-test",
         version = version,
-        createTables = { db -> db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE, searchSuggestions = false) }
+        createTables = { db: SupportSQLiteDatabase -> db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE, searchSuggestions = false) }
     ) { db ->
         migration.migrate(db)
         assertEquals(

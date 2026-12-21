@@ -28,6 +28,7 @@ import core.data.testing.MainDispatcherRule
 import core.data.testing.TEST_SDK
 import core.data.testing.createImportedFontStoreMock
 import core.data.testing.createThemeRepository
+import core.data.testing.createThemeWallpaperStoreMock
 import core.data.testing.formatDuplicateThemeName
 import core.data.testing.seedThemeLook
 import core.data.themes.IThemeRepository
@@ -122,7 +123,8 @@ class ReadyMadeThemesPersistenceTest {
 
         setup.viewModel.applyTheme(
             name = TEST_READY_MADE_THEME_NAME,
-            snapshot = inputReadyMadeTheme.snapshot
+            snapshot = inputReadyMadeTheme.snapshot,
+            wallpaperApplication = ThemeWallpaperApplication.None
         )
         val actualEvent: ThemeAppliedEvent = setup.viewModel.themeAppliedState.filterNotNull().first()
 
@@ -173,7 +175,8 @@ class ReadyMadeThemesPersistenceTest {
         val themeRepository: IThemeRepository = createThemeRepository(
             database = database,
             iconRepository = createThemeEditorIconRepositoryMock(),
-            importedFontStore = mockImportedFontStore
+            importedFontStore = mockImportedFontStore,
+            wallpaperStore = createThemeWallpaperStoreMock()
         )
         val viewModel: ThemesViewModel = createThemesViewModel(
             themeRepository = themeRepository,

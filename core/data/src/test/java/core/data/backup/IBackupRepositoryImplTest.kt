@@ -38,6 +38,7 @@ import core.data.testing.TEST_FAVORITE_KEY
 import core.data.testing.TEST_FONT_FILE_NAME
 import core.data.testing.TEST_ICON_FILE_NAME
 import core.data.testing.TEST_ICON_PACK_PACKAGE
+import core.data.testing.TEST_WALLPAPER_STORED_NAME
 import core.data.testing.TimberLogRecorder
 import core.data.testing.centralDirectoryOffset
 import core.data.testing.createAppDatabaseFromSchema
@@ -47,6 +48,7 @@ import core.data.testing.createDownloadsContext
 import core.data.testing.createVersionedDatabase
 import core.data.testing.createZip
 import core.data.testing.privateFontDirectory
+import core.data.testing.privateWallpaperDirectory
 import core.data.testing.recordDownloadNamesAcrossZones
 import core.data.testing.stubDownloadsEntry
 import core.data.testing.stubStoredDisplayName
@@ -57,6 +59,9 @@ import core.data.testing.withDeclaredEntrySize
 import core.data.testing.withRenamedEntry
 import core.data.testing.writeAssetFile
 import core.data.testing.writeFile
+import core.data.themes.ThemeRecord
+import core.data.themes.ThemeSnapshot
+import core.data.themes.toJson
 import core.data.time.IClockSource
 import core.data.widgets.PendingAppWidgetRecord
 import core.data.widgets.WidgetKind
@@ -87,6 +92,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -812,6 +818,43 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         assertFalse(File(BackupAssetDirectory.ICONS.liveDirectory(context), INPUT_EXTRA_ICON_FILE_NAME).exists())
         assertFalse(File(privateFontDirectory(context = context), INPUT_EXTRA_FONT_FILE_NAME).exists())
         assertFalse(File(privateFontDirectory(context = context), INPUT_FONT_TEMP_FILE_NAME).exists())
+    }
+
+    @Test
+    fun `clears restored Theme wallpaper references and removes wallpaper files because Backup files carry none`() = databaseTest {
+        seedRestoredSetup()
+        database.getThemeDao().insert(
+            record = ThemeRecord(
+                name = "Work",
+                snapshot = ThemeSnapshot().toJson(),
+                wallpaperFileName = TEST_WALLPAPER_STORED_NAME
+            )
+        )
+        val repository: IBackupRepositoryImpl = exportBackup(storedDisplayName = INPUT_REQUESTED_FILE_NAME)
+        val inputBackupFile: ByteArray = output.toByteArray()
+        wipeLiveDatabase()
+        val liveDatabase: AppDatabase = openLiveDatabase()
+        val inputWallpaperDirectory: File = privateWallpaperDirectory(context = context).apply { mkdirs() }
+        val inputWallpaperFile: File = File(inputWallpaperDirectory, TEST_WALLPAPER_STORED_NAME).apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        stubBackupFile(bytes = inputBackupFile)
+        val actualRepository: IBackupRepositoryImpl = createRepository(
+            restoreSwapper = createSwapper(database = liveDatabase)
+        )
+
+        actualRepository.restoreBackup(uri = inputBackupUri)
+        finishPendingWork()
+
+        assertEquals(BackupRestoreState.Restored, actualRepository.restoreState.value)
+        val actualRestoredDatabase: AppDatabase = openRestoredDatabase()
+        try {
+            val actualTheme: ThemeRecord = actualRestoredDatabase.getThemeDao().getAll().single()
+            assertEquals("Work", actualTheme.name)
+            assertNull(actualTheme.wallpaperFileName)
+        } finally {
+            actualRestoredDatabase.close()
+            context.deleteDatabase(AppDatabase.DATABASE_NAME)
+        }
+        assertFalse(inputWallpaperFile.exists())
     }
 
     @Test

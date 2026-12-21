@@ -1,6 +1,5 @@
 package core.data.files
 
-import core.data.files.PRIVATE_FILE_TEMP_SUFFIX
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap

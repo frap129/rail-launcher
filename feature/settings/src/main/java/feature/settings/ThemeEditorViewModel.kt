@@ -32,6 +32,9 @@ import core.data.prefs.canShowAmPm
 import core.data.themes.IThemeRepository
 import core.data.themes.Theme
 import core.data.themes.ThemeSnapshot
+import core.data.themes.ThemeWallpaper
+import core.data.themes.ThemeWallpaperChange
+import core.data.themes.ThemeWallpaperException
 import core.data.themes.parseThemeSnapshot
 import core.data.themes.toHeaderSettings
 import core.data.themes.toJson
@@ -41,6 +44,10 @@ import core.data.themes.withClockVisible
 import core.data.themes.withDateVisible
 import core.data.time.ClockReading
 import core.data.time.IClockSource
+import core.data.wallpapers.IThemeWallpaperStore
+import core.data.wallpapers.WallpaperImportFailure
+import core.data.wallpapers.WallpaperImportResult
+import core.data.wallpapers.deleteUnsavedWallpaper
 import core.ui.model.data.NO_THEME_ID
 import core.ui.model.data.THEME_EDITOR_THEME_ID_ARGUMENT
 import core.ui.settings.DateFormatOption
@@ -56,7 +63,9 @@ import core.ui.widgets.HeaderModel
 import core.util.EventChannel
 import core.util.WHILE_SUBSCRIBED_TIMEOUT_MS
 import core.util.launchLogged
+import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -72,6 +81,16 @@ import timber.log.Timber
 private const val KEY_DRAFT_SNAPSHOT: String = "theme_editor_draft_snapshot"
 private const val KEY_BASELINE_SNAPSHOT: String = "theme_editor_baseline_snapshot"
 private const val KEY_THEME_NAME: String = "theme_editor_theme_name"
+private const val KEY_DRAFT_WALLPAPER: String = "theme_editor_draft_wallpaper"
+private const val KEY_BASELINE_WALLPAPER: String = "theme_editor_baseline_wallpaper"
+private const val WALLPAPER_STORED_PREFIX: String = "stored:"
+private const val WALLPAPER_DRAFT_PREFIX: String = "draft:"
+
+/** Why saving the Theme editor's draft failed. */
+enum class ThemeEditorSaveFailure {
+    WALLPAPER,
+    GENERAL
+}
 
 /** What the Theme editor is editing: a new Theme, or the saved Theme [themeId] named [name]. */
 sealed interface ThemeEditorMode {
@@ -93,8 +112,13 @@ data class ThemeEditorUiState(
     val draft: ThemeSnapshot,
     val baseline: ThemeSnapshot,
     val isDirty: Boolean,
+    val wallpaper: ThemeWallpaper?,
+    val baselineWallpaper: ThemeWallpaper?,
     val fonts: FontsUiState?,
     val fontImportFailure: FontImportFailure?,
+    val wallpaperImportFailure: WallpaperImportFailure?,
+    val saveFailure: ThemeEditorSaveFailure?,
+    val isSaving: Boolean,
     val iconPacks: Set<IconPack>,
     val selectedIconPack: IconPack,
     val isIconPackUnavailable: Boolean?,
@@ -107,12 +131,20 @@ data class ThemeEditorUiState(
 
 private data class EditorIconPackSources(val iconPacks: Set<IconPack>, val installedIconPackPackages: Set<String>?)
 
+private data class EditorStatus(
+    val fontImportFailure: FontImportFailure?,
+    val wallpaperImportFailure: WallpaperImportFailure?,
+    val saveFailure: ThemeEditorSaveFailure?,
+    val isSaving: Boolean
+)
+
 /** Owns the Theme editor's draft snapshot, saving it without ever writing the live settings. */
 class ThemeEditorViewModel(
     private val themeRepository: IThemeRepository,
     private val iconRepository: IIconRepository,
     private val importedFontStore: IImportedFontStore,
     private val importedFontImporter: IImportedFontImporter,
+    private val wallpaperStore: IThemeWallpaperStore,
     private val keptDraftStore: IKeptThemeDraftStore,
     private val clockSource: IClockSource,
     private val formatter: HeaderFormatter,
@@ -123,9 +155,12 @@ class ThemeEditorViewModel(
     private val themeId: Long = savedStateHandle.get<Long>(THEME_EDITOR_THEME_ID_ARGUMENT) ?: NO_THEME_ID
     private val draftState: MutableStateFlow<ThemeEditorDraft?> = MutableStateFlow(restoredDraftState())
     private val fontImportFailure: MutableStateFlow<FontImportFailure?> = MutableStateFlow(null)
+    private val wallpaperImportFailure: MutableStateFlow<WallpaperImportFailure?> = MutableStateFlow(null)
+    private val saveFailure: MutableStateFlow<ThemeEditorSaveFailure?> = MutableStateFlow(null)
+    private val savingState: MutableStateFlow<Boolean> = MutableStateFlow(false)
     private val installedIconPackPackages: MutableStateFlow<Set<String>?> = MutableStateFlow(null)
     private val eventChannel: EventChannel<ThemeEditorEvent> = EventChannel()
-    private var isSaving: Boolean = false
+    private var wallpaperImportJob: Job? = null
     private var hasSaved: Boolean = false
     private var hasDiscarded: Boolean = false
     private var isCleared: Boolean = false
@@ -143,16 +178,35 @@ class ThemeEditorViewModel(
         EditorIconPackSources(iconPacks = iconPacks, installedIconPackPackages = installed)
     }
 
+    private val status: Flow<EditorStatus> = combine(
+        fontImportFailure,
+        wallpaperImportFailure,
+        saveFailure,
+        savingState
+    ) {
+            fontFailure: FontImportFailure?,
+            wallpaperFailure: WallpaperImportFailure?,
+            savingFailure: ThemeEditorSaveFailure?,
+            isSaving: Boolean
+        ->
+        EditorStatus(
+            fontImportFailure = fontFailure,
+            wallpaperImportFailure = wallpaperFailure,
+            saveFailure = savingFailure,
+            isSaving = isSaving
+        )
+    }
+
     /** The draft and the look sources its controls and preview show, or null until the editor loads. */
     val uiState: StateFlow<ThemeEditorUiState?> = combine(
         draftState,
-        fontImportFailure,
+        status,
         importedFontStore.importedFonts,
         iconPackSources,
         clockSource.readings
     ) {
             currentDraftState: ThemeEditorDraft?,
-            failure: FontImportFailure?,
+            currentStatus: EditorStatus,
             importedFonts: List<ImportedFont>?,
             iconSources: EditorIconPackSources,
             reading: ClockReading
@@ -164,6 +218,8 @@ class ThemeEditorViewModel(
                 draft = state.draft,
                 baseline = state.baseline,
                 isDirty = state.isDirty,
+                wallpaper = state.wallpaper,
+                baselineWallpaper = state.baselineWallpaper,
                 fonts = importedFonts?.let { fonts: List<ImportedFont> ->
                     createFontsUiState(
                         fontId = state.draft.fontId,
@@ -171,7 +227,10 @@ class ThemeEditorViewModel(
                         importedFonts = fonts
                     )
                 },
-                fontImportFailure = failure,
+                fontImportFailure = currentStatus.fontImportFailure,
+                wallpaperImportFailure = currentStatus.wallpaperImportFailure,
+                saveFailure = currentStatus.saveFailure,
+                isSaving = currentStatus.isSaving,
                 iconPacks = iconSources.iconPacks,
                 selectedIconPack = iconSources.iconPacks.selectedIconPack(packageName = state.draft.iconPack),
                 isIconPackUnavailable = iconSources.installedIconPackPackages?.let { installed ->
@@ -196,6 +255,9 @@ class ThemeEditorViewModel(
         if (restoredDraft == null) {
             loadInitialDraft()
         } else {
+            (restoredDraft.wallpaper as? ThemeWallpaper.Draft)?.let { wallpaper: ThemeWallpaper.Draft ->
+                wallpaperStore.retainDraft(fileName = wallpaper.fileName)
+            }
             keptDraftStore.releaseDraft(draft = restoredDraft)
         }
         followInstalledIconPackages()
@@ -203,7 +265,7 @@ class ThemeEditorViewModel(
 
     override fun onCleared() {
         isCleared = true
-        if (!isSaving) keepUnsavedDraft()
+        if (!savingState.value) keepUnsavedDraft()
         super.onCleared()
     }
 
@@ -224,11 +286,16 @@ class ThemeEditorViewModel(
     private fun restoredDraftState(): ThemeEditorDraft? {
         val storedDraft: ThemeSnapshot = savedStateHandle.get<String>(KEY_DRAFT_SNAPSHOT)?.let(::parseThemeSnapshot) ?: return null
         val storedBaseline: ThemeSnapshot = savedStateHandle.get<String>(KEY_BASELINE_SNAPSHOT)?.let(::parseThemeSnapshot) ?: return null
+        val storedWallpaper: ThemeWallpaper? = decodeWallpaper(encoded = savedStateHandle.get<String>(KEY_DRAFT_WALLPAPER))
+        val storedBaselineWallpaper: ThemeWallpaper.Stored? = savedStateHandle.get<String>(KEY_BASELINE_WALLPAPER)
+            ?.let { fileName: String -> ThemeWallpaper.Stored(fileName = fileName) }
         val mode: ThemeEditorMode = restoredMode() ?: return null
         return ThemeEditorDraft(
             mode = mode,
             draft = storedDraft,
-            baseline = storedBaseline
+            baseline = storedBaseline,
+            wallpaper = storedWallpaper,
+            baselineWallpaper = storedBaselineWallpaper
         )
     }
 
@@ -253,7 +320,9 @@ class ThemeEditorViewModel(
                         keptDraftStore.takeDraft(themeId = themeId)?.copy(mode = mode) ?: ThemeEditorDraft(
                             mode = mode,
                             draft = theme.snapshot,
-                            baseline = theme.snapshot
+                            baseline = theme.snapshot,
+                            wallpaper = theme.wallpaper,
+                            baselineWallpaper = theme.wallpaper
                         )
                     )
                 }
@@ -263,13 +332,21 @@ class ThemeEditorViewModel(
 
     private suspend fun createNewThemeDraft(): ThemeEditorDraft {
         val currentLook: ThemeSnapshot = themeRepository.currentLook()
-        return ThemeEditorDraft(mode = ThemeEditorMode.Create, draft = currentLook, baseline = currentLook)
+        return ThemeEditorDraft(
+            mode = ThemeEditorMode.Create,
+            draft = currentLook,
+            baseline = currentLook,
+            wallpaper = null,
+            baselineWallpaper = null
+        )
     }
 
     private fun storeDraftState(state: ThemeEditorDraft) {
         draftState.value = state
         savedStateHandle[KEY_DRAFT_SNAPSHOT] = state.draft.toJson()
         savedStateHandle[KEY_BASELINE_SNAPSHOT] = state.baseline.toJson()
+        savedStateHandle[KEY_DRAFT_WALLPAPER] = encodeWallpaper(wallpaper = state.wallpaper)
+        savedStateHandle[KEY_BASELINE_WALLPAPER] = state.baselineWallpaper?.fileName
         when (val mode = state.mode) {
             ThemeEditorMode.Create -> savedStateHandle.remove<String>(KEY_THEME_NAME)
             is ThemeEditorMode.Edit -> savedStateHandle[KEY_THEME_NAME] = mode.name
@@ -341,17 +418,53 @@ class ThemeEditorViewModel(
         }
     }
 
-    /** Abandons the draft, so closing the editor does not keep it. */
+    /** Imports the wallpaper image at [uri] into a draft file, replacing the draft's wallpaper when it succeeds. */
+    fun importWallpaper(uri: Uri) {
+        if (savingState.value || isDraftClosed) return
+        wallpaperImportFailure.value = null
+        cancelWallpaperPick()
+        wallpaperImportJob = viewModelScope.launchLogged(message = "Failed to import a wallpaper") {
+            if (draftState.value == null) return@launchLogged
+            when (val result: WallpaperImportResult = wallpaperStore.importPickedImage(uri = uri)) {
+                is WallpaperImportResult.Rejected -> wallpaperImportFailure.value = result.failure
+                is WallpaperImportResult.Imported -> replaceWallpaper { ThemeWallpaper.Draft(fileName = result.fileName) }
+            }
+        }
+    }
+
+    /** Removes the draft's wallpaper, deleting its draft file when it was not already saved. */
+    fun removeWallpaper() {
+        if (savingState.value) return
+        cancelWallpaperPick()
+        replaceWallpaper { null }
+    }
+
+    /** Abandons the draft: deletes its picked but unsaved wallpaper file and restores its saved wallpaper reference. */
     fun discardDraft() {
-        if (isSaving) return
+        if (savingState.value) return
         hasDiscarded = true
+        cancelWallpaperPick()
+        replaceWallpaper { state: ThemeEditorDraft -> state.baselineWallpaper }
+    }
+
+    /** Gives the draft the wallpaper [selectWallpaper] returns, deleting the file of one it had not saved. */
+    private fun replaceWallpaper(selectWallpaper: (ThemeEditorDraft) -> ThemeWallpaper?) {
+        val state: ThemeEditorDraft = draftState.value ?: return
+        wallpaperStore.deleteUnsavedWallpaper(wallpaper = state.wallpaper)
+        wallpaperImportFailure.value = null
+        saveFailure.value = null
+        storeDraftState(state.copy(wallpaper = selectWallpaper(state)))
     }
 
     /** Saves the draft as a new Theme named [name] and announces the save. */
     fun saveNewTheme(name: String) {
         val state: ThemeEditorDraft = draftState.value ?: return
-        executeSave(action = {
-            themeRepository.saveTheme(name = name, snapshot = state.draft)
+        executeSave(state = state, action = {
+            themeRepository.saveTheme(
+                name = name,
+                snapshot = state.draft,
+                wallpaperSource = state.wallpaper?.let(::wallpaperFileOrThrow)
+            )
             true
         })
     }
@@ -360,14 +473,36 @@ class ThemeEditorViewModel(
     fun saveEditedTheme() {
         val state: ThemeEditorDraft = draftState.value ?: return
         val mode: ThemeEditorMode.Edit = state.mode as? ThemeEditorMode.Edit ?: return
-        executeSave(action = { themeRepository.updateTheme(themeId = mode.themeId, snapshot = state.draft) })
+        executeSave(state = state, action = {
+            themeRepository.updateTheme(
+                themeId = mode.themeId,
+                snapshot = state.draft,
+                wallpaper = wallpaperChange(state = state)
+            )
+        })
     }
 
-    private fun executeSave(action: suspend () -> Boolean) {
-        if (isSaving || hasSaved) return
-        isSaving = true
+    private fun wallpaperChange(state: ThemeEditorDraft): ThemeWallpaperChange {
+        if (state.wallpaper == state.baselineWallpaper) return ThemeWallpaperChange.Keep
+        val wallpaper: ThemeWallpaper = state.wallpaper ?: return ThemeWallpaperChange.Remove
+        return ThemeWallpaperChange.New(source = wallpaperFileOrThrow(wallpaper = wallpaper))
+    }
+
+    private fun wallpaperFileOrThrow(wallpaper: ThemeWallpaper): File =
+        wallpaperStore.file(wallpaper = wallpaper) ?: throw ThemeWallpaperException("Could not read the Theme wallpaper")
+
+    private fun cancelWallpaperPick() {
+        wallpaperImportJob?.cancel()
+        wallpaperImportJob = null
+    }
+
+    private fun executeSave(state: ThemeEditorDraft, action: suspend () -> Boolean) {
+        if (savingState.value || hasSaved) return
+        cancelWallpaperPick()
+        savingState.value = true
+        saveFailure.value = null
         viewModelScope.launch {
-            withContext(NonCancellable) { saveDraft(action = action) }
+            withContext(NonCancellable) { saveDraft(state = state, action = action) }
             if (hasSaved) eventChannel.send(ThemeEditorEvent.Saved)
         }
     }
@@ -376,19 +511,48 @@ class ThemeEditorViewModel(
      * Runs [action], which returns whether it saved, to its end even when the editor is cleared
      * meanwhile, keeping the draft when it then fails.
      */
-    private suspend fun saveDraft(action: suspend () -> Boolean) {
+    private suspend fun saveDraft(state: ThemeEditorDraft, action: suspend () -> Boolean) {
         try {
-            hasSaved = action()
-            if (!hasSaved) logSaveFailure()
+            if (action()) {
+                hasSaved = true
+                wallpaperStore.deleteUnsavedWallpaper(wallpaper = state.wallpaper)
+            } else {
+                reportGeneralSaveFailure()
+            }
         } catch (exception: CancellationException) {
             throw exception
+        } catch (_: ThemeWallpaperException) {
+            Timber.w("Could not save the Theme wallpaper")
+            saveFailure.value = ThemeEditorSaveFailure.WALLPAPER
         } catch (_: Exception) {
-            logSaveFailure()
+            reportGeneralSaveFailure()
         } finally {
-            isSaving = false
+            savingState.value = false
             if (isCleared) keepUnsavedDraft()
         }
     }
 
-    private fun logSaveFailure() = Timber.w("Could not save the Theme")
+    private fun reportGeneralSaveFailure() {
+        Timber.w("Could not save the Theme")
+        saveFailure.value = ThemeEditorSaveFailure.GENERAL
+    }
+
+    private fun encodeWallpaper(wallpaper: ThemeWallpaper?): String? = when (wallpaper) {
+        null -> null
+        is ThemeWallpaper.Stored -> WALLPAPER_STORED_PREFIX + wallpaper.fileName
+        is ThemeWallpaper.Draft -> WALLPAPER_DRAFT_PREFIX + wallpaper.fileName
+    }
+
+    private fun decodeWallpaper(encoded: String?): ThemeWallpaper? = when {
+        encoded == null -> null
+
+        encoded.startsWith(WALLPAPER_STORED_PREFIX) -> ThemeWallpaper.Stored(fileName = encoded.removePrefix(WALLPAPER_STORED_PREFIX))
+
+        encoded.startsWith(WALLPAPER_DRAFT_PREFIX) -> ThemeWallpaper.Draft(fileName = encoded.removePrefix(WALLPAPER_DRAFT_PREFIX))
+
+        else -> {
+            Timber.w("Could not read a saved Theme editor wallpaper reference")
+            null
+        }
+    }
 }

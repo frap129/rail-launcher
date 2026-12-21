@@ -18,9 +18,14 @@ import core.data.themes.ThemeImportPreview
 import core.data.themes.ThemeImportPreviewResult
 import core.data.themes.ThemeImportRejection
 import core.data.themes.ThemeSnapshot
+import core.data.themes.ThemeWallpaper
+import core.data.wallpapers.IThemeWallpaperStore
+import core.data.wallpapers.IWallpaperSource
+import core.data.wallpapers.WallpaperTarget
 import core.util.EventChannel
 import core.util.WHILE_SUBSCRIBED_TIMEOUT_MS
 import core.util.runLogged
+import java.io.File
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -31,6 +36,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import timber.log.Timber
 
 /** What the Themes screen's Theme import is doing or last reported. */
 sealed interface ThemeImportState {
@@ -61,11 +67,34 @@ internal val ThemeImportState.shownPreview: ThemeImportPreview?
         else -> null
     }
 
+/** What applying a Theme does about its wallpaper: nothing, its known unavailable wallpaper or a target. */
+sealed interface ThemeWallpaperApplication {
+    data object None : ThemeWallpaperApplication
+
+    data object Unavailable : ThemeWallpaperApplication
+
+    data class ToTarget(val wallpaper: ThemeWallpaper.Stored, val target: WallpaperTarget) : ThemeWallpaperApplication
+}
+
+/** How applying a Theme's wallpaper ended. */
+enum class ThemeWallpaperOutcome {
+    NONE,
+    APPLIED,
+    UNAVAILABLE,
+    FAILED
+}
+
 /**
  * A Theme application carrying the look before it was applied, so Undo can restore that look.
- * [id] gives each application its own identity so equal applications never conflate.
+ * [wallpaperOutcome] tells what happened to its wallpaper, and [id] gives each application its
+ * own identity so equal applications never conflate.
  */
-data class ThemeAppliedEvent(val themeName: String, val previousLook: ThemeSnapshot, val id: Long)
+data class ThemeAppliedEvent(
+    val themeName: String,
+    val previousLook: ThemeSnapshot,
+    val wallpaperOutcome: ThemeWallpaperOutcome,
+    val id: Long
+)
 
 /** A Theme editor request carrying the saved Theme [themeId] to open. */
 data class ThemeEditorRequestedEvent(val themeId: Long)
@@ -80,6 +109,8 @@ class ThemesViewModel(
     importedFontStore: IImportedFontStore,
     private val themeExportRepository: IThemeExportRepository,
     private val themeImportRepository: IThemeImportRepository,
+    private val wallpaperStore: IThemeWallpaperStore,
+    private val wallpaperSource: IWallpaperSource,
     private val keptDraftStore: IKeptThemeDraftStore
 ) : ViewModel() {
     private val themeAppliedStateStore: MutableStateFlow<ThemeAppliedEvent?> = MutableStateFlow(null)
@@ -88,6 +119,7 @@ class ThemesViewModel(
     private var themeImportJob: Job? = null
     private var pendingThemeImportUri: Uri? = null
     private var isEditingReadyMadeTheme: Boolean = false
+    private val applyingThemeStore: MutableStateFlow<Boolean> = MutableStateFlow(false)
     private val themeActionFailedStore: MutableStateFlow<Boolean> = MutableStateFlow(false)
     private var nextAppliedEventId: Long = 0L
 
@@ -125,6 +157,9 @@ class ThemesViewModel(
 
     /** What the last Theme import read, previewed, stored, refused or failed at. */
     val themeImportState: StateFlow<ThemeImportState> = themeImportStateStore.asStateFlow()
+
+    /** Whether a Theme or an imported Theme's settings are being applied. */
+    val isApplyingTheme: StateFlow<Boolean> = applyingThemeStore.asStateFlow()
 
     init {
         loadImportedFonts(importedFontStore = importedFontStore)
@@ -184,11 +219,24 @@ class ThemesViewModel(
         }
     }
 
-    /** Applies [snapshot] and announces it with [name] and the look before it for Undo. */
-    fun applyTheme(name: String, snapshot: ThemeSnapshot) {
+    /**
+     * Applies [snapshot], then [wallpaperApplication]'s wallpaper on its target when given, and
+     * announces it with [name] and the look before it for Undo. Ignores a second request while
+     * one is applying. Leaving Themes does not stop an application that has started, so its
+     * wallpaper always follows its settings.
+     */
+    fun applyTheme(name: String, snapshot: ThemeSnapshot, wallpaperApplication: ThemeWallpaperApplication) {
+        if (applyingThemeStore.value) return
+        applyingThemeStore.value = true
         launchThemeAction(message = "Failed to apply a Theme") {
-            val previousLook: ThemeSnapshot = themeRepository.applyTheme(snapshot = snapshot)
-            announceAppliedTheme(themeName = name, previousLook = previousLook)
+            try {
+                withContext(NonCancellable) {
+                    val previousLook: ThemeSnapshot = themeRepository.applyTheme(snapshot = snapshot)
+                    announceAppliedTheme(themeName = name, previousLook = previousLook, wallpaperApplication = wallpaperApplication)
+                }
+            } finally {
+                applyingThemeStore.value = false
+            }
         }
     }
 
@@ -197,9 +245,36 @@ class ThemesViewModel(
         themeAppliedStateStore.compareAndSet(expect = event, update = null)
     }
 
-    private fun announceAppliedTheme(themeName: String, previousLook: ThemeSnapshot) {
+    private suspend fun announceAppliedTheme(
+        themeName: String,
+        previousLook: ThemeSnapshot,
+        wallpaperApplication: ThemeWallpaperApplication
+    ) {
+        val wallpaperOutcome: ThemeWallpaperOutcome = when (wallpaperApplication) {
+            ThemeWallpaperApplication.None -> ThemeWallpaperOutcome.NONE
+            ThemeWallpaperApplication.Unavailable -> ThemeWallpaperOutcome.UNAVAILABLE
+            is ThemeWallpaperApplication.ToTarget -> applyWallpaper(wallpaperApplication = wallpaperApplication)
+        }
         nextAppliedEventId++
-        themeAppliedStateStore.value = ThemeAppliedEvent(themeName = themeName, previousLook = previousLook, id = nextAppliedEventId)
+        themeAppliedStateStore.value = ThemeAppliedEvent(
+            themeName = themeName,
+            previousLook = previousLook,
+            wallpaperOutcome = wallpaperOutcome,
+            id = nextAppliedEventId
+        )
+    }
+
+    private suspend fun applyWallpaper(wallpaperApplication: ThemeWallpaperApplication.ToTarget): ThemeWallpaperOutcome {
+        val file: File? = wallpaperStore.usableFile(wallpaper = wallpaperApplication.wallpaper)
+        if (file == null) {
+            Timber.w("The Theme's wallpaper file is missing or unreadable")
+            return ThemeWallpaperOutcome.UNAVAILABLE
+        }
+        return if (wallpaperSource.setWallpaper(file = file, target = wallpaperApplication.target)) {
+            ThemeWallpaperOutcome.APPLIED
+        } else {
+            ThemeWallpaperOutcome.FAILED
+        }
     }
 
     /**
@@ -291,17 +366,27 @@ class ThemesViewModel(
     /**
      * Adds the previewed Theme to My themes and its fonts, also applying it when [apply] is set, and
      * announces it for Undo. The Importing state set synchronously ignores a second quick tap, so
-     * only one Theme is added.
+     * only one Theme is added, and lasts until the Theme and its wallpaper are applied. Leaving
+     * Themes does not stop an import that has started.
      */
-    fun addThemeImport(apply: Boolean) {
+    fun addThemeImport(apply: Boolean, wallpaperTarget: WallpaperTarget?) {
         val currentState: ThemeImportState = themeImportStateStore.value
         if (currentState !is ThemeImportState.Previewing) return
+        if (apply && applyingThemeStore.value) {
+            Timber.w("Ignoring Add and apply while another Theme is applying")
+            return
+        }
         clearThemeActionFailure()
-        themeImportStateStore.value = ThemeImportState.Importing(preview = currentState.preview)
+        val preview: ThemeImportPreview = currentState.preview
+        themeImportStateStore.value = ThemeImportState.Importing(preview = preview)
+        if (apply) applyingThemeStore.value = true
         themeImportJob = viewModelScope.launch {
             try {
-                importTheme(apply = apply)
+                withContext(NonCancellable) {
+                    importTheme(preview = preview, apply = apply, wallpaperTarget = wallpaperTarget)
+                }
             } finally {
+                if (apply) applyingThemeStore.value = false
                 if (themeImportJob === coroutineContext[Job]) themeImportJob = null
             }
             takePendingThemeImportUri()?.let { pendingUri: Uri ->
@@ -310,18 +395,36 @@ class ThemesViewModel(
         }
     }
 
-    private suspend fun importTheme(apply: Boolean) {
+    private suspend fun importTheme(preview: ThemeImportPreview, apply: Boolean, wallpaperTarget: WallpaperTarget?) {
         var finishedState: ThemeImportState = ThemeImportState.Failed
         runLogged(message = "Failed to import a Theme") {
             val result: ThemeImportCommitResult = themeImportRepository.importPreviewedTheme(apply = apply)
             if (result is ThemeImportCommitResult.Imported) {
                 finishedState = ThemeImportState.Added(themeName = result.themeName)
                 result.previousLook?.let { previousLook: ThemeSnapshot ->
-                    announceAppliedTheme(themeName = result.themeName, previousLook = previousLook)
+                    announceAppliedTheme(
+                        themeName = result.themeName,
+                        previousLook = previousLook,
+                        wallpaperApplication = wallpaperApplicationFor(
+                            preview = preview,
+                            storedWallpaper = result.wallpaper,
+                            target = wallpaperTarget
+                        )
+                    )
                 }
             }
         }
         themeImportStateStore.value = finishedState
+    }
+
+    private fun wallpaperApplicationFor(
+        preview: ThemeImportPreview,
+        storedWallpaper: ThemeWallpaper.Stored?,
+        target: WallpaperTarget?
+    ): ThemeWallpaperApplication = when {
+        preview.previewWallpaperFile == null -> ThemeWallpaperApplication.None
+        target != null && storedWallpaper != null -> ThemeWallpaperApplication.ToTarget(wallpaper = storedWallpaper, target = target)
+        else -> ThemeWallpaperApplication.Unavailable
     }
 
     private fun takePendingThemeImportUri(): Uri? = pendingThemeImportUri.also { pendingThemeImportUri = null }

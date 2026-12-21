@@ -9,7 +9,9 @@ import core.data.themes.IThemeFileWriterImpl
 import core.data.themes.Theme
 import core.data.themes.ThemeExportState
 import core.data.themes.ThemeFilePlan
+import core.data.themes.ThemeFileWallpaperInput
 import core.data.themes.ThemeSnapshot
+import core.data.themes.ThemeWallpaper
 import io.mockk.every
 import io.mockk.mockk
 import java.io.ByteArrayOutputStream
@@ -40,6 +42,9 @@ val TEST_SECOND_IMPORTED_FONT_ID: FontId = FontId("0d2c3b4a-5e6f-4a7b-8c9d-0e1f2
 
 /** The name the second Imported font Theme file tests use. */
 const val TEST_SECOND_IMPORTED_FONT_NAME: String = "Other Font"
+
+/** The finished zip size of a Theme file holding one small Test Font and no wallpaper. */
+const val TEST_SINGLE_FONT_ZIP_SIZE_BYTES: Int = 53_775
 
 /** The small Theme file size limit tests use to leave out fonts. */
 const val TEST_SMALL_THEME_FILE_LIMIT_BYTES: Long = 70_000L
@@ -90,20 +95,23 @@ fun createTheme(
     id: Long = 1L,
     name: String = TEST_THEME_NAME,
     snapshot: ThemeSnapshot = ThemeSnapshot(),
-    isCurrent: Boolean = true
-): Theme = Theme(id = id, name = name, snapshot = snapshot, isCurrent = isCurrent)
+    isCurrent: Boolean = true,
+    wallpaper: ThemeWallpaper.Stored? = null
+): Theme = Theme(id = id, name = name, snapshot = snapshot, isCurrent = isCurrent, wallpaper = wallpaper)
 
 /** The plan [writer] prepares for a Theme named [TEST_THEME_NAME], which must fit its size limit. */
 fun prepareThemeFile(
     snapshot: ThemeSnapshot,
     fontFiles: Map<FontId, File> = emptyMap(),
+    wallpaper: ThemeFileWallpaperInput? = null,
     writer: IThemeFileWriter = IThemeFileWriterImpl()
 ): ThemeFilePlan = requireNotNull(
     writer.prepare(
         name = TEST_THEME_NAME,
         snapshot = snapshot,
         createdAt = TEST_THEME_FILE_CREATED_AT,
-        fontFiles = fontFiles
+        fontFiles = fontFiles,
+        wallpaper = wallpaper
     )
 )
 
@@ -128,14 +136,15 @@ fun createThemeExportRepositoryMock(
 ): IThemeExportRepository {
     val mockThemeExportRepository: IThemeExportRepository = mockk()
     val markWritten: () -> Unit = {
-        state.value = ThemeExportState.Written(displayName = TEST_THEME_FILE_NAME, leftOutFontNames = emptyList())
+        state.value =
+            ThemeExportState.Written(displayName = TEST_THEME_FILE_NAME, leftOutFontNames = emptyList(), isWallpaperLeftOut = false)
     }
     every { mockThemeExportRepository.state } returns state
     every { mockThemeExportRepository.shareRequests } returns shareRequests
     every { mockThemeExportRepository.saveThemeToFile(any()) } answers { markWritten() }
     every { mockThemeExportRepository.shareTheme(any()) } answers { markWritten() }
     every { mockThemeExportRepository.reportShareFailure() } answers {
-        state.value = ThemeExportState.ShareFailed(leftOutFontNames = emptyList())
+        state.value = ThemeExportState.ShareFailed(leftOutFontNames = emptyList(), isWallpaperLeftOut = false)
     }
     return mockThemeExportRepository
 }

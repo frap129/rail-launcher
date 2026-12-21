@@ -46,6 +46,8 @@ import core.data.testing.createInMemoryDatabase
 import core.data.testing.createTheme
 import core.data.testing.createThemeExportRepositoryMock
 import core.data.testing.createThemeImportRepositoryMock
+import core.data.testing.createThemeWallpaperStoreMock
+import core.data.testing.createWallpaperSourceMock
 import core.data.themes.IReadyMadeThemeRepository
 import core.data.themes.IThemeExportRepository
 import core.data.themes.IThemeImportRepository
@@ -55,8 +57,11 @@ import core.data.themes.ReadyMadeTheme
 import core.data.themes.Theme
 import core.data.themes.ThemePreviewContent
 import core.data.themes.ThemeSnapshot
+import core.data.themes.ThemeWallpaper
 import core.data.themes.readyMadeThemeIds
 import core.data.time.IClockSource
+import core.data.wallpapers.IThemeWallpaperStore
+import core.data.wallpapers.IWallpaperSource
 import core.ui.model.data.THEME_EDITOR_THEME_ID_ARGUMENT
 import core.ui.themes.FakeThemePreviewSource
 import core.ui.themes.createThemePreviewHeaderFormatter
@@ -97,6 +102,9 @@ const val TEST_EDITOR_THEME_ID: Long = 7L
 
 /** The font file URI Theme font tests import. */
 val TEST_FONT_URI: Uri = Uri.parse("content://rail.test/font")
+
+/** The wallpaper image URI Theme editor tests pick. */
+val TEST_WALLPAPER_URI: Uri = Uri.parse("content://rail.test/wallpaper")
 
 /** The current look a Theme editor test starts a new Theme from. */
 val TEST_EDITOR_CURRENT_LOOK: ThemeSnapshot = ThemeSnapshot(
@@ -151,15 +159,22 @@ fun createReadyMadeTheme(
 fun createEditedTheme(snapshot: ThemeSnapshot = TEST_EDITOR_SAVED_SNAPSHOT, isCurrent: Boolean = true): Theme =
     createTheme(id = TEST_EDITOR_THEME_ID, name = TEST_THEME_NAME, snapshot = snapshot, isCurrent = isCurrent)
 
-/** A changed draft of the Theme editor in [mode]. */
+/** A changed draft of the Theme editor in [mode], with [wallpaper] picked but not saved. */
 fun createThemeEditorDraft(
     mode: ThemeEditorMode = ThemeEditorMode.Create,
-    draft: ThemeSnapshot = TEST_EDITOR_SAVED_SNAPSHOT.copy(textSize = TextSize(120))
+    draft: ThemeSnapshot = TEST_EDITOR_SAVED_SNAPSHOT.copy(textSize = TextSize(120)),
+    wallpaper: ThemeWallpaper? = null
 ): ThemeEditorDraft = ThemeEditorDraft(
     mode = mode,
     draft = draft,
-    baseline = TEST_EDITOR_SAVED_SNAPSHOT
+    baseline = TEST_EDITOR_SAVED_SNAPSHOT,
+    wallpaper = wallpaper,
+    baselineWallpaper = null
 )
+
+/** A Kept Theme draft store deleting unsaved wallpapers from [wallpaperStore]. */
+fun createKeptThemeDraftStore(wallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock()): IKeptThemeDraftStore =
+    IKeptThemeDraftStoreImpl(wallpaperStore = wallpaperStore)
 
 /** Attaches [viewModel] to a ViewModelStore, whose clear clears it as leaving its screen does. */
 inline fun <reified V : ViewModel> createViewModelStoreOf(viewModel: V): ViewModelStore {
@@ -198,13 +213,17 @@ fun createThemesViewModel(
     readyMadeThemeRepository: IReadyMadeThemeRepository = createReadyMadeThemeRepositoryMock(),
     themeExportRepository: IThemeExportRepository = createThemeExportRepositoryMock(),
     themeImportRepository: IThemeImportRepository = createThemeImportRepositoryMock(),
-    keptDraftStore: IKeptThemeDraftStore = IKeptThemeDraftStoreImpl()
+    wallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock(),
+    wallpaperSource: IWallpaperSource = createWallpaperSourceMock(),
+    keptDraftStore: IKeptThemeDraftStore = createKeptThemeDraftStore(wallpaperStore = wallpaperStore)
 ): ThemesViewModel = ThemesViewModel(
     themeRepository = themeRepository,
     readyMadeThemeRepository = readyMadeThemeRepository,
     importedFontStore = importedFontStore,
     themeExportRepository = themeExportRepository,
     themeImportRepository = themeImportRepository,
+    wallpaperStore = wallpaperStore,
+    wallpaperSource = wallpaperSource,
     keptDraftStore = keptDraftStore
 )
 
@@ -215,8 +234,8 @@ fun createThemeEditorRepositoryMock(
 ): IThemeRepository {
     val mockThemeRepository: IThemeRepository = createThemeRepositoryMock(MutableStateFlow(themes))
     coEvery { mockThemeRepository.currentLook() } returns currentLook
-    coEvery { mockThemeRepository.saveTheme(any(), any()) } just Runs
-    coEvery { mockThemeRepository.updateTheme(any(), any()) } returns true
+    coEvery { mockThemeRepository.saveTheme(any(), any(), any()) } just Runs
+    coEvery { mockThemeRepository.updateTheme(any(), any(), any()) } returns true
     return mockThemeRepository
 }
 
@@ -245,6 +264,7 @@ fun createThemePreviewKoinModule(onPreviewRequested: (ThemeSnapshot) -> Unit = {
     }
     single<HeaderFormatter> { createThemePreviewHeaderFormatter() }
     single<IImportedFontStore> { createImportedFontStoreMock() }
+    single<IThemeWallpaperStore> { createThemeWallpaperStoreMock() }
 }
 
 /** Runs [testBody] against a fresh in-memory AppDatabase on the test scheduler, after [seed]. */
@@ -276,7 +296,8 @@ fun createThemeEditorViewModel(
     mockIconRepository: IIconRepository = createThemeEditorIconRepositoryMock(),
     mockImportedFontStore: IImportedFontStore = createImportedFontStoreMock(),
     mockImportedFontImporter: IImportedFontImporter = createImportedFontImporterMock(),
-    keptDraftStore: IKeptThemeDraftStore = IKeptThemeDraftStoreImpl(),
+    mockWallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock(),
+    keptDraftStore: IKeptThemeDraftStore = createKeptThemeDraftStore(wallpaperStore = mockWallpaperStore),
     mockClockSource: IClockSource = createThemeEditorClockSourceMock(),
     formatter: HeaderFormatter = createThemePreviewHeaderFormatter(),
     savedStateHandle: SavedStateHandle = SavedStateHandle()
@@ -285,6 +306,7 @@ fun createThemeEditorViewModel(
     iconRepository = mockIconRepository,
     importedFontStore = mockImportedFontStore,
     importedFontImporter = mockImportedFontImporter,
+    wallpaperStore = mockWallpaperStore,
     keptDraftStore = keptDraftStore,
     clockSource = mockClockSource,
     formatter = formatter,

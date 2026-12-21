@@ -1,6 +1,9 @@
 package feature.settings
 
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
 import core.data.appearance.AccentColor
 import core.data.appearance.DimLevel
@@ -27,21 +30,36 @@ import core.data.testing.TEST_ICON_PACK_PACKAGE
 import core.data.testing.TEST_OTHER_THEME_NAME
 import core.data.testing.TEST_SDK
 import core.data.testing.TEST_THEME_NAME
+import core.data.testing.TEST_WALLPAPER_DRAFT_NAME
+import core.data.testing.TEST_WALLPAPER_STORED_NAME
 import core.data.testing.createCustomIconPack
 import core.data.testing.createImportedFontImporterMock
+import core.data.testing.createThemeWallpaperStore
+import core.data.testing.createThemeWallpaperStoreMock
+import core.data.testing.createWallpaperImageFile
 import core.data.themes.IThemeRepository
 import core.data.themes.Theme
 import core.data.themes.ThemeSnapshot
+import core.data.themes.ThemeWallpaper
+import core.data.themes.ThemeWallpaperChange
+import core.data.wallpapers.IThemeWallpaperStore
+import core.data.wallpapers.WallpaperImportFailure
+import core.data.wallpapers.WallpaperImportResult
 import core.ui.settings.FontImportFailure
+import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
+import io.mockk.verify
+import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -52,11 +70,14 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [TEST_SDK])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ThemeEditorViewModelTest {
     @get:Rule
     val mainDispatcherRule: MainDispatcherRule = MainDispatcherRule()
@@ -285,8 +306,11 @@ class ThemeEditorViewModelTest {
                 viewModel.saveNewTheme(name = TEST_NEW_THEME_NAME)
                 assertEquals(ThemeEditorEvent.Saved, awaitItem())
             }
+            expectMostRecentItem()
         }
-        coVerify(exactly = 1) { mockThemeRepository.saveTheme(name = TEST_NEW_THEME_NAME, snapshot = inputExpectedSnapshot) }
+        coVerify(exactly = 1) {
+            mockThemeRepository.saveTheme(name = TEST_NEW_THEME_NAME, snapshot = inputExpectedSnapshot, wallpaperSource = null)
+        }
     }
 
     @Test
@@ -308,8 +332,15 @@ class ThemeEditorViewModelTest {
                 viewModel.saveEditedTheme()
                 assertEquals(ThemeEditorEvent.Saved, awaitItem())
             }
+            expectMostRecentItem()
         }
-        coVerify(exactly = 1) { mockThemeRepository.updateTheme(themeId = TEST_EDITOR_THEME_ID, snapshot = inputExpectedSnapshot) }
+        coVerify(exactly = 1) {
+            mockThemeRepository.updateTheme(
+                themeId = TEST_EDITOR_THEME_ID,
+                snapshot = inputExpectedSnapshot,
+                wallpaper = ThemeWallpaperChange.Keep
+            )
+        }
     }
 
     @Test
@@ -317,7 +348,7 @@ class ThemeEditorViewModelTest {
         val inputSaveGate: CompletableDeferred<Unit> = CompletableDeferred()
         val mockThemeRepository: IThemeRepository = createThemeEditorRepositoryMock()
         coEvery {
-            mockThemeRepository.saveTheme(name = TEST_NEW_THEME_NAME, snapshot = TEST_EDITOR_CURRENT_LOOK)
+            mockThemeRepository.saveTheme(name = TEST_NEW_THEME_NAME, snapshot = TEST_EDITOR_CURRENT_LOOK, wallpaperSource = null)
         } coAnswers {
             inputSaveGate.await()
         }
@@ -333,7 +364,7 @@ class ThemeEditorViewModelTest {
             expectNoEvents()
         }
         coVerify(exactly = 1) {
-            mockThemeRepository.saveTheme(name = TEST_NEW_THEME_NAME, snapshot = TEST_EDITOR_CURRENT_LOOK)
+            mockThemeRepository.saveTheme(name = TEST_NEW_THEME_NAME, snapshot = TEST_EDITOR_CURRENT_LOOK, wallpaperSource = null)
         }
     }
 
@@ -343,7 +374,11 @@ class ThemeEditorViewModelTest {
         val inputTheme: Theme = createEditedTheme()
         val mockThemeRepository: IThemeRepository = createThemeEditorRepositoryMock(themes = listOf(inputTheme))
         coEvery {
-            mockThemeRepository.updateTheme(themeId = TEST_EDITOR_THEME_ID, snapshot = TEST_EDITOR_SAVED_SNAPSHOT)
+            mockThemeRepository.updateTheme(
+                themeId = TEST_EDITOR_THEME_ID,
+                snapshot = TEST_EDITOR_SAVED_SNAPSHOT,
+                wallpaper = ThemeWallpaperChange.Keep
+            )
         } coAnswers {
             inputUpdateGate.await()
             true
@@ -363,7 +398,11 @@ class ThemeEditorViewModelTest {
             expectNoEvents()
         }
         coVerify(exactly = 1) {
-            mockThemeRepository.updateTheme(themeId = TEST_EDITOR_THEME_ID, snapshot = TEST_EDITOR_SAVED_SNAPSHOT)
+            mockThemeRepository.updateTheme(
+                themeId = TEST_EDITOR_THEME_ID,
+                snapshot = TEST_EDITOR_SAVED_SNAPSHOT,
+                wallpaper = ThemeWallpaperChange.Keep
+            )
         }
     }
 
@@ -372,7 +411,7 @@ class ThemeEditorViewModelTest {
         val inputTheme: Theme = createEditedTheme()
         val mockThemeRepository: IThemeRepository = createThemeEditorRepositoryMock(themes = listOf(inputTheme))
         var saveAttempts: Int = 0
-        coEvery { mockThemeRepository.updateTheme(any(), any()) } answers {
+        coEvery { mockThemeRepository.updateTheme(any(), any(), any()) } answers {
             saveAttempts++
             if (saveAttempts == 1) throw IllegalStateException("save failed")
             true
@@ -385,7 +424,11 @@ class ThemeEditorViewModelTest {
         viewModel.saveEditedTheme()
         advanceUntilIdle()
         coVerify(exactly = 1) {
-            mockThemeRepository.updateTheme(themeId = TEST_EDITOR_THEME_ID, snapshot = TEST_EDITOR_SAVED_SNAPSHOT)
+            mockThemeRepository.updateTheme(
+                themeId = TEST_EDITOR_THEME_ID,
+                snapshot = TEST_EDITOR_SAVED_SNAPSHOT,
+                wallpaper = ThemeWallpaperChange.Keep
+            )
         }
         viewModel.saveEditedTheme()
         advanceUntilIdle()
@@ -395,7 +438,11 @@ class ThemeEditorViewModelTest {
             expectNoEvents()
         }
         coVerify(exactly = 2) {
-            mockThemeRepository.updateTheme(themeId = TEST_EDITOR_THEME_ID, snapshot = TEST_EDITOR_SAVED_SNAPSHOT)
+            mockThemeRepository.updateTheme(
+                themeId = TEST_EDITOR_THEME_ID,
+                snapshot = TEST_EDITOR_SAVED_SNAPSHOT,
+                wallpaper = ThemeWallpaperChange.Keep
+            )
         }
     }
 
@@ -443,11 +490,13 @@ class ThemeEditorViewModelTest {
                 viewModel.saveEditedTheme()
                 assertEquals(ThemeEditorEvent.Saved, awaitItem())
             }
+            expectMostRecentItem()
         }
         coVerify(exactly = 1) {
             mockThemeRepository.updateTheme(
                 themeId = TEST_EDITOR_THEME_ID,
-                snapshot = TEST_EDITOR_SAVED_SNAPSHOT.copy(textSize = TextSize(120))
+                snapshot = TEST_EDITOR_SAVED_SNAPSHOT.copy(textSize = TextSize(120)),
+                wallpaper = ThemeWallpaperChange.Keep
             )
         }
     }
@@ -530,20 +579,375 @@ class ThemeEditorViewModelTest {
     }
 
     @Test
-    fun `keeps an unsaved draft when the editor is cleared and resumes it still dirty`() = runTest {
+    fun `adds a picked wallpaper to the draft and marks it dirty`() = runTest {
+        val inputDraftFile: File = File("draft.jpg")
+        val mockWallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock(file = { inputDraftFile })
+        val viewModel: ThemeEditorViewModel = createThemeEditorViewModel(mockWallpaperStore = mockWallpaperStore)
+        viewModel.uiState.test {
+            requireNotNull(expectMostRecentItem())
+            viewModel.importWallpaper(uri = TEST_WALLPAPER_URI)
+            val actualState: ThemeEditorUiState = requireNotNull(expectMostRecentItem())
+            assertEquals(ThemeWallpaper.Draft(fileName = TEST_WALLPAPER_DRAFT_NAME), actualState.wallpaper)
+            assertTrue(actualState.isDirty)
+        }
+        coVerify(exactly = 1) { mockWallpaperStore.importPickedImage(uri = TEST_WALLPAPER_URI) }
+    }
+
+    @Test
+    fun `replaces a draft wallpaper and deletes the replaced draft file`() = runTest {
+        val inputFirstDraft: String = TEST_WALLPAPER_DRAFT_NAME
+        val inputSecondDraft: String = "44444444-4444-4444-8444-444444444444.jpg"
+        val inputDraftFile: File = File("draft.jpg")
+        val mockWallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock(file = { inputDraftFile })
+        coEvery { mockWallpaperStore.importPickedImage(any()) } returns
+            WallpaperImportResult.Imported(fileName = inputFirstDraft)
+        val viewModel: ThemeEditorViewModel = createThemeEditorViewModel(mockWallpaperStore = mockWallpaperStore)
+        viewModel.uiState.test {
+            requireNotNull(expectMostRecentItem())
+            viewModel.importWallpaper(uri = TEST_WALLPAPER_URI)
+            requireNotNull(expectMostRecentItem())
+            coEvery { mockWallpaperStore.importPickedImage(any()) } returns
+                WallpaperImportResult.Imported(fileName = inputSecondDraft)
+            viewModel.importWallpaper(uri = TEST_WALLPAPER_URI)
+            val actualState: ThemeEditorUiState = requireNotNull(expectMostRecentItem())
+            assertEquals(ThemeWallpaper.Draft(fileName = inputSecondDraft), actualState.wallpaper)
+        }
+        coVerify(exactly = 2) { mockWallpaperStore.importPickedImage(uri = TEST_WALLPAPER_URI) }
+        verify(exactly = 1) { mockWallpaperStore.deleteDraft(fileName = inputFirstDraft) }
+    }
+
+    @Test
+    fun `removes a draft wallpaper and deletes its draft file`() = runTest {
+        val mockWallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock(file = { File("draft.jpg") })
+        val viewModel: ThemeEditorViewModel = createThemeEditorViewModel(mockWallpaperStore = mockWallpaperStore)
+        viewModel.uiState.test {
+            requireNotNull(expectMostRecentItem())
+            viewModel.importWallpaper(uri = TEST_WALLPAPER_URI)
+            requireNotNull(expectMostRecentItem())
+            viewModel.removeWallpaper()
+            val actualState: ThemeEditorUiState = requireNotNull(expectMostRecentItem())
+            assertNull(actualState.wallpaper)
+            assertFalse(actualState.isDirty)
+        }
+        verify(exactly = 1) { mockWallpaperStore.deleteDraft(fileName = TEST_WALLPAPER_DRAFT_NAME) }
+    }
+
+    @Test
+    fun `shows a clear failure when a picked wallpaper is refused and clears it on a later success`() = runTest {
+        val mockWallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock(
+            importResult = WallpaperImportResult.Rejected(failure = WallpaperImportFailure.TOO_LARGE)
+        )
+        val viewModel: ThemeEditorViewModel = createThemeEditorViewModel(mockWallpaperStore = mockWallpaperStore)
+        viewModel.uiState.test {
+            requireNotNull(expectMostRecentItem())
+            viewModel.importWallpaper(uri = TEST_WALLPAPER_URI)
+            assertEquals(WallpaperImportFailure.TOO_LARGE, requireNotNull(expectMostRecentItem()).wallpaperImportFailure)
+            coEvery { mockWallpaperStore.importPickedImage(any()) } returns
+                WallpaperImportResult.Imported(fileName = TEST_WALLPAPER_DRAFT_NAME)
+            viewModel.importWallpaper(uri = TEST_WALLPAPER_URI)
+            val actualState: ThemeEditorUiState = requireNotNull(expectMostRecentItem())
+            assertEquals(ThemeWallpaper.Draft(fileName = TEST_WALLPAPER_DRAFT_NAME), actualState.wallpaper)
+            assertNull(actualState.wallpaperImportFailure)
+        }
+    }
+
+    @Test
+    fun `restores the draft wallpaper after process death and keeps its draft file`() = runTest {
+        val inputDraftFile: File = File("draft.jpg")
+        val mockWallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock(file = { inputDraftFile })
+        val inputSavedStateHandle: SavedStateHandle = SavedStateHandle()
+        val firstViewModel: ThemeEditorViewModel = createThemeEditorViewModel(
+            mockWallpaperStore = mockWallpaperStore,
+            savedStateHandle = inputSavedStateHandle
+        )
+        firstViewModel.uiState.test { requireNotNull(expectMostRecentItem()) }
+        firstViewModel.importWallpaper(uri = TEST_WALLPAPER_URI)
+        val recreatedViewModel: ThemeEditorViewModel = createThemeEditorViewModel(
+            mockWallpaperStore = mockWallpaperStore,
+            savedStateHandle = inputSavedStateHandle
+        )
+        recreatedViewModel.uiState.test {
+            val actualState: ThemeEditorUiState = requireNotNull(expectMostRecentItem())
+            assertEquals(ThemeWallpaper.Draft(fileName = TEST_WALLPAPER_DRAFT_NAME), actualState.wallpaper)
+            assertTrue(actualState.isDirty)
+        }
+        verify(exactly = 0) { mockWallpaperStore.deleteDraft(any()) }
+    }
+
+    @Test
+    fun `the newest overlapping pick wins`() = runTest {
+        val inputFirstDraft: String = TEST_WALLPAPER_DRAFT_NAME
+        val inputSecondDraft: String = "44444444-4444-4444-8444-444444444444.jpg"
+        val inputFirstPick: CompletableDeferred<WallpaperImportResult> = CompletableDeferred()
+        val inputSecondPick: CompletableDeferred<WallpaperImportResult> = CompletableDeferred()
+        var pickCalls: Int = 0
+        var actualFirstPickCancelled: Boolean = false
+        val mockWallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock(file = { File("draft.jpg") })
+        coEvery { mockWallpaperStore.importPickedImage(any()) } coAnswers {
+            pickCalls++
+            if (pickCalls == 1) {
+                try {
+                    inputFirstPick.await()
+                } finally {
+                    actualFirstPickCancelled = true
+                }
+            } else {
+                inputSecondPick.await()
+            }
+        }
+        val viewModel: ThemeEditorViewModel = createThemeEditorViewModel(mockWallpaperStore = mockWallpaperStore)
+
+        viewModel.uiState.test {
+            requireNotNull(expectMostRecentItem())
+            viewModel.importWallpaper(uri = TEST_WALLPAPER_URI)
+            viewModel.importWallpaper(uri = TEST_WALLPAPER_URI)
+            inputSecondPick.complete(WallpaperImportResult.Imported(fileName = inputSecondDraft))
+            advanceUntilIdle()
+            val actualSecondState: ThemeEditorUiState = requireNotNull(expectMostRecentItem())
+            inputFirstPick.complete(WallpaperImportResult.Imported(fileName = inputFirstDraft))
+            advanceUntilIdle()
+
+            assertEquals(ThemeWallpaper.Draft(fileName = inputSecondDraft), actualSecondState.wallpaper)
+            assertEquals(ThemeWallpaper.Draft(fileName = inputSecondDraft), viewModel.uiState.value?.wallpaper)
+        }
+        assertTrue(actualFirstPickCancelled)
+        coVerify(exactly = 2) { mockWallpaperStore.importPickedImage(uri = TEST_WALLPAPER_URI) }
+        verify(exactly = 0) { mockWallpaperStore.deleteDraft(any()) }
+    }
+
+    @Test
+    fun `removing the wallpaper cancels an in-flight pick`() = assertInFlightPickCancelled { viewModel: ThemeEditorViewModel ->
+        viewModel.removeWallpaper()
+    }
+
+    @Test
+    fun `discarding the draft cancels an in-flight pick`() = assertInFlightPickCancelled { viewModel: ThemeEditorViewModel ->
+        viewModel.discardDraft()
+    }
+
+    @Test
+    fun `keeps the draft during a save and ignores a pick, remove or discard until the save succeeds`() = runTest {
+        val inputDraftFile: File = File("draft.jpg")
+        val inputSaveStarted: CompletableDeferred<Unit> = CompletableDeferred()
+        val inputSaveGate: CompletableDeferred<Unit> = CompletableDeferred()
+        val mockThemeRepository: IThemeRepository = createThemeEditorRepositoryMock()
+        coEvery { mockThemeRepository.saveTheme(any(), any(), any()) } coAnswers {
+            inputSaveStarted.complete(Unit)
+            inputSaveGate.await()
+        }
+        val mockWallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock(file = { inputDraftFile })
+        val viewModel: ThemeEditorViewModel = createThemeEditorViewModel(
+            mockThemeRepository = mockThemeRepository,
+            mockWallpaperStore = mockWallpaperStore
+        )
+
+        viewModel.uiState.test {
+            requireNotNull(expectMostRecentItem())
+            viewModel.importWallpaper(uri = TEST_WALLPAPER_URI)
+            assertEquals(
+                ThemeWallpaper.Draft(fileName = TEST_WALLPAPER_DRAFT_NAME),
+                requireNotNull(expectMostRecentItem()).wallpaper
+            )
+            viewModel.saveNewTheme(name = TEST_THEME_NAME)
+            assertTrue(inputSaveStarted.isCompleted)
+            viewModel.importWallpaper(uri = TEST_WALLPAPER_URI)
+            viewModel.removeWallpaper()
+            viewModel.discardDraft()
+
+            assertEquals(true, viewModel.uiState.value?.isSaving)
+            assertEquals(
+                ThemeWallpaper.Draft(fileName = TEST_WALLPAPER_DRAFT_NAME),
+                viewModel.uiState.value?.wallpaper
+            )
+            verify(exactly = 0) { mockWallpaperStore.deleteDraft(any()) }
+            coVerify(exactly = 1) { mockWallpaperStore.importPickedImage(uri = TEST_WALLPAPER_URI) }
+            inputSaveGate.complete(Unit)
+            advanceUntilIdle()
+            val actualFinishedState: ThemeEditorUiState = requireNotNull(expectMostRecentItem())
+            assertFalse(actualFinishedState.isSaving)
+            assertEquals(ThemeWallpaper.Draft(fileName = TEST_WALLPAPER_DRAFT_NAME), actualFinishedState.wallpaper)
+        }
+        verify(exactly = 1) { mockWallpaperStore.deleteDraft(fileName = TEST_WALLPAPER_DRAFT_NAME) }
+        coVerify(exactly = 1) { mockWallpaperStore.importPickedImage(uri = TEST_WALLPAPER_URI) }
+    }
+
+    @Test
+    fun `deletes a picked draft wallpaper when the draft is discarded and clears its reference`() = runTest {
+        val mockWallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock(file = { File("draft.jpg") })
+        val inputSavedStateHandle: SavedStateHandle = SavedStateHandle()
+        val viewModel: ThemeEditorViewModel = createThemeEditorViewModel(
+            mockWallpaperStore = mockWallpaperStore,
+            savedStateHandle = inputSavedStateHandle
+        )
+        viewModel.uiState.test {
+            requireNotNull(expectMostRecentItem())
+            viewModel.importWallpaper(uri = TEST_WALLPAPER_URI)
+            assertEquals(
+                ThemeWallpaper.Draft(fileName = TEST_WALLPAPER_DRAFT_NAME),
+                requireNotNull(expectMostRecentItem()).wallpaper
+            )
+            viewModel.discardDraft()
+            assertNull(requireNotNull(expectMostRecentItem()).wallpaper)
+        }
+        verify(exactly = 1) { mockWallpaperStore.deleteDraft(fileName = TEST_WALLPAPER_DRAFT_NAME) }
+        assertNull(inputSavedStateHandle.get<String>("theme_editor_draft_wallpaper"))
+    }
+
+    @Test
+    fun `keeps the picked draft wallpaper after the editor ViewModel is cleared and restores it`() = runTest {
+        val inputContext: Context = RuntimeEnvironment.getApplication()
+        val wallpaperStore: IThemeWallpaperStore = createThemeWallpaperStore(
+            context = inputContext,
+            dispatcher = UnconfinedTestDispatcher()
+        )
+        val inputImage: File = createWallpaperImageFile(directory = inputContext.cacheDir, width = 32, height = 32)
+        val inputSavedStateHandle: SavedStateHandle = SavedStateHandle()
+        val mockThemeRepository: IThemeRepository = createThemeEditorRepositoryMock()
+        coEvery { mockThemeRepository.saveTheme(any(), any(), any()) } just Runs
+        val firstViewModel: ThemeEditorViewModel = createThemeEditorViewModel(
+            mockThemeRepository = mockThemeRepository,
+            mockWallpaperStore = wallpaperStore,
+            savedStateHandle = inputSavedStateHandle
+        )
+        val viewModelStore: ViewModelStore = createViewModelStoreOf(firstViewModel)
+        var actualDraftName: String = ""
+        firstViewModel.uiState.test {
+            requireNotNull(expectMostRecentItem())
+            firstViewModel.importWallpaper(uri = Uri.fromFile(inputImage))
+            val actualState: ThemeEditorUiState = requireNotNull(expectMostRecentItem())
+            actualDraftName = (actualState.wallpaper as ThemeWallpaper.Draft).fileName
+        }
+        viewModelStore.clear()
+        val restoredViewModel: ThemeEditorViewModel = createThemeEditorViewModel(
+            mockThemeRepository = mockThemeRepository,
+            mockWallpaperStore = wallpaperStore,
+            savedStateHandle = inputSavedStateHandle
+        )
+        restoredViewModel.uiState.test {
+            val actualState: ThemeEditorUiState = requireNotNull(expectMostRecentItem())
+            assertEquals(ThemeWallpaper.Draft(fileName = actualDraftName), actualState.wallpaper)
+            val actualDraftFile: File? = wallpaperStore.file(wallpaper = ThemeWallpaper.Draft(fileName = actualDraftName))
+            assertTrue(actualDraftFile?.isFile == true)
+            restoredViewModel.saveNewTheme(name = TEST_THEME_NAME)
+            advanceUntilIdle()
+            expectMostRecentItem()
+            coVerify(exactly = 1) {
+                mockThemeRepository.saveTheme(TEST_THEME_NAME, TEST_EDITOR_CURRENT_LOOK, requireNotNull(actualDraftFile))
+            }
+        }
+    }
+
+    @Test
+    fun `saves a new theme with its draft wallpaper and deletes the draft after saving`() = runTest {
+        val inputDraftFile: File = File("draft.jpg")
+        val mockThemeRepository: IThemeRepository = createThemeEditorRepositoryMock()
+        coEvery { mockThemeRepository.saveTheme(any(), any(), any()) } just Runs
+        val mockWallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock(file = { inputDraftFile })
+        val viewModel: ThemeEditorViewModel = createThemeEditorViewModel(
+            mockThemeRepository = mockThemeRepository,
+            mockWallpaperStore = mockWallpaperStore
+        )
+        viewModel.uiState.test { requireNotNull(expectMostRecentItem()) }
+        viewModel.importWallpaper(uri = TEST_WALLPAPER_URI)
+        viewModel.saveNewTheme(name = TEST_THEME_NAME)
+        advanceUntilIdle()
+        coVerify(exactly = 1) {
+            mockThemeRepository.saveTheme(TEST_THEME_NAME, TEST_EDITOR_CURRENT_LOOK, inputDraftFile)
+        }
+        verify(exactly = 1) { mockWallpaperStore.deleteDraft(fileName = TEST_WALLPAPER_DRAFT_NAME) }
+    }
+
+    @Test
+    fun `keeps the draft wallpaper file when saving the theme fails`() = runTest {
+        val inputDraftFile: File = File("draft.jpg")
+        val mockThemeRepository: IThemeRepository = createThemeEditorRepositoryMock()
+        coEvery { mockThemeRepository.saveTheme(any(), any(), any()) } throws IOException("No space")
+        val mockWallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock(file = { inputDraftFile })
+        val viewModel: ThemeEditorViewModel = createThemeEditorViewModel(
+            mockThemeRepository = mockThemeRepository,
+            mockWallpaperStore = mockWallpaperStore
+        )
+        viewModel.uiState.test { requireNotNull(expectMostRecentItem()) }
+        viewModel.importWallpaper(uri = TEST_WALLPAPER_URI)
+        viewModel.saveNewTheme(name = TEST_THEME_NAME)
+        advanceUntilIdle()
+        verify(exactly = 0) { mockWallpaperStore.deleteDraft(any()) }
+        assertEquals(ThemeWallpaper.Draft(fileName = TEST_WALLPAPER_DRAFT_NAME), viewModel.uiState.value?.wallpaper)
+        viewModel.events.test { expectNoEvents() }
+    }
+
+    @Test
+    fun `saves an edited theme replacing and removing its stored wallpaper`() = runTest {
+        val inputTheme: Theme = createEditedTheme().copy(wallpaper = ThemeWallpaper.Stored(fileName = TEST_WALLPAPER_STORED_NAME))
+        val inputDraftFile: File = File("draft.jpg")
+        val mockThemeRepository: IThemeRepository = createThemeEditorRepositoryMock(themes = listOf(inputTheme))
+        coEvery { mockThemeRepository.updateTheme(any(), any(), any()) } returns true
+        val mockWallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock(file = { inputDraftFile })
+        val viewModel: ThemeEditorViewModel = createThemeEditorViewModel(
+            mockThemeRepository = mockThemeRepository,
+            mockWallpaperStore = mockWallpaperStore,
+            savedStateHandle = createThemeEditorSavedStateHandle()
+        )
+        viewModel.uiState.test {
+            val actualState: ThemeEditorUiState = requireNotNull(expectMostRecentItem())
+            assertEquals(ThemeWallpaper.Stored(fileName = TEST_WALLPAPER_STORED_NAME), actualState.wallpaper)
+            assertEquals(actualState.wallpaper, actualState.baselineWallpaper)
+        }
+        viewModel.importWallpaper(uri = TEST_WALLPAPER_URI)
+        viewModel.saveEditedTheme()
+        advanceUntilIdle()
+        coVerify(exactly = 1) {
+            mockThemeRepository.updateTheme(
+                themeId = TEST_EDITOR_THEME_ID,
+                snapshot = TEST_EDITOR_SAVED_SNAPSHOT,
+                wallpaper = ThemeWallpaperChange.New(inputDraftFile)
+            )
+        }
+        verify(exactly = 1) { mockWallpaperStore.deleteDraft(fileName = TEST_WALLPAPER_DRAFT_NAME) }
+    }
+
+    @Test
+    fun `removes the stored wallpaper of an edited theme on save`() = runTest {
+        val inputTheme: Theme = createEditedTheme().copy(wallpaper = ThemeWallpaper.Stored(fileName = TEST_WALLPAPER_STORED_NAME))
+        val mockThemeRepository: IThemeRepository = createThemeEditorRepositoryMock(themes = listOf(inputTheme))
+        coEvery { mockThemeRepository.updateTheme(any(), any(), any()) } returns true
+        val viewModel: ThemeEditorViewModel = createThemeEditorViewModel(
+            mockThemeRepository = mockThemeRepository,
+            savedStateHandle = createThemeEditorSavedStateHandle()
+        )
+        viewModel.uiState.test { requireNotNull(expectMostRecentItem()) }
+        viewModel.removeWallpaper()
+        assertTrue(viewModel.uiState.value?.isDirty == true)
+        viewModel.saveEditedTheme()
+        advanceUntilIdle()
+        coVerify(exactly = 1) {
+            mockThemeRepository.updateTheme(
+                themeId = TEST_EDITOR_THEME_ID,
+                snapshot = TEST_EDITOR_SAVED_SNAPSHOT,
+                wallpaper = ThemeWallpaperChange.Remove
+            )
+        }
+    }
+
+    @Test
+    fun `keeps an unsaved draft and its wallpaper when the editor is cleared and resumes it still dirty`() = runTest {
         val inputTheme: Theme = createEditedTheme()
-        val keptDraftStore: IKeptThemeDraftStore = IKeptThemeDraftStoreImpl()
+        val mockWallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock(file = { File("draft.jpg") })
+        val keptDraftStore: IKeptThemeDraftStore = createKeptThemeDraftStore(wallpaperStore = mockWallpaperStore)
         val firstViewModel: ThemeEditorViewModel = createThemeEditorViewModel(
             mockThemeRepository = createThemeEditorRepositoryMock(themes = listOf(inputTheme)),
+            mockWallpaperStore = mockWallpaperStore,
             keptDraftStore = keptDraftStore,
             savedStateHandle = createThemeEditorSavedStateHandle()
         )
         firstViewModel.setTextSize(TextSize(120))
+        firstViewModel.importWallpaper(uri = TEST_WALLPAPER_URI)
         createViewModelStoreOf(firstViewModel).clear()
         val inputRenamedTheme: Theme = inputTheme.copy(name = TEST_OTHER_THEME_NAME)
 
         val resumedViewModel: ThemeEditorViewModel = createThemeEditorViewModel(
             mockThemeRepository = createThemeEditorRepositoryMock(themes = listOf(inputRenamedTheme)),
+            mockWallpaperStore = mockWallpaperStore,
             keptDraftStore = keptDraftStore,
             savedStateHandle = createThemeEditorSavedStateHandle()
         )
@@ -553,15 +957,17 @@ class ThemeEditorViewModelTest {
             assertEquals(ThemeEditorMode.Edit(themeId = TEST_EDITOR_THEME_ID, name = TEST_OTHER_THEME_NAME), actualState.mode)
             assertEquals(TEST_EDITOR_SAVED_SNAPSHOT.copy(textSize = TextSize(120)), actualState.draft)
             assertEquals(TEST_EDITOR_SAVED_SNAPSHOT, actualState.baseline)
+            assertEquals(ThemeWallpaper.Draft(fileName = TEST_WALLPAPER_DRAFT_NAME), actualState.wallpaper)
             assertTrue(actualState.isDirty)
         }
         assertNull(keptDraftStore.keptDraft.value)
+        verify(exactly = 0) { mockWallpaperStore.deleteDraft(any()) }
     }
 
     @Test
     fun `resumes a kept new theme draft only when creating a theme`() = runTest {
         val inputDraft: ThemeEditorDraft = createThemeEditorDraft()
-        val keptDraftStore: IKeptThemeDraftStore = IKeptThemeDraftStoreImpl()
+        val keptDraftStore: IKeptThemeDraftStore = createKeptThemeDraftStore()
         keptDraftStore.keepDraft(draft = inputDraft)
 
         createThemeEditorViewModel(
@@ -602,36 +1008,70 @@ class ThemeEditorViewModelTest {
     @Test
     fun `the restored SavedStateHandle draft wins over a kept draft and releases its own copy`() = runTest {
         val inputSavedStateHandle: SavedStateHandle = SavedStateHandle()
-        val keptDraftStore: IKeptThemeDraftStore = IKeptThemeDraftStoreImpl()
+        val mockWallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock(file = { File("draft.jpg") })
+        val keptDraftStore: IKeptThemeDraftStore = createKeptThemeDraftStore(wallpaperStore = mockWallpaperStore)
         val firstViewModel: ThemeEditorViewModel = createThemeEditorViewModel(
+            mockWallpaperStore = mockWallpaperStore,
             keptDraftStore = keptDraftStore,
             savedStateHandle = inputSavedStateHandle
         )
-        firstViewModel.setTextSize(TextSize(120))
+        firstViewModel.importWallpaper(uri = TEST_WALLPAPER_URI)
         createViewModelStoreOf(firstViewModel).clear()
         assertTrue(keptDraftStore.keptDraft.value?.isDirty == true)
 
         createThemeEditorViewModel(
+            mockWallpaperStore = mockWallpaperStore,
             keptDraftStore = keptDraftStore,
             savedStateHandle = inputSavedStateHandle
         )
         assertNull(keptDraftStore.keptDraft.value)
+        verify(exactly = 0) { mockWallpaperStore.deleteDraft(any()) }
         val inputOtherDraft: ThemeEditorDraft = createThemeEditorDraft()
         keptDraftStore.keepDraft(draft = inputOtherDraft)
         val restoredViewModel: ThemeEditorViewModel = createThemeEditorViewModel(
+            mockWallpaperStore = mockWallpaperStore,
             keptDraftStore = keptDraftStore,
             savedStateHandle = inputSavedStateHandle
         )
 
         restoredViewModel.uiState.test {
-            assertEquals(TEST_EDITOR_CURRENT_LOOK.copy(textSize = TextSize(120)), requireNotNull(expectMostRecentItem()).draft)
+            assertEquals(TEST_EDITOR_CURRENT_LOOK, requireNotNull(expectMostRecentItem()).draft)
         }
         assertEquals(inputOtherDraft, keptDraftStore.keptDraft.value)
     }
 
     @Test
+    fun `protects a restored draft wallpaper from age cleanup`() = runTest {
+        val inputSavedStateHandle: SavedStateHandle = SavedStateHandle()
+        createThemeEditorViewModel(savedStateHandle = inputSavedStateHandle).importWallpaper(uri = TEST_WALLPAPER_URI)
+        val mockWallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock()
+
+        createThemeEditorViewModel(mockWallpaperStore = mockWallpaperStore, savedStateHandle = inputSavedStateHandle)
+
+        verify(exactly = 1) { mockWallpaperStore.retainDraft(fileName = TEST_WALLPAPER_DRAFT_NAME) }
+    }
+
+    @Test
+    fun `ignores a wallpaper picked after the draft was discarded or saved`() = runTest {
+        val inputEndings: List<(ThemeEditorViewModel) -> Unit> = listOf(
+            { viewModel -> viewModel.discardDraft() },
+            { viewModel -> viewModel.saveNewTheme(name = TEST_NEW_THEME_NAME) }
+        )
+        inputEndings.forEach { endDraft: (ThemeEditorViewModel) -> Unit ->
+            val mockWallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock()
+            val viewModel: ThemeEditorViewModel = createThemeEditorViewModel(mockWallpaperStore = mockWallpaperStore)
+            endDraft(viewModel)
+            advanceUntilIdle()
+
+            viewModel.importWallpaper(uri = TEST_WALLPAPER_URI)
+
+            coVerify(exactly = 0) { mockWallpaperStore.importPickedImage(any()) }
+        }
+    }
+
+    @Test
     fun `discards the kept draft of a theme that is gone`() = runTest {
-        val keptDraftStore: IKeptThemeDraftStore = IKeptThemeDraftStoreImpl()
+        val keptDraftStore: IKeptThemeDraftStore = createKeptThemeDraftStore()
         keptDraftStore.keepDraft(
             draft = createThemeEditorDraft(mode = ThemeEditorMode.Edit(themeId = TEST_EDITOR_THEME_ID, name = TEST_THEME_NAME))
         )
@@ -646,7 +1086,7 @@ class ThemeEditorViewModelTest {
     }
 
     private fun assertDraftNotKept(editDraft: (ThemeEditorViewModel) -> Unit) = runTest {
-        val keptDraftStore: IKeptThemeDraftStore = IKeptThemeDraftStoreImpl()
+        val keptDraftStore: IKeptThemeDraftStore = createKeptThemeDraftStore()
         val viewModel: ThemeEditorViewModel = createThemeEditorViewModel(keptDraftStore = keptDraftStore)
         editDraft(viewModel)
         advanceUntilIdle()
@@ -660,12 +1100,12 @@ class ThemeEditorViewModelTest {
         val inputSaveGate: CompletableDeferred<Unit> = CompletableDeferred()
         var actualSaveFinished: Boolean = false
         val mockThemeRepository: IThemeRepository = createThemeEditorRepositoryMock()
-        coEvery { mockThemeRepository.saveTheme(any(), any()) } coAnswers {
+        coEvery { mockThemeRepository.saveTheme(any(), any(), any()) } coAnswers {
             inputSaveGate.await()
             actualSaveFinished = true
             inputFailure?.let { failure: IOException -> throw failure }
         }
-        val keptDraftStore: IKeptThemeDraftStore = IKeptThemeDraftStoreImpl()
+        val keptDraftStore: IKeptThemeDraftStore = createKeptThemeDraftStore()
         val viewModel: ThemeEditorViewModel = createThemeEditorViewModel(
             mockThemeRepository = mockThemeRepository,
             keptDraftStore = keptDraftStore
@@ -680,5 +1120,31 @@ class ThemeEditorViewModelTest {
 
         assertTrue(actualSaveFinished)
         assertEquals(expectedKept, keptDraftStore.keptDraft.value != null)
+    }
+
+    private fun assertInFlightPickCancelled(cancelPick: (ThemeEditorViewModel) -> Unit) = runTest {
+        val inputPick: CompletableDeferred<WallpaperImportResult> = CompletableDeferred()
+        var actualPickCancelled: Boolean = false
+        val mockWallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock(file = { File("draft.jpg") })
+        coEvery { mockWallpaperStore.importPickedImage(any()) } coAnswers {
+            try {
+                inputPick.await()
+            } finally {
+                actualPickCancelled = true
+            }
+        }
+        val viewModel: ThemeEditorViewModel = createThemeEditorViewModel(mockWallpaperStore = mockWallpaperStore)
+
+        viewModel.uiState.test {
+            requireNotNull(expectMostRecentItem())
+            viewModel.importWallpaper(uri = TEST_WALLPAPER_URI)
+            cancelPick(viewModel)
+            inputPick.complete(WallpaperImportResult.Imported(fileName = TEST_WALLPAPER_DRAFT_NAME))
+            advanceUntilIdle()
+
+            assertNull(viewModel.uiState.value?.wallpaper)
+        }
+        assertTrue(actualPickCancelled)
+        verify(exactly = 0) { mockWallpaperStore.deleteDraft(any()) }
     }
 }

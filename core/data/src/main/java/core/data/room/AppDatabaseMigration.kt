@@ -538,6 +538,15 @@ val MIGRATION_53_54: Migration = object : Migration(53, 54) {
     }
 }
 
+/** Adds a Theme's stored wallpaper file reference, keeping every saved Theme without one. */
+val MIGRATION_54_55: Migration = object : Migration(54, 55) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "ALTER TABLE ${ThemeRecord.TABLE_NAME} ADD COLUMN ${ThemeRecord.COLUMN_WALLPAPER} TEXT"
+        )
+    }
+}
+
 /** Every migration Rail applies, so [core.data.room.AppDatabase] can open any database Rail shipped. */
 val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_11_12,
@@ -582,7 +591,8 @@ val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_50_51,
     MIGRATION_51_52,
     MIGRATION_52_53,
-    MIGRATION_53_54
+    MIGRATION_53_54,
+    MIGRATION_54_55
 )
 
 /** Adds [column] to [table] with [definition], keeping every other column. */

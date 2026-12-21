@@ -1,6 +1,12 @@
 package feature.settings
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.ManagedActivityResultLauncher
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -22,10 +29,14 @@ import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import core.data.themes.toAppearanceSettings
+import core.data.wallpapers.IThemeWallpaperStore
+import core.data.wallpapers.WallpaperImportFailure
 import core.ui.R as CoreUiR
 import core.ui.composables.DestructiveConfirmationDialog
 import core.ui.composables.SaveThemeNameDialog
+import core.ui.composables.SettingsActionRow
 import core.ui.composables.SettingsDialogHeader
+import core.ui.composables.SettingsErrorText
 import core.ui.composables.SettingsSectionTitle
 import core.ui.composables.settingsContentPadding
 import core.ui.model.data.Destination
@@ -39,9 +50,13 @@ import core.ui.settings.IconsSectionSettings
 import core.ui.settings.themeAppearanceItems
 import core.ui.settings.themeIconItems
 import core.ui.themes.ThemePreview
+import core.ui.themes.ThemeWallpaperPreview
+import core.ui.themes.rememberThemeWallpaperPreview
 import core.util.runLogged
+import java.io.File
 import kotlinx.coroutines.flow.collectLatest
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 
 private const val PREVIEW_WEIGHT: Float = 0.4f
 private const val CONTROLS_WEIGHT: Float = 0.6f
@@ -62,8 +77,21 @@ val themeEditorDestination: Destination = Destination(
 
 /** The Theme editor: a live Home preview above the shared Appearance, Icon and Header controls, saving a draft. */
 @Composable
-fun ThemeEditorScreen(onClose: () -> Unit, viewModel: ThemeEditorViewModel = koinViewModel()) {
+fun ThemeEditorScreen(
+    onClose: () -> Unit,
+    viewModel: ThemeEditorViewModel = koinViewModel(),
+    wallpaperStore: IThemeWallpaperStore = koinInject()
+) {
     val state: ThemeEditorUiState? = viewModel.uiState.collectAsState().value
+    val wallpaperFile: File? = remember(state?.wallpaper, wallpaperStore) { state?.wallpaper?.let(wallpaperStore::file) }
+    val wallpaperPreview: ThemeWallpaperPreview = rememberThemeWallpaperPreview(
+        file = wallpaperFile,
+        hasWallpaper = state?.wallpaper != null
+    )
+    val wallpaperPicker: ManagedActivityResultLauncher<PickVisualMediaRequest, Uri?> =
+        rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+            uri?.let(viewModel::importWallpaper)
+        }
     var showDiscardDialog: Boolean by rememberSaveable { mutableStateOf(false) }
     var showNameDialog: Boolean by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(viewModel) {
@@ -76,13 +104,15 @@ fun ThemeEditorScreen(onClose: () -> Unit, viewModel: ThemeEditorViewModel = koi
         }
     }
     val requestClose: () -> Unit = {
-        if (state?.isDirty == true) {
-            showDiscardDialog = true
-        } else {
-            onClose()
+        if (state?.isSaving != true) {
+            if (state?.isDirty == true) {
+                showDiscardDialog = true
+            } else {
+                onClose()
+            }
         }
     }
-    BackHandler(enabled = state?.isDirty == true, onBack = requestClose)
+    BackHandler(enabled = state?.isDirty == true || state?.isSaving == true, onBack = requestClose)
     SettingsBackground {
         if (state != null) {
             val title: String = when (val mode = state.mode) {
@@ -103,18 +133,50 @@ fun ThemeEditorScreen(onClose: () -> Unit, viewModel: ThemeEditorViewModel = koi
                                     viewModel.saveEditedTheme()
                                 }
                             },
+                            enabled = !state.isSaving,
                             modifier = Modifier.padding(end = settingsContentPadding)
                         ) {
                             Text(stringResource(CoreUiR.string.save))
                         }
                     }
                 )
+                state.saveFailure?.let { failure: ThemeEditorSaveFailure ->
+                    SettingsErrorText(text = stringResource(failure.messageResource()))
+                }
                 ThemePreview(
                     snapshot = state.draft,
                     contentDescription = stringResource(CoreUiR.string.preview_of, title),
-                    modifier = Modifier.fillMaxWidth().weight(PREVIEW_WEIGHT)
+                    modifier = Modifier.fillMaxWidth().weight(PREVIEW_WEIGHT),
+                    wallpaperPreview = wallpaperPreview
                 )
                 LazyColumn(modifier = Modifier.fillMaxWidth().weight(CONTROLS_WEIGHT)) {
+                    item { SettingsSectionTitle(R.string.wallpaper) }
+                    item {
+                        SettingsActionRow(
+                            title = stringResource(
+                                if (state.wallpaper == null) R.string.add_wallpaper else R.string.replace_wallpaper
+                            ),
+                            onClick = {
+                                wallpaperPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            },
+                            enabled = !state.isSaving
+                        )
+                    }
+                    if (state.wallpaper != null) {
+                        item {
+                            SettingsActionRow(
+                                title = stringResource(R.string.remove_wallpaper),
+                                onClick = viewModel::removeWallpaper,
+                                enabled = !state.isSaving
+                            )
+                        }
+                    }
+                    state.wallpaperImportFailure?.let { failure: WallpaperImportFailure ->
+                        item { SettingsErrorText(text = stringResource(failure.messageResource())) }
+                    }
+                    if (wallpaperPreview == ThemeWallpaperPreview.Unavailable) {
+                        item { SettingsErrorText(text = stringResource(R.string.theme_wallpaper_unavailable)) }
+                    }
                     item { SettingsSectionTitle(R.string.appearance) }
                     themeAppearanceItems(
                         settings = state.draft.toAppearanceSettings(),
@@ -198,4 +260,18 @@ fun ThemeEditorScreen(onClose: () -> Unit, viewModel: ThemeEditorViewModel = koi
             onDismiss = { showNameDialog = false }
         )
     }
+}
+
+@StringRes
+private fun WallpaperImportFailure.messageResource(): Int = when (this) {
+    WallpaperImportFailure.TOO_LARGE -> R.string.wallpaper_import_too_large
+    WallpaperImportFailure.NOT_AN_IMAGE -> R.string.wallpaper_import_not_an_image
+    WallpaperImportFailure.READ_FAILED -> R.string.wallpaper_import_read_failed
+    WallpaperImportFailure.SAVE_FAILED -> R.string.wallpaper_import_save_failed
+}
+
+@StringRes
+private fun ThemeEditorSaveFailure.messageResource(): Int = when (this) {
+    ThemeEditorSaveFailure.WALLPAPER -> R.string.theme_editor_save_failed_wallpaper
+    ThemeEditorSaveFailure.GENERAL -> R.string.theme_save_failed
 }

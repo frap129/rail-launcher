@@ -1,8 +1,8 @@
-# 7. Exclude Imported fonts from Android backup
+# 7. Exclude Imported fonts and Theme wallpapers from Android backup
 
 - Status: Accepted
 - Date: 2026-12-03
-- Ticket: rail-v4e.6
+- Ticket: rail-v4e.6, RL-27
 
 ## Context
 
@@ -22,9 +22,11 @@ from being backed up.
 
 `app/src/main/res/xml/backup_rules.xml` and
 `app/src/main/res/xml/data_extraction_rules.xml` exclude the private `fonts`
-directory (`domain="file"`, `path="fonts/"`) from backup and from both cloud
-backup and device transfer. The Appearance settings row in `AppDatabase` is
-still backed up, including the stored Font id.
+directory (`domain="file"`, `path="fonts/"`) and the private Theme wallpaper
+directory (`domain="file"`, `path="theme-wallpapers/"`) from backup and from
+both cloud backup and device transfer. The Appearance settings row and the
+saved Themes in `AppDatabase` are still backed up, including the stored Font id
+and wallpaper file reference.
 
 ## Consequences
 
@@ -33,6 +35,10 @@ still backed up, including the stored Font id.
 - After a restore, the stored Font id points at a missing file. Rail falls back
   to the system font, shows the message that the chosen font could not be
   loaded, and the user imports the font again and selects it.
+- After a restore, a saved Theme's wallpaper file is missing. The Theme preview
+  says its wallpaper could not be loaded, applying it shows the missing or
+  damaged wallpaper message without asking for a target, exporting leaves it
+  out and reports it, and the Theme remains usable without its wallpaper.
 - Imported font files are lost when the app is uninstalled or its data is
   cleared, unlike Bundled fonts, which ship in `core:ui`.
 - Rail still backs up the database and Rail's other private files under ADR

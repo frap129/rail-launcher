@@ -2,9 +2,12 @@ package core.data.themes
 
 import android.content.ContentResolver
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
 import core.data.appearance.FontId
 import core.data.appearance.ThemeMode
+import core.data.files.IDownloadsFileWriterImpl
 import core.data.files.ZipFormat
 import core.data.fonts.FontWriteResult
 import core.data.fonts.IImportedFontStore
@@ -17,6 +20,7 @@ import core.data.testing.BlockedInputStream
 import core.data.testing.ControlledDispatcher
 import core.data.testing.InMemoryDatabaseTest
 import core.data.testing.STALLED_TEST_TIMEOUT
+import core.data.testing.TEST_DOWNLOADS_URI
 import core.data.testing.TEST_FONT_BYTES
 import core.data.testing.TEST_FONT_MAX_BYTES
 import core.data.testing.TEST_ICON_PACK_PACKAGE
@@ -29,27 +33,41 @@ import core.data.testing.TEST_THEME_FILE_ASSETS_ENTRY
 import core.data.testing.TEST_THEME_FILE_CREATED_AT
 import core.data.testing.TEST_THEME_FILE_FONTS_ENTRY
 import core.data.testing.TEST_THEME_FILE_MANIFEST_ENTRY
+import core.data.testing.TEST_THEME_FILE_NAME
 import core.data.testing.TEST_THEME_NAME
 import core.data.testing.TEST_THEME_URI
 import core.data.testing.TimberLogRecorder
+import core.data.testing.createClockReading
+import core.data.testing.createClockSourceMock
 import core.data.testing.createDeeplyNestedJsonArray
 import core.data.testing.createDownloadsContext
 import core.data.testing.createIconRepositoryMock
 import core.data.testing.createImportedFontStoreMock
 import core.data.testing.createThemeRepository
+import core.data.testing.createThemeWallpaperStore
+import core.data.testing.createThemeWallpaperStoreMock
+import core.data.testing.createTruncatedJpeg
+import core.data.testing.createWallpaperImageFile
 import core.data.testing.createZip
 import core.data.testing.prepareThemeFile
 import core.data.testing.privateFontDirectory
 import core.data.testing.privateFontFiles
+import core.data.testing.privateWallpaperDirectory
+import core.data.testing.privateWallpaperFiles
+import core.data.testing.stubDownloadsEntry
+import core.data.testing.stubStoredDisplayName
 import core.data.testing.themeFileFontEntryName
 import core.data.testing.useWithReadScope
+import core.data.testing.wallpaperCenterColor
 import core.data.testing.withDeclaredEntrySize
 import core.data.testing.withRenamedEntry
 import core.data.testing.writeThemeFile
+import core.data.wallpapers.IThemeWallpaperStore
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -68,6 +86,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
@@ -90,6 +109,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 private const val SECOND_THEME_NAME: String = "Second"
 private val STALLED_URI: Uri = Uri.parse("content://rail.test/stalled.rlt")
@@ -108,16 +128,24 @@ private const val PACKAGE_NAME_PREFIX: String = "com."
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [TEST_SDK])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class IThemeImportRepositoryImplTest : InMemoryDatabaseTest() {
     private val mockContentResolver: ContentResolver = mockk(relaxed = true)
+    private val TEST_WALLPAPER_BYTES: ByteArray get() = createWallpaperImageFile(
+        directory = context.cacheDir,
+        width = 32,
+        height = 16
+    ).readBytes()
     private val context: Context = createDownloadsContext(contentResolver = mockContentResolver)
     private lateinit var fontStore: IImportedFontStore
     private lateinit var themeRepository: IThemeRepository
     private lateinit var mockIconRepository: IIconRepository
+    private val wallpaperStore: IThemeWallpaperStore = createThemeWallpaperStore(context = context, dispatcher = databaseDispatcher)
 
     @Before
     fun clearThemeImportFiles() {
         privateFontDirectory(context = context).deleteRecursively()
+        privateWallpaperDirectory(context = context).deleteRecursively()
         context.cacheDir.listFiles().orEmpty()
             .filter { file -> file.name.startsWith(THEME_READ_FILE_PREFIX) || file.name.startsWith(THEME_IMPORT_STAGING_PREFIX) }
             .forEach { file -> file.deleteRecursively() }
@@ -144,7 +172,7 @@ class IThemeImportRepositoryImplTest : InMemoryDatabaseTest() {
 
         val actualCommit: ThemeImportCommitResult = repository.importPreviewedTheme(apply = false)
         assertEquals(
-            ThemeImportCommitResult.Imported(themeName = TEST_THEME_NAME, previousLook = null),
+            ThemeImportCommitResult.Imported(themeName = TEST_THEME_NAME, previousLook = null, wallpaper = null),
             actualCommit
         )
         val actualRows: List<ThemeRecord> = database.getThemeDao().getAll()
@@ -179,12 +207,250 @@ class IThemeImportRepositoryImplTest : InMemoryDatabaseTest() {
         assertTrue(previewFile.canonicalPath.startsWith(context.cacheDir.canonicalPath))
 
         val actualCommit: ThemeImportCommitResult = repository.importPreviewedTheme(apply = false)
-        assertEquals(ThemeImportCommitResult.Imported(themeName = TEST_THEME_NAME, previousLook = null), actualCommit)
+        assertEquals(ThemeImportCommitResult.Imported(themeName = TEST_THEME_NAME, previousLook = null, wallpaper = null), actualCommit)
         val storedFile: File = requireNotNull(privateFontFiles(context = context).singleOrNull())
         assertEquals(localFontId.value, storedFile.name)
         assertArrayEquals(TEST_FONT_BYTES, storedFile.readBytes())
         val actualTheme: ThemeRecord = database.getThemeDao().getAll().single()
         assertEquals(ThemeSnapshot(fontId = localFontId), parseThemeSnapshot(json = actualTheme.snapshot))
+        assertNoThemeImportTemporaryFiles()
+    }
+
+    @Test
+    fun `imports a Theme file with a wallpaper then reads its stored wallpaper`() = databaseTest {
+        val repository: IThemeImportRepositoryImpl = createSetup()
+        val inputWallpaper: File = createWallpaperImageFile(
+            directory = context.cacheDir,
+            fileName = "private location photo.png",
+            width = 64,
+            height = 48
+        )
+        val inputPlan: ThemeFilePlan = prepareThemeFile(
+            snapshot = ThemeSnapshot(themeMode = ThemeMode.DARK),
+            wallpaper = ThemeFileWallpaperInput(file = inputWallpaper)
+        )
+        stubThemeFile(bytes = writeThemeFile(plan = inputPlan))
+        val actualPreview: ThemeImportPreview = repository.previewReady()
+        val actualPreviewWallpaper: File = requireNotNull(actualPreview.previewWallpaperFile)
+        assertTrue(actualPreviewWallpaper.canonicalPath.startsWith(context.cacheDir.canonicalPath))
+        assertFalse(actualPreview.hasOmittedWallpaper)
+        val actualCommit: ThemeImportCommitResult = repository.importPreviewedTheme(apply = false)
+        assertEquals(ThemeImportCommitResult.Imported(themeName = TEST_THEME_NAME, previousLook = null, wallpaper = null), actualCommit)
+        val actualRow: ThemeRecord = database.getThemeDao().getAll().single()
+        val actualStoredName: String = requireNotNull(actualRow.wallpaperFileName)
+        val actualStoredFile: File = File(privateWallpaperDirectory(context = context), actualStoredName)
+        assertTrue(actualStoredFile.isFile)
+        assertFalse(actualStoredFile.name.contains("private"))
+        val actualColor: Int = wallpaperCenterColor(file = actualStoredFile)
+        assertTrue(Color.red(actualColor) > 200 && Color.green(actualColor) < 20 && Color.blue(actualColor) < 20)
+        assertEquals(listOf(actualStoredFile), privateWallpaperFiles(context = context))
+        assertNoThemeImportTemporaryFiles()
+    }
+
+    @Test
+    fun `imports an older Theme file without a wallpaper`() = databaseTest {
+        val repository: IThemeImportRepositoryImpl = createSetup()
+        stubThemeFile(bytes = createThemeFile())
+        val actualPreview: ThemeImportPreview = repository.previewReady()
+        assertNull(actualPreview.previewWallpaperFile)
+        assertFalse(actualPreview.hasOmittedWallpaper)
+        assertEquals(
+            ThemeImportCommitResult.Imported(themeName = TEST_THEME_NAME, previousLook = null, wallpaper = null),
+            repository.importPreviewedTheme(apply = false)
+        )
+        assertNull(database.getThemeDao().getAll().single().wallpaperFileName)
+        assertEquals(emptyList<File>(), privateWallpaperFiles(context = context))
+    }
+
+    @Test
+    fun `imports a Theme file whose wallpaper was omitted and reports it`() = databaseTest {
+        val repository: IThemeImportRepositoryImpl = createSetup()
+        stubThemeFile(
+            bytes = createThemeFile(
+                manifestMutator = { manifest: JSONObject -> manifest.put(ThemeFileFormat.KEY_OMITTED_WALLPAPER, true) }
+            )
+        )
+        val actualPreview: ThemeImportPreview = repository.previewReady()
+        assertNull(actualPreview.previewWallpaperFile)
+        assertTrue(actualPreview.hasOmittedWallpaper)
+        repository.importPreviewedTheme(apply = false)
+        assertNull(database.getThemeDao().getAll().single().wallpaperFileName)
+    }
+
+    @Test
+    fun `rejects a Theme file whose wallpaper is missing, not a JPEG, damaged or too large`() = databaseTest {
+        val repository: IThemeImportRepositoryImpl = createSetup()
+        assertRejected(
+            repository = repository,
+            bytes = createWallpaperThemeFile(wallpaperBytes = "not an image".toByteArray()),
+            expected = ThemeImportRejection.UNLOADABLE_WALLPAPER
+        )
+        assertRejected(
+            repository = repository,
+            bytes = createWallpaperThemeFile(includeWallpaperEntry = false),
+            expected = ThemeImportRejection.UNLOADABLE_WALLPAPER
+        )
+        val inputPng: File = createWallpaperImageFile(
+            directory = context.cacheDir,
+            fileName = "wallpaper.png",
+            width = 64,
+            height = 48,
+            format = Bitmap.CompressFormat.PNG
+        )
+        assertRejected(
+            repository = repository,
+            bytes = createWallpaperThemeFile(wallpaperBytes = inputPng.readBytes()),
+            expected = ThemeImportRejection.UNLOADABLE_WALLPAPER
+        )
+        val inputTruncated: File = createTruncatedJpeg(directory = context.cacheDir)
+        assertRejected(
+            repository = repository,
+            bytes = createWallpaperThemeFile(wallpaperBytes = inputTruncated.readBytes()),
+            expected = ThemeImportRejection.UNLOADABLE_WALLPAPER
+        )
+        val inputTooWide: File = createWallpaperImageFile(
+            directory = context.cacheDir,
+            fileName = "wide.png",
+            width = 17_000,
+            height = 1
+        )
+        assertRejected(
+            repository = repository,
+            bytes = createWallpaperThemeFile(wallpaperBytes = inputTooWide.readBytes()),
+            expected = ThemeImportRejection.UNLOADABLE_WALLPAPER
+        )
+        assertEquals(emptyList<File>(), privateWallpaperFiles(context = context))
+    }
+
+    @Test
+    fun `rejects a malformed wallpaper Manifest reference`() = databaseTest {
+        val repository: IThemeImportRepositoryImpl = createSetup()
+        val inputMutations: List<(JSONObject) -> Unit> = listOf(
+            { manifest: JSONObject -> manifest.put(ThemeFileFormat.KEY_WALLPAPER, "assets/wallpaper.jpg") },
+            { manifest: JSONObject -> manifest.put(ThemeFileFormat.KEY_WALLPAPER, JSONObject()) },
+            { manifest: JSONObject -> manifest.put(ThemeFileFormat.KEY_WALLPAPER, JSONObject().put("entry", "assets/other.jpg")) },
+            { manifest: JSONObject -> manifest.put(ThemeFileFormat.KEY_OMITTED_WALLPAPER, "yes") },
+            { manifest: JSONObject ->
+                manifest.put(ThemeFileFormat.KEY_WALLPAPER, JSONObject().put("entry", ThemeFileFormat.WALLPAPER_ENTRY))
+                manifest.put(ThemeFileFormat.KEY_OMITTED_WALLPAPER, true)
+            }
+        )
+        inputMutations.forEach { mutate: (JSONObject) -> Unit ->
+            assertRejected(
+                repository = repository,
+                bytes = createThemeFile(manifestMutator = mutate),
+                expected = ThemeImportRejection.MALFORMED_MANIFEST
+            )
+        }
+    }
+
+    @Test
+    fun `exports a Theme through IThemeExportRepositoryImpl then imports its output`() = databaseTest {
+        val importRepository: IThemeImportRepositoryImpl = createSetup()
+        val inputFontFile: File = writeStoredFont(fileName = TEST_IMPORTED_FONT_ID.value, bytes = TEST_FONT_BYTES)
+        val inputWallpaper: File = createWallpaperImageFile(directory = context.cacheDir, width = 64, height = 48)
+        val inputSnapshot: ThemeSnapshot = ThemeSnapshot(themeMode = ThemeMode.DARK, fontId = TEST_IMPORTED_FONT_ID)
+        themeRepository.saveTheme(name = TEST_THEME_NAME, snapshot = inputSnapshot, wallpaperSource = inputWallpaper)
+        val inputTheme: Theme = themeRepository.themes.first().single()
+        val exportOutput: ByteArrayOutputStream = ByteArrayOutputStream()
+        mockContentResolver.stubDownloadsEntry(uri = TEST_DOWNLOADS_URI, output = exportOutput)
+        mockContentResolver.stubStoredDisplayName(uri = TEST_DOWNLOADS_URI, name = TEST_THEME_FILE_NAME)
+        val exportRepository: IThemeExportRepositoryImpl = IThemeExportRepositoryImpl(
+            clockSource = createClockSourceMock(reading = createClockReading(instant = TEST_THEME_FILE_CREATED_AT)),
+            importedFontStore = fontStore,
+            themeFileWriter = IThemeFileWriterImpl(),
+            wallpaperStore = wallpaperStore,
+            downloadsFileWriter = IDownloadsFileWriterImpl(context = context),
+            scope = this,
+            dispatcher = databaseDispatcher
+        )
+
+        exportRepository.saveThemeToFile(theme = inputTheme)
+        finishPendingWork()
+
+        assertEquals(
+            ThemeExportState.Written(displayName = TEST_THEME_FILE_NAME, leftOutFontNames = emptyList(), isWallpaperLeftOut = false),
+            exportRepository.state.value
+        )
+        themeRepository.deleteTheme(theme = inputTheme)
+        stubThemeFile(bytes = exportOutput.toByteArray())
+        val actualPreviewResult: ThemeImportPreviewResult = importRepository.previewTheme(uri = TEST_THEME_URI)
+        assertTrue(actualPreviewResult is ThemeImportPreviewResult.Ready)
+        val actualPreview: ThemeImportPreview = (actualPreviewResult as ThemeImportPreviewResult.Ready).preview
+        assertEquals(TEST_THEME_NAME, actualPreview.name)
+        assertEquals(inputSnapshot, actualPreview.snapshot)
+        assertArrayEquals(TEST_FONT_BYTES, requireNotNull(actualPreview.previewFontFiles[TEST_IMPORTED_FONT_ID]).readBytes())
+        val actualPreviewWallpaper: File = requireNotNull(actualPreview.previewWallpaperFile)
+        val actualPreviewColor: Int = wallpaperCenterColor(file = actualPreviewWallpaper)
+
+        val actualCommit: ThemeImportCommitResult = importRepository.importPreviewedTheme(apply = false)
+
+        assertTrue(Color.red(actualPreviewColor) > 200 && Color.green(actualPreviewColor) < 20 && Color.blue(actualPreviewColor) < 20)
+        assertEquals(
+            ThemeImportCommitResult.Imported(themeName = TEST_THEME_NAME, previousLook = null, wallpaper = null),
+            actualCommit
+        )
+        val actualRow: ThemeRecord = database.getThemeDao().getAll().single()
+        assertEquals(TEST_THEME_NAME, actualRow.name)
+        assertEquals(inputSnapshot, parseThemeSnapshot(json = actualRow.snapshot))
+        val actualStoredFile: File = File(privateWallpaperDirectory(context = context), requireNotNull(actualRow.wallpaperFileName))
+        assertTrue(actualStoredFile.isFile)
+        val actualStoredColor: Int = wallpaperCenterColor(file = actualStoredFile)
+        assertTrue(Color.red(actualStoredColor) > 200 && Color.green(actualStoredColor) < 20 && Color.blue(actualStoredColor) < 20)
+        assertEquals(listOf(inputFontFile), privateFontFiles(context = context))
+        assertNoThemeImportTemporaryFiles()
+    }
+
+    @Test
+    fun `rolls back no stored wallpaper when the Theme save fails`() = databaseTest {
+        val mockWallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock(persistFile = { null })
+        val mockIconRepository: IIconRepository = createIconRepositoryMock(inputIcon = TEST_ICON)
+        val mockFontStore: IImportedFontStore = createImportedFontStoreMock()
+        val realThemeRepository: IThemeRepository = createThemeRepository(database, mockIconRepository, mockFontStore, mockWallpaperStore)
+        val repository: IThemeImportRepositoryImpl = createSetup(
+            fontStore = mockFontStore,
+            themeRepository = realThemeRepository
+        )
+        stubThemeFile(bytes = createWallpaperThemeFile())
+        repository.previewReady()
+        val actualCommit: ThemeImportCommitResult = repository.importPreviewedTheme(apply = false)
+        assertEquals(ThemeImportCommitResult.Failed, actualCommit)
+        assertEquals(emptyList<ThemeRecord>(), database.getThemeDao().getAll())
+        assertEquals(emptyList<File>(), privateWallpaperFiles(context = context))
+        assertNoThemeImportTemporaryFiles()
+    }
+
+    @Test
+    fun `keeps a stored wallpaper when cancelled just after the Theme commits`() = databaseTest {
+        val realFontStore: IImportedFontStoreImpl = IImportedFontStoreImpl(context = context, dispatcher = databaseDispatcher)
+        val importJob: CompletableDeferred<Job> = CompletableDeferred()
+        val realThemeRepository: IThemeRepository = createThemeRepository(
+            database = database,
+            iconRepository = createIconRepositoryMock(inputIcon = TEST_ICON),
+            importedFontStore = realFontStore,
+            wallpaperStore = wallpaperStore
+        )
+        val mockThemeRepository: IThemeRepository = CancellingAfterCommitThemeRepository(
+            delegate = realThemeRepository,
+            importJob = importJob
+        )
+        val repository: IThemeImportRepositoryImpl = createSetup(
+            fontStore = realFontStore,
+            themeRepository = mockThemeRepository,
+            scope = this,
+            dispatcher = databaseDispatcher
+        )
+        stubThemeFile(bytes = createWallpaperThemeFile())
+        assertTrue(repository.previewTheme(uri = TEST_THEME_URI) is ThemeImportPreviewResult.Ready)
+        val job: Job = launch(start = CoroutineStart.UNDISPATCHED) {
+            importJob.complete(currentCoroutineContext()[Job]!!)
+            repository.importPreviewedTheme(apply = false)
+        }
+        advanceUntilIdle()
+        job.join()
+        val actualRow: ThemeRecord = database.getThemeDao().getAll().single()
+        assertNotNull(actualRow.wallpaperFileName)
+        assertEquals(1, privateWallpaperFiles(context = context).size)
         assertNoThemeImportTemporaryFiles()
     }
 
@@ -571,7 +837,7 @@ class IThemeImportRepositoryImplTest : InMemoryDatabaseTest() {
         assertEquals(TEST_SECOND_IMPORTED_FONT_ID, actualPreview.snapshot.fontId)
         assertEquals(mapOf(TEST_SECOND_IMPORTED_FONT_ID to storedFile), actualPreview.previewFontFiles)
         assertEquals(
-            ThemeImportCommitResult.Imported(themeName = TEST_THEME_NAME, previousLook = null),
+            ThemeImportCommitResult.Imported(themeName = TEST_THEME_NAME, previousLook = null, wallpaper = null),
             repository.importPreviewedTheme(apply = false)
         )
         assertEquals(listOf(storedFile), privateFontFiles(context = context))
@@ -599,7 +865,7 @@ class IThemeImportRepositoryImplTest : InMemoryDatabaseTest() {
         assertNotEquals(TEST_IMPORTED_FONT_ID, localFontId)
         assertEquals(emptyList<File>(), privateFontFiles(context = context).filter { file -> file != storedFile })
         assertEquals(
-            ThemeImportCommitResult.Imported(themeName = TEST_THEME_NAME, previousLook = null),
+            ThemeImportCommitResult.Imported(themeName = TEST_THEME_NAME, previousLook = null, wallpaper = null),
             repository.importPreviewedTheme(apply = false)
         )
 
@@ -649,7 +915,7 @@ class IThemeImportRepositoryImplTest : InMemoryDatabaseTest() {
     fun `rolls back written fonts when storing the Theme row fails`() = databaseTest {
         val realFontStore: IImportedFontStoreImpl = IImportedFontStoreImpl(context = context, dispatcher = databaseDispatcher)
         val realThemeRepository: IThemeRepository =
-            createThemeRepository(database, createIconRepositoryMock(inputIcon = TEST_ICON), realFontStore)
+            createThemeRepository(database, createIconRepositoryMock(inputIcon = TEST_ICON), realFontStore, wallpaperStore)
         val mockThemeRepository: FailingImportThemeRepository = FailingImportThemeRepository(delegate = realThemeRepository)
         val repository: IThemeImportRepositoryImpl = createSetup(fontStore = realFontStore, themeRepository = mockThemeRepository)
         stubThemeFile(
@@ -669,7 +935,7 @@ class IThemeImportRepositoryImplTest : InMemoryDatabaseTest() {
     fun `rolls back written fonts on cancellation and rethrows it`() = databaseTest {
         val realFontStore: IImportedFontStoreImpl = IImportedFontStoreImpl(context = context, dispatcher = databaseDispatcher)
         val mockThemeRepository: FailingImportThemeRepository = FailingImportThemeRepository(
-            delegate = createThemeRepository(database, createIconRepositoryMock(inputIcon = TEST_ICON), realFontStore),
+            delegate = createThemeRepository(database, createIconRepositoryMock(inputIcon = TEST_ICON), realFontStore, wallpaperStore),
             failure = CancellationException("The Theme import was cancelled")
         )
         val repository: IThemeImportRepositoryImpl = createSetup(fontStore = realFontStore, themeRepository = mockThemeRepository)
@@ -712,7 +978,8 @@ class IThemeImportRepositoryImplTest : InMemoryDatabaseTest() {
             delegate = createThemeRepository(
                 database = database,
                 iconRepository = createIconRepositoryMock(inputIcon = TEST_ICON),
-                importedFontStore = realFontStore
+                importedFontStore = realFontStore,
+                wallpaperStore = wallpaperStore
             )
         )
         val repository: IThemeImportRepositoryImpl = createSetup(
@@ -744,7 +1011,8 @@ class IThemeImportRepositoryImplTest : InMemoryDatabaseTest() {
             delegate = createThemeRepository(
                 database = database,
                 iconRepository = createIconRepositoryMock(inputIcon = TEST_ICON),
-                importedFontStore = realFontStore
+                importedFontStore = realFontStore,
+                wallpaperStore = wallpaperStore
             ),
             importJob = importJob
         )
@@ -823,7 +1091,7 @@ class IThemeImportRepositoryImplTest : InMemoryDatabaseTest() {
         val stagedDirectories: List<File> = importStagingDirectories()
         assertEquals(1, stagedDirectories.size)
         assertEquals(
-            ThemeImportCommitResult.Imported(themeName = "Second", previousLook = null),
+            ThemeImportCommitResult.Imported(themeName = "Second", previousLook = null, wallpaper = null),
             repository.importPreviewedTheme(apply = false)
         )
     }
@@ -850,7 +1118,7 @@ class IThemeImportRepositoryImplTest : InMemoryDatabaseTest() {
         assertEquals(SECOND_THEME_NAME, actualSecond.name)
         assertEquals(emptyList<File>(), themeReadFiles())
         assertEquals(
-            ThemeImportCommitResult.Imported(themeName = SECOND_THEME_NAME, previousLook = null),
+            ThemeImportCommitResult.Imported(themeName = SECOND_THEME_NAME, previousLook = null, wallpaper = null),
             repository.importPreviewedTheme(apply = false)
         )
     }
@@ -1008,7 +1276,7 @@ class IThemeImportRepositoryImplTest : InMemoryDatabaseTest() {
     @Test
     fun `allows an imported Theme to share a name with a saved Theme`() = databaseTest {
         val repository: IThemeImportRepositoryImpl = createSetup()
-        themeRepository.saveTheme(name = TEST_THEME_NAME, snapshot = ThemeSnapshot(themeMode = ThemeMode.DARK))
+        themeRepository.saveTheme(name = TEST_THEME_NAME, snapshot = ThemeSnapshot(themeMode = ThemeMode.DARK), wallpaperSource = null)
 
         repository.previewReady(bytes = createThemeFile(name = TEST_THEME_NAME))
         repository.importPreviewedTheme(apply = false)
@@ -1021,7 +1289,7 @@ class IThemeImportRepositoryImplTest : InMemoryDatabaseTest() {
     fun `imports the previewed Theme once when two commits overlap`() = databaseTest {
         val mockIconRepository: IIconRepository = createIconRepositoryMock(inputIcon = TEST_ICON)
         val realFontStore: IImportedFontStore = IImportedFontStoreImpl(context = context, dispatcher = databaseDispatcher)
-        val realThemeRepository: IThemeRepository = createThemeRepository(database, mockIconRepository, realFontStore)
+        val realThemeRepository: IThemeRepository = createThemeRepository(database, mockIconRepository, realFontStore, wallpaperStore)
         val importStarted: CompletableDeferred<Unit> = CompletableDeferred()
         val releaseImport: CompletableDeferred<Unit> = CompletableDeferred()
         val mockThemeRepository: IThemeRepository = GatedImportThemeRepository(
@@ -1047,7 +1315,7 @@ class IThemeImportRepositoryImplTest : InMemoryDatabaseTest() {
         advanceUntilIdle()
 
         assertEquals(
-            ThemeImportCommitResult.Imported(themeName = TEST_THEME_NAME, previousLook = null),
+            ThemeImportCommitResult.Imported(themeName = TEST_THEME_NAME, previousLook = null, wallpaper = null),
             firstCommit.await()
         )
         assertEquals(ThemeImportCommitResult.Failed, secondCommit.await())
@@ -1096,7 +1364,7 @@ class IThemeImportRepositoryImplTest : InMemoryDatabaseTest() {
         val localFontId: FontId = actualPreview.snapshot.fontId
         assertTrue(localFontId.value.matches(Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.ttf")))
         assertEquals(
-            ThemeImportCommitResult.Imported(themeName = TEST_THEME_NAME, previousLook = null),
+            ThemeImportCommitResult.Imported(themeName = TEST_THEME_NAME, previousLook = null, wallpaper = null),
             repository.importPreviewedTheme(apply = false)
         )
         val storedFile: File = requireNotNull(privateFontFiles(context = context).singleOrNull())
@@ -1148,7 +1416,7 @@ class IThemeImportRepositoryImplTest : InMemoryDatabaseTest() {
         val mockIconRepository: IIconRepository = createIconRepositoryMock(inputIcon = TEST_ICON)
         val realFontStore: IImportedFontStoreImpl = IImportedFontStoreImpl(context = context, dispatcher = databaseDispatcher)
         val mockThemeRepository: IThemeRepository = PausingThemeRepository(
-            delegate = createThemeRepository(database, mockIconRepository, realFontStore),
+            delegate = createThemeRepository(database, mockIconRepository, realFontStore, wallpaperStore),
             onImportSaved = mockDispatcher::pause
         )
         val repository: IThemeImportRepositoryImpl = createSetup(
@@ -1169,7 +1437,7 @@ class IThemeImportRepositoryImplTest : InMemoryDatabaseTest() {
         mockDispatcher.resume()
         advanceUntilIdle()
         assertEquals(
-            ThemeImportCommitResult.Imported(themeName = TEST_THEME_NAME, previousLook = null),
+            ThemeImportCommitResult.Imported(themeName = TEST_THEME_NAME, previousLook = null, wallpaper = null),
             importJob.await()
         )
         assertFalse(stagedDirectory.exists())
@@ -1224,14 +1492,15 @@ class IThemeImportRepositoryImplTest : InMemoryDatabaseTest() {
         maxEntryCount: Int = ThemeFileFormat.MAX_ENTRY_COUNT,
         maxEntrySizeBytes: Long = ThemeFileFormat.MAX_ENTRY_SIZE_BYTES,
         maxTotalSizeBytes: Long = ThemeFileFormat.MAX_TOTAL_SIZE_BYTES,
-        maxManifestSizeBytes: Long = ZipFormat.MAX_MANIFEST_SIZE_BYTES
+        maxManifestSizeBytes: Long = ZipFormat.MAX_MANIFEST_SIZE_BYTES,
+        configuredWallpaperStore: IThemeWallpaperStore = wallpaperStore
     ): IThemeImportRepositoryImpl {
         val configuredFontStore: IImportedFontStore =
             fontStore ?: IImportedFontStoreImpl(context = context, dispatcher = databaseDispatcher)
         val mockConfiguredIconRepository: IIconRepository =
             createIconRepositoryMock(inputIcon = TEST_ICON, installedIconPacks = installedIconPacks)
         val configuredThemeRepository: IThemeRepository =
-            themeRepository ?: createThemeRepository(database, mockConfiguredIconRepository, configuredFontStore)
+            themeRepository ?: createThemeRepository(database, mockConfiguredIconRepository, configuredFontStore, configuredWallpaperStore)
         this@IThemeImportRepositoryImplTest.fontStore = configuredFontStore
         this@IThemeImportRepositoryImplTest.mockIconRepository = mockConfiguredIconRepository
         this@IThemeImportRepositoryImplTest.themeRepository = configuredThemeRepository
@@ -1295,6 +1564,19 @@ class IThemeImportRepositoryImplTest : InMemoryDatabaseTest() {
         file.name.startsWith(THEME_IMPORT_STAGING_PREFIX)
     }
 
+    private fun createWallpaperThemeFile(
+        wallpaperBytes: ByteArray = TEST_WALLPAPER_BYTES,
+        includeWallpaperEntry: Boolean = true
+    ): ByteArray = createThemeFile(
+        extraEntries = if (includeWallpaperEntry) listOf(ThemeFileFormat.WALLPAPER_ENTRY to wallpaperBytes) else emptyList(),
+        manifestMutator = { manifest: JSONObject ->
+            manifest.put(
+                ThemeFileFormat.KEY_WALLPAPER,
+                JSONObject().put(ThemeFileFormat.KEY_ENTRY, ThemeFileFormat.WALLPAPER_ENTRY)
+            )
+        }
+    )
+
     private fun createThemeFile(
         name: String = TEST_THEME_NAME,
         snapshot: ThemeSnapshot = ThemeSnapshot(),
@@ -1353,10 +1635,15 @@ class IThemeImportRepositoryImplTest : InMemoryDatabaseTest() {
         private val importStarted: CompletableDeferred<Unit>,
         private val releaseImport: CompletableDeferred<Unit>
     ) : IThemeRepository by delegate {
-        override suspend fun importTheme(name: String, snapshot: ThemeSnapshot, apply: Boolean): ThemeImportSaveResult {
+        override suspend fun importTheme(
+            name: String,
+            snapshot: ThemeSnapshot,
+            apply: Boolean,
+            wallpaperSource: File?
+        ): ThemeImportSaveResult {
             importStarted.complete(Unit)
             releaseImport.await()
-            return delegate.importTheme(name = name, snapshot = snapshot, apply = apply)
+            return delegate.importTheme(name = name, snapshot = snapshot, apply = apply, wallpaperSource = wallpaperSource)
         }
     }
 
@@ -1364,8 +1651,18 @@ class IThemeImportRepositoryImplTest : InMemoryDatabaseTest() {
         private val delegate: IThemeRepository,
         private val importJob: CompletableDeferred<Job>
     ) : IThemeRepository by delegate {
-        override suspend fun importTheme(name: String, snapshot: ThemeSnapshot, apply: Boolean): ThemeImportSaveResult {
-            val result: ThemeImportSaveResult = delegate.importTheme(name = name, snapshot = snapshot, apply = apply)
+        override suspend fun importTheme(
+            name: String,
+            snapshot: ThemeSnapshot,
+            apply: Boolean,
+            wallpaperSource: File?
+        ): ThemeImportSaveResult {
+            val result: ThemeImportSaveResult = delegate.importTheme(
+                name = name,
+                snapshot = snapshot,
+                apply = apply,
+                wallpaperSource = wallpaperSource
+            )
             importJob.await().cancel()
             return result
         }
@@ -1431,8 +1728,18 @@ class IThemeImportRepositoryImplTest : InMemoryDatabaseTest() {
 
     private class PausingThemeRepository(private val delegate: IThemeRepository, private val onImportSaved: () -> Unit) :
         IThemeRepository by delegate {
-        override suspend fun importTheme(name: String, snapshot: ThemeSnapshot, apply: Boolean): ThemeImportSaveResult {
-            val result: ThemeImportSaveResult = delegate.importTheme(name = name, snapshot = snapshot, apply = apply)
+        override suspend fun importTheme(
+            name: String,
+            snapshot: ThemeSnapshot,
+            apply: Boolean,
+            wallpaperSource: File?
+        ): ThemeImportSaveResult {
+            val result: ThemeImportSaveResult = delegate.importTheme(
+                name = name,
+                snapshot = snapshot,
+                apply = apply,
+                wallpaperSource = wallpaperSource
+            )
             onImportSaved()
             return result
         }
@@ -1442,7 +1749,12 @@ class IThemeImportRepositoryImplTest : InMemoryDatabaseTest() {
         private val delegate: IThemeRepository,
         private val failure: Throwable = IOException("Could not save the Theme")
     ) : IThemeRepository by delegate {
-        override suspend fun importTheme(name: String, snapshot: ThemeSnapshot, apply: Boolean): ThemeImportSaveResult = throw failure
+        override suspend fun importTheme(
+            name: String,
+            snapshot: ThemeSnapshot,
+            apply: Boolean,
+            wallpaperSource: File?
+        ): ThemeImportSaveResult = throw failure
     }
 
     companion object {

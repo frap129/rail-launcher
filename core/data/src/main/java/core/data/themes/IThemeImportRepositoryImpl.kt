@@ -183,17 +183,20 @@ class IThemeImportRepositoryImpl(
         val saveResult: ThemeImportSaveResult = themeRepository.importTheme(
             name = current.preview.name,
             snapshot = current.preview.snapshot,
-            apply = apply
+            apply = apply,
+            wallpaperSource = current.preview.previewWallpaperFile
         )
     ) {
         is ThemeImportSaveResult.Applied -> ThemeImportCommitResult.Imported(
             themeName = current.preview.name,
-            previousLook = saveResult.previousLook
+            previousLook = saveResult.previousLook,
+            wallpaper = saveResult.wallpaper
         )
 
         ThemeImportSaveResult.NotApplied -> ThemeImportCommitResult.Imported(
             themeName = current.preview.name,
-            previousLook = null
+            previousLook = null,
+            wallpaper = null
         )
 
         ThemeImportSaveResult.BlankName -> throw IOException("Could not save the imported Theme")
@@ -318,7 +321,7 @@ class IThemeImportRepositoryImpl(
         return parseThemeFileManifest(json = manifestContent.toByteArray().toString(Charsets.UTF_8))
     }
 
-    /** Stages the fonts [manifest] names and builds the session that previews them. */
+    /** Stages the fonts and wallpaper [manifest] names and builds the session that previews them. */
     private suspend fun stageManifestAssets(
         archive: ZipArchive,
         stagingDirectory: File,
@@ -342,12 +345,29 @@ class IThemeImportRepositoryImpl(
             importedFontStore = importedFontStore
         )
         val missingIconPack: String? = findMissingIconPack(snapshot = manifest.snapshot)
+        val stagedWallpaper: File? = manifest.wallpaperEntryName?.let { entryName: String ->
+            when (
+                val extraction: WallpaperExtractionResult = extractManifestWallpaper(
+                    archive = archive,
+                    stagingDirectory = stagingDirectory,
+                    wallpaperEntryName = entryName,
+                    entriesByName = entriesByName
+                )
+            ) {
+                is WallpaperExtractionResult.Rejected ->
+                    return ThemeImportReadOutcome.Rejected(rejection = extraction.rejection)
+
+                is WallpaperExtractionResult.Extracted -> extraction.stagedFile
+            }
+        }
         val preview: ThemeImportPreview = ThemeImportPreview(
             name = manifest.name,
             snapshot = matchedFonts.snapshot,
             missingIconPackPackage = missingIconPack,
             missingFontNames = matchedFonts.missingFontNames,
-            previewFontFiles = matchedFonts.previewFontFiles
+            previewFontFiles = matchedFonts.previewFontFiles,
+            previewWallpaperFile = stagedWallpaper,
+            hasOmittedWallpaper = manifest.hasOmittedWallpaper
         )
         return ThemeImportReadOutcome.Ready(
             session = ImportSession(

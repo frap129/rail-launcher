@@ -28,11 +28,12 @@ sealed interface ThemeExportState {
 
     data object Running : ThemeExportState
 
-    /** The Theme file named [displayName] is in Downloads, leaving out [leftOutFontNames]. */
-    data class Written(val displayName: String, val leftOutFontNames: List<String>) : ThemeExportState
+    /** The Theme file named [displayName] is in Downloads, leaving out [leftOutFontNames] and the wallpaper when [isWallpaperLeftOut]. */
+    data class Written(val displayName: String, val leftOutFontNames: List<String>, val isWallpaperLeftOut: Boolean) :
+        ThemeExportState
 
     data object Failed : ThemeExportState
 
     /** The Theme file is in Downloads, but the system share sheet could not open for it. */
-    data class ShareFailed(val leftOutFontNames: List<String>) : ThemeExportState
+    data class ShareFailed(val leftOutFontNames: List<String>, val isWallpaperLeftOut: Boolean) : ThemeExportState
 }

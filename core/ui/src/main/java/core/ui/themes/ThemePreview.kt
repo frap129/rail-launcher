@@ -1,6 +1,7 @@
 package core.ui.themes
 
 import android.content.Context
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -18,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -41,6 +43,7 @@ import core.ui.composables.HomeItem
 import core.ui.composables.LauncherItemActions
 import core.ui.composables.MenuSuggestion
 import core.ui.composables.PrivateSpaceActions
+import core.ui.composables.WallpaperScrim
 import core.ui.layout.favoritesContentPadding
 import core.ui.layout.homeContentPaddingValues
 import core.ui.layout.homeEdgePadding
@@ -76,16 +79,18 @@ private val themePreviewItemActions: LauncherItemActions = LauncherItemActions(
 )
 
 /**
- * A Theme preview on a mock Home: the theme's colours, fonts, Text size and Icon size, Header
- * layout and sample Launchables drawn with Home's own composables under an [AppTheme] scoped to
- * [snapshot], never from the live settings, below a mock status bar unless [snapshot] hides it.
- * It is not interactive and TalkBack hears one described element.
+ * A Theme preview on a mock Home: the theme's wallpaper behind it, its dim level and Text colour,
+ * colours, fonts, Text size and Icon size, Header layout and sample Launchables drawn with Home's
+ * own composables under an [AppTheme] scoped to [snapshot], never from the live settings, below a
+ * mock status bar unless [snapshot] hides it. It is
+ * not interactive and TalkBack hears one described element.
  */
 @Composable
 fun ThemePreview(
     snapshot: ThemeSnapshot,
     contentDescription: String,
     modifier: Modifier = Modifier,
+    wallpaperPreview: ThemeWallpaperPreview = ThemeWallpaperPreview.None,
     previewSource: IThemePreviewSource = koinInject(),
     headerFormatter: HeaderFormatter = koinInject(),
     importedFontStore: IImportedFontStore = koinInject(),
@@ -123,13 +128,27 @@ fun ThemePreview(
                     eventSettings = EventSettings(enabled = false)
                 )
             }
+            val readyWallpaper: ThemeWallpaperPreview.Ready? = wallpaperPreview as? ThemeWallpaperPreview.Ready
             AppTheme(
                 appearanceSettings = resolvedSnapshot.toAppearanceSettings(),
+                wallpaperColorHints = readyWallpaper?.wallpaperColorHints,
                 importedFontStore = importedFontStore,
                 previewFontFiles = previewFontFiles
             ) {
-                ProvideLauncherTextColor {
-                    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+                val hasWallpaper: Boolean = readyWallpaper != null
+                ProvideLauncherTextColor(isDimmed = hasWallpaper) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        if (readyWallpaper != null) {
+                            Image(
+                                bitmap = readyWallpaper.bitmap,
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                            WallpaperScrim(alpha = resolvedSnapshot.dimLevel.fraction)
+                        } else {
+                            Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
+                        }
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()

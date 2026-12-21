@@ -7,8 +7,10 @@
    the device, not restored, so its separate database is excluded from both.
    See ADR 0005.
 
-   Imported fonts live in the private fonts directory and can be large, so they
-   are excluded from both while the database stays included. See ADR 0007.
+   Imported fonts live in the private fonts directory and Theme wallpapers live
+   in the private theme-wallpapers directory; both can be large, so they are
+   excluded from both while the database stays included. See ADR 0007 and
+   ADR 0010.
 -->
 <data-extraction-rules>
     <cloud-backup>
@@ -17,6 +19,7 @@
         <exclude domain="database" path="last-known-apps-shm" />
         <exclude domain="database" path="last-known-apps-journal" />
         <exclude domain="file" path="fonts/" />
+        <exclude domain="file" path="theme-wallpapers/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="database" path="last-known-apps" />
@@ -24,5 +27,6 @@
         <exclude domain="database" path="last-known-apps-shm" />
         <exclude domain="database" path="last-known-apps-journal" />
         <exclude domain="file" path="fonts/" />
+        <exclude domain="file" path="theme-wallpapers/" />
     </device-transfer>
 </data-extraction-rules>

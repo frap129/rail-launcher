@@ -67,9 +67,14 @@ import core.data.testing.TEST_THEME_FILE_NAME
 import core.data.testing.TEST_THEME_IMPORT_PREVIEW
 import core.data.testing.TEST_THEME_NAME
 import core.data.testing.TEST_THEME_URI
+import core.data.testing.TEST_WALLPAPER_STORED_NAME
 import core.data.testing.TimberLogRecorder
 import core.data.testing.createTheme
 import core.data.testing.createThemeImportRepositoryMock
+import core.data.testing.createThemeWallpaperStoreMock
+import core.data.testing.createTruncatedJpeg
+import core.data.testing.createWallpaperImageFile
+import core.data.testing.createWallpaperSourceRecording
 import core.data.themes.FIRST_THEME_COPY_NUMBER
 import core.data.themes.IThemeImportRepository
 import core.data.themes.IThemeRepository
@@ -82,6 +87,10 @@ import core.data.themes.ThemeImportPreview
 import core.data.themes.ThemeImportPreviewResult
 import core.data.themes.ThemeImportRejection
 import core.data.themes.ThemeSnapshot
+import core.data.themes.ThemeWallpaper
+import core.data.wallpapers.IThemeWallpaperStore
+import core.data.wallpapers.IWallpaperSource
+import core.data.wallpapers.WallpaperTarget
 import core.ui.R as CoreUiR
 import core.ui.composables.LifecycleFixture
 import core.ui.composables.createLifecycleFixture
@@ -99,6 +108,7 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
+import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -197,7 +207,7 @@ class ThemesScreenTest {
         var actualAppliedSnapshot: ThemeSnapshot? = null
         setContent(
             themes = listOf(inputTheme),
-            onApplyTheme = { name: String, snapshot: ThemeSnapshot ->
+            onApplyTheme = { name: String, snapshot: ThemeSnapshot, _ ->
                 actualAppliedName = name
                 actualAppliedSnapshot = snapshot
             }
@@ -249,7 +259,7 @@ class ThemesScreenTest {
         var actualAppliedSnapshot: ThemeSnapshot? = null
         setContent(
             themes = listOf(inputTheme, inputOtherTheme),
-            onApplyTheme = { name: String, snapshot: ThemeSnapshot ->
+            onApplyTheme = { name: String, snapshot: ThemeSnapshot, _ ->
                 actualAppliedName = name
                 actualAppliedSnapshot = snapshot
             }
@@ -268,7 +278,7 @@ class ThemesScreenTest {
     @Test
     fun `leaving the preview without applying changes nothing`() {
         var actualAppliedName: String? = null
-        setContent(themes = listOf(inputTheme), onApplyTheme = { name: String, _ -> actualAppliedName = name })
+        setContent(themes = listOf(inputTheme), onApplyTheme = { name: String, _, _ -> actualAppliedName = name })
 
         clickThemeCard(inputTheme)
         composeRule.onNodeWithContentDescription(getString(CoreUiR.string.back)).performClick()
@@ -425,7 +435,7 @@ class ThemesScreenTest {
         setContent(
             themes = emptyList(),
             readyMadeThemes = mapOf(inputReadyMadeTheme to TEST_READY_MADE_THEME_NAME),
-            onApplyTheme = { name: String, snapshot: ThemeSnapshot ->
+            onApplyTheme = { name: String, snapshot: ThemeSnapshot, _ ->
                 actualAppliedName = name
                 actualAppliedSnapshot = snapshot
             }
@@ -707,7 +717,8 @@ class ThemesScreenTest {
             themes = emptyList(),
             exportState = ThemeExportState.Written(
                 displayName = TEST_THEME_FILE_NAME,
-                leftOutFontNames = emptyList()
+                leftOutFontNames = emptyList(),
+                isWallpaperLeftOut = false
             )
         )
 
@@ -723,12 +734,13 @@ class ThemesScreenTest {
             themes = emptyList(),
             exportState = ThemeExportState.Written(
                 displayName = TEST_THEME_FILE_NAME,
-                leftOutFontNames = listOf("Test Font", "Other Font")
+                leftOutFontNames = listOf("Test Font", "Other Font"),
+                isWallpaperLeftOut = false
             )
         )
 
         composeRule.onNodeWithText(
-            getString(R.string.theme_export_saved_with_left_out, TEST_THEME_FILE_NAME, "Test Font, Other Font")
+            getString(R.string.theme_export_saved_with_left_out, TEST_THEME_FILE_NAME, "fonts: Test Font, Other Font")
         ).assertIsDisplayed().assertPoliteLiveRegion()
     }
 
@@ -736,7 +748,7 @@ class ThemesScreenTest {
     fun `shows a clear message when a theme file cannot be saved`() {
         setContent(themes = emptyList(), exportState = ThemeExportState.Failed)
 
-        composeRule.onNodeWithText(getString(R.string.theme_export_failed)).assertIsDisplayed().assertPoliteLiveRegion()
+        composeRule.onNodeWithText(getString(R.string.theme_save_failed)).assertIsDisplayed().assertPoliteLiveRegion()
         composeRule.onNodeWithTag(THEME_EXPORT_PROGRESS_TEST_TAG).assertDoesNotExist()
     }
 
@@ -744,7 +756,7 @@ class ThemesScreenTest {
     fun `shows a clear message when a theme file cannot be shared`() {
         setContent(
             themes = emptyList(),
-            exportState = ThemeExportState.ShareFailed(leftOutFontNames = emptyList())
+            exportState = ThemeExportState.ShareFailed(leftOutFontNames = emptyList(), isWallpaperLeftOut = false)
         )
 
         composeRule.onNodeWithText(getString(R.string.theme_export_share_failed)).assertIsDisplayed().assertPoliteLiveRegion()
@@ -754,11 +766,11 @@ class ThemesScreenTest {
     fun `tells the user which fonts were left out when a theme file cannot be shared`() {
         setContent(
             themes = emptyList(),
-            exportState = ThemeExportState.ShareFailed(leftOutFontNames = listOf("Test Font"))
+            exportState = ThemeExportState.ShareFailed(leftOutFontNames = listOf("Test Font"), isWallpaperLeftOut = false)
         )
 
         composeRule.onNodeWithText(
-            getString(R.string.theme_export_share_failed_with_left_out, "Test Font")
+            getString(R.string.theme_export_share_failed_with_left_out, "fonts: Test Font")
         ).assertIsDisplayed().assertPoliteLiveRegion()
     }
 
@@ -769,7 +781,7 @@ class ThemesScreenTest {
 
         scrollToLastTheme()
 
-        composeRule.onNodeWithText(getString(R.string.theme_export_failed)).assertIsDisplayed().assertPoliteLiveRegion()
+        composeRule.onNodeWithText(getString(R.string.theme_save_failed)).assertIsDisplayed().assertPoliteLiveRegion()
     }
 
     @Test
@@ -779,14 +791,15 @@ class ThemesScreenTest {
             themes = inputThemes,
             exportState = ThemeExportState.Written(
                 displayName = TEST_THEME_FILE_NAME,
-                leftOutFontNames = listOf("Test Font", "Other Font")
+                leftOutFontNames = listOf("Test Font", "Other Font"),
+                isWallpaperLeftOut = false
             )
         )
 
         scrollToLastTheme()
 
         composeRule.onNodeWithText(
-            getString(R.string.theme_export_saved_with_left_out, TEST_THEME_FILE_NAME, "Test Font, Other Font")
+            getString(R.string.theme_export_saved_with_left_out, TEST_THEME_FILE_NAME, "fonts: Test Font, Other Font")
         ).assertIsDisplayed().assertPoliteLiveRegion()
     }
 
@@ -847,7 +860,8 @@ class ThemesScreenTest {
         val mockThemeImportRepository: IThemeImportRepository = createThemeImportRepositoryMock(
             commitResult = ThemeImportCommitResult.Imported(
                 themeName = TEST_THEME_NAME,
-                previousLook = inputPreviousLook
+                previousLook = inputPreviousLook,
+                wallpaper = null
             )
         )
         val viewModel: ThemesViewModel = createThemesViewModel(
@@ -889,9 +903,9 @@ class ThemesScreenTest {
         composeRule.onNodeWithTag(THEME_IMPORT_PROGRESS_TEST_TAG).assertExists()
         composeRule.onNodeWithText(getString(R.string.theme_import_add_to_my_themes)).assertIsNotEnabled()
         composeRule.onNodeWithText(getString(R.string.theme_import_add_and_apply)).assertIsNotEnabled()
-        composeRule.runOnIdle { viewModel.addThemeImport(apply = false) }
+        composeRule.runOnIdle { viewModel.addThemeImport(apply = false, wallpaperTarget = null) }
         coVerify(exactly = 1) { mockThemeImportRepository.importPreviewedTheme(apply = false) }
-        deferredCommit.complete(ThemeImportCommitResult.Imported(themeName = TEST_THEME_NAME, previousLook = null))
+        deferredCommit.complete(ThemeImportCommitResult.Imported(themeName = TEST_THEME_NAME, previousLook = null, wallpaper = null))
         composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MILLIS) {
             composeRule.onAllNodesWithText(getString(R.string.theme_import_added, TEST_THEME_NAME))
                 .fetchSemanticsNodes().isNotEmpty()
@@ -972,6 +986,7 @@ class ThemesScreenTest {
             ThemeImportRejection.TOO_LARGE to R.string.theme_import_rejected_too_large,
             ThemeImportRejection.TRUNCATED to R.string.theme_import_rejected_truncated,
             ThemeImportRejection.UNLOADABLE_FONT to R.string.theme_import_rejected_unloadable_font,
+            ThemeImportRejection.UNLOADABLE_WALLPAPER to R.string.theme_import_rejected_unloadable_wallpaper,
             ThemeImportRejection.READ_FAILED to R.string.theme_import_rejected_read_failed
         )
         val inputRejections: ArrayDeque<ThemeImportRejection> = ArrayDeque(expectedMessages.map { (rejection, _) -> rejection })
@@ -1048,6 +1063,125 @@ class ThemesScreenTest {
     }
 
     @Test
+    fun `asks Home only or Both before applying a theme with a wallpaper`() {
+        val inputWallpaper: ThemeWallpaper.Stored = ThemeWallpaper.Stored(fileName = TEST_WALLPAPER_STORED_NAME)
+        val inputWallpaperTheme: Theme = createTheme(wallpaper = inputWallpaper)
+        var actualAppliedName: String? = null
+        var actualAppliedWallpaper: ThemeWallpaper.Stored? = null
+        var actualAppliedTarget: WallpaperTarget? = null
+        setContent(
+            themes = listOf(inputWallpaperTheme),
+            onApplyTheme = { name: String, _, wallpaperApplication: ThemeWallpaperApplication ->
+                actualAppliedName = name
+                if (wallpaperApplication is ThemeWallpaperApplication.ToTarget) {
+                    actualAppliedWallpaper = wallpaperApplication.wallpaper
+                    actualAppliedTarget = wallpaperApplication.target
+                }
+            },
+            wallpaperStore = createThemeWallpaperStoreMock(file = { createWallpaperFile() })
+        )
+
+        clickThemeCard(inputWallpaperTheme)
+        composeRule.onNodeWithText(getString(R.string.apply)).performClick()
+
+        composeRule.onNodeWithText(getString(R.string.wallpaper_target_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.wallpaper_target_home_only)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.both)).assertIsDisplayed()
+        composeRule.runOnIdle { assertNull(actualAppliedName) }
+        composeRule.onNodeWithText(getString(R.string.wallpaper_target_home_only)).performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(TEST_THEME_NAME, actualAppliedName)
+            assertEquals(inputWallpaper, actualAppliedWallpaper)
+            assertEquals(WallpaperTarget.HOME, actualAppliedTarget)
+        }
+    }
+
+    @Test
+    fun `applies a theme with a wallpaper to both screens from the target dialog`() {
+        val inputWallpaper: ThemeWallpaper.Stored = ThemeWallpaper.Stored(fileName = TEST_WALLPAPER_STORED_NAME)
+        val inputWallpaperTheme: Theme = createTheme(wallpaper = inputWallpaper)
+        var actualAppliedTarget: WallpaperTarget? = null
+        setContent(
+            themes = listOf(inputWallpaperTheme),
+            onApplyTheme = { _: String, _: ThemeSnapshot, wallpaperApplication: ThemeWallpaperApplication ->
+                actualAppliedTarget = (wallpaperApplication as? ThemeWallpaperApplication.ToTarget)?.target
+            },
+            wallpaperStore = createThemeWallpaperStoreMock(file = { createWallpaperFile() })
+        )
+
+        clickThemeCard(inputWallpaperTheme)
+        composeRule.onNodeWithText(getString(R.string.apply)).performClick()
+        composeRule.onNodeWithText(getString(R.string.both)).performClick()
+
+        composeRule.runOnIdle { assertEquals(WallpaperTarget.BOTH, actualAppliedTarget) }
+    }
+
+    @Test
+    fun `tells the user the wallpaper stays when undoing an applied theme with a wallpaper`() {
+        val inputWallpaperFile: File = createWallpaperFile()
+        val inputWallpaperTheme: Theme = createTheme(wallpaper = ThemeWallpaper.Stored(fileName = TEST_WALLPAPER_STORED_NAME))
+        val inputPreviousLook: ThemeSnapshot = ThemeSnapshot(themeMode = ThemeMode.LIGHT)
+        val mockThemeRepository: IThemeRepository = createThemeRepositoryMock(MutableStateFlow(listOf(inputWallpaperTheme)))
+        coEvery { mockThemeRepository.applyTheme(snapshot = inputWallpaperTheme.snapshot) } returns inputPreviousLook
+        coEvery { mockThemeRepository.undoApply(previousLook = inputPreviousLook) } just Runs
+        val mockWallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock(file = { inputWallpaperFile })
+        val viewModel: ThemesViewModel = createThemesViewModel(
+            themeRepository = mockThemeRepository,
+            wallpaperStore = mockWallpaperStore,
+            wallpaperSource = createWallpaperSourceRecording { _, _ -> }
+        )
+        setThemesScreenContent(viewModel = viewModel, wallpaperStore = mockWallpaperStore)
+        val expectedDescription: String = getString(R.string.theme_current_description, TEST_THEME_NAME)
+        composeRule.waitForContentDescription(description = expectedDescription)
+        composeRule.onNodeWithContentDescription(expectedDescription).performClick()
+        composeRule.onNodeWithText(getString(R.string.apply)).performClick()
+        composeRule.onNodeWithText(getString(R.string.wallpaper_target_home_only)).performClick()
+        val expectedMessage: String = getString(R.string.theme_applied_with_wallpaper, TEST_THEME_NAME)
+        composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MILLIS) {
+            composeRule.onAllNodesWithText(expectedMessage).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(expectedMessage).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(CoreUiR.string.undo)).performClick()
+        composeRule.waitForIdle()
+
+        coVerify(exactly = 1) { mockThemeRepository.undoApply(previousLook = inputPreviousLook) }
+        composeRule.runOnIdle { assertNull(viewModel.themeAppliedState.value) }
+    }
+
+    @Test
+    fun `shows a clear message when the wallpaper fails after the theme settings applied`() {
+        val inputWallpaperFile: File = createWallpaperFile()
+        val inputWallpaperTheme: Theme = createTheme(wallpaper = ThemeWallpaper.Stored(fileName = TEST_WALLPAPER_STORED_NAME))
+        val inputPreviousLook: ThemeSnapshot = ThemeSnapshot(themeMode = ThemeMode.LIGHT)
+        val mockThemeRepository: IThemeRepository = createThemeRepositoryMock(MutableStateFlow(listOf(inputWallpaperTheme)))
+        coEvery { mockThemeRepository.applyTheme(snapshot = inputWallpaperTheme.snapshot) } returns inputPreviousLook
+        coEvery { mockThemeRepository.undoApply(previousLook = inputPreviousLook) } just Runs
+        val mockWallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock(file = { inputWallpaperFile })
+        val viewModel: ThemesViewModel = createThemesViewModel(
+            themeRepository = mockThemeRepository,
+            wallpaperStore = mockWallpaperStore,
+            wallpaperSource = createWallpaperSourceRecording(result = false) { _, _ -> }
+        )
+        setThemesScreenContent(viewModel = viewModel, wallpaperStore = mockWallpaperStore)
+        val expectedDescription: String = getString(R.string.theme_current_description, TEST_THEME_NAME)
+        composeRule.waitForContentDescription(description = expectedDescription)
+        composeRule.onNodeWithContentDescription(expectedDescription).performClick()
+        composeRule.onNodeWithText(getString(R.string.apply)).performClick()
+        composeRule.onNodeWithText(getString(R.string.both)).performClick()
+        val expectedMessage: String = getString(R.string.theme_applied_wallpaper_failed, TEST_THEME_NAME)
+        composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MILLIS) {
+            composeRule.onAllNodesWithText(expectedMessage).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(expectedMessage).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.theme_applied_wallpaper_unavailable, TEST_THEME_NAME)).assertDoesNotExist()
+        composeRule.onNodeWithText(getString(CoreUiR.string.undo)).performClick()
+        composeRule.waitForIdle()
+
+        coVerify(exactly = 1) { mockThemeRepository.undoApply(previousLook = inputPreviousLook) }
+    }
+
+    @Test
     fun `keeps the Undo Snackbar for an applied theme after the composition is recreated`() {
         val inputPreviousLook: ThemeSnapshot = ThemeSnapshot(themeMode = ThemeMode.LIGHT)
         val mockThemeRepository: IThemeRepository = createThemeRepositoryMock()
@@ -1057,7 +1191,8 @@ class ThemesScreenTest {
         composeRule.runOnIdle {
             viewModel.applyTheme(
                 name = TEST_THEME_NAME,
-                snapshot = inputTheme.snapshot
+                snapshot = inputTheme.snapshot,
+                wallpaperApplication = ThemeWallpaperApplication.None
             )
         }
         composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MILLIS) {
@@ -1074,6 +1209,144 @@ class ThemesScreenTest {
         composeRule.onNodeWithText(getString(CoreUiR.string.undo)).performClick()
         composeRule.waitForIdle()
         coVerify(exactly = 1) { mockThemeRepository.undoApply(previousLook = inputPreviousLook) }
+    }
+
+    @Test
+    fun `asks Home only or Both for an imported theme's Add and apply`() {
+        val inputWallpaperFile: File = createWallpaperFile()
+        val inputPreview: ThemeImportPreview = TEST_THEME_IMPORT_PREVIEW.copy(previewWallpaperFile = inputWallpaperFile)
+        val mockThemeImportRepository: IThemeImportRepository = createThemeImportRepositoryMock(
+            previewResult = ThemeImportPreviewResult.Ready(preview = inputPreview),
+            commitResult = ThemeImportCommitResult.Imported(
+                themeName = TEST_THEME_NAME,
+                previousLook = ThemeSnapshot(),
+                wallpaper = ThemeWallpaper.Stored(fileName = TEST_WALLPAPER_STORED_NAME)
+            )
+        )
+        val inputTargets: MutableList<WallpaperTarget> = mutableListOf()
+        val mockWallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock(file = { inputWallpaperFile })
+        val viewModel: ThemesViewModel = createThemesViewModel(
+            themeRepository = createThemeRepositoryMock(),
+            themeImportRepository = mockThemeImportRepository,
+            wallpaperStore = mockWallpaperStore,
+            wallpaperSource = createWallpaperSourceRecording { _: File, target: WallpaperTarget -> inputTargets += target }
+        )
+        val mockActivityResultRegistry: RecordingActivityResultRegistry = RecordingActivityResultRegistry()
+        setThemesScreenContent(
+            viewModel = viewModel,
+            mockActivityResultRegistry = mockActivityResultRegistry,
+            wallpaperStore = mockWallpaperStore
+        )
+        openImportPreview(mockRegistry = mockActivityResultRegistry, themeName = TEST_THEME_NAME)
+        composeRule.onNodeWithText(getString(R.string.theme_import_add_and_apply)).performClick()
+        composeRule.onNodeWithText(getString(R.string.wallpaper_target_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.both)).performClick()
+        composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MILLIS) {
+            inputTargets.isNotEmpty()
+        }
+        assertEquals(listOf(WallpaperTarget.BOTH), inputTargets)
+        coVerify(exactly = 1) { mockThemeImportRepository.importPreviewedTheme(apply = true) }
+    }
+
+    @Test
+    fun `applies a theme with a missing wallpaper without asking for a target and reports it`() =
+        assertUnavailableWallpaperApply(inputWallpaperFile = null)
+
+    @Test
+    fun `applies a theme with a damaged wallpaper without asking for a target and reports it`() = assertUnavailableWallpaperApply(
+        inputWallpaperFile = createTruncatedJpeg(
+            directory = RuntimeEnvironment.getApplication().cacheDir,
+            fileName = "damaged-wallpaper.jpg"
+        )
+    )
+
+    @Test
+    fun `disables Apply while a Theme is applying`() {
+        setContent(themes = listOf(inputTheme), isApplyingTheme = true)
+
+        clickThemeCard(inputTheme)
+
+        composeRule.onNodeWithText(getString(R.string.apply)).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `disables Add and apply while a Theme is applying`() {
+        setContent(
+            themes = emptyList(),
+            themeImportState = ThemeImportState.Previewing(preview = TEST_THEME_IMPORT_PREVIEW),
+            isApplyingTheme = true
+        )
+
+        composeRule.onNodeWithText(getString(R.string.theme_import_add_and_apply)).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `shows the import notice when a theme file's wallpaper was omitted`() {
+        val mockThemeImportRepository: IThemeImportRepository = createThemeImportRepositoryMock(
+            previewResult = ThemeImportPreviewResult.Ready(
+                preview = TEST_THEME_IMPORT_PREVIEW.copy(hasOmittedWallpaper = true)
+            )
+        )
+        val viewModel: ThemesViewModel = createThemesViewModel(
+            themeRepository = createThemeRepositoryMock(),
+            themeImportRepository = mockThemeImportRepository
+        )
+        val mockActivityResultRegistry: RecordingActivityResultRegistry = RecordingActivityResultRegistry()
+        setThemesScreenContent(viewModel = viewModel, mockActivityResultRegistry = mockActivityResultRegistry)
+        openImportPreview(mockRegistry = mockActivityResultRegistry, themeName = TEST_THEME_NAME)
+        composeRule.onNodeWithText(getString(R.string.theme_import_omitted_wallpaper)).assertIsDisplayed().assertPoliteLiveRegion()
+    }
+
+    @Test
+    fun `tells the user when the wallpaper was left out of a theme file`() {
+        setContent(
+            themes = emptyList(),
+            exportState = ThemeExportState.Written(
+                displayName = TEST_THEME_FILE_NAME,
+                leftOutFontNames = listOf("Test Font"),
+                isWallpaperLeftOut = true
+            )
+        )
+        composeRule.onNodeWithText(
+            getString(
+                R.string.theme_export_saved_with_left_out,
+                TEST_THEME_FILE_NAME,
+                "fonts: Test Font; ${getString(R.string.theme_export_left_out_wallpaper)}"
+            )
+        ).assertIsDisplayed().assertPoliteLiveRegion()
+    }
+
+    @Test
+    fun `shows the wallpaper-only left-out message when no fonts were left out`() {
+        setContent(
+            themes = emptyList(),
+            exportState = ThemeExportState.Written(
+                displayName = TEST_THEME_FILE_NAME,
+                leftOutFontNames = emptyList(),
+                isWallpaperLeftOut = true
+            )
+        )
+        composeRule.onNodeWithText(
+            getString(
+                R.string.theme_export_saved_with_left_out,
+                TEST_THEME_FILE_NAME,
+                getString(R.string.theme_export_left_out_wallpaper)
+            )
+        ).assertIsDisplayed().assertPoliteLiveRegion()
+    }
+
+    @Test
+    fun `shows the wallpaper left-out message when sharing fails`() {
+        setContent(
+            themes = emptyList(),
+            exportState = ThemeExportState.ShareFailed(
+                leftOutFontNames = emptyList(),
+                isWallpaperLeftOut = true
+            )
+        )
+        composeRule.onNodeWithText(
+            getString(R.string.theme_export_share_failed_with_left_out, getString(R.string.theme_export_left_out_wallpaper))
+        ).assertIsDisplayed().assertPoliteLiveRegion()
     }
 
     @Test
@@ -1170,7 +1443,7 @@ class ThemesScreenTest {
 
     @Test
     fun `discarding the kept draft removes its row`() {
-        val keptDraftStore: IKeptThemeDraftStore = IKeptThemeDraftStoreImpl()
+        val keptDraftStore: IKeptThemeDraftStore = createKeptThemeDraftStore()
         keptDraftStore.keepDraft(draft = createThemeEditorDraft())
         setThemesScreenContent(
             viewModel = createThemesViewModel(themeRepository = createThemeRepositoryMock(), keptDraftStore = keptDraftStore)
@@ -1217,6 +1490,22 @@ class ThemesScreenTest {
     }
 
     @Test
+    fun `keeps the import's wallpaper target dialog open when the Activity is recreated`() {
+        val inputWallpaperFile: File = createWallpaperFile()
+        setContent(
+            themes = emptyList(),
+            themeImportState = ThemeImportState.Previewing(
+                preview = TEST_THEME_IMPORT_PREVIEW.copy(previewWallpaperFile = inputWallpaperFile)
+            )
+        )
+        composeRule.onNodeWithText(getString(R.string.theme_import_add_and_apply)).performClick()
+
+        restorationTester.emulateSavedInstanceStateRestore()
+
+        composeRule.onNodeWithText(getString(R.string.wallpaper_target_title)).assertIsDisplayed()
+    }
+
+    @Test
     fun `closes a theme's dialog for good when the theme is gone`() {
         val inputThemesState: MutableState<List<Theme>> = mutableStateOf(listOf(inputTheme, inputOtherTheme))
         setContent(themes = emptyList(), inputThemesState = inputThemesState)
@@ -1236,15 +1525,15 @@ class ThemesScreenTest {
     fun `keeps the import actions on screen when many long names are missing`() {
         val inputPreview: ThemeImportPreview = TEST_THEME_IMPORT_PREVIEW.copy(
             missingIconPackPackage = "a".repeat(MAX_ICON_PACK_LENGTH),
-            missingFontNames = (1..MAX_FONT_COUNT).map { index: Int -> "Font $index ${"x".repeat(LONG_FONT_NAME_LENGTH)}" }
+            missingFontNames = (1..MAX_FONT_COUNT).map { index: Int -> "Font $index ${"x".repeat(LONG_FONT_NAME_LENGTH)}" },
+            hasOmittedWallpaper = true
         )
         setContent(themes = emptyList(), themeImportState = ThemeImportState.Previewing(preview = inputPreview))
 
         composeRule.onNodeWithText(getString(R.string.theme_import_add_to_my_themes)).assertIsDisplayed()
         composeRule.onNodeWithText(getString(R.string.theme_import_add_and_apply)).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(getString(CoreUiR.string.preview_of, TEST_THEME_NAME)).assertIsDisplayed()
-        val expectedFontsNotice: String = getString(R.string.theme_import_missing_fonts, inputPreview.missingFontNames.joinToString())
-        composeRule.onNodeWithText(expectedFontsNotice, useUnmergedTree = true)
+        composeRule.onNodeWithText(getString(R.string.theme_import_omitted_wallpaper), useUnmergedTree = true)
             .performScrollTo()
             .assertIsDisplayed()
     }
@@ -1287,10 +1576,10 @@ class ThemesScreenTest {
         setThemesScreenContent(viewModel = viewModel)
         composeRule.runOnIdle {
             viewModel.previewThemeImport(uri = TEST_THEME_URI)
-            viewModel.addThemeImport(apply = true)
+            viewModel.addThemeImport(apply = true, wallpaperTarget = null)
             viewModel.previewThemeImport(uri = TEST_THEME_URI)
             inputCommitGate.complete(
-                ThemeImportCommitResult.Imported(themeName = TEST_THEME_NAME, previousLook = inputPreviousLook)
+                ThemeImportCommitResult.Imported(themeName = TEST_THEME_NAME, previousLook = inputPreviousLook, wallpaper = null)
             )
         }
         composeRule.waitForContentDescription(description = getString(CoreUiR.string.preview_of, TEST_THEME_NAME))
@@ -1382,7 +1671,8 @@ class ThemesScreenTest {
         composeRule.runOnIdle {
             viewModel.applyTheme(
                 name = TEST_THEME_NAME,
-                snapshot = ThemeSnapshot()
+                snapshot = ThemeSnapshot(),
+                wallpaperApplication = ThemeWallpaperApplication.None
             )
         }
         composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MILLIS) {
@@ -1416,6 +1706,44 @@ class ThemesScreenTest {
             }
         }
     }
+
+    private fun assertUnavailableWallpaperApply(inputWallpaperFile: File?) {
+        val inputWallpaperTheme: Theme = createTheme(wallpaper = ThemeWallpaper.Stored(fileName = TEST_WALLPAPER_STORED_NAME))
+        val mockThemeRepository: IThemeRepository = createThemeRepositoryMock(MutableStateFlow(listOf(inputWallpaperTheme)))
+        coEvery { mockThemeRepository.applyTheme(snapshot = inputWallpaperTheme.snapshot) } returns ThemeSnapshot()
+        val mockWallpaperSource: IWallpaperSource = mockk(relaxed = true)
+        val mockWallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock(file = { inputWallpaperFile })
+        val viewModel: ThemesViewModel = createThemesViewModel(
+            themeRepository = mockThemeRepository,
+            wallpaperStore = mockWallpaperStore,
+            wallpaperSource = mockWallpaperSource
+        )
+
+        applyUnavailableWallpaper(viewModel = viewModel, inputTheme = inputWallpaperTheme, wallpaperStore = mockWallpaperStore)
+
+        coVerify(exactly = 1) { mockThemeRepository.applyTheme(snapshot = inputWallpaperTheme.snapshot) }
+        coVerify(exactly = 0) { mockWallpaperSource.setWallpaper(any(), any()) }
+    }
+
+    private fun applyUnavailableWallpaper(viewModel: ThemesViewModel, inputTheme: Theme, wallpaperStore: IThemeWallpaperStore) {
+        setThemesScreenContent(viewModel = viewModel, wallpaperStore = wallpaperStore)
+        val expectedDescription: String = getString(R.string.theme_current_description, inputTheme.name)
+        composeRule.waitForContentDescription(description = expectedDescription)
+        composeRule.onNodeWithContentDescription(expectedDescription).performClick()
+        composeRule.onNodeWithText(getString(R.string.theme_wallpaper_unavailable)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.apply)).performClick()
+        composeRule.onNodeWithText(getString(R.string.wallpaper_target_title)).assertDoesNotExist()
+        val expectedMessage: String = getString(R.string.theme_applied_wallpaper_unavailable, inputTheme.name)
+        composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MILLIS) {
+            composeRule.onAllNodesWithText(expectedMessage).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(expectedMessage).assertIsDisplayed()
+    }
+
+    private fun createWallpaperFile(): File = createWallpaperImageFile(
+        directory = RuntimeEnvironment.getApplication().cacheDir,
+        fileName = "screen-wallpaper.jpg"
+    )
 
     private fun openImportPreview(mockRegistry: RecordingActivityResultRegistry, themeName: String) {
         composeRule.onNodeWithText(getString(R.string.import_theme)).performClick()
@@ -1494,14 +1822,16 @@ class ThemesScreenTest {
         viewModel: ThemesViewModel,
         onEditTheme: (Long) -> Unit = { _ -> },
         mockActivityResultRegistry: RecordingActivityResultRegistry? = null,
-        inputSavedStateHandle: SavedStateHandle = SavedStateHandle()
+        inputSavedStateHandle: SavedStateHandle = SavedStateHandle(),
+        wallpaperStore: IThemeWallpaperStore? = null
     ) {
         composeRule.setContent {
             TestThemesScreen(
                 viewModel = viewModel,
                 onEditTheme = onEditTheme,
                 mockActivityResultRegistry = mockActivityResultRegistry,
-                inputSavedStateHandle = inputSavedStateHandle
+                inputSavedStateHandle = inputSavedStateHandle,
+                wallpaperStore = wallpaperStore
             )
         }
     }
@@ -1511,15 +1841,26 @@ class ThemesScreenTest {
         viewModel: ThemesViewModel,
         inputSavedStateHandle: SavedStateHandle,
         onEditTheme: (Long) -> Unit = {},
-        mockActivityResultRegistry: RecordingActivityResultRegistry? = null
+        mockActivityResultRegistry: RecordingActivityResultRegistry? = null,
+        wallpaperStore: IThemeWallpaperStore? = null
     ) {
         ActivityResultRegistryContent(registry = mockActivityResultRegistry) {
-            ThemesScreen(
-                onCreateTheme = {},
-                onEditTheme = onEditTheme,
-                savedStateHandle = inputSavedStateHandle,
-                viewModel = viewModel
-            )
+            if (wallpaperStore == null) {
+                ThemesScreen(
+                    onCreateTheme = {},
+                    onEditTheme = onEditTheme,
+                    savedStateHandle = inputSavedStateHandle,
+                    viewModel = viewModel
+                )
+            } else {
+                ThemesScreen(
+                    onCreateTheme = {},
+                    onEditTheme = onEditTheme,
+                    savedStateHandle = inputSavedStateHandle,
+                    viewModel = viewModel,
+                    wallpaperStore = wallpaperStore
+                )
+            }
         }
     }
 
@@ -1527,7 +1868,7 @@ class ThemesScreenTest {
         themes: List<Theme>,
         readyMadeThemes: Map<ReadyMadeTheme, String> = emptyMap(),
         onSaveTheme: (String) -> Unit = {},
-        onApplyTheme: (String, ThemeSnapshot) -> Unit = { _, _ -> },
+        onApplyTheme: (String, ThemeSnapshot, ThemeWallpaperApplication) -> Unit = { _, _, _ -> },
         onEditReadyMadeTheme: (ReadyMadeTheme, String, ThemeDuplicateNameFormatter) -> Unit = { _, _, _ -> },
         onRenameTheme: (Theme, String) -> Unit = { _, _ -> },
         onDuplicateTheme: (Theme, ThemeDuplicateNameFormatter) -> Unit = { _, _ -> },
@@ -1541,6 +1882,8 @@ class ThemesScreenTest {
         onDiscardKeptDraft: (ThemeEditorDraft) -> Unit = {},
         onCreateTheme: () -> Unit = {},
         onEditTheme: (Long) -> Unit = {},
+        wallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock(),
+        isApplyingTheme: Boolean = false,
         mockLifecycleOwner: LifecycleOwner? = null,
         inputThemesState: State<List<Theme>> = mutableStateOf(themes)
     ) {
@@ -1565,9 +1908,11 @@ class ThemesScreenTest {
                     onImportTheme = {},
                     onDismissThemeImport = {},
                     onAddThemeImport = {},
-                    onAddAndApplyThemeImport = {},
+                    onAddAndApplyThemeImport = { _ -> },
                     onCreateTheme = onCreateTheme,
-                    onEditTheme = onEditTheme
+                    onEditTheme = onEditTheme,
+                    wallpaperStore = wallpaperStore,
+                    isApplyingTheme = isApplyingTheme
                 )
             }
         }

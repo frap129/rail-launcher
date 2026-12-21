@@ -23,8 +23,11 @@ import androidx.compose.ui.unit.dp
 import core.data.themes.ThemeExportState
 import core.data.themes.ThemeImportPreview
 import core.data.themes.ThemeImportRejection
+import core.data.wallpapers.WallpaperTarget
 import core.ui.composables.SettingsStatusRow
 import core.ui.composables.settingsContentPadding
+import core.ui.themes.ThemeWallpaperPreview
+import core.ui.themes.rememberThemeWallpaperPreview
 
 internal const val THEME_EXPORT_PROGRESS_TEST_TAG: String = "theme-export-progress"
 internal const val THEME_IMPORT_PROGRESS_TEST_TAG: String = "theme-import-progress"
@@ -35,13 +38,21 @@ private val importActionSpacing: Dp = 8.dp
 internal fun ThemeImportPreviewDialog(
     preview: ThemeImportPreview,
     isImporting: Boolean,
+    isApplyingTheme: Boolean,
+    isChoosingWallpaperTarget: Boolean,
+    onChoosingWallpaperTargetChange: (Boolean) -> Unit,
     onAddToMyThemes: () -> Unit,
-    onAddAndApply: () -> Unit,
+    onAddAndApply: (WallpaperTarget?) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val wallpaperPreview: ThemeWallpaperPreview = rememberThemeWallpaperPreview(
+        file = preview.previewWallpaperFile,
+        hasWallpaper = preview.previewWallpaperFile != null
+    )
     ThemePreviewDialog(
         name = preview.name,
         snapshot = preview.snapshot,
+        wallpaperPreview = wallpaperPreview,
         previewFontFiles = preview.previewFontFiles,
         notices = { ThemeImportNotices(preview = preview) },
         onDismiss = onDismiss,
@@ -58,8 +69,16 @@ internal fun ThemeImportPreviewDialog(
                     Text(text = stringResource(R.string.theme_import_add_to_my_themes))
                 }
                 Button(
-                    onClick = onAddAndApply,
-                    enabled = !isImporting,
+                    onClick = {
+                        if (preview.previewWallpaperFile == null ||
+                            wallpaperPreview == ThemeWallpaperPreview.Unavailable
+                        ) {
+                            onAddAndApply(null)
+                        } else {
+                            onChoosingWallpaperTargetChange(true)
+                        }
+                    },
+                    enabled = !isImporting && !isApplyingTheme,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(text = stringResource(R.string.theme_import_add_and_apply))
@@ -67,13 +86,23 @@ internal fun ThemeImportPreviewDialog(
             }
         }
     )
+    if (isChoosingWallpaperTarget) {
+        WallpaperTargetDialog(
+            enabled = !isApplyingTheme,
+            onTargetSelected = { target: WallpaperTarget ->
+                onChoosingWallpaperTargetChange(false)
+                onAddAndApply(target)
+            },
+            onDismiss = { onChoosingWallpaperTargetChange(false) }
+        )
+    }
 }
 
 /** What the Theme file lacks, scrolling within a bounded height so the Add actions below stay on screen. */
 @Composable
 private fun ThemeImportNotices(preview: ThemeImportPreview) {
     val missingIconPackPackage: String? = preview.missingIconPackPackage
-    if (missingIconPackPackage == null && preview.missingFontNames.isEmpty()) return
+    if (missingIconPackPackage == null && preview.missingFontNames.isEmpty() && !preview.hasOmittedWallpaper) return
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -97,6 +126,12 @@ private fun ThemeImportNotices(preview: ThemeImportPreview) {
                 style = MaterialTheme.typography.bodyMedium
             )
         }
+        if (preview.hasOmittedWallpaper) {
+            Text(
+                text = stringResource(R.string.theme_import_omitted_wallpaper),
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
     }
 }
 
@@ -113,15 +148,17 @@ internal fun ThemeExportStatusRow(state: ThemeExportState) {
                 text = R.string.saved_to_downloads,
                 textWithLeftOut = R.string.theme_export_saved_with_left_out,
                 leftOutFontNames = state.leftOutFontNames,
+                isWallpaperLeftOut = state.isWallpaperLeftOut,
                 state.displayName
             )
 
-            ThemeExportState.Failed -> stringResource(R.string.theme_export_failed)
+            ThemeExportState.Failed -> stringResource(R.string.theme_save_failed)
 
             is ThemeExportState.ShareFailed -> leftOutStatusText(
                 text = R.string.theme_export_share_failed,
                 textWithLeftOut = R.string.theme_export_share_failed_with_left_out,
-                leftOutFontNames = state.leftOutFontNames
+                leftOutFontNames = state.leftOutFontNames,
+                isWallpaperLeftOut = state.isWallpaperLeftOut
             )
         },
         isFailed = state == ThemeExportState.Failed || state is ThemeExportState.ShareFailed,
@@ -162,6 +199,7 @@ private fun ThemeImportRejection.messageResource(): Int = when (this) {
     ThemeImportRejection.TOO_LARGE -> R.string.theme_import_rejected_too_large
     ThemeImportRejection.TRUNCATED -> R.string.theme_import_rejected_truncated
     ThemeImportRejection.UNLOADABLE_FONT -> R.string.theme_import_rejected_unloadable_font
+    ThemeImportRejection.UNLOADABLE_WALLPAPER -> R.string.theme_import_rejected_unloadable_wallpaper
     ThemeImportRejection.READ_FAILED -> R.string.theme_import_rejected_read_failed
 }
 
@@ -171,11 +209,28 @@ private fun leftOutStatusText(
     @StringRes text: Int,
     @StringRes textWithLeftOut: Int,
     leftOutFontNames: List<String>,
+    isWallpaperLeftOut: Boolean,
     vararg formatArguments: String
-): String = if (leftOutFontNames.isEmpty()) {
-    stringResource(text, *formatArguments)
-} else {
-    stringResource(textWithLeftOut, *formatArguments, formatFontNames(names = leftOutFontNames))
+): String {
+    val leftOut: String = leftOutDescription(leftOutFontNames = leftOutFontNames, isWallpaperLeftOut = isWallpaperLeftOut)
+    return if (leftOut.isEmpty()) {
+        stringResource(text, *formatArguments)
+    } else {
+        stringResource(textWithLeftOut, *formatArguments, leftOut)
+    }
+}
+
+@Composable
+private fun leftOutDescription(leftOutFontNames: List<String>, isWallpaperLeftOut: Boolean): String {
+    val parts: List<String> = buildList {
+        if (leftOutFontNames.isNotEmpty()) {
+            add(
+                stringResource(R.string.theme_export_left_out_fonts, formatFontNames(names = leftOutFontNames))
+            )
+        }
+        if (isWallpaperLeftOut) add(stringResource(R.string.theme_export_left_out_wallpaper))
+    }
+    return parts.joinToString(separator = stringResource(R.string.theme_export_left_out_separator))
 }
 
 @Composable

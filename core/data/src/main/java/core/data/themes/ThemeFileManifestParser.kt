@@ -18,7 +18,9 @@ internal data class ParsedThemeManifest(
     val name: String,
     val snapshot: ThemeSnapshot,
     val fontReferences: List<FileFontReference>,
-    val omittedFonts: List<OmittedFileFont>
+    val omittedFonts: List<OmittedFileFont>,
+    val wallpaperEntryName: String?,
+    val hasOmittedWallpaper: Boolean
 )
 
 internal sealed interface ManifestParseResult {
@@ -55,7 +57,21 @@ private fun parseManifestContent(data: JSONObject): ParsedThemeManifest? {
     val omittedFonts: List<OmittedFileFont> = parseOmittedFonts(data = data) ?: return null
     val referencedFontIds: Set<String> = fontReferences.mapTo(mutableSetOf()) { reference -> reference.fileFontId }
     if (omittedFonts.any { font -> font.fileFontId in referencedFontIds }) return null
-    return ParsedThemeManifest(name = name, snapshot = snapshot, fontReferences = fontReferences, omittedFonts = omittedFonts)
+    val wallpaperEntryName: String? = when (val reference: WallpaperReferenceParse = parseWallpaperReference(data = data)) {
+        WallpaperReferenceParse.Absent -> null
+        WallpaperReferenceParse.Malformed -> return null
+        is WallpaperReferenceParse.Present -> reference.entryName
+    }
+    val hasOmittedWallpaper: Boolean = parseOmittedWallpaper(data = data) ?: return null
+    if (wallpaperEntryName != null && hasOmittedWallpaper) return null
+    return ParsedThemeManifest(
+        name = name,
+        snapshot = snapshot,
+        fontReferences = fontReferences,
+        omittedFonts = omittedFonts,
+        wallpaperEntryName = wallpaperEntryName,
+        hasOmittedWallpaper = hasOmittedWallpaper
+    )
 }
 
 private fun parseFormatVersion(value: Any?): Long? = when (value) {
@@ -113,6 +129,33 @@ private fun <T : Any> parseFontList(data: JSONObject, key: String, parseFont: (S
         fonts += parseFont(fileFontId, font) ?: return null
     }
     return fonts
+}
+
+private sealed interface WallpaperReferenceParse {
+    data object Absent : WallpaperReferenceParse
+
+    data class Present(val entryName: String) : WallpaperReferenceParse
+
+    data object Malformed : WallpaperReferenceParse
+}
+
+private fun parseWallpaperReference(data: JSONObject): WallpaperReferenceParse {
+    if (!data.has(ThemeFileFormat.KEY_WALLPAPER) || data.isNull(ThemeFileFormat.KEY_WALLPAPER)) return WallpaperReferenceParse.Absent
+    val wallpaper: JSONObject = data.optJSONObject(ThemeFileFormat.KEY_WALLPAPER) ?: return WallpaperReferenceParse.Malformed
+    val entryName: String = wallpaper.opt(ThemeFileFormat.KEY_ENTRY) as? String ?: return WallpaperReferenceParse.Malformed
+    return if (entryName == ThemeFileFormat.WALLPAPER_ENTRY) {
+        WallpaperReferenceParse.Present(entryName = entryName)
+    } else {
+        WallpaperReferenceParse.Malformed
+    }
+}
+
+private fun parseOmittedWallpaper(data: JSONObject): Boolean? {
+    if (!data.has(ThemeFileFormat.KEY_OMITTED_WALLPAPER) || data.isNull(ThemeFileFormat.KEY_OMITTED_WALLPAPER)) return false
+    return when (val value: Any? = data.opt(ThemeFileFormat.KEY_OMITTED_WALLPAPER)) {
+        is Boolean -> value
+        else -> null
+    }
 }
 
 /** Whether the only free text a snapshot stores, its Font ids and Icon pack, is safe and short enough to store. */

@@ -175,6 +175,10 @@ import core.data.time.IClockSource
 import core.data.time.IClockSourceImpl
 import core.data.time.IDatePatternSource
 import core.data.time.IDatePatternSourceImpl
+import core.data.wallpapers.IThemeWallpaperStore
+import core.data.wallpapers.IThemeWallpaperStoreImpl
+import core.data.wallpapers.IWallpaperSource
+import core.data.wallpapers.IWallpaperSourceImpl
 import core.data.widgets.AppWidgetHostCallbacks
 import core.data.widgets.IAppWidgetHostSource
 import core.data.widgets.IAppWidgetHostSourceImpl
@@ -500,7 +504,11 @@ class MainApplication :
         single<ISearchHistoryRepository> { ISearchHistoryRepositoryImpl(searchHistoryDao = get(), clockSource = get()) }
         single<ILaunchCountRepository> { ILaunchCountRepositoryImpl(launchCountDao = get(), clockSource = get()) }
         single<IStoppedSuggestionRepository> { IStoppedSuggestionRepositoryImpl(stoppedSuggestionDao = get()) }
-        single<IKeptThemeDraftStore> { IKeptThemeDraftStoreImpl() }
+        single<IWallpaperSource> { IWallpaperSourceImpl(context = androidContext()) }
+        single<IThemeWallpaperStore> {
+            IThemeWallpaperStoreImpl(context = androidContext(), scope = get(named(APP_SCOPE_QUALIFIER)))
+        }
+        single<IKeptThemeDraftStore> { IKeptThemeDraftStoreImpl(wallpaperStore = get()) }
         single<IThemeRepository> {
             IThemeRepositoryImpl(
                 themeDao = get(),
@@ -508,7 +516,8 @@ class MainApplication :
                 settingsDao = get(),
                 headerSettingsDao = get(),
                 iconRepository = get(),
-                importedFontStore = get()
+                importedFontStore = get(),
+                wallpaperStore = get()
             )
         }
         single<IReadyMadeThemeRepository> {
@@ -532,6 +541,7 @@ class MainApplication :
                 clockSource = get(),
                 importedFontStore = get(),
                 themeFileWriter = get(),
+                wallpaperStore = get(),
                 downloadsFileWriter = get(),
                 scope = get(named(APP_SCOPE_QUALIFIER))
             )
@@ -858,6 +868,8 @@ class MainApplication :
                 importedFontStore = get(),
                 themeExportRepository = get(),
                 themeImportRepository = get(),
+                wallpaperStore = get(),
+                wallpaperSource = get(),
                 keptDraftStore = get()
             )
         }
@@ -867,6 +879,7 @@ class MainApplication :
                 iconRepository = get(),
                 importedFontStore = get(),
                 importedFontImporter = get(),
+                wallpaperStore = get(),
                 keptDraftStore = get(),
                 clockSource = get(),
                 formatter = get(),

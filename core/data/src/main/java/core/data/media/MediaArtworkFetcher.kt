@@ -11,6 +11,7 @@ import coil3.fetch.Fetcher
 import coil3.fetch.ImageFetchResult
 import coil3.key.Keyer
 import coil3.request.Options
+import core.util.bitmapSampleSize
 
 /** Loads artwork held by [MediaArtworkStore] without putting a Bitmap in UI state. */
 class MediaArtworkFetcher private constructor(private val entry: MediaArtworkStore.Entry, private val options: Options) : Fetcher {
@@ -38,7 +39,13 @@ class MediaArtworkFetcher private constructor(private val entry: MediaArtworkSto
             val sampleSize: Int = resolver.openInputStream(uri)?.use { stream ->
                 val bounds: BitmapFactory.Options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeStream(stream, null, bounds)
-                calculateSampleSize(width = bounds.outWidth, height = bounds.outHeight)
+                bitmapSampleSize(
+                    width = bounds.outWidth,
+                    height = bounds.outHeight,
+                    targetWidth = TARGET_ARTWORK_PX,
+                    targetHeight = TARGET_ARTWORK_PX,
+                    mustFitBothDimensions = true
+                )
             } ?: 1
             resolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, BitmapFactory.Options().apply { inSampleSize = sampleSize })
@@ -49,14 +56,6 @@ class MediaArtworkFetcher private constructor(private val entry: MediaArtworkSto
             null
         } catch (exception: java.io.IOException) {
             null
-        }
-
-        fun calculateSampleSize(width: Int, height: Int): Int {
-            var sampleSize: Int = 1
-            while (width / (sampleSize * 2) >= TARGET_ARTWORK_PX && height / (sampleSize * 2) >= TARGET_ARTWORK_PX) {
-                sampleSize *= 2
-            }
-            return sampleSize
         }
     }
 }

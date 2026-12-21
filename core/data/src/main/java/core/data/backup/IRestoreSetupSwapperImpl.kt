@@ -73,6 +73,8 @@ class IRestoreSetupSwapperImpl internal constructor(
                 standaloneShortcutDao = stagedDatabase.getStandaloneShortcutDao(),
                 popupDao = stagedDatabase.getPopupDao()
             )
+            // Backup files do not carry Theme wallpapers yet, so a restored Theme must not point at a missing file.
+            stagedDatabase.getThemeDao().clearWallpapers()
         } finally {
             stagedDatabase.close()
         }
@@ -125,6 +127,7 @@ class IRestoreSetupSwapperImpl internal constructor(
         swapOrRollBack(directories = directories) { deleteAsideDatabase(asideDatabaseFile = asideDatabaseFile) }
         runCatching { deleteAsideDirectories(context = context) }
             .onFailure { exception -> Timber.w(exception, "Could not remove the Restore aside directories") }
+        deleteThemeWallpapersAfterRestore(context = context)
         deleteRestoreJournal(context = context)
     }
 
