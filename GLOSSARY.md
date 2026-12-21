@@ -405,7 +405,7 @@ The saved Theme whose snapshot, after its Icon pack and Font fallbacks resolve, 
 _Avoid_: Active theme, applied theme
 
 **Theme preview**:
-A Theme shown on a mock Home before applying it: a mock status bar unless the Theme hides it, Home's Header and a few sample Launchables drawn with Home's own composables under an `AppTheme` scoped to the Theme's snapshot, with its Icon pack and Font fallbacks resolved as applying resolves them. Its sample Launchables are installed personal Apps when any are eligible, or built-in sample Launchables otherwise, resolved through the same icon settings. It shows sample Launchables instead of live Favorites, notifications, calendar, media or battery data; it waits for the Apps to load while keeping the same blank, theme-independent surface and described semantics node, is never interactive, TalkBack hears it as one described element, and an Apply action stays separately reachable. Opening a Theme from My themes shows its Theme preview; leaving without applying changes nothing.
+A Theme, or a Theme editor draft, shown on a mock Home before applying it or saving it: a mock status bar unless the Theme hides it, Home's Header and a few sample Launchables drawn with Home's own composables under an `AppTheme` scoped to the Theme's snapshot, with its Icon pack and Font fallbacks resolved as applying resolves them. Its sample Launchables are installed personal Apps when any are eligible, or built-in sample Launchables otherwise, resolved through the same icon settings. It shows sample Launchables instead of live Favorites, notifications, calendar, media or battery data; it waits for the Apps to load while keeping the same blank, theme-independent surface and described semantics node, is never interactive, TalkBack hears it as one described element, and an Apply action stays separately reachable. Opening a Theme from My themes shows its Theme preview; leaving without applying changes nothing. The Theme editor keeps its draft's Theme preview visible above the controls and updates it as the draft changes.
 _Avoid_: Theme thumbnail, mockup, theme card preview
 
 **My themes**:
@@ -413,8 +413,16 @@ The Themes screen's list of the user's saved Themes, with the Current theme pinn
 _Avoid_: Saved themes list, theme library
 
 **Themes screen**:
-The Rail Settings screen holding Save current look, My themes with its Theme preview, theme actions sheet, rename dialog, delete confirmation and a message when a Theme action fails, and the Undo Snackbar after applying a Theme.
+The Rail Settings screen holding Create theme, Save current look, the Kept Theme draft's Resume and Discard, My themes with its Theme preview, theme actions sheet, rename dialog, delete confirmation and a message when a Theme action fails, and the Undo Snackbar after applying a Theme. Each saved Theme's actions open the Theme editor, rename, duplicate or delete it.
 _Avoid_: Theme settings, Theme Studio (when meaning the editor)
+
+**Kept Theme draft**:
+The one unsaved Theme editor draft Rail holds after the editor closed without a save or Discard, such as on a Home press. The Themes screen offers Resume and Discard for it, and opening the editor on the same Theme, or on a new Theme for a new Theme's draft, resumes it with its unsaved changes. A newer one replaces it, and deleting the Theme it edits drops it. It is held in memory only, never on disk, so it is lost when Rail's process ends, including the restart after a Restore.
+_Avoid_: Autosave, saved draft, recovered theme
+
+**Theme editor**:
+The Rail Settings screen that creates a Theme or edits a saved Theme against a live Theme preview. It works on a draft Theme snapshot with the same Appearance, Icon and Header controls as Settings, importing a font but never removing an Imported font, starting a new Theme from the current look and an edited one from its saved snapshot; saving a new Theme asks for a name, saving an edit updates that Theme's row keeping its id, and neither ever writes the live settings. Leaving with unsaved changes asks before discarding, while an unchanged draft asks nothing, and the draft survives configuration changes and process death. A Home press or Search entry closes the editor at once without asking and leaves its unsaved changes as the Kept Theme draft.
+_Avoid_: Theme Studio, theme designer, live editor
 
 **Rotate Home**:
 The Appearance settings switch that lets Rail follow the system's rotation. When unset, it is off below a smallest screen width of 600dp and on at 600dp or more. On Android 16 and later at 600dp or more, Android always rotates large screens, so Rail shows the switch on and disabled with an explanation.

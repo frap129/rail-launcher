@@ -15,7 +15,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import core.data.appearance.DimLevel
 import core.data.testing.TEST_SDK
+import core.ui.R as CoreUiR
 import core.ui.composables.getString
+import core.ui.settings.DIM_WALLPAPER_PREVIEW_TEST_TAG
+import core.ui.settings.DimWallpaperPreview
 import core.ui.testing.createResolvedAppearance
 import core.ui.testing.hasPixelMatching
 import core.ui.theme.LocalResolvedAppearance
@@ -48,7 +51,7 @@ class DimWallpaperPreviewTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(getString(R.string.dim_wallpaper_preview)).assertDoesNotExist()
+        composeRule.onNodeWithText(getString(CoreUiR.string.dim_wallpaper_preview)).assertDoesNotExist()
         val actualUndimmed: Color = rootPixel()
         assertLabelIsDrawn()
 

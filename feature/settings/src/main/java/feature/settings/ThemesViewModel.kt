@@ -10,6 +10,7 @@ import core.data.themes.ThemeSnapshot
 import core.util.EventChannel
 import core.util.WHILE_SUBSCRIBED_TIMEOUT_MS
 import core.util.runLogged
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -17,17 +18,25 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** A Theme event carrying the look before the Theme was applied, so Undo can restore that look. */
 data class ThemeAppliedEvent(val themeName: String, val previousLook: ThemeSnapshot)
 
 /** Owns the Themes screen's saved Themes: saving, applying and undoing, renaming, duplicating and deleting. */
-class ThemesViewModel(private val themeRepository: IThemeRepository, importedFontStore: IImportedFontStore) : ViewModel() {
+class ThemesViewModel(
+    private val themeRepository: IThemeRepository,
+    importedFontStore: IImportedFontStore,
+    private val keptDraftStore: IKeptThemeDraftStore
+) : ViewModel() {
     private val themeAppliedEventChannel: EventChannel<ThemeAppliedEvent> = EventChannel()
     private val themeActionFailedStore: MutableStateFlow<Boolean> = MutableStateFlow(false)
 
     /** Whether the last Theme action failed, until the next action starts. */
     val hasThemeActionFailed: StateFlow<Boolean> = themeActionFailedStore.asStateFlow()
+
+    /** The Kept Theme draft the user can resume or discard, or null while there is none. */
+    val keptDraft: StateFlow<ThemeEditorDraft?> = keptDraftStore.keptDraft
 
     /** Every Theme applied, for the screen's Undo Snackbar. */
     val themeAppliedEvents: Flow<ThemeAppliedEvent> = themeAppliedEventChannel.flow
@@ -81,10 +90,13 @@ class ThemesViewModel(private val themeRepository: IThemeRepository, importedFon
         }
     }
 
-    /** Deletes [theme], leaving the live look unchanged. */
+    /** Deletes [theme] and its Kept Theme draft, leaving the live look unchanged. */
     fun deleteTheme(theme: Theme) {
         launchThemeAction(message = "Failed to delete a Theme") {
-            themeRepository.deleteTheme(theme = theme)
+            withContext(NonCancellable) {
+                themeRepository.deleteTheme(theme = theme)
+                keptDraftStore.discardDeletedTheme(themeId = theme.id)
+            }
         }
     }
 
@@ -94,6 +106,12 @@ class ThemesViewModel(private val themeRepository: IThemeRepository, importedFon
             val previousLook: ThemeSnapshot = themeRepository.applyTheme(theme = theme)
             themeAppliedEventChannel.send(event = ThemeAppliedEvent(themeName = theme.name, previousLook = previousLook))
         }
+    }
+
+    /** Deletes the Kept Theme draft [draft]. */
+    fun discardKeptDraft(draft: ThemeEditorDraft) {
+        clearThemeActionFailure()
+        keptDraftStore.discardDraft(themeId = draft.themeId)
     }
 
     /** Restores [previousLook], the look before a Theme was applied. */

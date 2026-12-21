@@ -180,7 +180,7 @@ private fun SearchEngineTemplateDialog(initialTemplate: String?, onSave: (String
         },
         confirmButton = {
             TextButton(enabled = isValid, onClick = { onSave(template) }) {
-                Text(stringResource(R.string.save))
+                Text(stringResource(CoreUiR.string.save))
             }
         },
         dismissButton = {

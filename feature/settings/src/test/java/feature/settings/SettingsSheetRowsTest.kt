@@ -1,5 +1,6 @@
 package feature.settings
 
+import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
@@ -60,6 +61,11 @@ import core.ui.composables.SHEET_TITLE_ICON_TEST_TAG
 import core.ui.composables.assertSheetRowsPaintSheetColor
 import core.ui.composables.assertSheetTitleMatchesRowContent
 import core.ui.composables.getString
+import core.ui.settings.ChosenFont
+import core.ui.settings.FontImportFailure
+import core.ui.settings.FontsUiState
+import core.ui.settings.IAppearanceActions
+import core.ui.settings.IconsSectionSettings
 import core.ui.testing.createResolvedAppearance
 import core.ui.theme.LocalResolvedAppearance
 import core.util.RECENT_INSTALL_WINDOW_DAYS
@@ -127,11 +133,11 @@ class SettingsSheetRowsTest {
             onThemeModeSelected = { themeMode -> actualThemeMode = themeMode }
         )
 
-        composeRule.showSettingsLabel(getString(R.string.theme_mode))
-        composeRule.onNode(hasText(getString(R.string.theme_mode)) and hasClickAction()).performClick()
-        composeRule.onNode(hasText(getString(R.string.theme_mode_system)) and hasAnyAncestor(isDialog())).assertIsSelected()
-        composeRule.onNode(hasText(getString(R.string.theme_mode_light)) and hasAnyAncestor(isDialog())).assertIsDisplayed()
-        composeRule.onNode(hasText(getString(R.string.theme_mode_dark)) and hasAnyAncestor(isDialog())).performClick()
+        composeRule.showSettingsLabel(getString(CoreUiR.string.theme_mode))
+        composeRule.onNode(hasText(getString(CoreUiR.string.theme_mode)) and hasClickAction()).performClick()
+        composeRule.onNode(hasText(getString(CoreUiR.string.theme_mode_system)) and hasAnyAncestor(isDialog())).assertIsSelected()
+        composeRule.onNode(hasText(getString(CoreUiR.string.theme_mode_light)) and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        composeRule.onNode(hasText(getString(CoreUiR.string.theme_mode_dark)) and hasAnyAncestor(isDialog())).performClick()
 
         composeRule.runOnIdle { assertEquals(expectedThemeMode, actualThemeMode) }
     }
@@ -157,7 +163,7 @@ class SettingsSheetRowsTest {
     @Test
     fun `shows the Font choices and reports the chosen Font`() {
         assertSingleChoiceRow(
-            title = getString(R.string.font),
+            title = getString(CoreUiR.string.font),
             selectedLabel = getString(CoreUiR.string.system_default),
             optionLabel = getString(CoreUiR.string.font_space_grotesk),
             expectedValue = FontId.SPACE_GROTESK,
@@ -174,22 +180,22 @@ class SettingsSheetRowsTest {
     fun `hides the Font rows until the Imported fonts load`() {
         setAppearanceContent(importedFonts = null)
 
-        composeRule.onNodeWithText(getString(R.string.font)).assertDoesNotExist()
-        composeRule.onNodeWithText(getString(R.string.import_font_file)).assertDoesNotExist()
+        composeRule.onNodeWithText(getString(CoreUiR.string.font)).assertDoesNotExist()
+        composeRule.onNodeWithText(getString(CoreUiR.string.import_font_file)).assertDoesNotExist()
     }
 
     @Test
     fun `shows the chosen bundled Font`() {
         setAppearanceContent(font = ChosenFont(fontId = FontId.FRAUNCES, isUnavailable = false))
 
-        composeRule.showSettingsLabel(getString(R.string.font))
+        composeRule.showSettingsLabel(getString(CoreUiR.string.font))
         composeRule.onNodeWithText(getString(CoreUiR.string.font_fraunces)).assertIsDisplayed()
     }
 
     @Test
     fun `shows an imported Font in the Font choices and reports it`() {
         assertSingleChoiceRow(
-            title = getString(R.string.font),
+            title = getString(CoreUiR.string.font),
             selectedLabel = getString(CoreUiR.string.system_default),
             optionLabel = TEST_IMPORTED_FONT_NAME,
             expectedValue = TEST_IMPORTED_FONT_ID,
@@ -210,13 +216,13 @@ class SettingsSheetRowsTest {
             importedFonts = listOf(TEST_IMPORTED_FONT)
         )
 
-        composeRule.showSettingsLabel(getString(R.string.font))
+        composeRule.showSettingsLabel(getString(CoreUiR.string.font))
         composeRule.onNodeWithText(TEST_IMPORTED_FONT_NAME).assertIsDisplayed()
     }
 
     @Test
     fun `shows the system font and a message when the chosen Font cannot be drawn`() {
-        assertUnavailableFontRow(title = getString(R.string.font)) {
+        assertUnavailableFontRow(title = getString(CoreUiR.string.font)) {
             setAppearanceContent(
                 font = ChosenFont(fontId = FontId.SYSTEM, isUnavailable = true),
                 importedFonts = emptyList()
@@ -227,8 +233,8 @@ class SettingsSheetRowsTest {
     @Test
     fun `shows Two-font mode with its summary and reports turning it on`() {
         assertSwitchRow(
-            title = getString(R.string.two_font_mode),
-            summary = getString(R.string.two_font_mode_summary),
+            title = getString(CoreUiR.string.two_font_mode),
+            summary = getString(CoreUiR.string.two_font_mode_summary),
             checked = false,
             setContent = { onCheckedChange ->
                 setAppearanceContent(twoFontMode = false, onTwoFontModeChange = onCheckedChange)
@@ -240,13 +246,13 @@ class SettingsSheetRowsTest {
     fun `hides the Decorative font row while Two-font mode is off`() {
         setAppearanceContent(twoFontMode = false)
 
-        composeRule.onNodeWithText(getString(R.string.decorative_font)).assertDoesNotExist()
+        composeRule.onNodeWithText(getString(CoreUiR.string.decorative_font)).assertDoesNotExist()
     }
 
     @Test
     fun `shows the Decorative font choices and reports the chosen Font`() {
         assertSingleChoiceRow(
-            title = getString(R.string.decorative_font),
+            title = getString(CoreUiR.string.decorative_font),
             selectedLabel = getString(CoreUiR.string.system_default),
             optionLabel = getString(CoreUiR.string.font_fraunces),
             expectedValue = FontId.FRAUNCES,
@@ -263,7 +269,7 @@ class SettingsSheetRowsTest {
 
     @Test
     fun `shows the system font and a message when the Decorative font cannot be drawn`() {
-        assertUnavailableFontRow(title = getString(R.string.decorative_font)) {
+        assertUnavailableFontRow(title = getString(CoreUiR.string.decorative_font)) {
             setAppearanceContent(
                 font = ChosenFont(fontId = FontId.SPACE_GROTESK, isUnavailable = false),
                 twoFontMode = true,
@@ -277,28 +283,28 @@ class SettingsSheetRowsTest {
     fun `hides the Decorative font row until the stored Decorative font loads`() {
         setAppearanceContent(twoFontMode = true, importedFonts = null)
 
-        composeRule.onNodeWithText(getString(R.string.decorative_font)).assertDoesNotExist()
+        composeRule.onNodeWithText(getString(CoreUiR.string.decorative_font)).assertDoesNotExist()
     }
 
     @Test
     fun `shows a failed font import message`() {
         setAppearanceContent(fontImportFailure = FontImportFailure.NOT_A_FONT)
 
-        composeRule.showSettingsLabel(getString(R.string.import_font_failed))
+        composeRule.showSettingsLabel(getString(CoreUiR.string.import_font_failed))
     }
 
     @Test
     fun `shows a too-large font import message`() {
         setAppearanceContent(fontImportFailure = FontImportFailure.TOO_LARGE)
 
-        composeRule.showSettingsLabel(getString(R.string.import_font_too_large))
+        composeRule.showSettingsLabel(getString(CoreUiR.string.import_font_too_large))
     }
 
     @Test
     fun `hides the Imported fonts row when no Imported font exists`() {
         setAppearanceContent(importedFonts = emptyList())
 
-        composeRule.onNodeWithText(getString(R.string.imported_fonts)).assertDoesNotExist()
+        composeRule.onNodeWithText(getString(CoreUiR.string.imported_fonts)).assertDoesNotExist()
     }
 
     @Test
@@ -309,7 +315,7 @@ class SettingsSheetRowsTest {
             onRemoveImportedFont = { font -> actualRemovedFont = font }
         )
 
-        composeRule.showSettingsLabel(getString(R.string.imported_fonts)).performClick()
+        composeRule.showSettingsLabel(getString(CoreUiR.string.imported_fonts)).performClick()
         composeRule.onNodeWithContentDescription(getString(CoreUiR.string.remove_item, TEST_IMPORTED_FONT_NAME)).performClick()
 
         composeRule.runOnIdle { assertEquals(TEST_IMPORTED_FONT, actualRemovedFont) }
@@ -320,14 +326,14 @@ class SettingsSheetRowsTest {
         setAppearanceContent(isAppearanceLoaded = false)
 
         listOf(
-            R.string.theme_mode,
-            R.string.accent_colour,
-            R.string.text_colour,
-            R.string.text_size,
-            R.string.icon_size,
-            R.string.hide_status_bar,
-            R.string.dim_wallpaper,
-            R.string.two_font_mode
+            CoreUiR.string.theme_mode,
+            CoreUiR.string.accent_colour,
+            CoreUiR.string.text_colour,
+            CoreUiR.string.text_size,
+            CoreUiR.string.icon_size,
+            CoreUiR.string.hide_status_bar,
+            CoreUiR.string.dim_wallpaper,
+            CoreUiR.string.two_font_mode
         ).forEach { label: Int -> composeRule.onNodeWithText(getString(label)).assertDoesNotExist() }
     }
 
@@ -340,12 +346,12 @@ class SettingsSheetRowsTest {
             onTextColorSelected = { textColor -> actualTextColor = textColor }
         )
 
-        composeRule.showSettingsLabel(getString(R.string.text_colour))
-        composeRule.onNodeWithText(getString(R.string.text_colour_automatic)).assertIsSelected()
-        composeRule.onNodeWithText(getString(R.string.text_colour_white)).assertIsDisplayed()
-        composeRule.onNodeWithText(getString(R.string.text_colour_black)).assertIsDisplayed()
+        composeRule.showSettingsLabel(getString(CoreUiR.string.text_colour))
+        composeRule.onNodeWithText(getString(CoreUiR.string.text_colour_automatic)).assertIsSelected()
+        composeRule.onNodeWithText(getString(CoreUiR.string.text_colour_white)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(CoreUiR.string.text_colour_black)).assertIsDisplayed()
 
-        composeRule.onNodeWithText(getString(R.string.text_colour_white)).performClick()
+        composeRule.onNodeWithText(getString(CoreUiR.string.text_colour_white)).performClick()
 
         composeRule.runOnIdle { assertEquals(expectedTextColor, actualTextColor) }
     }
@@ -353,11 +359,11 @@ class SettingsSheetRowsTest {
     @Test
     fun `shows the stored Text size with its percentage and announces it`() {
         setAppearanceContent(textSize = TextSize(130))
-        val expectedValue: String = getString(R.string.percent_value, 130)
+        val expectedValue: String = getString(CoreUiR.string.percent_value, 130)
 
-        composeRule.showSettingsLabel(getString(R.string.text_size))
+        composeRule.showSettingsLabel(getString(CoreUiR.string.text_size))
         composeRule.onNodeWithText(expectedValue).assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(getString(R.string.text_size))
+        composeRule.onNodeWithContentDescription(getString(CoreUiR.string.text_size))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expectedValue))
     }
 
@@ -370,7 +376,7 @@ class SettingsSheetRowsTest {
             onTextSizeChange = { textSize -> actualTextSize = textSize }
         )
 
-        composeRule.onNodeWithContentDescription(getString(R.string.text_size))
+        composeRule.onNodeWithContentDescription(getString(CoreUiR.string.text_size))
             .performSemanticsAction(SemanticsActions.SetProgress) { setProgress -> setProgress(130f) }
 
         composeRule.runOnIdle { assertEquals(expectedTextSize, actualTextSize) }
@@ -379,9 +385,9 @@ class SettingsSheetRowsTest {
     @Test
     fun `shows the Icon size choices and reports the chosen size`() {
         assertSingleChoiceRow(
-            title = getString(R.string.icon_size),
-            selectedLabel = getString(R.string.size_small),
-            optionLabel = getString(R.string.size_large),
+            title = getString(CoreUiR.string.icon_size),
+            selectedLabel = getString(CoreUiR.string.size_small),
+            optionLabel = getString(CoreUiR.string.size_large),
             expectedValue = IconSize.LARGE,
             setContent = { onIconSizeSelected ->
                 setAppearanceContent(
@@ -396,16 +402,16 @@ class SettingsSheetRowsTest {
     fun `shows the chosen Icon size`() {
         setAppearanceContent(iconSize = IconSize.EXTRA_LARGE)
 
-        composeRule.showSettingsLabel(getString(R.string.icon_size))
-        composeRule.onNodeWithText(getString(R.string.size_extra_large)).assertIsDisplayed()
+        composeRule.showSettingsLabel(getString(CoreUiR.string.icon_size))
+        composeRule.onNodeWithText(getString(CoreUiR.string.size_extra_large)).assertIsDisplayed()
     }
 
     @Test
     fun `shows the Icon shape choices and reports the chosen shape`() {
         assertSingleChoiceRow(
-            title = getString(R.string.icon_shape),
-            selectedLabel = getString(R.string.icon_shape_circle),
-            optionLabel = getString(R.string.icon_shape_squircle),
+            title = getString(CoreUiR.string.icon_shape),
+            selectedLabel = getString(CoreUiR.string.icon_shape_circle),
+            optionLabel = getString(CoreUiR.string.icon_shape_squircle),
             expectedValue = IconShape.SQUIRCLE,
             setContent = { onIconShapeSelected ->
                 setAppearanceContent(
@@ -419,8 +425,8 @@ class SettingsSheetRowsTest {
     @Test
     fun `shows Reshape old icons with its summary and reports turning it off`() {
         assertSwitchRow(
-            title = getString(R.string.reshape_old_icons),
-            summary = getString(R.string.reshape_old_icons_summary),
+            title = getString(CoreUiR.string.reshape_old_icons),
+            summary = getString(CoreUiR.string.reshape_old_icons_summary),
             checked = true,
             setContent = { onReshapeOldIconsChange ->
                 setAppearanceContent(
@@ -434,9 +440,9 @@ class SettingsSheetRowsTest {
     @Test
     fun `shows the Icon style choices and reports the chosen style`() {
         assertSingleChoiceRow(
-            title = getString(R.string.icon_style),
-            selectedLabel = getString(R.string.icon_style_icons),
-            optionLabel = getString(R.string.icon_style_dots),
+            title = getString(CoreUiR.string.icon_style),
+            selectedLabel = getString(CoreUiR.string.icon_style_icons),
+            optionLabel = getString(CoreUiR.string.icon_style_dots),
             expectedValue = IconStyle.DOTS,
             setContent = { onIconStyleSelected ->
                 setAppearanceContent(
@@ -450,9 +456,9 @@ class SettingsSheetRowsTest {
     @Test
     fun `shows the Dot colour choices with the Dots style and reports the chosen colour`() {
         assertSingleChoiceRow(
-            title = getString(R.string.dot_color),
-            selectedLabel = getString(R.string.dot_color_dominant),
-            optionLabel = getString(R.string.dot_color_accent),
+            title = getString(CoreUiR.string.dot_color),
+            selectedLabel = getString(CoreUiR.string.dot_color_dominant),
+            optionLabel = getString(CoreUiR.string.dot_color_accent),
             expectedValue = DotColor.ACCENT,
             setContent = { onDotColorSelected ->
                 setAppearanceContent(
@@ -467,8 +473,8 @@ class SettingsSheetRowsTest {
     @Test
     fun `shows Auto-fill with its summary and reports turning it on`() {
         assertSwitchRow(
-            title = getString(R.string.auto_fill),
-            summary = getString(R.string.auto_fill_summary),
+            title = getString(CoreUiR.string.auto_fill),
+            summary = getString(CoreUiR.string.auto_fill_summary),
             checked = false,
             setContent = { onAutoFillChange ->
                 setAppearanceContent(
@@ -484,46 +490,46 @@ class SettingsSheetRowsTest {
     fun `hides Auto-fill while the System pack is selected`() {
         setAppearanceContent(selectedIconPack = IconPack.SystemIconPack)
 
-        composeRule.onNodeWithText(getString(R.string.auto_fill)).assertDoesNotExist()
+        composeRule.onNodeWithText(getString(CoreUiR.string.auto_fill)).assertDoesNotExist()
     }
 
     @Test
     fun `hides Auto-fill while the Icon style is Dots`() {
         setAppearanceContent(selectedIconPack = createCustomIconPack(), iconStyle = IconStyle.DOTS)
 
-        composeRule.onNodeWithText(getString(R.string.auto_fill)).assertDoesNotExist()
+        composeRule.onNodeWithText(getString(CoreUiR.string.auto_fill)).assertDoesNotExist()
     }
 
     @Test
     fun `hides the Dot colour row while the Icon style is Icons`() {
         setAppearanceContent(iconStyle = IconStyle.ICONS)
 
-        composeRule.onNodeWithText(getString(R.string.dot_color)).assertDoesNotExist()
+        composeRule.onNodeWithText(getString(CoreUiR.string.dot_color)).assertDoesNotExist()
     }
 
     @Test
     fun `hides the Icon shape and Reshape old icons rows while the Icon style is Dots`() {
         setAppearanceContent(iconStyle = IconStyle.DOTS)
 
-        composeRule.onNodeWithText(getString(R.string.icon_shape)).assertDoesNotExist()
-        composeRule.onNodeWithText(getString(R.string.reshape_old_icons)).assertDoesNotExist()
+        composeRule.onNodeWithText(getString(CoreUiR.string.icon_shape)).assertDoesNotExist()
+        composeRule.onNodeWithText(getString(CoreUiR.string.reshape_old_icons)).assertDoesNotExist()
     }
 
     @Test
     fun `shows the chosen Icon shape in the Icons section`() {
         setAppearanceContent(iconShape = IconShape.ROUNDED_SQUARE)
 
-        composeRule.showSettingsLabel(getString(R.string.icon_shape))
+        composeRule.showSettingsLabel(getString(CoreUiR.string.icon_shape))
         // Both the section title and the Icon style value read "Icons" here.
         composeRule.onAllNodesWithText(getString(R.string.icons)).assertCountEquals(2)
-        composeRule.onNodeWithText(getString(R.string.icon_shape_rounded_square)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(CoreUiR.string.icon_shape_rounded_square)).assertIsDisplayed()
     }
 
     @Test
     fun `shows Hide status bar with its summary and reports turning it on`() {
         assertSwitchRow(
-            title = getString(R.string.hide_status_bar),
-            summary = getString(R.string.hide_status_bar_summary),
+            title = getString(CoreUiR.string.hide_status_bar),
+            summary = getString(CoreUiR.string.hide_status_bar_summary),
             checked = false,
             setContent = { onCheckedChange ->
                 setAppearanceContent(hideStatusBar = false, onHideStatusBarChange = onCheckedChange)
@@ -534,11 +540,11 @@ class SettingsSheetRowsTest {
     @Test
     fun `shows the stored Dim level with its percentage and announces it`() {
         setAppearanceContent(dimLevel = DimLevel(60))
-        val expectedValue: String = getString(R.string.percent_value, 60)
+        val expectedValue: String = getString(CoreUiR.string.percent_value, 60)
 
-        composeRule.showSettingsLabel(getString(R.string.dim_wallpaper))
+        composeRule.showSettingsLabel(getString(CoreUiR.string.dim_wallpaper))
         composeRule.onNodeWithText(expectedValue).assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(getString(R.string.dim_wallpaper))
+        composeRule.onNodeWithContentDescription(getString(CoreUiR.string.dim_wallpaper))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expectedValue))
     }
 
@@ -551,8 +557,8 @@ class SettingsSheetRowsTest {
             onDimLevelChange = { dimLevel -> actualDimLevel = dimLevel }
         )
 
-        composeRule.showSettingsLabel(getString(R.string.dim_wallpaper))
-        composeRule.onNodeWithContentDescription(getString(R.string.dim_wallpaper))
+        composeRule.showSettingsLabel(getString(CoreUiR.string.dim_wallpaper))
+        composeRule.onNodeWithContentDescription(getString(CoreUiR.string.dim_wallpaper))
             .performSemanticsAction(SemanticsActions.SetProgress) { setProgress -> setProgress(60f) }
 
         composeRule.runOnIdle { assertEquals(expectedDimLevel, actualDimLevel) }
@@ -562,16 +568,16 @@ class SettingsSheetRowsTest {
     fun `shows Material You as the default Accent colour`() {
         setAppearanceContent(accentColor = AccentColor.MaterialYou)
 
-        composeRule.showSettingsLabel(getString(R.string.accent_colour))
-        composeRule.onNodeWithText(getString(R.string.accent_colour_material_you)).assertIsDisplayed()
+        composeRule.showSettingsLabel(getString(CoreUiR.string.accent_colour))
+        composeRule.onNodeWithText(getString(CoreUiR.string.accent_colour_material_you)).assertIsDisplayed()
     }
 
     @Test
     fun `shows a palette Accent colour by name`() {
         setAppearanceContent(accentColor = TEST_ACCENT_COLOR)
 
-        composeRule.showSettingsLabel(getString(R.string.accent_colour))
-        composeRule.onNodeWithText(getString(R.string.accent_colour_blue)).assertIsDisplayed()
+        composeRule.showSettingsLabel(getString(CoreUiR.string.accent_colour))
+        composeRule.onNodeWithText(getString(CoreUiR.string.accent_colour_blue)).assertIsDisplayed()
     }
 
     @Test
@@ -585,8 +591,8 @@ class SettingsSheetRowsTest {
             }
         )
 
-        composeRule.showSettingsLabel(getString(R.string.accent_colour)).performClick()
-        composeRule.onNodeWithContentDescription(getString(R.string.accent_colour_blue)).performClick()
+        composeRule.showSettingsLabel(getString(CoreUiR.string.accent_colour)).performClick()
+        composeRule.onNodeWithContentDescription(getString(CoreUiR.string.accent_colour_blue)).performClick()
 
         composeRule.runOnIdle {
             assertTrue(hasReported)
@@ -602,10 +608,10 @@ class SettingsSheetRowsTest {
             onAccentColorSelected = { accentColor -> actualAccentColor = accentColor }
         )
 
-        composeRule.showSettingsLabel(getString(R.string.accent_colour)).performClick()
+        composeRule.showSettingsLabel(getString(CoreUiR.string.accent_colour)).performClick()
         composeRule.onNode(
-            hasText(getString(R.string.accent_colour_material_you)) and
-                hasText(getString(R.string.accent_colour_material_you_summary))
+            hasText(getString(CoreUiR.string.accent_colour_material_you)) and
+                hasText(getString(CoreUiR.string.accent_colour_material_you_summary))
         ).performClick()
 
         composeRule.runOnIdle { assertEquals(AccentColor.MaterialYou, actualAccentColor) }
@@ -616,7 +622,7 @@ class SettingsSheetRowsTest {
         var actualAccentColor: AccentColor? = null
         setAppearanceContent(onAccentColorSelected = { accentColor -> actualAccentColor = accentColor })
 
-        composeRule.showSettingsLabel(getString(R.string.accent_colour)).performClick()
+        composeRule.showSettingsLabel(getString(CoreUiR.string.accent_colour)).performClick()
         composeRule.onNode(hasSetTextAction()).performTextInput(INPUT_ACCENT_COLOR_HEX)
         composeRule.onNodeWithText(getString(CoreUiR.string.done)).performClick()
 
@@ -628,7 +634,7 @@ class SettingsSheetRowsTest {
         var actualAccentColor: AccentColor? = null
         setAppearanceContent(onAccentColorSelected = { accentColor -> actualAccentColor = accentColor })
 
-        composeRule.showSettingsLabel(getString(R.string.accent_colour)).performClick()
+        composeRule.showSettingsLabel(getString(CoreUiR.string.accent_colour)).performClick()
         composeRule.onNode(hasSetTextAction()).performTextInput(INPUT_ACCENT_COLOR_HEX)
         composeRule.onNode(hasSetTextAction()).performImeAction()
 
@@ -640,11 +646,11 @@ class SettingsSheetRowsTest {
         var hasReported: Boolean = false
         setAppearanceContent(onAccentColorSelected = { hasReported = true })
 
-        composeRule.showSettingsLabel(getString(R.string.accent_colour)).performClick()
+        composeRule.showSettingsLabel(getString(CoreUiR.string.accent_colour)).performClick()
         composeRule.onNode(hasSetTextAction()).performTextInput(INVALID_ACCENT_COLOR_HEX)
         composeRule.onNodeWithText(getString(CoreUiR.string.done)).performClick()
 
-        composeRule.onNodeWithText(getString(R.string.accent_colour_hex_invalid)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(CoreUiR.string.accent_colour_hex_invalid)).assertIsDisplayed()
         composeRule.runOnIdle { assertFalse(hasReported) }
     }
 
@@ -652,14 +658,14 @@ class SettingsSheetRowsTest {
     fun `clears an invalid hex message when a palette Accent colour is chosen`() {
         setAppearanceContent()
 
-        composeRule.showSettingsLabel(getString(R.string.accent_colour)).performClick()
+        composeRule.showSettingsLabel(getString(CoreUiR.string.accent_colour)).performClick()
         composeRule.onNode(hasSetTextAction()).performTextInput(INVALID_ACCENT_COLOR_HEX)
         composeRule.onNodeWithText(getString(CoreUiR.string.done)).performClick()
-        composeRule.onNodeWithText(getString(R.string.accent_colour_hex_invalid)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(CoreUiR.string.accent_colour_hex_invalid)).assertIsDisplayed()
 
-        composeRule.onNodeWithContentDescription(getString(R.string.accent_colour_blue)).performClick()
+        composeRule.onNodeWithContentDescription(getString(CoreUiR.string.accent_colour_blue)).performClick()
 
-        composeRule.onNodeWithText(getString(R.string.accent_colour_hex_invalid)).assertDoesNotExist()
+        composeRule.onNodeWithText(getString(CoreUiR.string.accent_colour_hex_invalid)).assertDoesNotExist()
     }
 
     @Test
@@ -922,7 +928,7 @@ class SettingsSheetRowsTest {
         composeRule.showSettingsLabel(title)
         // The Icon shape row also reads "System default", so take the first match: the Font rows compose first.
         composeRule.onAllNodesWithText(getString(CoreUiR.string.system_default))[0].assertIsDisplayed()
-        composeRule.showSettingsLabel(getString(R.string.font_unavailable))
+        composeRule.showSettingsLabel(getString(CoreUiR.string.font_unavailable))
     }
 
     private fun setAppearanceContent(
@@ -986,11 +992,13 @@ class SettingsSheetRowsTest {
                 SettingsAppearanceScreen(
                     iconPacks = setOf(IconPack.SystemIconPack),
                     selectedIconPack = selectedIconPack,
-                    iconShape = iconShape,
-                    reshapeOldIcons = reshapeOldIcons,
-                    iconStyle = iconStyle,
-                    dotColor = dotColor,
-                    autoFill = autoFill,
+                    iconSettings = IconsSectionSettings(
+                        iconShape = iconShape,
+                        reshapeOldIcons = reshapeOldIcons,
+                        iconStyle = iconStyle,
+                        dotColor = dotColor,
+                        autoFill = autoFill
+                    ),
                     appearance = AppearanceUiState(
                         settings = AppearanceSettings(
                             themeMode = themeMode,
@@ -1017,14 +1025,13 @@ class SettingsSheetRowsTest {
                     rotateHome = rotateHome,
                     smallestScreenWidthDp = smallestScreenWidthDp,
                     hasStoppedSuggestions = hasStoppedSuggestions,
-                    actions = SettingsAppearanceActions(
-                        onIconPackSelected = {},
+                    appearanceActions = createAppearanceActions(
+                        onThemeModeSelected = onThemeModeSelected,
                         onIconShapeSelected = onIconShapeSelected,
                         onReshapeOldIconsChange = onReshapeOldIconsChange,
                         onIconStyleSelected = onIconStyleSelected,
                         onDotColorSelected = onDotColorSelected,
                         onAutoFillChange = onAutoFillChange,
-                        onThemeModeSelected = onThemeModeSelected,
                         onTextColorSelected = onTextColorSelected,
                         onTextSizeChange = onTextSizeChange,
                         onIconSizeSelected = onIconSizeSelected,
@@ -1033,9 +1040,10 @@ class SettingsSheetRowsTest {
                         onFontSelected = onFontSelected,
                         onTwoFontModeChange = onTwoFontModeChange,
                         onDecorativeFontSelected = onDecorativeFontSelected,
-                        onImportFont = {},
+                        onAccentColorSelected = onAccentColorSelected
+                    ),
+                    actions = SettingsAppearanceActions(
                         onRemoveImportedFont = onRemoveImportedFont,
-                        onAccentColorSelected = onAccentColorSelected,
                         onResetAppearance = onResetAppearance,
                         onResetCustomIcons = onResetCustomIcons,
                         onAppListOrderSelected = onAppListOrderSelected,
@@ -1073,4 +1081,56 @@ class SettingsSheetRowsTest {
             onDeleteClick = {}
         )
     }
+}
+
+private fun createAppearanceActions(
+    onThemeModeSelected: (ThemeMode) -> Unit = {},
+    onIconShapeSelected: (IconShape) -> Unit = {},
+    onReshapeOldIconsChange: (Boolean) -> Unit = {},
+    onIconStyleSelected: (IconStyle) -> Unit = {},
+    onDotColorSelected: (DotColor) -> Unit = {},
+    onAutoFillChange: (Boolean) -> Unit = {},
+    onTextColorSelected: (TextColor) -> Unit = {},
+    onTextSizeChange: (TextSize) -> Unit = {},
+    onIconSizeSelected: (IconSize) -> Unit = {},
+    onHideStatusBarChange: (Boolean) -> Unit = {},
+    onDimLevelChange: (DimLevel) -> Unit = {},
+    onFontSelected: (FontId) -> Unit = {},
+    onTwoFontModeChange: (Boolean) -> Unit = {},
+    onDecorativeFontSelected: (FontId) -> Unit = {},
+    onAccentColorSelected: (AccentColor) -> Unit = {}
+): IAppearanceActions = object : IAppearanceActions {
+    override fun setThemeMode(themeMode: ThemeMode) = onThemeModeSelected(themeMode)
+
+    override fun setAccentColor(accentColor: AccentColor) = onAccentColorSelected(accentColor)
+
+    override fun setTextColor(textColor: TextColor) = onTextColorSelected(textColor)
+
+    override fun setTextSize(textSize: TextSize) = onTextSizeChange(textSize)
+
+    override fun setIconSize(iconSize: IconSize) = onIconSizeSelected(iconSize)
+
+    override fun setHideStatusBar(hideStatusBar: Boolean) = onHideStatusBarChange(hideStatusBar)
+
+    override fun setDimLevel(dimLevel: DimLevel) = onDimLevelChange(dimLevel)
+
+    override fun setFont(fontId: FontId) = onFontSelected(fontId)
+
+    override fun importFont(uri: Uri) = error("Unexpected font import")
+
+    override fun setTwoFontMode(enabled: Boolean) = onTwoFontModeChange(enabled)
+
+    override fun setDecorativeFont(fontId: FontId) = onDecorativeFontSelected(fontId)
+
+    override fun setIconPack(iconPack: IconPack) = error("Unexpected Icon pack choice")
+
+    override fun setIconShape(iconShape: IconShape) = onIconShapeSelected(iconShape)
+
+    override fun setReshapeOldIcons(enabled: Boolean) = onReshapeOldIconsChange(enabled)
+
+    override fun setIconStyle(iconStyle: IconStyle) = onIconStyleSelected(iconStyle)
+
+    override fun setDotColor(dotColor: DotColor) = onDotColorSelected(dotColor)
+
+    override fun setAutoFill(enabled: Boolean) = onAutoFillChange(enabled)
 }

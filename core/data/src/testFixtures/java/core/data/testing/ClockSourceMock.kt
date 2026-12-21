@@ -10,12 +10,15 @@ import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/** A [ClockReading] at [instant] in UTC with an English locale and 24-hour time. */
-fun createClockReading(instant: Instant): ClockReading = ClockReading(
+/** The instant shared by ClockReading and Header tests. */
+val TEST_CLOCK_READING_INSTANT: Instant = Instant.parse("2026-10-20T14:05:00Z")
+
+/** A [ClockReading] at [instant] in UTC with an English locale and 24-hour time unless [isSystem24Hour] is false. */
+fun createClockReading(instant: Instant, isSystem24Hour: Boolean = true): ClockReading = ClockReading(
     instant = instant,
     zoneId = ZoneId.of("UTC"),
     locale = Locale.US,
-    isSystem24Hour = true
+    isSystem24Hour = isSystem24Hour
 )
 
 /** A MockK [IClockSource] reading [readings], which tests emit to, and [now]. */

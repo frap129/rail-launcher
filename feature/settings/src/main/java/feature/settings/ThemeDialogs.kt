@@ -19,10 +19,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.lifecycle.compose.dropUnlessResumed
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.Copy
 import compose.icons.fontawesomeicons.solid.PencilAlt
+import compose.icons.fontawesomeicons.solid.SlidersH
 import compose.icons.fontawesomeicons.solid.TrashAlt
 import core.data.themes.FIRST_THEME_COPY_NUMBER
 import core.data.themes.Theme
@@ -32,6 +34,7 @@ import core.ui.composables.DestructiveConfirmationDialog
 import core.ui.composables.FullScreenDialog
 import core.ui.composables.NameDialog
 import core.ui.composables.RailBottomSheet
+import core.ui.composables.SaveThemeNameDialog
 import core.ui.composables.SettingsDialogHeader
 import core.ui.composables.SheetActionRow
 import core.ui.composables.SheetTextTitle
@@ -82,7 +85,8 @@ internal fun ThemeDialogs(
     onApplyTheme: (Theme) -> Unit,
     onRenameTheme: (Theme, String) -> Unit,
     onDuplicateTheme: (Theme, ThemeDuplicateNameFormatter) -> Unit,
-    onDeleteTheme: (Theme) -> Unit
+    onDeleteTheme: (Theme) -> Unit,
+    onEditTheme: (Long) -> Unit
 ) {
     val context: Context = LocalContext.current
     val formatDuplicateName: ThemeDuplicateNameFormatter = remember(context) {
@@ -99,10 +103,7 @@ internal fun ThemeDialogs(
     when (val currentDialog: ThemeDialogState = dialogState) {
         ThemeDialogState.Closed -> Unit
 
-        ThemeDialogState.Saving -> NameDialog(
-            title = stringResource(R.string.save_theme_title),
-            confirmLabel = stringResource(R.string.save),
-            isNameRequired = true,
+        ThemeDialogState.Saving -> SaveThemeNameDialog(
             onConfirm = { name ->
                 dialogKey = null
                 onSaveTheme(name)
@@ -123,6 +124,14 @@ internal fun ThemeDialogs(
             title = currentDialog.theme.name,
             onDismiss = { dialogKey = null },
             actions = listOf(
+                ThemeAction(
+                    icon = FontAwesomeIcons.Solid.SlidersH,
+                    label = R.string.edit_theme,
+                    onClick = dropUnlessResumed {
+                        dialogKey = null
+                        onEditTheme(currentDialog.theme.id)
+                    }
+                ),
                 ThemeAction(
                     icon = FontAwesomeIcons.Solid.PencilAlt,
                     label = R.string.rename_theme,

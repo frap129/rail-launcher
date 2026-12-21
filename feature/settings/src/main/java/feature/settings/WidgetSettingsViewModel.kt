@@ -21,7 +21,7 @@ import core.data.prefs.HeaderSettings
 import core.data.prefs.HeaderSize
 import core.data.prefs.HeaderTapSetting
 import core.data.prefs.TimeFormat
-import core.data.prefs.is24Hour
+import core.data.prefs.canShowAmPm
 import core.data.search.filterLaunchables
 import core.data.time.IClockSource
 import core.data.widgets.AppWidgetId
@@ -42,6 +42,9 @@ import core.data.widgets.iconOr
 import core.data.widgets.labelOr
 import core.ui.R as CoreUiR
 import core.ui.layout.HomeHeightState
+import core.ui.settings.DateFormatOption
+import core.ui.settings.IHeaderActions
+import core.ui.settings.dateFormatOptions
 import core.ui.widgets.HeaderFormatter
 import core.ui.widgets.HeaderModel
 import core.ui.widgets.HeaderTapTarget
@@ -66,8 +69,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-
-data class DateFormatOption(val preset: DateFormatPreset, val label: String)
 
 sealed interface TapActionLabel {
     data class Resource(@StringRes val id: Int) : TapActionLabel
@@ -181,7 +182,8 @@ class WidgetSettingsViewModel(
     private val mediaSessionSource: IMediaSessionSource,
     private val headerSettingsActions: IHeaderSettingsActions,
     private val tapTargetResolver: IHeaderTapTargetResolver
-) : ViewModel() {
+) : ViewModel(),
+    IHeaderActions {
     private val pickerPart: MutableStateFlow<HeaderTapTargetPart?> = MutableStateFlow(null)
     private val pickerQuery: MutableStateFlow<String> = MutableStateFlow("")
     private val exclusionsOpen: MutableStateFlow<Boolean> = MutableStateFlow(false)
@@ -280,14 +282,12 @@ class WidgetSettingsViewModel(
             clockStyle = settings.clockStyle,
             timeFormat = settings.timeFormat,
             showAmPm = settings.showAmPm,
-            canShowAmPm = !settings.timeFormat.is24Hour(reading.isSystem24Hour),
+            canShowAmPm = settings.timeFormat.canShowAmPm(isSystem24Hour = reading.isSystem24Hour),
             dateFormat = settings.dateFormat,
             alignment = settings.alignment,
             size = settings.size,
             clockStylePreviews = formatter.previews(reading = reading, settings = settings),
-            dateFormatOptions = DateFormatPreset.entries.map { preset ->
-                DateFormatOption(preset = preset, label = formatter.formatDate(preset = preset, reading = reading))
-            },
+            dateFormatOptions = formatter.dateFormatOptions(reading = reading),
             timeTapAction = timeTapTarget.toSummary(
                 defaultResource = R.string.tap_action_clock_default,
                 launchableState = launchableState
@@ -387,48 +387,48 @@ class WidgetSettingsViewModel(
         }
     }
 
-    fun setClockVisible(visible: Boolean) {
+    override fun setClockVisible(visible: Boolean) {
         viewModelScope.launch {
             headerSettingsActions.setClockVisible(visible = visible)
         }
     }
 
-    fun setDateVisible(visible: Boolean) {
+    override fun setDateVisible(visible: Boolean) {
         viewModelScope.launch {
             headerSettingsActions.setDateVisible(visible = visible)
         }
     }
 
-    fun setBatteryVisibility(visibility: BatteryVisibility) {
+    override fun setBatteryVisibility(visibility: BatteryVisibility) {
         viewModelScope.launch {
             headerSettingsActions.setBatteryVisibility(visibility = visibility)
         }
     }
 
-    fun setClockStyle(style: ClockStyle) {
+    override fun setClockStyle(clockStyle: ClockStyle) {
         viewModelScope.launch {
-            headerSettingsActions.setClockStyle(style = style)
+            headerSettingsActions.setClockStyle(style = clockStyle)
         }
     }
 
-    fun setTimeFormat(format: TimeFormat) {
-        updateHeaderSettings { settings -> settings.copy(timeFormat = format) }
+    override fun setTimeFormat(timeFormat: TimeFormat) {
+        updateHeaderSettings { settings -> settings.copy(timeFormat = timeFormat) }
     }
 
-    fun setShowAmPm(show: Boolean) {
-        updateHeaderSettings { settings -> settings.copy(showAmPm = show) }
+    override fun setShowAmPm(showAmPm: Boolean) {
+        updateHeaderSettings { settings -> settings.copy(showAmPm = showAmPm) }
     }
 
-    fun setDateFormat(format: DateFormatPreset) {
-        updateHeaderSettings { settings -> settings.copy(dateFormat = format) }
+    override fun setDateFormat(dateFormat: DateFormatPreset) {
+        updateHeaderSettings { settings -> settings.copy(dateFormat = dateFormat) }
     }
 
-    fun setAlignment(alignment: HeaderAlignment) {
+    override fun setAlignment(alignment: HeaderAlignment) {
         updateHeaderSettings { settings -> settings.copy(alignment = alignment) }
     }
 
-    fun setSize(size: HeaderSize) {
-        updateHeaderSettings { settings -> settings.copy(size = size) }
+    override fun setHeaderSize(headerSize: HeaderSize) {
+        updateHeaderSettings { settings -> settings.copy(size = headerSize) }
     }
 
     fun openTapActionPicker(part: HeaderTapTargetPart) {

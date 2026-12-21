@@ -69,12 +69,27 @@ class IThemeRepositoryImpl(
             .sortedWith(compareByDescending { theme -> theme.isCurrent })
     }
 
+    override suspend fun currentLook(): ThemeSnapshot = themeDao.readLiveSnapshot().withValidHeaderLayout()
+
     override suspend fun saveTheme(name: String) {
         val resolvedName: String = normalizedThemeName(name = name) ?: return
         themeDao.inTransaction {
-            val snapshot: ThemeSnapshot = themeDao.readLiveSnapshot().withValidHeaderLayout()
-            themeDao.insert(record = ThemeRecord(name = resolvedName, snapshot = snapshot.toJson()))
+            insertTheme(name = resolvedName, snapshot = currentLook())
         }
+    }
+
+    override suspend fun saveTheme(name: String, snapshot: ThemeSnapshot) {
+        val resolvedName: String = normalizedThemeName(name = name) ?: return
+        insertTheme(name = resolvedName, snapshot = snapshot)
+    }
+
+    override suspend fun updateTheme(themeId: Long, snapshot: ThemeSnapshot): Boolean = themeDao.inTransaction {
+        if (themeDao.getById(id = themeId) == null) {
+            Timber.w("Could not find the Theme %d to update", themeId)
+            return@inTransaction false
+        }
+        themeDao.updateSnapshot(id = themeId, snapshot = snapshot.withValidHeaderLayout().toJson())
+        true
     }
 
     override suspend fun renameTheme(theme: Theme, name: String) {
@@ -125,6 +140,10 @@ class IThemeRepositoryImpl(
         themeDao.inTransaction {
             writeSnapshot(snapshot = previousLook)
         }
+    }
+
+    private suspend fun insertTheme(name: String, snapshot: ThemeSnapshot) {
+        themeDao.insert(record = ThemeRecord(name = name, snapshot = snapshot.withValidHeaderLayout().toJson()))
     }
 
     private suspend fun readStoredThemes(): StoredThemes = StoredThemes(

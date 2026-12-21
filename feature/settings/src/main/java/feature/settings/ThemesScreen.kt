@@ -19,6 +19,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -38,6 +39,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.dropUnlessResumed
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.EllipsisV
@@ -49,7 +51,9 @@ import core.ui.composables.SettingsEmptyState
 import core.ui.composables.SettingsSectionTitle
 import core.ui.composables.SettingsSnackbarHost
 import core.ui.composables.SettingsStatusRow
+import core.ui.composables.SheetRow
 import core.ui.composables.settingsContentPadding
+import core.ui.composables.settingsRowContainerColor
 import core.util.runLogged
 import kotlinx.coroutines.flow.collectLatest
 import org.koin.androidx.compose.koinViewModel
@@ -57,11 +61,12 @@ import org.koin.androidx.compose.koinViewModel
 private val themeCardVerticalPadding: Dp = 8.dp
 private val themeCardContentPadding: Dp = 16.dp
 
-/** The Themes screen: Save current look, My themes with each theme's actions and dialogs, and Undo after applying. */
+/** The Themes screen: Create theme, Save current look, My themes with each theme's actions and dialogs, and Undo after applying. */
 @Composable
-fun ThemesScreen(viewModel: ThemesViewModel = koinViewModel()) {
+fun ThemesScreen(onCreateTheme: () -> Unit, onEditTheme: (Long) -> Unit, viewModel: ThemesViewModel = koinViewModel()) {
     val themes: List<Theme>? by viewModel.themes.collectAsState()
     val hasThemeActionFailed: Boolean by viewModel.hasThemeActionFailed.collectAsState()
+    val keptDraft: ThemeEditorDraft? by viewModel.keptDraft.collectAsState()
     val snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
     val context: Context = LocalContext.current
     LaunchedEffect(viewModel) {
@@ -86,11 +91,15 @@ fun ThemesScreen(viewModel: ThemesViewModel = koinViewModel()) {
         onDuplicateTheme = viewModel::duplicateTheme,
         onDeleteTheme = viewModel::deleteTheme,
         hasThemeActionFailed = hasThemeActionFailed,
+        keptDraft = keptDraft,
+        onDiscardKeptDraft = viewModel::discardKeptDraft,
+        onCreateTheme = onCreateTheme,
+        onEditTheme = onEditTheme,
         snackbarHostState = snackbarHostState
     )
 }
 
-/** The Themes content: Save current look, My themes list, its actions dialogs and the Snackbar host. */
+/** The Themes content: Create theme, Save current look, My themes list, its actions dialogs and the Snackbar host. */
 @Composable
 internal fun ThemesContent(
     themes: List<Theme>?,
@@ -100,8 +109,13 @@ internal fun ThemesContent(
     onDuplicateTheme: (Theme, ThemeDuplicateNameFormatter) -> Unit,
     onDeleteTheme: (Theme) -> Unit,
     hasThemeActionFailed: Boolean,
+    keptDraft: ThemeEditorDraft?,
+    onDiscardKeptDraft: (ThemeEditorDraft) -> Unit,
+    onCreateTheme: () -> Unit,
+    onEditTheme: (Long) -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
 ) {
+    val context: Context = LocalContext.current
     val dialogKeyState: MutableState<ThemeDialogKey?> = rememberSaveable { mutableStateOf(null) }
     Column(modifier = Modifier.fillMaxSize()) {
         SettingsStatusRow(text = if (hasThemeActionFailed) stringResource(R.string.theme_action_failed) else null, isFailed = true)
@@ -109,9 +123,31 @@ internal fun ThemesContent(
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 item {
                     SettingsActionRow(
+                        title = stringResource(R.string.create_theme),
+                        onClick = dropUnlessResumed(block = onCreateTheme)
+                    )
+                }
+                item {
+                    SettingsActionRow(
                         title = stringResource(R.string.save_current_look),
                         onClick = { dialogKeyState.value = ThemeDialogKey(kind = ThemeDialogKind.SAVING) }
                     )
+                }
+                if (keptDraft != null) {
+                    formatKeptDraftTitle(context = context, draft = keptDraft, themes = themes)?.let { title: String ->
+                        item {
+                            KeptThemeDraftRow(
+                                title = title,
+                                onResume = {
+                                    when (val mode: ThemeEditorMode = keptDraft.mode) {
+                                        ThemeEditorMode.Create -> onCreateTheme()
+                                        is ThemeEditorMode.Edit -> onEditTheme(mode.themeId)
+                                    }
+                                },
+                                onDiscard = { onDiscardKeptDraft(keptDraft) }
+                            )
+                        }
+                    }
                 }
                 item { SettingsSectionTitle(R.string.my_themes) }
                 if (themes != null) {
@@ -142,7 +178,36 @@ internal fun ThemesContent(
         onApplyTheme = onApplyTheme,
         onRenameTheme = onRenameTheme,
         onDuplicateTheme = onDuplicateTheme,
-        onDeleteTheme = onDeleteTheme
+        onDeleteTheme = onDeleteTheme,
+        onEditTheme = onEditTheme
+    )
+}
+
+/** The Kept Theme draft's title, or null while the saved Theme it edits is not in [themes]. */
+private fun formatKeptDraftTitle(context: Context, draft: ThemeEditorDraft, themes: List<Theme>?): String? = when (draft.mode) {
+    ThemeEditorMode.Create -> context.getString(R.string.unsaved_theme)
+
+    is ThemeEditorMode.Edit -> themes?.firstOrNull { theme -> theme.id == draft.themeId }?.let { theme: Theme ->
+        context.getString(R.string.unsaved_theme_changes, theme.name)
+    }
+}
+
+/** The Kept Theme draft with its Resume and Discard actions, each its own TalkBack stop. */
+@Composable
+private fun KeptThemeDraftRow(title: String, onResume: () -> Unit, onDiscard: () -> Unit) {
+    SheetRow(
+        headlineContent = { Text(text = title) },
+        supportingContent = {
+            Row {
+                TextButton(onClick = dropUnlessResumed(block = onResume)) {
+                    Text(text = stringResource(R.string.resume))
+                }
+                TextButton(onClick = onDiscard) {
+                    Text(text = stringResource(R.string.discard))
+                }
+            }
+        },
+        containerColor = settingsRowContainerColor
     )
 }
 

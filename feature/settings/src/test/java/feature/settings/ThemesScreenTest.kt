@@ -1,5 +1,6 @@
 package feature.settings
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
@@ -28,10 +29,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.Dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import core.data.appearance.IconSize
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
-import core.data.fonts.IImportedFontStore
 import core.data.prefs.ClockStyle
 import core.data.prefs.HeaderSize
 import core.data.prefs.TimeFormat
@@ -39,24 +43,19 @@ import core.data.testing.MainDispatcherRule
 import core.data.testing.TEST_OTHER_THEME_NAME
 import core.data.testing.TEST_SDK
 import core.data.testing.TEST_THEME_NAME
-import core.data.testing.createImportedFontStoreMock
 import core.data.testing.createTheme
 import core.data.themes.FIRST_THEME_COPY_NUMBER
-import core.data.themes.IThemePreviewSource
 import core.data.themes.IThemeRepository
 import core.data.themes.Theme
 import core.data.themes.ThemeDuplicateNameFormatter
-import core.data.themes.ThemePreviewContent
 import core.data.themes.ThemeSnapshot
 import core.ui.R as CoreUiR
+import core.ui.composables.LifecycleFixture
+import core.ui.composables.createLifecycleFixture
 import core.ui.composables.getString
 import core.ui.testing.BOUNDS_TOLERANCE_DP
 import core.ui.testing.KoinRule
 import core.ui.testing.UI_WAIT_TIMEOUT_MILLIS
-import core.ui.themes.FakeThemePreviewSource
-import core.ui.themes.createThemePreviewHeaderFormatter
-import core.ui.themes.createThemePreviewSampleApps
-import core.ui.widgets.HeaderFormatter
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -69,7 +68,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -96,19 +94,7 @@ class ThemesScreenTest {
     )
 
     @get:Rule
-    val koinRule: KoinRule = KoinRule(
-        listOf(
-            module {
-                single<IThemePreviewSource> {
-                    FakeThemePreviewSource { snapshot: ThemeSnapshot ->
-                        ThemePreviewContent(snapshot = snapshot, launchables = createThemePreviewSampleApps())
-                    }
-                }
-                single<HeaderFormatter> { createThemePreviewHeaderFormatter() }
-                single<IImportedFontStore> { createImportedFontStoreMock() }
-            }
-        )
-    )
+    val koinRule: KoinRule = KoinRule(listOf(createThemePreviewKoinModule()))
 
     @Test
     fun `announces each theme card with its name, current state and preview action`() {
@@ -139,6 +125,36 @@ class ThemesScreenTest {
         composeRule.onNodeWithContentDescription(getString(CoreUiR.string.preview_of, TEST_THEME_NAME)).assertIsDisplayed()
         composeRule.onNodeWithText(getString(R.string.apply)).assertIsDisplayed().assertHasClickAction()
         composeRule.runOnIdle { assertNull(actualApplied) }
+    }
+
+    @Test
+    @Config(sdk = [TEST_SDK], qualifiers = "w320dp-h480dp")
+    fun `keeps overflowing preview content between the title row and Apply`() {
+        val inputLargeTheme: Theme = createTheme(
+            snapshot = ThemeSnapshot(
+                clockStyle = ClockStyle.CLASSIC,
+                timeFormat = TimeFormat.H24,
+                headerSize = HeaderSize.EXTRA_LARGE,
+                textSize = TextSize(130),
+                iconSize = IconSize.EXTRA_LARGE
+            )
+        )
+        setContent(themes = listOf(inputLargeTheme))
+
+        clickThemeCard(inputLargeTheme)
+
+        val previewNode = composeRule.onNodeWithContentDescription(getString(CoreUiR.string.preview_of, TEST_THEME_NAME))
+        previewNode.assertIsDisplayed()
+        val previewBounds = previewNode.getUnclippedBoundsInRoot()
+        val backBounds = composeRule.onNodeWithContentDescription(getString(CoreUiR.string.back)).getUnclippedBoundsInRoot()
+        val applyNode = composeRule.onNodeWithText(getString(R.string.apply))
+        applyNode.assertIsDisplayed()
+        val applyBounds = applyNode.getUnclippedBoundsInRoot()
+        val lastLabelBounds = composeRule.onAllNodesWithText("Delta", useUnmergedTree = true).onFirst().getUnclippedBoundsInRoot()
+
+        assertTrue(previewBounds.top.value >= backBounds.bottom.value - BOUNDS_TOLERANCE_DP)
+        assertTrue(previewBounds.bottom.value <= applyBounds.top.value + BOUNDS_TOLERANCE_DP)
+        assertTrue(lastLabelBounds.bottom > previewBounds.bottom)
     }
 
     @Test
@@ -199,8 +215,8 @@ class ThemesScreenTest {
         setContent(themes = emptyList(), onSaveTheme = { name -> actualName = name })
 
         composeRule.onNodeWithText(getString(R.string.save_current_look)).performClick()
-        composeRule.onNodeWithText(getString(R.string.save_theme_title)).assertIsDisplayed()
-        composeRule.onNodeWithText(getString(R.string.save)).assertIsNotEnabled()
+        composeRule.onNodeWithText(getString(CoreUiR.string.save_theme_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(CoreUiR.string.save)).assertIsNotEnabled()
         composeRule.enterThemeName(name = TEST_THEME_NAME)
 
         composeRule.runOnIdle { assertEquals(TEST_THEME_NAME, actualName) }
@@ -261,6 +277,43 @@ class ThemesScreenTest {
 
         coVerify(exactly = 1) { mockThemeRepository.undoApply(previousLook = inputSecondPreviousLook) }
         coVerify(exactly = 0) { mockThemeRepository.undoApply(previousLook = inputFirstPreviousLook) }
+    }
+
+    @Test
+    fun `offers Edit, Rename, Duplicate and Delete from each theme's actions button`() {
+        setContent(themes = listOf(inputTheme, inputOtherTheme))
+        val currentActionsDescription: String = getString(R.string.theme_actions, TEST_THEME_NAME)
+        val otherActionsDescription: String = getString(R.string.theme_actions, TEST_OTHER_THEME_NAME)
+
+        composeRule.onNodeWithContentDescription(currentActionsDescription).assertIsDisplayed().assertHasClickAction()
+        composeRule.onNodeWithContentDescription(otherActionsDescription).assertIsDisplayed().assertHasClickAction()
+        composeRule.onNodeWithContentDescription(otherActionsDescription).performClick()
+
+        composeRule.onNodeWithText(TEST_OTHER_THEME_NAME).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.edit_theme)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.rename_theme)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.duplicate_theme)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.delete_theme)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `reports Create theme from the Themes screen`() {
+        var actualRequests: Int = 0
+        setContent(themes = emptyList(), onCreateTheme = { actualRequests++ })
+
+        composeRule.onNodeWithText(getString(R.string.create_theme)).performClick()
+
+        composeRule.runOnIdle { assertEquals(1, actualRequests) }
+    }
+
+    @Test
+    fun `reports Edit theme for the chosen theme`() {
+        var actualEditedThemeId: Long? = null
+        setContent(themes = listOf(inputTheme, inputOtherTheme), onEditTheme = { themeId -> actualEditedThemeId = themeId })
+
+        clickThemeAction(themeName = TEST_OTHER_THEME_NAME, actionLabel = getString(R.string.edit_theme))
+
+        composeRule.runOnIdle { assertEquals(inputOtherTheme.id, actualEditedThemeId) }
     }
 
     @Test
@@ -337,6 +390,69 @@ class ThemesScreenTest {
     }
 
     @Test
+    fun `offers Resume and Discard for a kept new theme draft above the lists`() {
+        val inputDraft: ThemeEditorDraft = createThemeEditorDraft()
+        var actualCreateRequests: Int = 0
+        val actualDiscarded: MutableList<ThemeEditorDraft> = mutableListOf()
+        setContent(
+            themes = listOf(inputTheme),
+            keptDraft = inputDraft,
+            onCreateTheme = { actualCreateRequests++ },
+            onDiscardKeptDraft = { draft: ThemeEditorDraft -> actualDiscarded += draft }
+        )
+
+        val rowBottom: Dp = composeRule.onNodeWithText(getString(R.string.unsaved_theme)).assertIsDisplayed()
+            .getUnclippedBoundsInRoot().bottom
+        assertTrue(rowBottom <= composeRule.onNodeWithText(getString(R.string.my_themes)).getUnclippedBoundsInRoot().top)
+        composeRule.onNodeWithText(getString(R.string.resume)).assertHasClickAction().performClick()
+        composeRule.onNodeWithText(getString(R.string.discard)).assertHasClickAction().performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(1, actualCreateRequests)
+            assertEquals(listOf(inputDraft), actualDiscarded)
+        }
+    }
+
+    @Test
+    fun `resumes a kept draft on the theme it edits under its current name`() {
+        var actualEditedThemeId: Long? = null
+        setContent(
+            themes = listOf(inputTheme),
+            keptDraft = createThemeEditorDraft(mode = ThemeEditorMode.Edit(themeId = inputTheme.id, name = "Old name")),
+            onEditTheme = { themeId -> actualEditedThemeId = themeId }
+        )
+
+        composeRule.onNodeWithText(getString(R.string.unsaved_theme_changes, TEST_THEME_NAME)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.resume)).performClick()
+
+        composeRule.runOnIdle { assertEquals(inputTheme.id, actualEditedThemeId) }
+    }
+
+    @Test
+    fun `offers no kept draft when there is none or its theme is gone`() {
+        setContent(
+            themes = listOf(inputTheme),
+            keptDraft = createThemeEditorDraft(mode = ThemeEditorMode.Edit(themeId = inputOtherTheme.id, name = TEST_OTHER_THEME_NAME))
+        )
+
+        composeRule.onNodeWithText(getString(R.string.resume)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `discarding the kept draft removes its row`() {
+        val keptDraftStore: IKeptThemeDraftStore = IKeptThemeDraftStoreImpl()
+        keptDraftStore.keepDraft(draft = createThemeEditorDraft())
+        setThemesScreenContent(
+            viewModel = createThemesViewModel(themeRepository = createThemeRepositoryMock(), keptDraftStore = keptDraftStore)
+        )
+
+        composeRule.onNodeWithText(getString(R.string.discard)).performClick()
+
+        composeRule.onNodeWithText(getString(R.string.unsaved_theme)).assertDoesNotExist()
+        composeRule.runOnIdle { assertNull(keptDraftStore.keptDraft.value) }
+    }
+
+    @Test
     fun `shows and announces a failed theme action while scrolled to the last theme`() {
         setContent(themes = createThemesForScrolling(), hasThemeActionFailed = true)
 
@@ -360,52 +476,6 @@ class ThemesScreenTest {
     }
 
     @Test
-    @Config(sdk = [TEST_SDK], qualifiers = "w320dp-h480dp")
-    fun `keeps overflowing preview content between the title row and Apply`() {
-        val inputLargeTheme: Theme = createTheme(
-            snapshot = ThemeSnapshot(
-                clockStyle = ClockStyle.CLASSIC,
-                timeFormat = TimeFormat.H24,
-                headerSize = HeaderSize.EXTRA_LARGE,
-                textSize = TextSize(130),
-                iconSize = IconSize.EXTRA_LARGE
-            )
-        )
-        setContent(themes = listOf(inputLargeTheme))
-
-        clickThemeCard(inputLargeTheme)
-
-        val previewNode = composeRule.onNodeWithContentDescription(getString(CoreUiR.string.preview_of, TEST_THEME_NAME))
-        previewNode.assertIsDisplayed()
-        val previewBounds = previewNode.getUnclippedBoundsInRoot()
-        val backBounds = composeRule.onNodeWithContentDescription(getString(CoreUiR.string.back)).getUnclippedBoundsInRoot()
-        val applyNode = composeRule.onNodeWithText(getString(R.string.apply))
-        applyNode.assertIsDisplayed()
-        val applyBounds = applyNode.getUnclippedBoundsInRoot()
-        val lastLabelBounds = composeRule.onAllNodesWithText("Delta", useUnmergedTree = true).onFirst().getUnclippedBoundsInRoot()
-
-        assertTrue(previewBounds.top.value >= backBounds.bottom.value - BOUNDS_TOLERANCE_DP)
-        assertTrue(previewBounds.bottom.value <= applyBounds.top.value + BOUNDS_TOLERANCE_DP)
-        assertTrue(lastLabelBounds.bottom > previewBounds.bottom)
-    }
-
-    @Test
-    fun `offers Rename, Duplicate and Delete from each theme's actions button`() {
-        setContent(themes = listOf(inputTheme, inputOtherTheme))
-        val currentActionsDescription: String = getString(R.string.theme_actions, TEST_THEME_NAME)
-        val otherActionsDescription: String = getString(R.string.theme_actions, TEST_OTHER_THEME_NAME)
-
-        composeRule.onNodeWithContentDescription(currentActionsDescription).assertIsDisplayed().assertHasClickAction()
-        composeRule.onNodeWithContentDescription(otherActionsDescription).assertIsDisplayed().assertHasClickAction()
-        composeRule.onNodeWithContentDescription(otherActionsDescription).performClick()
-
-        composeRule.onNodeWithText(TEST_OTHER_THEME_NAME).assertIsDisplayed()
-        composeRule.onNodeWithText(getString(R.string.rename_theme)).assertIsDisplayed()
-        composeRule.onNodeWithText(getString(R.string.duplicate_theme)).assertIsDisplayed()
-        composeRule.onNodeWithText(getString(R.string.delete_theme)).assertIsDisplayed()
-    }
-
-    @Test
     fun `closes a theme's dialog for good when the theme is gone`() {
         val inputThemesState: MutableState<List<Theme>> = mutableStateOf(listOf(inputTheme, inputOtherTheme))
         setContent(themes = emptyList(), inputThemesState = inputThemesState)
@@ -418,6 +488,29 @@ class ThemesScreenTest {
         composeRule.runOnIdle { inputThemesState.value = listOf(inputTheme, inputOtherTheme) }
 
         composeRule.onNodeWithText(deleteTitle).assertDoesNotExist()
+    }
+
+    @Test
+    fun `ignores Create, Edit and Resume once another screen is opening`() {
+        var actualNavigations: Int = 0
+        val mockLifecycle: LifecycleFixture = createLifecycleFixture(state = Lifecycle.State.RESUMED)
+        val openEditor: () -> Unit = {
+            actualNavigations++
+            mockLifecycle.registry.currentState = Lifecycle.State.STARTED
+        }
+        setContent(
+            themes = listOf(inputTheme),
+            keptDraft = createThemeEditorDraft(),
+            onCreateTheme = openEditor,
+            onEditTheme = { openEditor() },
+            mockLifecycleOwner = mockLifecycle.owner
+        )
+
+        composeRule.onNodeWithText(getString(R.string.create_theme)).performClick().performClick()
+        composeRule.onNodeWithText(getString(R.string.resume)).performClick()
+        clickThemeAction(themeName = TEST_THEME_NAME, actionLabel = getString(R.string.edit_theme))
+
+        composeRule.runOnIdle { assertEquals(1, actualNavigations) }
     }
 
     private fun createThemesForScrolling(): List<Theme> = (1..20).map { index ->
@@ -443,8 +536,10 @@ class ThemesScreenTest {
         composeRule.onNodeWithText(actionLabel).performClick()
     }
 
-    private fun setThemesScreenContent(viewModel: ThemesViewModel) {
-        composeRule.setContent { ThemesScreen(viewModel = viewModel) }
+    private fun setThemesScreenContent(viewModel: ThemesViewModel, onEditTheme: (Long) -> Unit = { _ -> }) {
+        composeRule.setContent {
+            ThemesScreen(onCreateTheme = {}, onEditTheme = onEditTheme, viewModel = viewModel)
+        }
     }
 
     private fun setContent(
@@ -455,18 +550,29 @@ class ThemesScreenTest {
         onDuplicateTheme: (Theme, ThemeDuplicateNameFormatter) -> Unit = { _, _ -> },
         onDeleteTheme: (Theme) -> Unit = {},
         hasThemeActionFailed: Boolean = false,
+        keptDraft: ThemeEditorDraft? = null,
+        onDiscardKeptDraft: (ThemeEditorDraft) -> Unit = {},
+        onCreateTheme: () -> Unit = {},
+        onEditTheme: (Long) -> Unit = {},
+        mockLifecycleOwner: LifecycleOwner? = null,
         inputThemesState: State<List<Theme>> = mutableStateOf(themes)
     ) {
         restorationTester.setContent {
-            ThemesContent(
-                themes = inputThemesState.value,
-                onSaveTheme = onSaveTheme,
-                onApplyTheme = onApplyTheme,
-                onRenameTheme = onRenameTheme,
-                onDuplicateTheme = onDuplicateTheme,
-                onDeleteTheme = onDeleteTheme,
-                hasThemeActionFailed = hasThemeActionFailed
-            )
+            CompositionLocalProvider(LocalLifecycleOwner provides (mockLifecycleOwner ?: LocalLifecycleOwner.current)) {
+                ThemesContent(
+                    themes = inputThemesState.value,
+                    onSaveTheme = onSaveTheme,
+                    onApplyTheme = onApplyTheme,
+                    onRenameTheme = onRenameTheme,
+                    onDuplicateTheme = onDuplicateTheme,
+                    onDeleteTheme = onDeleteTheme,
+                    hasThemeActionFailed = hasThemeActionFailed,
+                    keptDraft = keptDraft,
+                    onDiscardKeptDraft = onDiscardKeptDraft,
+                    onCreateTheme = onCreateTheme,
+                    onEditTheme = onEditTheme
+                )
+            }
         }
     }
 }

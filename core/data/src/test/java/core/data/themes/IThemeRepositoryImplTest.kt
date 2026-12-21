@@ -57,7 +57,9 @@ import core.data.testing.createCustomIconPack
 import core.data.testing.createIconRepositoryMock
 import core.data.testing.createTestFontFile
 import core.data.testing.createTheme
+import core.data.testing.createThemeRepository
 import core.data.testing.privateFontDirectory
+import core.data.testing.seedThemeLook
 import core.data.widgets.IWidgetSettingsRepository
 import core.data.widgets.IWidgetSettingsRepositoryImpl
 import core.data.widgets.WidgetKind
@@ -65,6 +67,8 @@ import core.data.widgets.WidgetPlaceRecord
 import core.data.widgets.WidgetRecord
 import core.util.MAX_LAUNCHABLE_NAME_LENGTH
 import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.spyk
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -163,7 +167,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
             dateTapTarget = HeaderTapSetting.Nothing,
             batteryVisibility = BatteryVisibility.ALWAYS
         )
-        seedLook(appearance = inputAppearance, settings = inputSettings, header = inputHeader)
+        seedThemeLook(database = database, appearance = inputAppearance, settings = inputSettings, header = inputHeader)
         val repository: IThemeRepository = createRepository(installedIconPacks = setOf(IconPack.SystemIconPack, createCustomIconPack()))
         repository.saveTheme(name = TEST_THEME_NAME)
         val inputLiveHeader: HeaderSettings = HeaderSettings(
@@ -174,7 +178,8 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
             timeTapTarget = HeaderTapSetting.Launchable(key = "com.example.other/.Main"),
             dateTapTarget = HeaderTapSetting.OpenAgenda
         )
-        seedLook(
+        seedThemeLook(
+            database = database,
             appearance = AppearanceSettings(),
             settings = Settings(showRail = true, appListOrder = AppListOrder.MOST_USED),
             header = inputLiveHeader
@@ -216,14 +221,18 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `apply leaves Tap actions, Favorites, Folders, widgets and Custom icons unchanged`() = databaseTest {
-        seedLook(appearance = AppearanceSettings(fontId = FontId.FRAUNCES), settings = Settings(iconShape = IconShape.CIRCLE))
+        seedThemeLook(
+            database = database,
+            appearance = AppearanceSettings(fontId = FontId.FRAUNCES),
+            settings = Settings(iconShape = IconShape.CIRCLE)
+        )
         val repository: IThemeRepository = createRepository()
         repository.saveTheme(name = TEST_THEME_NAME)
         val inputHeader: HeaderSettings = HeaderSettings(
             timeTapTarget = HeaderTapSetting.Launchable(key = "com.example.live/.Main"),
             dateTapTarget = HeaderTapSetting.OpenAgenda
         )
-        seedLook(appearance = AppearanceSettings(), settings = Settings(), header = inputHeader)
+        seedThemeLook(database = database, appearance = AppearanceSettings(), settings = Settings(), header = inputHeader)
         seedFavorite(key = TEST_FAVORITE_KEY, position = 0)
         val inputFolderId: Long = database.getFolderDao().insert(record = FolderRecord())
         val inputPlaceId: Long = database.getWidgetAreaDao().insertPlace(place = WidgetPlaceRecord(position = 0))
@@ -277,7 +286,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
             timeTapTarget = HeaderTapSetting.SystemDefault,
             dateTapTarget = HeaderTapSetting.SystemDefault
         )
-        seedLook(appearance = inputAppearance, settings = inputSettings, header = inputHeader)
+        seedThemeLook(database = database, appearance = inputAppearance, settings = inputSettings, header = inputHeader)
         val repository: IThemeRepository = createRepository()
         repository.saveTheme(name = TEST_THEME_NAME)
         val inputPreviousAppearance: AppearanceSettings = AppearanceSettings(themeMode = ThemeMode.DARK, fontId = FontId.FRAUNCES)
@@ -288,7 +297,12 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
             timeTapTarget = HeaderTapSetting.SystemDefault,
             dateTapTarget = HeaderTapSetting.SystemDefault
         )
-        seedLook(appearance = inputPreviousAppearance, settings = inputPreviousSettings, header = inputPreviousHeader)
+        seedThemeLook(
+            database = database,
+            appearance = inputPreviousAppearance,
+            settings = inputPreviousSettings,
+            header = inputPreviousHeader
+        )
         val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
         database.openHelper.writableDatabase.execSQL(
             "CREATE TRIGGER fail_header_write BEFORE INSERT ON ${HeaderSettings.TABLE_NAME} " +
@@ -313,7 +327,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
             timeTapTarget = HeaderTapSetting.SystemDefault,
             dateTapTarget = HeaderTapSetting.SystemDefault
         )
-        seedLook(appearance = inputAppearance, settings = inputSettings, header = inputHeader)
+        seedThemeLook(database = database, appearance = inputAppearance, settings = inputSettings, header = inputHeader)
         val repository: IThemeRepository = createRepository()
         repository.saveTheme(name = TEST_THEME_NAME)
         val inputLiveAppearance: AppearanceSettings = AppearanceSettings(themeMode = ThemeMode.DARK)
@@ -323,7 +337,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
             timeTapTarget = HeaderTapSetting.SystemDefault,
             dateTapTarget = HeaderTapSetting.SystemDefault
         )
-        seedLook(appearance = inputLiveAppearance, settings = inputLiveSettings, header = inputLiveHeader)
+        seedThemeLook(database = database, appearance = inputLiveAppearance, settings = inputLiveSettings, header = inputLiveHeader)
         val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
         val expectedAppearance: AppearanceSettings = inputAppearance
         val expectedSettings: Settings = inputSettings.copy(showRail = inputLiveSettings.showRail)
@@ -366,7 +380,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
             themeMode = ThemeMode.LIGHT,
             textSize = TextSize(115)
         ).withAccentColor(TEST_ACCENT_COLOR)
-        seedLook(appearance = inputSavedAppearance, settings = Settings(iconShape = IconShape.SQUIRCLE))
+        seedThemeLook(database = database, appearance = inputSavedAppearance, settings = Settings(iconShape = IconShape.SQUIRCLE))
         val repository: IThemeRepository = createRepository()
         repository.saveTheme(name = TEST_THEME_NAME)
         val inputPreviousAppearance: AppearanceSettings = AppearanceSettings(
@@ -381,7 +395,12 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
             timeTapTarget = HeaderTapSetting.SystemDefault,
             dateTapTarget = HeaderTapSetting.SystemDefault
         )
-        seedLook(appearance = inputPreviousAppearance, settings = inputPreviousSettings, header = inputPreviousHeader)
+        seedThemeLook(
+            database = database,
+            appearance = inputPreviousAppearance,
+            settings = inputPreviousSettings,
+            header = inputPreviousHeader
+        )
         val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
 
         val actualPreviousLook: ThemeSnapshot = repository.applyTheme(theme = inputTheme)
@@ -403,13 +422,74 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
+    fun `undo restores a Header that hid every part exactly`() = databaseTest {
+        seedThemeLook(database = database, header = INPUT_ALL_HIDDEN_HEADER)
+        val repository: IThemeRepository = createRepository()
+        val inputTheme: Theme = createTheme(snapshot = ThemeSnapshot(clockStyle = ClockStyle.STACKED))
+        val inputPreviousLook: ThemeSnapshot = repository.applyTheme(theme = inputTheme)
+        assertEquals(ClockStyle.STACKED, database.getHeaderSettingsDao().getRow()?.clockStyle)
+
+        repository.undoApply(previousLook = inputPreviousLook)
+
+        assertEquals(INPUT_ALL_HIDDEN_HEADER, database.getHeaderSettingsDao().getRow())
+    }
+
+    @Test
+    fun `applying a snapshot that hides every Header part shows the date`() = databaseTest {
+        seedThemeLook(database = database)
+        val repository: IThemeRepository = createRepository()
+
+        repository.applyTheme(theme = createTheme(snapshot = ThemeSnapshot(clockVisible = false, dateVisible = false)))
+
+        val actualHeader: HeaderSettings = requireNotNull(database.getHeaderSettingsDao().getRow())
+        assertFalse(actualHeader.clockVisible)
+        assertTrue(actualHeader.dateVisible)
+    }
+
+    @Test
+    fun `marks a Theme saved from a Header that hid every part current`() = databaseTest {
+        seedThemeLook(database = database, header = INPUT_ALL_HIDDEN_HEADER)
+        val repository: IThemeRepository = createRepository()
+
+        repository.saveTheme(name = TEST_THEME_NAME)
+
+        assertTrue(repository.themes.first().single().isCurrent)
+        assertEquals(INPUT_ALL_HIDDEN_HEADER, database.getHeaderSettingsDao().getRow())
+    }
+
+    @Test
+    fun `reads the current look of a Header that hid every part with the date visible`() = databaseTest {
+        seedThemeLook(database = database, header = INPUT_ALL_HIDDEN_HEADER)
+        val repository: IThemeRepository = createRepository()
+
+        val actualLook: ThemeSnapshot = repository.currentLook()
+
+        assertFalse(actualLook.clockVisible)
+        assertTrue(actualLook.dateVisible)
+    }
+
+    @Test
+    fun `keeps the theme's Icon pack when the installed Icon packs cannot be read`() = databaseTest {
+        seedThemeLook(database = database)
+        val mockIconRepository: IIconRepository = createIconRepositoryMock(
+            inputIcon = Icon.ApplicationIcon(packageName = TEST_ICON_PACK_PACKAGE)
+        )
+        coEvery { mockIconRepository.getInstalledIconPacks() } throws IllegalStateException("Cannot read packs")
+        val repository: IThemeRepository = createRepository(mockIconRepository = mockIconRepository)
+
+        repository.applyTheme(theme = createTheme(snapshot = ThemeSnapshot(iconPack = TEST_ICON_PACK_PACKAGE)))
+
+        assertEquals(TEST_ICON_PACK_PACKAGE, database.getSettingsDao().getRow()?.iconPack)
+    }
+
+    @Test
     fun `applies the System pack when the theme names an Icon pack that is not installed`() = databaseTest {
-        seedLook(settings = Settings(iconPack = MISSING_ICON_PACK_PACKAGE))
+        seedThemeLook(database = database, settings = Settings(iconPack = MISSING_ICON_PACK_PACKAGE))
         val repository: IThemeRepository = createRepository(
             installedIconPacks = setOf(IconPack.SystemIconPack, createCustomIconPack())
         )
         repository.saveTheme(name = TEST_THEME_NAME)
-        seedLook(settings = Settings(iconPack = TEST_ICON_PACK_PACKAGE))
+        seedThemeLook(database = database, settings = Settings(iconPack = TEST_ICON_PACK_PACKAGE))
         val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
 
         repository.applyTheme(theme = inputTheme)
@@ -420,12 +500,12 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `keeps an installed Icon pack when applying its theme`() = databaseTest {
-        seedLook(settings = Settings(iconPack = TEST_ICON_PACK_PACKAGE))
+        seedThemeLook(database = database, settings = Settings(iconPack = TEST_ICON_PACK_PACKAGE))
         val repository: IThemeRepository = createRepository(
             installedIconPacks = setOf(IconPack.SystemIconPack, createCustomIconPack())
         )
         repository.saveTheme(name = TEST_THEME_NAME)
-        seedLook(settings = Settings())
+        seedThemeLook(database = database, settings = Settings())
         val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
 
         repository.applyTheme(theme = inputTheme)
@@ -435,7 +515,8 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `applies the system font when the theme names a font that is not stored`() = databaseTest {
-        seedLook(
+        seedThemeLook(
+            database = database,
             appearance = AppearanceSettings(
                 fontId = TEST_IMPORTED_FONT_ID,
                 twoFontMode = true,
@@ -444,7 +525,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         )
         val repository: IThemeRepository = createRepository()
         repository.saveTheme(name = TEST_THEME_NAME)
-        seedLook(appearance = AppearanceSettings(fontId = FontId.FRAUNCES))
+        seedThemeLook(database = database, appearance = AppearanceSettings(fontId = FontId.FRAUNCES))
         val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
 
         repository.applyTheme(theme = inputTheme)
@@ -463,10 +544,10 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
             maxBytes = TEST_FONT_MAX_BYTES
         )
         assertTrue(actualWrite is FontWriteResult.Written)
-        seedLook(appearance = AppearanceSettings(fontId = TEST_IMPORTED_FONT_ID))
+        seedThemeLook(database = database, appearance = AppearanceSettings(fontId = TEST_IMPORTED_FONT_ID))
         val repository: IThemeRepository = createRepository()
         repository.saveTheme(name = TEST_THEME_NAME)
-        seedLook(appearance = AppearanceSettings(fontId = FontId.SYSTEM))
+        seedThemeLook(database = database, appearance = AppearanceSettings(fontId = FontId.SYSTEM))
         val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
 
         repository.applyTheme(theme = inputTheme)
@@ -482,10 +563,10 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
             fileName = TEST_IMPORTED_FONT_ID.value,
             bytes = TEST_CORRUPT_FONT_BYTES
         )
-        seedLook(appearance = AppearanceSettings(fontId = TEST_IMPORTED_FONT_ID))
+        seedThemeLook(database = database, appearance = AppearanceSettings(fontId = TEST_IMPORTED_FONT_ID))
         val repository: IThemeRepository = createRepository()
         repository.saveTheme(name = TEST_THEME_NAME)
-        seedLook(appearance = AppearanceSettings(fontId = FontId.FRAUNCES))
+        seedThemeLook(database = database, appearance = AppearanceSettings(fontId = FontId.FRAUNCES))
         val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
 
         repository.applyTheme(theme = inputTheme)
@@ -495,14 +576,14 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `keeps an installed Icon pack when applying before the Icon packs flow loads`() = databaseTest {
-        seedLook(settings = Settings(iconPack = TEST_ICON_PACK_PACKAGE))
+        seedThemeLook(database = database, settings = Settings(iconPack = TEST_ICON_PACK_PACKAGE))
         val installedIconPacks: Set<IconPack> = setOf(IconPack.SystemIconPack, createCustomIconPack())
         val repository: IThemeRepository = createRepository(
             installedIconPacks = installedIconPacks,
             iconPacks = MutableStateFlow(setOf(IconPack.SystemIconPack))
         )
         repository.saveTheme(name = TEST_THEME_NAME)
-        seedLook(settings = Settings())
+        seedThemeLook(database = database, settings = Settings())
         val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
 
         repository.applyTheme(theme = inputTheme)
@@ -513,7 +594,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `does not mark a Theme current from Icon packs before the packs flow loads`() = databaseTest {
-        seedLook(settings = Settings(iconPack = TEST_ICON_PACK_PACKAGE))
+        seedThemeLook(database = database, settings = Settings(iconPack = TEST_ICON_PACK_PACKAGE))
         val installedIconPacks: Set<IconPack> = setOf(IconPack.SystemIconPack, createCustomIconPack())
         val repository: IThemeRepository = createRepository(
             installedIconPacks = installedIconPacks,
@@ -537,14 +618,14 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `stores no fixed Accent colour for a Material You theme and applies Material You`() = databaseTest {
-        seedLook(appearance = AppearanceSettings().withAccentColor(AccentColor.MaterialYou))
+        seedThemeLook(database = database, appearance = AppearanceSettings().withAccentColor(AccentColor.MaterialYou))
         val repository: IThemeRepository = createRepository()
         repository.saveTheme(name = TEST_THEME_NAME)
         val actualRecord: ThemeRecord = database.getThemeDao().getAll().single()
         val actualSnapshot: JSONObject = JSONObject(actualRecord.snapshot)
         assertEquals(1, actualSnapshot.getInt("version"))
         assertFalse(actualSnapshot.has("accent_color"))
-        seedLook(appearance = AppearanceSettings().withAccentColor(TEST_ACCENT_COLOR))
+        seedThemeLook(database = database, appearance = AppearanceSettings().withAccentColor(TEST_ACCENT_COLOR))
         val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
 
         repository.applyTheme(theme = inputTheme)
@@ -597,12 +678,12 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
     fun `marks the current theme first and marks none current when nothing matches`() = databaseTest {
         val inputFirstAppearance: AppearanceSettings = AppearanceSettings(themeMode = ThemeMode.LIGHT)
         val inputSecondAppearance: AppearanceSettings = AppearanceSettings(themeMode = ThemeMode.SYSTEM)
-        seedLook(appearance = inputFirstAppearance, settings = Settings(iconShape = IconShape.CIRCLE))
+        seedThemeLook(database = database, appearance = inputFirstAppearance, settings = Settings(iconShape = IconShape.CIRCLE))
         val repository: IThemeRepository = createRepository()
         repository.saveTheme(name = TEST_THEME_NAME)
-        seedLook(appearance = inputSecondAppearance, settings = Settings(iconShape = IconShape.SQUARE))
+        seedThemeLook(database = database, appearance = inputSecondAppearance, settings = Settings(iconShape = IconShape.SQUARE))
         repository.saveTheme(name = TEST_OTHER_THEME_NAME)
-        seedLook(appearance = inputSecondAppearance, settings = Settings(iconShape = IconShape.SQUARE))
+        seedThemeLook(database = database, appearance = inputSecondAppearance, settings = Settings(iconShape = IconShape.SQUARE))
 
         val actualThemes: List<Theme> = repository.themes.first()
 
@@ -610,7 +691,11 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
             listOf(TEST_OTHER_THEME_NAME to true, TEST_THEME_NAME to false),
             actualThemes.map { theme -> theme.name to theme.isCurrent }
         )
-        seedLook(appearance = AppearanceSettings(themeMode = ThemeMode.DARK), settings = Settings(iconShape = IconShape.SQUIRCLE))
+        seedThemeLook(
+            database = database,
+            appearance = AppearanceSettings(themeMode = ThemeMode.DARK),
+            settings = Settings(iconShape = IconShape.SQUIRCLE)
+        )
 
         val actualUnmatchedThemes: List<Theme> = repository.themes.first()
 
@@ -654,7 +739,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
                 snapshot = ThemeSnapshot(fontId = TEST_IMPORTED_FONT_ID).toJson()
             )
         )
-        seedLook(appearance = AppearanceSettings(fontId = FontId.SYSTEM))
+        seedThemeLook(database = database, appearance = AppearanceSettings(fontId = FontId.SYSTEM))
         val repository: IThemeRepository = createRepository(readImportedFonts = false)
         val expectedTheme: Theme = Theme(
             id = inputId,
@@ -671,7 +756,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `saves the current look under the trimmed theme name`() = databaseTest {
-        seedLook(settings = Settings(iconShape = IconShape.CIRCLE))
+        seedThemeLook(database = database, settings = Settings(iconShape = IconShape.CIRCLE))
         val repository: IThemeRepository = createRepository()
 
         repository.saveTheme(name = "  $TEST_THEME_NAME  ")
@@ -681,7 +766,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `refuses to save a Theme with a blank name`() = databaseTest {
-        seedLook(settings = Settings(iconShape = IconShape.CIRCLE))
+        seedThemeLook(database = database, settings = Settings(iconShape = IconShape.CIRCLE))
         val repository: IThemeRepository = createRepository()
 
         repository.saveTheme(name = "   ")
@@ -694,7 +779,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         val inputAppearance: AppearanceSettings = AppearanceSettings(themeMode = ThemeMode.LIGHT, textSize = TextSize(115))
         val inputSettings: Settings = Settings(iconShape = IconShape.CIRCLE)
         val inputHeader: HeaderSettings = HeaderSettings(clockStyle = ClockStyle.BOLD)
-        seedLook(appearance = inputAppearance, settings = inputSettings, header = inputHeader)
+        seedThemeLook(database = database, appearance = inputAppearance, settings = inputSettings, header = inputHeader)
         val repository: IThemeRepository = createRepository()
         repository.saveTheme(name = TEST_THEME_NAME)
         val inputLiveAppearance: AppearanceSettings = AppearanceSettings(themeMode = ThemeMode.SYSTEM)
@@ -704,7 +789,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
             timeTapTarget = HeaderTapSetting.SystemDefault,
             dateTapTarget = HeaderTapSetting.SystemDefault
         )
-        seedLook(appearance = inputLiveAppearance, settings = inputLiveSettings, header = inputLiveHeader)
+        seedThemeLook(database = database, appearance = inputLiveAppearance, settings = inputLiveSettings, header = inputLiveHeader)
         val inputTheme: Theme = repository.themes.first().single()
 
         repository.renameTheme(theme = inputTheme, name = "  $INPUT_RENAMED_THEME_NAME  ")
@@ -717,7 +802,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `refuses to rename a Theme to a blank name`() = databaseTest {
-        seedLook(settings = Settings(iconShape = IconShape.CIRCLE))
+        seedThemeLook(database = database, settings = Settings(iconShape = IconShape.CIRCLE))
         val repository: IThemeRepository = createRepository()
         repository.saveTheme(name = TEST_THEME_NAME)
         val inputTheme: Theme = repository.themes.first().single()
@@ -729,11 +814,11 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `duplicates a Theme as an independent Theme with a distinguishable name`() = databaseTest {
-        seedLook(settings = Settings(iconShape = IconShape.CIRCLE))
+        seedThemeLook(database = database, settings = Settings(iconShape = IconShape.CIRCLE))
         val repository: IThemeRepository = createRepository()
         repository.saveTheme(name = TEST_THEME_NAME)
         val inputLiveAppearance: AppearanceSettings = AppearanceSettings(themeMode = ThemeMode.LIGHT)
-        seedLook(appearance = inputLiveAppearance)
+        seedThemeLook(database = database, appearance = inputLiveAppearance)
         val inputTheme: Theme = repository.themes.first().single()
 
         repository.duplicateTheme(theme = inputTheme, formatDuplicateName = ::formatDuplicateName)
@@ -751,7 +836,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `gives each duplicate a name different from every saved Theme`() = databaseTest {
-        seedLook(settings = Settings(iconShape = IconShape.CIRCLE))
+        seedThemeLook(database = database, settings = Settings(iconShape = IconShape.CIRCLE))
         val repository: IThemeRepository = createRepository()
         repository.saveTheme(name = TEST_THEME_NAME)
         val inputTheme: Theme = repository.themes.first().single()
@@ -767,7 +852,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `skips duplicate names already saved`() = databaseTest {
-        seedLook(settings = Settings(iconShape = IconShape.CIRCLE))
+        seedThemeLook(database = database, settings = Settings(iconShape = IconShape.CIRCLE))
         val repository: IThemeRepository = createRepository()
         repository.saveTheme(name = TEST_THEME_NAME)
         repository.saveTheme(name = EXPECTED_DUPLICATE_THEME_NAME)
@@ -795,7 +880,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
             "W".repeat(MAX_LAUNCHABLE_NAME_LENGTH - INPUT_DUPLICATE_SUFFIX.length) + INPUT_DUPLICATE_SUFFIX
         val expectedSecondCopyName: String =
             "W".repeat(MAX_LAUNCHABLE_NAME_LENGTH - inputSecondCopySuffix.length) + inputSecondCopySuffix
-        seedLook(settings = Settings(iconShape = IconShape.CIRCLE))
+        seedThemeLook(database = database, settings = Settings(iconShape = IconShape.CIRCLE))
         val repository: IThemeRepository = createRepository()
         repository.saveTheme(name = inputSourceName)
         repository.saveTheme(name = expectedCopyName)
@@ -814,7 +899,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         val inputSourceName: String =
             inputPrefix + " " + "L".repeat(MAX_LAUNCHABLE_NAME_LENGTH - inputPrefix.length - 1)
         val expectedName: String = inputPrefix + INPUT_DUPLICATE_SUFFIX
-        seedLook(settings = Settings(iconShape = IconShape.CIRCLE))
+        seedThemeLook(database = database, settings = Settings(iconShape = IconShape.CIRCLE))
         val repository: IThemeRepository = createRepository()
         repository.saveTheme(name = inputSourceName)
         val inputTheme: Theme = repository.themes.first().single()
@@ -829,7 +914,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
     @Test
     fun `leaves an unshortened source name untouched when naming a duplicate`() = databaseTest {
         val inputSourceName: String = "$TEST_THEME_NAME "
-        seedLook(settings = Settings(iconShape = IconShape.CIRCLE))
+        seedThemeLook(database = database, settings = Settings(iconShape = IconShape.CIRCLE))
         val repository: IThemeRepository = createRepository()
         database.getThemeDao().insert(record = ThemeRecord(name = inputSourceName, snapshot = ThemeSnapshot().toJson()))
         val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == inputSourceName }
@@ -847,7 +932,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         val inputSourceName: String =
             inputPrefix + inputEmoji + "W".repeat(MAX_LAUNCHABLE_NAME_LENGTH - inputPrefix.length - inputEmoji.length)
         val expectedName: String = inputPrefix + INPUT_DUPLICATE_SUFFIX
-        seedLook(settings = Settings(iconShape = IconShape.CIRCLE))
+        seedThemeLook(database = database, settings = Settings(iconShape = IconShape.CIRCLE))
         val repository: IThemeRepository = createRepository()
         repository.saveTheme(name = inputSourceName)
         val inputTheme: Theme = repository.themes.first().single()
@@ -859,7 +944,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `a duplicate stays unchanged when the original is renamed or deleted`() = databaseTest {
-        seedLook(settings = Settings(iconShape = IconShape.CIRCLE))
+        seedThemeLook(database = database, settings = Settings(iconShape = IconShape.CIRCLE))
         val repository: IThemeRepository = createRepository()
         repository.saveTheme(name = TEST_THEME_NAME)
         val inputTheme: Theme = repository.themes.first().single()
@@ -875,7 +960,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `logs and inserts nothing when the duplicated Theme is gone`() = databaseTest {
-        seedLook(settings = Settings(iconShape = IconShape.CIRCLE))
+        seedThemeLook(database = database, settings = Settings(iconShape = IconShape.CIRCLE))
         val repository: IThemeRepository = createRepository()
         repository.saveTheme(name = TEST_THEME_NAME)
         val inputRecordsBefore: List<ThemeRecord> = database.getThemeDao().getAll()
@@ -896,73 +981,6 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
-    fun `deleting the current Theme leaves the live look unchanged`() = databaseTest {
-        val inputAppearance: AppearanceSettings = AppearanceSettings(themeMode = ThemeMode.LIGHT, textSize = TextSize(115))
-        val inputSettings: Settings = Settings(iconShape = IconShape.CIRCLE, iconStyle = IconStyle.DOTS)
-        val inputHeader: HeaderSettings = HeaderSettings(
-            clockStyle = ClockStyle.BOLD,
-            alignment = HeaderAlignment.CENTER,
-            timeTapTarget = HeaderTapSetting.SystemDefault,
-            dateTapTarget = HeaderTapSetting.SystemDefault
-        )
-        seedLook(appearance = inputAppearance, settings = inputSettings, header = inputHeader)
-        val repository: IThemeRepository = createRepository()
-        repository.saveTheme(name = TEST_THEME_NAME)
-        val inputTheme: Theme = repository.themes.first().single()
-        assertTrue(inputTheme.isCurrent)
-
-        repository.deleteTheme(theme = inputTheme)
-
-        assertEquals(emptyList<Theme>(), repository.themes.first())
-        assertEquals(inputAppearance, database.getAppearanceSettingsDao().getRow())
-        assertEquals(inputSettings, database.getSettingsDao().getRow())
-        assertEquals(inputHeader, database.getHeaderSettingsDao().getRow())
-    }
-
-    @Test
-    fun `deletes only the chosen Theme`() = databaseTest {
-        seedLook(settings = Settings(iconShape = IconShape.CIRCLE))
-        val repository: IThemeRepository = createRepository()
-        repository.saveTheme(name = TEST_THEME_NAME)
-        seedLook(settings = Settings(iconShape = IconShape.SQUARE))
-        repository.saveTheme(name = TEST_OTHER_THEME_NAME)
-        val actualThemes: List<Theme> = repository.themes.first()
-        val inputFirstTheme: Theme = actualThemes.single { theme -> theme.name == TEST_THEME_NAME }
-        val inputSecondTheme: Theme = actualThemes.single { theme -> theme.name == TEST_OTHER_THEME_NAME }
-        assertTrue(inputSecondTheme.isCurrent)
-
-        repository.deleteTheme(theme = inputFirstTheme)
-
-        assertEquals(listOf(inputSecondTheme), repository.themes.first())
-    }
-
-    @Test
-    fun `applying a snapshot that hides every Header part shows the date`() = databaseTest {
-        seedLook()
-        val repository: IThemeRepository = createRepository()
-
-        repository.applyTheme(theme = createTheme(snapshot = ThemeSnapshot(clockVisible = false, dateVisible = false)))
-
-        val actualHeader: HeaderSettings = requireNotNull(database.getHeaderSettingsDao().getRow())
-        assertFalse(actualHeader.clockVisible)
-        assertTrue(actualHeader.dateVisible)
-    }
-
-    @Test
-    fun `keeps the theme's Icon pack when the installed Icon packs cannot be read`() = databaseTest {
-        seedLook()
-        val mockIconRepository: IIconRepository = createIconRepositoryMock(
-            inputIcon = Icon.ApplicationIcon(packageName = TEST_ICON_PACK_PACKAGE)
-        )
-        coEvery { mockIconRepository.getInstalledIconPacks() } throws IllegalStateException("Cannot read packs")
-        val repository: IThemeRepository = createRepository(mockIconRepository = mockIconRepository)
-
-        repository.applyTheme(theme = createTheme(snapshot = ThemeSnapshot(iconPack = TEST_ICON_PACK_PACKAGE)))
-
-        assertEquals(TEST_ICON_PACK_PACKAGE, database.getSettingsDao().getRow()?.iconPack)
-    }
-
-    @Test
     fun `logs no Theme name when a duplicate cannot be named`() = databaseTest {
         val repository: IThemeRepository = createRepository()
         repository.saveTheme(name = TEST_THEME_NAME)
@@ -979,43 +997,255 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
-    fun `marks a Theme saved from a Header that hid every part current`() = databaseTest {
-        seedLook(header = INPUT_ALL_HIDDEN_HEADER)
-        val repository: IThemeRepository = createRepository()
+    fun `updating a missing Theme fails without reading every Theme`() = databaseTest {
+        val mockThemeDao: ThemeDao = spyk(database.getThemeDao())
+        val repository: IThemeRepository = createRepository(themeDao = mockThemeDao)
 
-        repository.saveTheme(name = TEST_THEME_NAME)
+        val actualUpdated: Boolean = repository.updateTheme(themeId = MISSING_THEME_ID, snapshot = ThemeSnapshot())
 
-        assertTrue(repository.themes.first().single().isCurrent)
-        assertEquals(INPUT_ALL_HIDDEN_HEADER, database.getHeaderSettingsDao().getRow())
+        assertFalse(actualUpdated)
+        coVerify(exactly = 0) { mockThemeDao.getAll() }
     }
 
     @Test
-    fun `undo restores a Header that hid every part exactly`() = databaseTest {
-        seedLook(header = INPUT_ALL_HIDDEN_HEADER)
+    fun `deleting the current Theme leaves the live look unchanged`() = databaseTest {
+        val inputAppearance: AppearanceSettings = AppearanceSettings(themeMode = ThemeMode.LIGHT, textSize = TextSize(115))
+        val inputSettings: Settings = Settings(iconShape = IconShape.CIRCLE, iconStyle = IconStyle.DOTS)
+        val inputHeader: HeaderSettings = HeaderSettings(
+            clockStyle = ClockStyle.BOLD,
+            alignment = HeaderAlignment.CENTER,
+            timeTapTarget = HeaderTapSetting.SystemDefault,
+            dateTapTarget = HeaderTapSetting.SystemDefault
+        )
+        seedThemeLook(database = database, appearance = inputAppearance, settings = inputSettings, header = inputHeader)
         val repository: IThemeRepository = createRepository()
-        val inputTheme: Theme = createTheme(snapshot = ThemeSnapshot(clockStyle = ClockStyle.STACKED))
-        val inputPreviousLook: ThemeSnapshot = repository.applyTheme(theme = inputTheme)
-        assertEquals(ClockStyle.STACKED, database.getHeaderSettingsDao().getRow()?.clockStyle)
+        repository.saveTheme(name = TEST_THEME_NAME)
+        val inputTheme: Theme = repository.themes.first().single()
+        assertTrue(inputTheme.isCurrent)
 
-        repository.undoApply(previousLook = inputPreviousLook)
+        repository.deleteTheme(theme = inputTheme)
 
-        assertEquals(INPUT_ALL_HIDDEN_HEADER, database.getHeaderSettingsDao().getRow())
+        assertEquals(emptyList<Theme>(), repository.themes.first())
+        assertEquals(inputAppearance, database.getAppearanceSettingsDao().getRow())
+        assertEquals(inputSettings, database.getSettingsDao().getRow())
+        assertEquals(inputHeader, database.getHeaderSettingsDao().getRow())
     }
 
-    private suspend fun seedLook(
-        appearance: AppearanceSettings = AppearanceSettings(),
-        settings: Settings = Settings(),
-        header: HeaderSettings = HeaderSettings()
-    ) {
-        database.getAppearanceSettingsDao().upsert(row = appearance)
-        database.getSettingsDao().upsert(row = settings)
-        database.getHeaderSettingsDao().upsert(row = header)
+    @Test
+    fun `deletes only the chosen Theme`() = databaseTest {
+        seedThemeLook(database = database, settings = Settings(iconShape = IconShape.CIRCLE))
+        val repository: IThemeRepository = createRepository()
+        repository.saveTheme(name = TEST_THEME_NAME)
+        seedThemeLook(database = database, settings = Settings(iconShape = IconShape.SQUARE))
+        repository.saveTheme(name = TEST_OTHER_THEME_NAME)
+        val actualThemes: List<Theme> = repository.themes.first()
+        val inputFirstTheme: Theme = actualThemes.single { theme -> theme.name == TEST_THEME_NAME }
+        val inputSecondTheme: Theme = actualThemes.single { theme -> theme.name == TEST_OTHER_THEME_NAME }
+        assertTrue(inputSecondTheme.isCurrent)
+
+        repository.deleteTheme(theme = inputFirstTheme)
+
+        assertEquals(listOf(inputSecondTheme), repository.themes.first())
+    }
+
+    @Test
+    fun `reads the current look as a snapshot`() = databaseTest {
+        val inputAppearance: AppearanceSettings = AppearanceSettings(
+            themeMode = ThemeMode.LIGHT,
+            textColor = TextColor.WHITE,
+            textSize = TextSize(115),
+            iconSize = IconSize.LARGE,
+            hideStatusBar = true,
+            dimLevel = DimLevel(30),
+            fontId = FontId.FRAUNCES,
+            twoFontMode = true,
+            decorativeFontId = FontId.SPACE_GROTESK
+        ).withAccentColor(AccentColor.Custom(argb = 0xFF2196F3.toInt()))
+        val inputSettings: Settings = Settings(
+            iconPack = TEST_ICON_PACK_PACKAGE,
+            iconShape = IconShape.SQUIRCLE,
+            reshapeOldIcons = false,
+            iconStyle = IconStyle.DOTS,
+            dotColor = DotColor.ACCENT,
+            autoFill = true
+        )
+        val inputHeader: HeaderSettings = HeaderSettings(
+            clockVisible = false,
+            dateVisible = true,
+            clockStyle = ClockStyle.STACKED,
+            timeFormat = TimeFormat.H24,
+            showAmPm = true,
+            dateFormat = DateFormatPreset.DAY_AND_MONTH,
+            alignment = HeaderAlignment.CENTER,
+            size = HeaderSize.LARGE,
+            batteryVisibility = BatteryVisibility.ALWAYS
+        )
+        seedThemeLook(database = database, appearance = inputAppearance, settings = inputSettings, header = inputHeader)
+        val repository: IThemeRepository = createRepository()
+
+        val actualSnapshot: ThemeSnapshot = repository.currentLook()
+
+        assertEquals(
+            ThemeSnapshot(
+                themeMode = ThemeMode.LIGHT,
+                accentColor = AccentColor.Custom(argb = 0xFF2196F3.toInt()),
+                textColor = TextColor.WHITE,
+                textSize = TextSize(115),
+                fontId = FontId.FRAUNCES,
+                twoFontMode = true,
+                decorativeFontId = FontId.SPACE_GROTESK,
+                iconSize = IconSize.LARGE,
+                hideStatusBar = true,
+                dimLevel = DimLevel(30),
+                iconPack = TEST_ICON_PACK_PACKAGE,
+                iconShape = IconShape.SQUIRCLE,
+                reshapeOldIcons = false,
+                iconStyle = IconStyle.DOTS,
+                dotColor = DotColor.ACCENT,
+                autoFill = true,
+                clockVisible = false,
+                dateVisible = true,
+                clockStyle = ClockStyle.STACKED,
+                timeFormat = TimeFormat.H24,
+                showAmPm = true,
+                dateFormat = DateFormatPreset.DAY_AND_MONTH,
+                alignment = HeaderAlignment.CENTER,
+                headerSize = HeaderSize.LARGE,
+                batteryVisibility = BatteryVisibility.ALWAYS
+            ),
+            actualSnapshot
+        )
+    }
+
+    @Test
+    fun `saves a snapshot under the trimmed theme name without changing the live look`() = databaseTest {
+        val inputLiveAppearance: AppearanceSettings = AppearanceSettings(themeMode = ThemeMode.DARK, textSize = TextSize(100))
+        val inputLiveSettings: Settings = Settings(iconShape = IconShape.CIRCLE)
+        val inputLiveHeader: HeaderSettings = HeaderSettings(
+            clockStyle = ClockStyle.BOLD,
+            timeTapTarget = HeaderTapSetting.SystemDefault,
+            dateTapTarget = HeaderTapSetting.SystemDefault
+        )
+        seedThemeLook(database = database, appearance = inputLiveAppearance, settings = inputLiveSettings, header = inputLiveHeader)
+        val inputSnapshot: ThemeSnapshot = ThemeSnapshot(
+            themeMode = ThemeMode.LIGHT,
+            accentColor = AccentColor.Custom(argb = 0xFFE91E63.toInt()),
+            textColor = TextColor.BLACK,
+            textSize = TextSize(120),
+            fontId = FontId.SPACE_GROTESK,
+            twoFontMode = true,
+            decorativeFontId = FontId.FRAUNCES,
+            iconSize = IconSize.EXTRA_LARGE,
+            hideStatusBar = true,
+            dimLevel = DimLevel(45),
+            iconPack = TEST_ICON_PACK_PACKAGE,
+            iconShape = IconShape.ROUNDED_SQUARE,
+            reshapeOldIcons = false,
+            iconStyle = IconStyle.DOTS,
+            dotColor = DotColor.ACCENT,
+            autoFill = true,
+            clockVisible = false,
+            dateVisible = true,
+            clockStyle = ClockStyle.COMPACT,
+            timeFormat = TimeFormat.H12,
+            showAmPm = true,
+            dateFormat = DateFormatPreset.NUMERIC,
+            alignment = HeaderAlignment.END,
+            headerSize = HeaderSize.SMALL,
+            batteryVisibility = BatteryVisibility.CHARGING_OR_LOW
+        )
+        val repository: IThemeRepository = createRepository()
+
+        repository.saveTheme(name = "  $TEST_THEME_NAME  ", snapshot = inputSnapshot)
+
+        val actualRecords: List<ThemeRecord> = database.getThemeDao().getAll()
+        assertEquals(listOf(TEST_THEME_NAME), actualRecords.map { record -> record.name })
+        assertEquals(inputSnapshot, parseThemeSnapshot(json = actualRecords.single().snapshot))
+        assertEquals(inputLiveAppearance, database.getAppearanceSettingsDao().getRow())
+        assertEquals(inputLiveSettings, database.getSettingsDao().getRow())
+        assertEquals(inputLiveHeader, database.getHeaderSettingsDao().getRow())
+    }
+
+    @Test
+    fun `refuses to save a snapshot with a blank name`() = databaseTest {
+        val repository: IThemeRepository = createRepository()
+
+        repository.saveTheme(name = "   ", snapshot = ThemeSnapshot(themeMode = ThemeMode.LIGHT))
+
+        assertEquals(emptyList<ThemeRecord>(), database.getThemeDao().getAll())
+    }
+
+    @Test
+    fun `updates a saved Theme's snapshot keeping its id and name and leaves the live look unchanged`() = databaseTest {
+        seedThemeLook(database = database, settings = Settings(iconShape = IconShape.CIRCLE))
+        val repository: IThemeRepository = createRepository()
+        repository.saveTheme(name = TEST_THEME_NAME)
+        repository.saveTheme(name = TEST_OTHER_THEME_NAME)
+        val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
+        val inputLiveAppearance: AppearanceSettings = AppearanceSettings(themeMode = ThemeMode.SYSTEM, textSize = TextSize(90))
+        val inputLiveSettings: Settings = Settings(iconShape = IconShape.SQUARE, showRail = false)
+        val inputLiveHeader: HeaderSettings = HeaderSettings(
+            clockStyle = ClockStyle.COMPACT,
+            alignment = HeaderAlignment.END,
+            timeTapTarget = HeaderTapSetting.SystemDefault,
+            dateTapTarget = HeaderTapSetting.SystemDefault
+        )
+        seedThemeLook(database = database, appearance = inputLiveAppearance, settings = inputLiveSettings, header = inputLiveHeader)
+        val inputSnapshot: ThemeSnapshot = ThemeSnapshot(
+            themeMode = ThemeMode.LIGHT,
+            accentColor = AccentColor.Custom(argb = 0xFF009688.toInt()),
+            textSize = TextSize(125),
+            iconShape = IconShape.SQUIRCLE,
+            clockStyle = ClockStyle.STACKED,
+            timeFormat = TimeFormat.H24
+        )
+
+        repository.updateTheme(themeId = inputTheme.id, snapshot = inputSnapshot)
+
+        val actualTheme: Theme = repository.themes.first().single { theme -> theme.id == inputTheme.id }
+        assertEquals(inputTheme.id, actualTheme.id)
+        assertEquals(TEST_THEME_NAME, actualTheme.name)
+        assertEquals(inputSnapshot, actualTheme.snapshot)
+        assertEquals(inputLiveAppearance, database.getAppearanceSettingsDao().getRow())
+        assertEquals(inputLiveSettings, database.getSettingsDao().getRow())
+        assertEquals(inputLiveHeader, database.getHeaderSettingsDao().getRow())
+    }
+
+    @Test
+    fun `updating the current theme to a different snapshot stops marking it current`() = databaseTest {
+        val inputAppearance: AppearanceSettings = AppearanceSettings(themeMode = ThemeMode.DARK, textSize = TextSize(100))
+        val inputSettings: Settings = Settings(iconShape = IconShape.CIRCLE)
+        val inputHeader: HeaderSettings = HeaderSettings(
+            clockStyle = ClockStyle.BOLD,
+            timeTapTarget = HeaderTapSetting.SystemDefault,
+            dateTapTarget = HeaderTapSetting.SystemDefault
+        )
+        seedThemeLook(database = database, appearance = inputAppearance, settings = inputSettings, header = inputHeader)
+        val repository: IThemeRepository = createRepository()
+        repository.saveTheme(name = TEST_THEME_NAME)
+        val inputTheme: Theme = repository.themes.first().single()
+        assertTrue(inputTheme.isCurrent)
+        val inputSnapshot: ThemeSnapshot = ThemeSnapshot(
+            themeMode = ThemeMode.LIGHT,
+            textSize = TextSize(115),
+            iconShape = IconShape.SQUARE,
+            clockStyle = ClockStyle.COMPACT
+        )
+
+        repository.updateTheme(themeId = inputTheme.id, snapshot = inputSnapshot)
+
+        val actualThemes: List<Theme> = repository.themes.first()
+        assertEquals(listOf(inputTheme.copy(snapshot = inputSnapshot, isCurrent = false)), actualThemes)
+        assertEquals(inputAppearance, database.getAppearanceSettingsDao().getRow())
+        assertEquals(inputSettings, database.getSettingsDao().getRow())
+        assertEquals(inputHeader, database.getHeaderSettingsDao().getRow())
     }
 
     private suspend fun createRepository(
         installedIconPacks: Set<IconPack> = setOf(IconPack.SystemIconPack),
         iconPacks: Flow<Set<IconPack>> = MutableStateFlow(installedIconPacks),
         readImportedFonts: Boolean = true,
+        themeDao: ThemeDao = database.getThemeDao(),
         mockIconRepository: IIconRepository = createIconRepositoryMock(
             inputIcon = Icon.ApplicationIcon(packageName = TEST_ICON_PACK_PACKAGE),
             iconPacks = iconPacks,
@@ -1025,13 +1255,11 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         if (readImportedFonts) {
             importedFontStore.refresh()
         }
-        return IThemeRepositoryImpl(
-            themeDao = database.getThemeDao(),
-            appearanceSettingsDao = database.getAppearanceSettingsDao(),
-            settingsDao = database.getSettingsDao(),
-            headerSettingsDao = database.getHeaderSettingsDao(),
+        return createThemeRepository(
+            database = database,
             iconRepository = mockIconRepository,
-            importedFontStore = importedFontStore
+            importedFontStore = importedFontStore,
+            themeDao = themeDao
         )
     }
 }

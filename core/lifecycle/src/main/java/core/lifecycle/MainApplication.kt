@@ -228,8 +228,11 @@ import feature.launcher.PinShortcutViewModel
 import feature.launcher.PopupCardViewModel
 import feature.launcher.agenda.AgendaViewModel
 import feature.launcher.widgets.WidgetAreaViewModel
+import feature.settings.IKeptThemeDraftStore
+import feature.settings.IKeptThemeDraftStoreImpl
 import feature.settings.PopupSettingsViewModel
 import feature.settings.SettingsViewModel
+import feature.settings.ThemeEditorViewModel
 import feature.settings.ThemesViewModel
 import feature.settings.WidgetSettingsViewModel
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -483,6 +486,7 @@ class MainApplication :
         single<ISearchHistoryRepository> { ISearchHistoryRepositoryImpl(searchHistoryDao = get(), clockSource = get()) }
         single<ILaunchCountRepository> { ILaunchCountRepositoryImpl(launchCountDao = get(), clockSource = get()) }
         single<IStoppedSuggestionRepository> { IStoppedSuggestionRepositoryImpl(stoppedSuggestionDao = get()) }
+        single<IKeptThemeDraftStore> { IKeptThemeDraftStoreImpl() }
         single<IThemeRepository> {
             IThemeRepositoryImpl(
                 themeDao = get(),
@@ -800,7 +804,19 @@ class MainApplication :
                 lockScreenSource = get()
             )
         }
-        viewModel { ThemesViewModel(themeRepository = get(), importedFontStore = get()) }
+        viewModel { ThemesViewModel(themeRepository = get(), importedFontStore = get(), keptDraftStore = get()) }
+        viewModel {
+            ThemeEditorViewModel(
+                themeRepository = get(),
+                iconRepository = get(),
+                importedFontStore = get(),
+                importedFontImporter = get(),
+                keptDraftStore = get(),
+                clockSource = get(),
+                formatter = get(),
+                savedStateHandle = get()
+            )
+        }
         viewModel { (session: IPopupSession) ->
             PopupSettingsViewModel(
                 folderRepository = get(),

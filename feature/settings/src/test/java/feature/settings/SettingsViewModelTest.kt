@@ -56,6 +56,8 @@ import core.data.testing.createPreferencesRepositoryMock
 import core.data.testing.createPrivateSpaceStatusMock
 import core.data.testing.createProfileInfo
 import core.data.testing.createStoppedSuggestionRepositoryMock
+import core.ui.settings.ChosenFont
+import core.ui.settings.FontImportFailure
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.verify
@@ -82,8 +84,6 @@ import org.robolectric.annotation.Config
 class SettingsViewModelTest {
     @get:Rule
     val mainDispatcherRule: MainDispatcherRule = MainDispatcherRule()
-
-    private val inputFontUri: Uri = Uri.parse("content://rail.test/font")
 
     @Test
     fun `offers the Private Space switch when a Private profile exists`() = runTest {
@@ -452,7 +452,7 @@ class SettingsViewModelTest {
             })
         )
 
-        viewModel.importFont(uri = inputFontUri)
+        viewModel.importFont(uri = TEST_FONT_URI)
 
         viewModel.uiState.test {
             val actualState: SettingsUiState = expectMostRecentItem()
@@ -467,7 +467,7 @@ class SettingsViewModelTest {
             mockImportedFontImporter = createImportedFontImporterMock(importFont = { FontImportResult.NotAFont })
         )
 
-        viewModel.importFont(uri = inputFontUri)
+        viewModel.importFont(uri = TEST_FONT_URI)
 
         viewModel.uiState.test {
             assertEquals(FontImportFailure.NOT_A_FONT, expectMostRecentItem().appearance?.fontImportFailure)
@@ -480,7 +480,7 @@ class SettingsViewModelTest {
             mockImportedFontImporter = createImportedFontImporterMock(importFont = { FontImportResult.TooLarge })
         )
 
-        viewModel.importFont(uri = inputFontUri)
+        viewModel.importFont(uri = TEST_FONT_URI)
 
         viewModel.uiState.test {
             assertEquals(FontImportFailure.TOO_LARGE, expectMostRecentItem().appearance?.fontImportFailure)
@@ -501,11 +501,11 @@ class SettingsViewModelTest {
             })
         )
 
-        viewModel.importFont(uri = inputFontUri)
+        viewModel.importFont(uri = TEST_FONT_URI)
         viewModel.uiState.test {
             assertEquals(FontImportFailure.NOT_A_FONT, expectMostRecentItem().appearance?.fontImportFailure)
         }
-        viewModel.importFont(uri = inputFontUri)
+        viewModel.importFont(uri = TEST_FONT_URI)
 
         viewModel.uiState.test {
             assertNull(expectMostRecentItem().appearance?.fontImportFailure)
