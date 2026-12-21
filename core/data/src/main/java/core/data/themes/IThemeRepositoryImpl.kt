@@ -1,11 +1,8 @@
 package core.data.themes
 
-import core.data.appearance.FontId
 import core.data.fonts.IImportedFontStore
 import core.data.fonts.ImportedFont
-import core.data.fonts.importedFontIds
 import core.data.icons.IIconRepository
-import core.data.icons.readInstalledIconPackPackages
 import core.data.room.dao.AppearanceSettingsDao
 import core.data.room.dao.HeaderSettingsDao
 import core.data.room.dao.SettingsDao
@@ -17,8 +14,6 @@ import kotlinx.coroutines.flow.map
 import timber.log.Timber
 
 private data class StoredThemes(val records: List<ThemeRecord>, val liveLook: ThemeSnapshot)
-
-private data class AvailableLook(val installedIconPackPackages: Set<String>, val importedFontIds: Set<FontId>, val liveLook: ThemeSnapshot)
 
 class IThemeRepositoryImpl(
     private val themeDao: ThemeDao,
@@ -33,20 +28,11 @@ class IThemeRepositoryImpl(
         iconRepository.iconPacks,
         importedFontStore.importedFonts
     ) { stored: StoredThemes, _, importedFonts: List<ImportedFont>? ->
-        val installedIconPackPackages: Set<String>? = iconRepository.readInstalledIconPackPackages()
-        val availableLook: AvailableLook? = if (installedIconPackPackages == null || importedFonts == null) {
-            null
-        } else {
-            val importedFontIds: Set<FontId> = importedFonts.importedFontIds()
-            AvailableLook(
-                installedIconPackPackages = installedIconPackPackages,
-                importedFontIds = importedFontIds,
-                liveLook = stored.liveLook.withValidHeaderLayout().resolved(
-                    installedIconPackPackages = installedIconPackPackages,
-                    availableImportedFontIds = importedFontIds
-                )
-            )
-        }
+        val availableLook: AvailableThemeLook? = availableThemeLook(
+            liveLook = stored.liveLook,
+            iconRepository = iconRepository,
+            importedFonts = importedFonts
+        )
         stored.records
             .mapNotNull { record: ThemeRecord ->
                 val snapshot: ThemeSnapshot? = parseThemeSnapshot(json = record.snapshot)
@@ -58,11 +44,7 @@ class IThemeRepositoryImpl(
                         id = record.id,
                         name = record.name,
                         snapshot = snapshot,
-                        isCurrent = availableLook != null &&
-                            snapshot.resolved(
-                                installedIconPackPackages = availableLook.installedIconPackPackages,
-                                availableImportedFontIds = availableLook.importedFontIds
-                            ) == availableLook.liveLook
+                        isCurrent = snapshot.matchesThemeLook(availableLook = availableLook)
                     )
                 }
             }
@@ -105,27 +87,36 @@ class IThemeRepositoryImpl(
                 Timber.w("Could not find the Theme %d to duplicate", theme.id)
                 return@inTransaction
             }
-            val existingNames: Set<String> = records.mapTo(mutableSetOf()) { record -> record.name }
-            val duplicateName: String? = uniqueDuplicateThemeName(
+            insertDuplicateTheme(
+                records = records,
                 sourceName = source.name,
-                existingNames = existingNames,
+                snapshotJson = source.snapshot,
                 formatDuplicateName = formatDuplicateName
             )
-            if (duplicateName == null) {
-                Timber.w("Could not name a duplicate of the Theme %d", source.id)
-                return@inTransaction
-            }
-            themeDao.insert(record = ThemeRecord(name = duplicateName, snapshot = source.snapshot))
         }
+    }
+
+    override suspend fun duplicateTheme(
+        theme: ReadyMadeTheme,
+        sourceName: String,
+        formatDuplicateName: ThemeDuplicateNameFormatter
+    ): Long? = themeDao.inTransaction {
+        val records: List<ThemeRecord> = themeDao.getAll()
+        insertDuplicateTheme(
+            records = records,
+            sourceName = sourceName,
+            snapshotJson = theme.snapshot.toJson(),
+            formatDuplicateName = formatDuplicateName
+        )
     }
 
     override suspend fun deleteTheme(theme: Theme) {
         themeDao.delete(id = theme.id)
     }
 
-    override suspend fun applyTheme(theme: Theme): ThemeSnapshot {
+    override suspend fun applyTheme(snapshot: ThemeSnapshot): ThemeSnapshot {
         val resolvedSnapshot: ThemeSnapshot = resolveThemeSnapshot(
-            snapshot = theme.snapshot.withValidHeaderLayout(),
+            snapshot = snapshot.withValidHeaderLayout(),
             iconRepository = iconRepository,
             importedFontStore = importedFontStore
         )
@@ -150,6 +141,25 @@ class IThemeRepositoryImpl(
         records = themeDao.getAll(),
         liveLook = themeDao.readLiveSnapshot()
     )
+
+    private suspend fun insertDuplicateTheme(
+        records: List<ThemeRecord>,
+        sourceName: String,
+        snapshotJson: String,
+        formatDuplicateName: ThemeDuplicateNameFormatter
+    ): Long? {
+        val existingNames: Set<String> = records.mapTo(mutableSetOf()) { record -> record.name }
+        val duplicateName: String? = uniqueDuplicateThemeName(
+            sourceName = sourceName,
+            existingNames = existingNames,
+            formatDuplicateName = formatDuplicateName
+        )
+        if (duplicateName == null) {
+            Timber.w("Could not name a duplicate of a Theme")
+            return null
+        }
+        return themeDao.insert(record = ThemeRecord(name = duplicateName, snapshot = snapshotJson))
+    }
 
     private suspend fun writeSnapshot(snapshot: ThemeSnapshot) {
         appearanceSettingsDao.upsert(row = snapshot.toAppearanceSettings())

@@ -155,6 +155,8 @@ import core.data.shortcuts.IStandaloneShortcutRepository
 import core.data.shortcuts.IStandaloneShortcutRepositoryImpl
 import core.data.shortcuts.IStandaloneShortcutSource
 import core.data.shortcuts.IStandaloneShortcutSourceImpl
+import core.data.themes.IReadyMadeThemeRepository
+import core.data.themes.IReadyMadeThemeRepositoryImpl
 import core.data.themes.IThemePreviewSource
 import core.data.themes.IThemePreviewSourceImpl
 import core.data.themes.IThemeRepository
@@ -497,6 +499,14 @@ class MainApplication :
                 importedFontStore = get()
             )
         }
+        single<IReadyMadeThemeRepository> {
+            IReadyMadeThemeRepositoryImpl(
+                context = androidContext(),
+                themeDao = get(),
+                iconRepository = get(),
+                importedFontStore = get()
+            )
+        }
         single<IThemePreviewSource> {
             IThemePreviewSourceImpl(
                 appRepository = get(),
@@ -804,7 +814,14 @@ class MainApplication :
                 lockScreenSource = get()
             )
         }
-        viewModel { ThemesViewModel(themeRepository = get(), importedFontStore = get(), keptDraftStore = get()) }
+        viewModel {
+            ThemesViewModel(
+                themeRepository = get(),
+                readyMadeThemeRepository = get(),
+                importedFontStore = get(),
+                keptDraftStore = get()
+            )
+        }
         viewModel {
             ThemeEditorViewModel(
                 themeRepository = get(),

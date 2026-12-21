@@ -35,15 +35,23 @@ interface IThemeRepository {
      */
     suspend fun duplicateTheme(theme: Theme, formatDuplicateName: ThemeDuplicateNameFormatter)
 
+    /**
+     * Saves an independent copy of the read-only [theme]'s snapshot as a new saved Theme under a
+     * name no saved Theme uses, formatted by [formatDuplicateName] from [sourceName] and
+     * shortened to the name limit by shortening [sourceName], leaving the live look unchanged.
+     * Returns the new saved Theme's id, or null when no name could be formed.
+     */
+    suspend fun duplicateTheme(theme: ReadyMadeTheme, sourceName: String, formatDuplicateName: ThemeDuplicateNameFormatter): Long?
+
     /** Deletes [theme] and leaves the live look unchanged, even when [theme] is current. */
     suspend fun deleteTheme(theme: Theme)
 
     /**
-     * Applies [theme]'s settings in one transaction and returns the look it replaced. An Icon
+     * Applies [snapshot]'s settings in one transaction and returns the look it replaced. An Icon
      * pack that is not installed applies with the System pack, and a Font that cannot be drawn
      * applies with the system font.
      */
-    suspend fun applyTheme(theme: Theme): ThemeSnapshot
+    suspend fun applyTheme(snapshot: ThemeSnapshot): ThemeSnapshot
 
     /** Restores [previousLook], the look [applyTheme] returned before it replaced the live look. */
     suspend fun undoApply(previousLook: ThemeSnapshot)

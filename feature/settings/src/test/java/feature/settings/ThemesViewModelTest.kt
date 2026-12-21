@@ -10,7 +10,9 @@ import core.data.testing.TEST_SDK
 import core.data.testing.TEST_THEME_NAME
 import core.data.testing.createImportedFontStoreMock
 import core.data.testing.createTheme
+import core.data.testing.formatDuplicateThemeName
 import core.data.themes.IThemeRepository
+import core.data.themes.ReadyMadeTheme
 import core.data.themes.Theme
 import core.data.themes.ThemeDuplicateNameFormatter
 import core.data.themes.ThemeSnapshot
@@ -36,6 +38,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+
+private val testDuplicateNameFormatter: ThemeDuplicateNameFormatter = ::formatDuplicateThemeName
+
+private class ReadyMadeEditTestSetup(
+    val readyMadeTheme: ReadyMadeTheme,
+    val mockThemeRepository: IThemeRepository,
+    val viewModel: ThemesViewModel
+)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -81,21 +91,22 @@ class ThemesViewModelTest {
     }
 
     @Test
-    fun `applies a theme and announces the look before it for Undo`() = runTest {
-        val inputTheme: Theme = createTheme(isCurrent = false)
+    fun `applies a theme and announces it with its name and the look before it for Undo`() = runTest {
+        val inputName: String = TEST_READY_MADE_THEME_NAME
+        val inputSnapshot: ThemeSnapshot = TEST_READY_MADE_SNAPSHOT
         val inputPreviousLook: ThemeSnapshot = ThemeSnapshot(themeMode = ThemeMode.LIGHT)
         val mockThemeRepository: IThemeRepository = createThemeRepositoryMock()
-        coEvery { mockThemeRepository.applyTheme(theme = inputTheme) } returns inputPreviousLook
+        coEvery { mockThemeRepository.applyTheme(snapshot = inputSnapshot) } returns inputPreviousLook
         val viewModel: ThemesViewModel = createThemesViewModel(themeRepository = mockThemeRepository)
 
         viewModel.themeAppliedEvents.test {
-            viewModel.applyTheme(theme = inputTheme)
+            viewModel.applyTheme(name = inputName, snapshot = inputSnapshot)
             assertEquals(
-                ThemeAppliedEvent(themeName = TEST_THEME_NAME, previousLook = inputPreviousLook),
+                ThemeAppliedEvent(themeName = inputName, previousLook = inputPreviousLook),
                 awaitItem()
             )
         }
-        coVerify(exactly = 1) { mockThemeRepository.applyTheme(theme = inputTheme) }
+        coVerify(exactly = 1) { mockThemeRepository.applyTheme(snapshot = inputSnapshot) }
     }
 
     @Test
@@ -114,9 +125,7 @@ class ThemesViewModelTest {
     @Test
     fun `duplicates a theme with the duplicate name formatter`() = runTest {
         val inputTheme: Theme = createTheme()
-        val inputFormatDuplicateName: ThemeDuplicateNameFormatter = { sourceName, copyNumber ->
-            "$sourceName $copyNumber"
-        }
+        val inputFormatDuplicateName: ThemeDuplicateNameFormatter = ::formatDuplicateThemeName
         val mockThemeRepository: IThemeRepository = createThemeRepositoryMock()
         coEvery {
             mockThemeRepository.duplicateTheme(theme = inputTheme, formatDuplicateName = inputFormatDuplicateName)
@@ -158,6 +167,100 @@ class ThemesViewModelTest {
     }
 
     @Test
+    fun `loads the ready-made themes`() = runTest {
+        val inputReadyMadeTheme: ReadyMadeTheme = createReadyMadeTheme()
+        val mockThemeRepository: IThemeRepository = createThemeRepositoryMock()
+        val viewModel: ThemesViewModel = createThemesViewModel(
+            themeRepository = mockThemeRepository,
+            readyMadeThemeRepository = createReadyMadeThemeRepositoryMock(MutableStateFlow(listOf(inputReadyMadeTheme)))
+        )
+
+        assertNull(viewModel.readyMadeThemes.value)
+        viewModel.readyMadeThemes.test {
+            advanceUntilIdle()
+            assertEquals(listOf(inputReadyMadeTheme), expectMostRecentItem())
+        }
+    }
+
+    @Test
+    fun `edits a ready-made theme by duplicating it once and opens the new saved theme`() = runTest {
+        val inputSetup: ReadyMadeEditTestSetup = createReadyMadeEditTestSetup()
+        val inputNewThemeId: Long = 42L
+        inputSetup.mockThemeRepository.stubReadyMadeThemeDuplicate(inputSetup.readyMadeTheme) { inputNewThemeId }
+
+        inputSetup.viewModel.openThemeEditorEvents.test {
+            inputSetup.viewModel.requestReadyMadeThemeEdit(inputSetup.readyMadeTheme)
+            inputSetup.viewModel.requestReadyMadeThemeEdit(inputSetup.readyMadeTheme)
+            assertEquals(ThemeEditorRequestedEvent(themeId = inputNewThemeId), awaitItem())
+            expectNoEvents()
+        }
+        inputSetup.mockThemeRepository.verifyReadyMadeThemeDuplicate(theme = inputSetup.readyMadeTheme, expectedCalls = 1)
+    }
+
+    @Test
+    fun `edits a ready-made theme again once the screen has opened the new saved theme`() = runTest {
+        val inputSetup: ReadyMadeEditTestSetup = createReadyMadeEditTestSetup()
+        val inputFirstThemeId: Long = 42L
+        val inputSecondThemeId: Long = 43L
+        var duplicateCalls: Int = 0
+        inputSetup.mockThemeRepository.stubReadyMadeThemeDuplicate(inputSetup.readyMadeTheme) {
+            duplicateCalls++
+            if (duplicateCalls == 1) inputFirstThemeId else inputSecondThemeId
+        }
+
+        inputSetup.viewModel.openThemeEditorEvents.test {
+            inputSetup.viewModel.requestReadyMadeThemeEdit(inputSetup.readyMadeTheme)
+            assertEquals(ThemeEditorRequestedEvent(themeId = inputFirstThemeId), awaitItem())
+            inputSetup.viewModel.finishEditingReadyMadeTheme()
+            inputSetup.viewModel.requestReadyMadeThemeEdit(inputSetup.readyMadeTheme)
+            assertEquals(ThemeEditorRequestedEvent(themeId = inputSecondThemeId), awaitItem())
+            expectNoEvents()
+        }
+        inputSetup.mockThemeRepository.verifyReadyMadeThemeDuplicate(theme = inputSetup.readyMadeTheme, expectedCalls = 2)
+    }
+
+    @Test
+    fun `edits a ready-made theme again after duplicating it throws`() = runTest {
+        val inputSetup: ReadyMadeEditTestSetup = createReadyMadeEditTestSetup()
+        val inputNewThemeId: Long = 42L
+        var duplicateAttempts: Int = 0
+        inputSetup.mockThemeRepository.stubReadyMadeThemeDuplicate(inputSetup.readyMadeTheme) {
+            duplicateAttempts++
+            if (duplicateAttempts == 1) throw IllegalStateException("duplicate failed")
+            inputNewThemeId
+        }
+
+        inputSetup.viewModel.openThemeEditorEvents.test {
+            inputSetup.viewModel.requestReadyMadeThemeEdit(inputSetup.readyMadeTheme)
+            advanceUntilIdle()
+            inputSetup.viewModel.requestReadyMadeThemeEdit(inputSetup.readyMadeTheme)
+            assertEquals(ThemeEditorRequestedEvent(themeId = inputNewThemeId), awaitItem())
+            expectNoEvents()
+        }
+        inputSetup.mockThemeRepository.verifyReadyMadeThemeDuplicate(theme = inputSetup.readyMadeTheme, expectedCalls = 2)
+    }
+
+    @Test
+    fun `edits a ready-made theme again after duplicating it returns no saved theme`() = runTest {
+        val inputSetup: ReadyMadeEditTestSetup = createReadyMadeEditTestSetup()
+        val inputNewThemeId: Long = 42L
+        var duplicateAttempts: Int = 0
+        inputSetup.mockThemeRepository.stubReadyMadeThemeDuplicate(inputSetup.readyMadeTheme) {
+            duplicateAttempts++
+            if (duplicateAttempts == 1) null else inputNewThemeId
+        }
+
+        inputSetup.viewModel.openThemeEditorEvents.test {
+            inputSetup.viewModel.requestReadyMadeThemeEdit(inputSetup.readyMadeTheme)
+            advanceUntilIdle()
+            inputSetup.viewModel.requestReadyMadeThemeEdit(inputSetup.readyMadeTheme)
+            assertEquals(ThemeEditorRequestedEvent(themeId = inputNewThemeId), awaitItem())
+            expectNoEvents()
+        }
+        inputSetup.mockThemeRepository.verifyReadyMadeThemeDuplicate(theme = inputSetup.readyMadeTheme, expectedCalls = 2)
+    }
+
+    @Test
     fun `reports each failed theme action until the next action starts`() = runTest {
         val inputTheme: Theme = createTheme()
         val inputFailure: IOException = IOException("No space")
@@ -166,16 +269,18 @@ class ThemesViewModelTest {
         coEvery { mockThemeRepository.applyTheme(any()) } throws inputFailure
         coEvery { mockThemeRepository.undoApply(any()) } throws inputFailure
         coEvery { mockThemeRepository.renameTheme(any(), any()) } throws inputFailure
-        coEvery { mockThemeRepository.duplicateTheme(any(), any()) } throws inputFailure
+        coEvery { mockThemeRepository.duplicateTheme(any<Theme>(), any()) } throws inputFailure
         coEvery { mockThemeRepository.deleteTheme(any()) } throws inputFailure
+        coEvery { mockThemeRepository.duplicateTheme(any<ReadyMadeTheme>(), any(), any()) } returns null
         val viewModel: ThemesViewModel = createThemesViewModel(themeRepository = mockThemeRepository)
         val inputActions: Map<String, () -> Unit> = mapOf(
             "save" to { viewModel.saveTheme(name = TEST_THEME_NAME) },
-            "apply" to { viewModel.applyTheme(theme = inputTheme) },
+            "apply" to { viewModel.applyTheme(TEST_THEME_NAME, ThemeSnapshot()) },
             "undo" to { viewModel.undoApply(previousLook = ThemeSnapshot()) },
             "rename" to { viewModel.renameTheme(theme = inputTheme, name = TEST_OTHER_THEME_NAME) },
-            "duplicate" to { viewModel.duplicateTheme(theme = inputTheme, formatDuplicateName = { sourceName, _ -> sourceName }) },
-            "delete" to { viewModel.deleteTheme(theme = inputTheme) }
+            "duplicate" to { viewModel.duplicateTheme(theme = inputTheme, formatDuplicateName = testDuplicateNameFormatter) },
+            "delete" to { viewModel.deleteTheme(theme = inputTheme) },
+            "edit ready-made" to { viewModel.requestReadyMadeThemeEdit(createReadyMadeTheme()) }
         )
 
         inputActions.forEach { (name: String, action: () -> Unit) ->
@@ -245,5 +350,41 @@ class ThemesViewModelTest {
         createViewModelStoreOf(editorViewModel).clear()
 
         assertEquals(inputOtherDraft, keptDraftStore.keptDraft.value)
+    }
+
+    private fun createReadyMadeEditTestSetup(): ReadyMadeEditTestSetup {
+        val inputReadyMadeTheme: ReadyMadeTheme = createReadyMadeTheme()
+        val mockThemeRepository: IThemeRepository = createThemeRepositoryMock()
+        return ReadyMadeEditTestSetup(
+            readyMadeTheme = inputReadyMadeTheme,
+            mockThemeRepository = mockThemeRepository,
+            viewModel = createThemesViewModel(themeRepository = mockThemeRepository)
+        )
+    }
+
+    private fun ThemesViewModel.requestReadyMadeThemeEdit(theme: ReadyMadeTheme) {
+        editReadyMadeTheme(theme = theme, name = TEST_READY_MADE_THEME_NAME, formatDuplicateName = testDuplicateNameFormatter)
+    }
+
+    private fun IThemeRepository.stubReadyMadeThemeDuplicate(theme: ReadyMadeTheme, answers: suspend () -> Long?) {
+        coEvery {
+            duplicateTheme(
+                theme = theme,
+                sourceName = TEST_READY_MADE_THEME_NAME,
+                formatDuplicateName = testDuplicateNameFormatter
+            )
+        } coAnswers {
+            answers()
+        }
+    }
+
+    private fun IThemeRepository.verifyReadyMadeThemeDuplicate(theme: ReadyMadeTheme, expectedCalls: Int) {
+        coVerify(exactly = expectedCalls) {
+            duplicateTheme(
+                theme = theme,
+                sourceName = TEST_READY_MADE_THEME_NAME,
+                formatDuplicateName = testDuplicateNameFormatter
+            )
+        }
     }
 }

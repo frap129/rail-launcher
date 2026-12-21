@@ -8,6 +8,7 @@ import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
 import core.data.appearance.formatAccentColorHex
+import core.data.appearance.isImportedFont
 import core.data.appearance.parseAccentColorHex
 import core.data.icons.model.DotColor
 import core.data.icons.model.IconShape
@@ -119,6 +120,32 @@ fun parseThemeSnapshot(json: String): ThemeSnapshot? = runCatching {
         batteryVisibility = data.enumOrDefault(key = KEY_BATTERY_VISIBILITY, default = BatteryVisibility.NEVER)
     ).withValidHeaderLayout()
 }.getOrNull()
+
+/**
+ * Reads a bundled ready-made Theme manifest from [json], requiring the exact versioned shape
+ * [toJson] writes: version 1, no unknown keys, every required key present, valid enum values,
+ * values that survive parsing unchanged, only bundled fonts or the system font, and no Icon
+ * pack. Returns null otherwise; [parseThemeSnapshot] stays lenient for stored Themes and `.rlt`
+ * files.
+ */
+fun parseBundledThemeSnapshot(json: String): ThemeSnapshot? {
+    val data: JSONObject = runCatching { JSONObject(json) }.getOrNull() ?: return null
+    val snapshot: ThemeSnapshot = parseThemeSnapshot(json = json) ?: return null
+    if (!snapshot.hasBundledFontsAndNoIconPack()) return null
+    val canonical: JSONObject = JSONObject(snapshot.toJson())
+    return snapshot.takeIf { data.matchesManifest(canonical = canonical) }
+}
+
+private fun ThemeSnapshot.hasBundledFontsAndNoIconPack(): Boolean = iconPack == null &&
+    !isImportedFont(fontId = fontId) &&
+    decorativeFontId.let { fontId -> fontId == null || !isImportedFont(fontId = fontId) }
+
+private fun JSONObject.matchesManifest(canonical: JSONObject): Boolean {
+    val manifestKeys: Set<String> = keys().asSequence().toSet()
+    val canonicalKeys: Set<String> = canonical.keys().asSequence().toSet()
+    if (manifestKeys != canonicalKeys) return false
+    return manifestKeys.all { key: String -> get(key) == canonical.get(key) }
+}
 
 private fun JSONObject.optionalString(key: String): String? =
     if (has(key) && !isNull(key)) optString(key).takeIf { value -> value.isNotBlank() } else null
