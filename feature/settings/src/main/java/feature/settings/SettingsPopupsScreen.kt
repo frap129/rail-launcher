@@ -11,15 +11,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetState
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -42,6 +38,7 @@ import core.ui.R as CoreUiR
 import core.ui.composables.DoubleTapToSleepDialog
 import core.ui.composables.NewFolderNameDialog
 import core.ui.composables.NotificationAccessRow
+import core.ui.composables.RailBottomSheet
 import core.ui.composables.SettingsActionRow
 import core.ui.composables.SettingsDestructiveRow
 import core.ui.composables.SettingsEmptyState
@@ -49,7 +46,6 @@ import core.ui.composables.SettingsSectionTitle
 import core.ui.composables.SettingsSnackbarHost
 import core.ui.composables.SettingsSwitchDependency
 import core.ui.composables.SettingsSwitchRow
-import core.ui.composables.SheetDragHandle
 import core.ui.composables.SheetTitle
 import core.ui.composables.settingsContentPadding
 import core.ui.composables.sheetContainerColor
@@ -344,7 +340,6 @@ private fun folderLocationSummary(location: FolderLocation): String = when (loca
     FolderLocation.HomeAndAppList -> stringResource(R.string.folder_location_home_and_app_list)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FolderActionsSheet(
     row: PopupSettingsFolder,
@@ -355,13 +350,7 @@ private fun FolderActionsSheet(
     onOnHomeChange: (Boolean) -> Unit,
     onDeleteClick: () -> Unit
 ) {
-    val sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        dragHandle = { SheetDragHandle() },
-        containerColor = sheetContainerColor
-    ) {
+    RailBottomSheet(onDismissRequest = onDismiss) {
         FolderActionsContent(
             row = row,
             onRenameClick = onRenameClick,

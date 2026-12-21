@@ -143,7 +143,7 @@
     <string name="turn_on">Turn on</string>
     <string name="delete_folder">Delete Folder</string>
     <string name="edit_folder_title">Edit %1$s</string>
-    <string name="delete_folder_title">Delete %1$s?</string>
+    <string name="delete_title">Delete %1$s?</string>
     <string name="delete_folder_body">The apps in it stay installed.</string>
     <string name="new_folder">New Folder</string>
     <string name="rename_folder_title">Rename Folder</string>

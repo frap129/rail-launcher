@@ -7,12 +7,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,7 +19,7 @@ import core.ui.R
 import core.ui.calendar.OpenEventTarget
 import core.ui.composables.EventDot
 import core.ui.composables.LaunchableSectionHeader
-import core.ui.composables.SheetDragHandle
+import core.ui.composables.RailBottomSheet
 import core.ui.composables.SheetRow
 import core.ui.composables.WarningRow
 import core.ui.composables.sheetContainerColor
@@ -56,7 +52,6 @@ internal fun eventItemKey(day: AgendaDayModel, event: AgendaEventModel): String 
  * [onDismiss]; the title's Open calendar action opens the calendar App. Without calendar access it
  * offers [onGrantPermission] instead of events.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AgendaSheet(
     days: List<AgendaDayModel>,
@@ -67,12 +62,7 @@ fun AgendaSheet(
     onGrantPermission: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        dragHandle = { SheetDragHandle() }
-    ) {
+    RailBottomSheet(onDismissRequest = onDismiss) {
         PopupSheetTitleRow(
             title = stringResource(R.string.agenda),
             action = PopupSheetTitleAction(label = stringResource(R.string.open_calendar), onClick = onOpenCalendar)

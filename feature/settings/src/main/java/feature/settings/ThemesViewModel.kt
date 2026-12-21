@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import core.data.fonts.IImportedFontStore
 import core.data.themes.IThemeRepository
 import core.data.themes.Theme
+import core.data.themes.ThemeDuplicateNameFormatter
 import core.data.themes.ThemeSnapshot
 import core.util.EventChannel
 import core.util.WHILE_SUBSCRIBED_TIMEOUT_MS
@@ -20,7 +21,7 @@ import kotlinx.coroutines.launch
 /** A Theme event carrying the look before the Theme was applied, so Undo can restore that look. */
 data class ThemeAppliedEvent(val themeName: String, val previousLook: ThemeSnapshot)
 
-/** Owns the Themes screen's saved Themes, saving the current look, applying a Theme and its Undo. */
+/** Owns the Themes screen's saved Themes: saving, applying and undoing, renaming, duplicating and deleting. */
 class ThemesViewModel(private val themeRepository: IThemeRepository, importedFontStore: IImportedFontStore) : ViewModel() {
     private val themeAppliedEventChannel: EventChannel<ThemeAppliedEvent> = EventChannel()
     private val themeActionFailedStore: MutableStateFlow<Boolean> = MutableStateFlow(false)
@@ -44,7 +45,7 @@ class ThemesViewModel(private val themeRepository: IThemeRepository, importedFon
 
     /** Launches [action], logging any failure with [message] and reporting it until the next action starts. */
     private fun launchThemeAction(message: String, action: suspend () -> Unit) {
-        themeActionFailedStore.value = false
+        clearThemeActionFailure()
         viewModelScope.launch {
             var isFinished: Boolean = false
             runLogged(message = message) {
@@ -55,10 +56,35 @@ class ThemesViewModel(private val themeRepository: IThemeRepository, importedFon
         }
     }
 
+    private fun clearThemeActionFailure() {
+        themeActionFailedStore.value = false
+    }
+
     /** Saves the current look under [name] as a new Theme. */
     fun saveTheme(name: String) {
         launchThemeAction(message = "Failed to save the current look as a Theme") {
-            themeRepository.saveTheme(name = name.trim())
+            themeRepository.saveTheme(name = name)
+        }
+    }
+
+    /** Renames [theme] to [name]. */
+    fun renameTheme(theme: Theme, name: String) {
+        launchThemeAction(message = "Failed to rename a Theme") {
+            themeRepository.renameTheme(theme = theme, name = name)
+        }
+    }
+
+    /** Saves a duplicate of [theme] with a name from [formatDuplicateName]. */
+    fun duplicateTheme(theme: Theme, formatDuplicateName: ThemeDuplicateNameFormatter) {
+        launchThemeAction(message = "Failed to duplicate a Theme") {
+            themeRepository.duplicateTheme(theme = theme, formatDuplicateName = formatDuplicateName)
+        }
+    }
+
+    /** Deletes [theme], leaving the live look unchanged. */
+    fun deleteTheme(theme: Theme) {
+        launchThemeAction(message = "Failed to delete a Theme") {
+            themeRepository.deleteTheme(theme = theme)
         }
     }
 

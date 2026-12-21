@@ -9,11 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -37,17 +33,11 @@ import core.ui.model.data.resolveKeyboardHelpEntryLabel
 internal const val KEYBOARD_SHORTCUTS_HELP_LIST_TEST_TAG: String = "keyboardShortcutsHelpList"
 
 /** The Keyboard shortcuts help sheet, listing the same shortcuts as the system helper. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun KeyboardShortcutsHelpSheet(onDismiss: () -> Unit) {
-    val sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val titleFocusRequester: FocusRequester = remember { FocusRequester() }
     val keyCharacterMap: KeyCharacterMap = remember { KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD) }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        dragHandle = { SheetDragHandle() }
-    ) {
+    RailBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

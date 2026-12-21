@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -24,6 +25,7 @@ import core.util.MAX_LAUNCHABLE_NAME_LENGTH
 /**
  * Asks for a name, prefilled and selected, capped at the Launchable name limit. While
  * [isNameRequired] is set, the confirm action stays disabled until the field holds a non-blank name.
+ * The typed name and its selection survive Activity recreation.
  */
 @Composable
 fun NameDialog(
@@ -34,7 +36,7 @@ fun NameDialog(
     onDismiss: () -> Unit,
     isNameRequired: Boolean = false
 ) {
-    var name: TextFieldValue by remember(initialName) {
+    var name: TextFieldValue by rememberSaveable(initialName, stateSaver = TextFieldValue.Saver) {
         mutableStateOf(
             TextFieldValue(
                 text = initialName,

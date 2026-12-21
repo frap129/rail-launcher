@@ -12,6 +12,7 @@ import core.data.room.dao.AppearanceSettingsDao
 import core.data.room.dao.HeaderSettingsDao
 import core.data.room.dao.SettingsDao
 import core.data.room.dao.ThemeDao
+import core.util.MAX_LAUNCHABLE_NAME_LENGTH
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -73,10 +74,42 @@ class IThemeRepositoryImpl(
     }
 
     override suspend fun saveTheme(name: String) {
+        val resolvedName: String = normalizedThemeName(name = name) ?: return
         themeDao.inTransaction {
             val snapshot: ThemeSnapshot = themeDao.readLiveSnapshot().withValidHeaderLayout()
-            themeDao.insert(record = ThemeRecord(name = name, snapshot = snapshot.toJson()))
+            themeDao.insert(record = ThemeRecord(name = resolvedName, snapshot = snapshot.toJson()))
         }
+    }
+
+    override suspend fun renameTheme(theme: Theme, name: String) {
+        val resolvedName: String = normalizedThemeName(name = name) ?: return
+        themeDao.rename(id = theme.id, name = resolvedName)
+    }
+
+    override suspend fun duplicateTheme(theme: Theme, formatDuplicateName: ThemeDuplicateNameFormatter) {
+        themeDao.inTransaction {
+            val records: List<ThemeRecord> = themeDao.getAll()
+            val source: ThemeRecord? = records.firstOrNull { record -> record.id == theme.id }
+            if (source == null) {
+                Timber.w("Could not find the Theme %d to duplicate", theme.id)
+                return@inTransaction
+            }
+            val existingNames: Set<String> = records.mapTo(mutableSetOf()) { record -> record.name }
+            val duplicateName: String? = uniqueDuplicateThemeName(
+                sourceName = source.name,
+                existingNames = existingNames,
+                formatDuplicateName = formatDuplicateName
+            )
+            if (duplicateName == null) {
+                Timber.w("Could not name a duplicate of the Theme %d", source.id)
+                return@inTransaction
+            }
+            themeDao.insert(record = ThemeRecord(name = duplicateName, snapshot = source.snapshot))
+        }
+    }
+
+    override suspend fun deleteTheme(theme: Theme) {
+        themeDao.delete(id = theme.id)
     }
 
     override suspend fun applyTheme(theme: Theme): ThemeSnapshot {
@@ -128,3 +161,34 @@ class IThemeRepositoryImpl(
         null
     }
 }
+
+private fun normalizedThemeName(name: String): String? = name.trim().takeUnless { trimmedName -> trimmedName.isEmpty() }
+
+private fun uniqueDuplicateThemeName(
+    sourceName: String,
+    existingNames: Set<String>,
+    formatDuplicateName: ThemeDuplicateNameFormatter
+): String? {
+    var copyNumber: Int = FIRST_THEME_COPY_NUMBER
+    while (true) {
+        val candidate: String = fittedDuplicateThemeName(
+            sourceName = sourceName,
+            copyNumber = copyNumber,
+            formatDuplicateName = formatDuplicateName
+        ) ?: return null
+        if (candidate !in existingNames) return candidate
+        copyNumber++
+    }
+}
+
+private fun fittedDuplicateThemeName(sourceName: String, copyNumber: Int, formatDuplicateName: ThemeDuplicateNameFormatter): String? {
+    var shortenedSourceName: String = sourceName
+    while (true) {
+        val candidate: String = normalizedThemeName(name = formatDuplicateName(shortenedSourceName, copyNumber)) ?: return null
+        if (candidate.length <= MAX_LAUNCHABLE_NAME_LENGTH) return candidate
+        if (shortenedSourceName.isEmpty()) return null
+        shortenedSourceName = shortenedSourceName.dropLastCodePoint().trimEnd()
+    }
+}
+
+private fun String.dropLastCodePoint(): String = substring(0, length - Character.charCount(codePointBefore(length)))
