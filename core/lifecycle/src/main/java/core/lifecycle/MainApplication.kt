@@ -55,6 +55,8 @@ import core.data.favorites.IFavoritesRepository
 import core.data.favorites.IFavoritesRepositoryImpl
 import core.data.files.IDownloadsFileWriter
 import core.data.files.IDownloadsFileWriterImpl
+import core.data.files.IOpenedFileKindResolver
+import core.data.files.IOpenedFileKindResolverImpl
 import core.data.folders.IFolderRepository
 import core.data.folders.IFolderRepositoryImpl
 import core.data.fonts.IImportedFontImporter
@@ -540,6 +542,12 @@ class MainApplication :
                 themeRepository = get(),
                 importedFontStore = get(),
                 iconRepository = get(),
+                scope = get(named(APP_SCOPE_QUALIFIER))
+            )
+        }
+        single<IOpenedFileKindResolver> {
+            IOpenedFileKindResolverImpl(
+                context = androidContext(),
                 scope = get(named(APP_SCOPE_QUALIFIER))
             )
         }

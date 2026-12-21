@@ -86,6 +86,7 @@ class ThemesViewModel(
     private val themeEditorRequestedChannel: EventChannel<ThemeEditorRequestedEvent> = EventChannel()
     private val themeImportStateStore: MutableStateFlow<ThemeImportState> = MutableStateFlow(ThemeImportState.Idle)
     private var themeImportJob: Job? = null
+    private var pendingThemeImportUri: Uri? = null
     private var isEditingReadyMadeTheme: Boolean = false
     private val themeActionFailedStore: MutableStateFlow<Boolean> = MutableStateFlow(false)
     private var nextAppliedEventId: Long = 0L
@@ -246,10 +247,21 @@ class ThemesViewModel(
     /** Shows that the written Theme file could not be shared, keeping the file in Downloads. */
     fun reportThemeShareFailure() = themeExportRepository.reportShareFailure()
 
-    /** Reads the picked `.rlt` file and shows its preview or why Rail refused it, ignoring a pick while an import runs. */
+    /**
+     * Reads the picked or received `.rlt` file and shows its preview or why Rail refused it,
+     * replacing any open preview. A file that arrives while an import runs is previewed once the
+     * import finishes, so it is not lost.
+     */
     fun previewThemeImport(uri: Uri) {
         clearThemeActionFailure()
-        if (themeImportStateStore.value is ThemeImportState.Importing) return
+        if (themeImportStateStore.value is ThemeImportState.Importing) {
+            pendingThemeImportUri = uri
+            return
+        }
+        startThemeImportPreview(uri = uri)
+    }
+
+    private fun startThemeImportPreview(uri: Uri) {
         themeImportJob?.cancel()
         themeImportStateStore.value = ThemeImportState.Reading
         themeImportJob = viewModelScope.launch {
@@ -292,6 +304,9 @@ class ThemesViewModel(
             } finally {
                 if (themeImportJob === coroutineContext[Job]) themeImportJob = null
             }
+            takePendingThemeImportUri()?.let { pendingUri: Uri ->
+                previewThemeImport(uri = pendingUri)
+            }
         }
     }
 
@@ -308,6 +323,8 @@ class ThemesViewModel(
         }
         themeImportStateStore.value = finishedState
     }
+
+    private fun takePendingThemeImportUri(): Uri? = pendingThemeImportUri.also { pendingThemeImportUri = null }
 
     /** Deletes the Kept Theme draft [draft]. */
     fun discardKeptDraft(draft: ThemeEditorDraft) {

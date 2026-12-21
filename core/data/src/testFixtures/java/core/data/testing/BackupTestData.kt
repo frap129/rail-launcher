@@ -1,11 +1,10 @@
 package core.data.testing
 
 import android.net.Uri
-import core.data.backup.BackupFileFormat
 import java.io.File
 
 /** The content URI of the Backup file tests hand to Rail. */
-val TEST_BACKUP_URI: Uri = Uri.parse("content://rail.test/backup${BackupFileFormat.FILE_EXTENSION}")
+val TEST_BACKUP_URI: Uri = Uri.parse("content://rail.test/backup.rlb")
 
 /** The Custom icon file name Backup file tests write into the icons directory. */
 const val TEST_ICON_FILE_NAME: String = "custom-icon.png"

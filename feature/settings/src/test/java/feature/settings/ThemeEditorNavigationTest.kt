@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.navigation.NavController
 import core.data.appearance.IAppearanceSettingsRepository
 import core.data.appearance.TextSize
+import core.data.files.IOpenedFileKindResolver
 import core.data.icons.IHomeIconCache
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.Settings
@@ -27,7 +28,7 @@ import core.ui.model.data.LAUNCHER_ROUTE
 import core.ui.model.data.LauncherInputState
 import core.ui.model.data.LauncherSignal
 import core.ui.model.data.ONBOARDING_ROUTE
-import core.ui.model.data.SETTINGS_ROUTE
+import core.ui.model.data.THEMES_SETTINGS_ROUTE
 import core.ui.model.data.THEME_EDITOR_ROUTE
 import core.ui.model.data.THEME_EDITOR_ROUTE_PATTERN
 import core.ui.testing.KoinRule
@@ -44,8 +45,6 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-
-private val INPUT_THEMES_ROUTE: String = "$SETTINGS_ROUTE/${SettingsScreen.Themes.key}"
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [TEST_SDK])
@@ -69,6 +68,7 @@ class ThemeEditorNavigationTest {
                 single<IPreferencesRepository> { createPreferencesRepositoryMock(settings = Settings(onboardingCompleted = true)) }
                 single<IAppearanceSettingsRepository> { createAppearanceSettingsRepositoryMock() }
                 single<IHomeIconCache> { mockk(relaxed = true) }
+                single<IOpenedFileKindResolver> { mockk() }
                 single { LauncherInputState() }
                 viewModel {
                     createThemeEditorViewModel(keptDraftStore = keptDraftStore, savedStateHandle = get())
@@ -114,7 +114,7 @@ class ThemeEditorNavigationTest {
 
     private fun openEditorOverThemes() {
         setAppContent()
-        composeRule.runOnIdle { actualNavController.navigate(INPUT_THEMES_ROUTE) }
+        composeRule.runOnIdle { actualNavController.navigate(THEMES_SETTINGS_ROUTE) }
         openEditor()
     }
 
@@ -125,7 +125,7 @@ class ThemeEditorNavigationTest {
             tap()
         }
         composeRule.runOnIdle {
-            assertEquals(INPUT_THEMES_ROUTE, actualNavController.currentBackStackEntry?.destination?.route)
+            assertEquals(THEMES_SETTINGS_ROUTE, actualNavController.currentBackStackEntry?.destination?.route)
         }
     }
 
@@ -147,13 +147,14 @@ class ThemeEditorNavigationTest {
                         route = LAUNCHER_ROUTE,
                         content = { navController, _ -> LaunchedEffect(navController) { actualNavController = navController } }
                     ),
-                    Destination(route = INPUT_THEMES_ROUTE, content = { _, _ -> }),
+                    Destination(route = THEMES_SETTINGS_ROUTE, content = { _, _ -> }),
                     themeEditorDestination
                 ),
                 homeRoute = LAUNCHER_ROUTE,
                 onboardingRoute = ONBOARDING_ROUTE,
                 launcherSignals = inputSignals,
-                backupOpenRequests = emptyFlow(),
+                openedFileRequests = emptyFlow(),
+                onOpenedFileHandled = {},
                 wallpaperColorHints = null,
                 onDestinationChanged = { _, _, _, _ -> }
             )

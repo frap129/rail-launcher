@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-21
-- Ticket: RL-24, RL-25
+- Ticket: RL-24, RL-25, RL-26
 
 ## Context
 
@@ -142,9 +142,11 @@ spooled and fully validated before anything is stored, and a valid file shows
 the Theme preview dialog before anything changes. The preview's notices name a
 missing Icon pack and every font the theme refers to that the file does not
 contain. Its actions are Add to My themes and Add and apply; both disable
-while an import runs, the ViewModel and repository both ignore a second
-request, so two quick taps store one Theme, and a pick arriving while an
-import runs is ignored. Add to My themes leaves the live
+while an import runs, the ViewModel and repository both ignore a second Add
+request, so two quick taps store one Theme, and the latest file arriving
+while an import runs is held in the ViewModel and previewed once the import
+finishes, so it is not lost. A file arriving while a preview is open
+replaces the preview. Add to My themes leaves the live
 look unchanged and reports the added Theme in the status row. Add and apply
 also applies the Theme and announces the existing Undo Snackbar with the look
 it replaced. The Undo Snackbar waits while an import preview covers Themes, including while its
@@ -154,6 +156,65 @@ Rejections appear in the announced status row above the scrolling
 Themes list, so every rejection message stays visible and announced wherever
 the list is scrolled. Logs name no Theme name, URI, file path or font file
 name, and no exception whose message could carry one is logged.
+
+**Opening or sharing a Theme file from another App.** Rail accepts a Theme
+file another App opens or shares through its normal Home activity,
+`MainActivity`. `ACTION_VIEW` carries the content URI in the intent's data and
+`ACTION_SEND` carries its single content URI in `EXTRA_STREAM`; `ACTION_SEND_MULTIPLE`
+is not declared, so Android does not offer Rail for a multi-file share and the
+handler ignores it if delivered anyway, because one import preview cannot
+represent several files. Rail declares only the `application/zip` and
+`application/octet-stream` MIME types (the types a provider reports for a
+`.rlt` file). For `ACTION_VIEW` only, it also declares a `content` `pathSuffix`
+of `.rlt` for a provider that reports no type; no suffix filter is added to
+`ACTION_SEND`, because a share carries its file in `EXTRA_STREAM` rather than
+the intent data, so a suffix filter could not match. It claims no other MIME
+type, although sharing those two zip types still offers Rail in other Apps'
+share sheets, as ADR 0009's Backup filter already does for viewing. Rail
+accepts only `content://` URIs: a `file://` or other URI, a missing or
+malformed `EXTRA_STREAM` (not a single URI) and `ACTION_SEND_MULTIPLE` are
+ignored. `LauncherIntentHandler` saves the handled
+intent's action and file URI in its saved-state token, so a delivered preview
+is not opened again on recreation while a new intent for the same file opens
+it again. A file request whose preview has not been delivered yet is saved
+separately and requested again on recreation until it is delivered.
+
+Rail tells a `.rlt` Theme file from a `.rlb` Backup file when the intent
+arrives, without blocking the main thread. The path extension settles it when
+it is `.rlt` or `.rlb`. For an opaque content URI, a bounded provider query for
+`OpenableColumns.DISPLAY_NAME` checks those same extensions off the main
+thread, and when its name is absent, unrelated or the provider fails, Rail
+reads the first zip entry off the main thread, checks that it is
+`manifest.json`, and looks for the Theme Manifest's `theme` object or the
+Backup Manifest's `database_schema_version`. The provider read and query share
+a bounded timeout; timing out or cancelling the read cancels the query's
+`CancellationSignal`, interrupts the blocked read and starts no further provider
+call. The read ignores a provider that throws or returns nothing and logs
+neither the URI nor the file name. A file the rule cannot identify opens the
+Backup preview when viewed, keeping every `.rlb` and foreign viewed content URI
+on the path it took before, and opens the Theme import preview when shared, so
+a shared file that is neither is refused by `IThemeImportRepository` with the
+existing Theme rejection in the Themes status row. A `.rlb` opened or shared
+this way opens the Backup preview, whose own validation refuses it if it is
+not a valid Backup file. The kind rule only reads the path, name and Manifest
+for routing; all zip, Manifest, size, path and font validation stays in
+`IThemeImportRepository`, and nothing is stored or applied without the
+preview's Add actions.
+
+The opened or shared file is read with the temporary read grant the sending
+App attached to the activity's intent and never persists the URI or grant; the
+preview starts while the activity holds that grant, whether Rail was already
+running or started cold. The file request opens the Themes destination from
+any state: cold start, Home, Settings, onboarding, an open Themes screen or
+the Theme editor. An already open Themes screen receives the request on its own
+entry, so its preview replaces the old one. A request arriving over the Theme
+editor pushes Themes above the editor, keeping the editor entry and its
+unsaved draft intact rather than discarding it, so Back from Themes returns to
+the draft; Back from a preview closes it and Back from Themes returns to the
+screen beneath. A Backup file arriving while a Theme editor is on the back
+stack likewise pushes Settings above it, so Back returns to the draft; without
+a Theme editor the Backup preview returns to an open Settings as before.
+Logs name no URI or file name.
 
 **Zip validation and limits.** Zip-level validation is shared with Backup files
 in `core.data.files`: the picked stream is spooled to a private cache file

@@ -1,12 +1,14 @@
-package core.ui.backup
+package core.ui.files
 
 import android.net.Uri
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.lifecycle.SavedStateHandle
 import core.data.testing.TEST_BACKUP_URI
 import core.data.testing.TEST_SDK
 import core.ui.model.data.BACKUP_OPEN_REQUEST_KEY
+import core.ui.model.data.createBackupOpenRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -17,7 +19,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [TEST_SDK])
-class ReceiveBackupOpenRequestEffectTest {
+class ReceiveOpenRequestEffectTest {
     @get:Rule
     val composeRule: ComposeContentTestRule = createComposeRule()
 
@@ -27,9 +29,13 @@ class ReceiveBackupOpenRequestEffectTest {
         val actualPreviewUris: MutableList<Uri> = mutableListOf()
 
         composeRule.setContent {
-            ReceiveBackupOpenRequestEffect(
-                savedStateHandle = inputSavedStateHandle,
-                onPreviewBackup = { backupUri: Uri -> actualPreviewUris += backupUri }
+            val request = remember(inputSavedStateHandle) {
+                createBackupOpenRequest(savedStateHandle = inputSavedStateHandle)
+            }
+            ReceiveOpenRequestEffect(
+                request = request,
+                failureMessage = "Could not open the Backup preview",
+                onRequest = { backupUri: Uri -> actualPreviewUris += backupUri }
             )
         }
         composeRule.waitForIdle()
@@ -46,9 +52,13 @@ class ReceiveBackupOpenRequestEffectTest {
         val actualPreviewUris: MutableList<Uri> = mutableListOf()
 
         composeRule.setContent {
-            ReceiveBackupOpenRequestEffect(
-                savedStateHandle = inputSavedStateHandle,
-                onPreviewBackup = { backupUri: Uri -> actualPreviewUris += backupUri }
+            val request = remember(inputSavedStateHandle) {
+                createBackupOpenRequest(savedStateHandle = inputSavedStateHandle)
+            }
+            ReceiveOpenRequestEffect(
+                request = request,
+                failureMessage = "Could not open the Backup preview",
+                onRequest = { backupUri: Uri -> actualPreviewUris += backupUri }
             )
         }
         composeRule.waitForIdle()

@@ -8,7 +8,6 @@ import core.data.themes.IThemeFileWriter
 import core.data.themes.IThemeFileWriterImpl
 import core.data.themes.Theme
 import core.data.themes.ThemeExportState
-import core.data.themes.ThemeFileFormat
 import core.data.themes.ThemeFilePlan
 import core.data.themes.ThemeSnapshot
 import io.mockk.every
@@ -28,10 +27,10 @@ const val TEST_THEME_NAME: String = "Work"
 const val TEST_OTHER_THEME_NAME: String = "Weekend"
 
 /** The display name the Theme export repository mocks report. */
-const val TEST_THEME_FILE_NAME: String = "rail-theme-test" + ThemeFileFormat.FILE_EXTENSION
+const val TEST_THEME_FILE_NAME: String = "rail-theme-test.rlt"
 
 /** The content URI of the Theme file tests hand to Rail. */
-val TEST_THEME_URI: Uri = Uri.parse("content://rail.test/theme" + ThemeFileFormat.FILE_EXTENSION)
+val TEST_THEME_URI: Uri = Uri.parse("content://rail.test/theme.rlt")
 
 /** The creation instant Theme file tests share. */
 val TEST_THEME_FILE_CREATED_AT: Instant = Instant.parse("2026-12-21T10:15:30Z")

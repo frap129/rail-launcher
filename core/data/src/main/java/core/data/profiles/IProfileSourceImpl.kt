@@ -21,6 +21,7 @@ import android.os.SystemClock
 import android.os.UserHandle
 import android.os.UserManager
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import core.data.retryDelayMillis
 import core.util.logTypeName
 import java.io.File
@@ -379,12 +380,7 @@ class IProfileSourceImpl(
         }
     }
 
-    @Suppress("DEPRECATION")
-    private fun Intent.userExtra(): UserHandle? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        getParcelableExtra(Intent.EXTRA_USER, UserHandle::class.java)
-    } else {
-        getParcelableExtra(Intent.EXTRA_USER)
-    }
+    private fun Intent.userExtra(): UserHandle? = IntentCompat.getParcelableExtra(this, Intent.EXTRA_USER, UserHandle::class.java)
 
     private companion object {
         const val PROFILE_CHANGE_BUFFER: Int = 64
