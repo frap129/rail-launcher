@@ -1,6 +1,7 @@
 package core.data.backup
 
 import android.content.Context
+import core.data.files.PrivateAssetDirectory
 import core.data.room.AppDatabase
 import java.io.File
 import java.io.FileOutputStream
@@ -84,6 +85,14 @@ private fun rollBackInterruptedRestore(context: Context) {
 private fun finishInterruptedRestore(context: Context) {
     deleteAsideDirectories(context = context)
     BackupRestoreFiles.stagingRoot(context).deleteRecursively()
+    deleteThemeWallpapersAfterRestore(context = context)
+}
+
+/** Removes Theme wallpaper files once a Restore cleared every restored Theme's wallpaper reference. */
+internal fun deleteThemeWallpapersAfterRestore(context: Context) {
+    val directory: File = PrivateAssetDirectory.WALLPAPERS.liveDirectory(context)
+    runCatching { directory.deleteRecursively() }
+        .onFailure { exception: Throwable -> Timber.w(exception, "Could not remove the Theme wallpapers after a Restore") }
 }
 
 /** Removes every asset directory's aside copy, failing if one remains. */

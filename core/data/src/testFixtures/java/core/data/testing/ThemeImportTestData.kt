@@ -18,7 +18,9 @@ val TEST_THEME_IMPORT_PREVIEW: ThemeImportPreview = ThemeImportPreview(
     snapshot = ThemeSnapshot(themeMode = ThemeMode.LIGHT),
     missingIconPackPackage = TEST_ICON_PACK_PACKAGE,
     missingFontNames = listOf(TEST_IMPORTED_FONT_NAME, TEST_SECOND_IMPORTED_FONT_NAME),
-    previewFontFiles = emptyMap()
+    previewFontFiles = emptyMap(),
+    previewWallpaperFile = null,
+    hasOmittedWallpaper = false
 )
 
 /**
@@ -29,7 +31,8 @@ fun createThemeImportRepositoryMock(
     previewResult: ThemeImportPreviewResult = ThemeImportPreviewResult.Ready(preview = TEST_THEME_IMPORT_PREVIEW),
     commitResult: ThemeImportCommitResult = ThemeImportCommitResult.Imported(
         themeName = TEST_THEME_IMPORT_PREVIEW.name,
-        previousLook = null
+        previousLook = null,
+        wallpaper = null
     )
 ): IThemeImportRepository {
     val mockThemeImportRepository: IThemeImportRepository = mockk()

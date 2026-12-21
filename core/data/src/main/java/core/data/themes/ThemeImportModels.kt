@@ -16,7 +16,9 @@ data class ThemeImportPreview(
     val snapshot: ThemeSnapshot,
     val missingIconPackPackage: String?,
     val missingFontNames: List<String>,
-    val previewFontFiles: Map<FontId, File>
+    val previewFontFiles: Map<FontId, File>,
+    val previewWallpaperFile: File?,
+    val hasOmittedWallpaper: Boolean
 )
 
 /** Why Rail refused a `.rlt` Theme file. */
@@ -48,14 +50,21 @@ enum class ThemeImportRejection {
     /** A font the Manifest carries is not a font Rail can draw with. */
     UNLOADABLE_FONT,
 
+    /** A wallpaper the Manifest carries is missing, too large or not an image Rail can decode. */
+    UNLOADABLE_WALLPAPER,
+
     /** The picked file could not be opened or read. */
     READ_FAILED
 }
 
 /** How importing a previewed Theme ended. */
 sealed interface ThemeImportCommitResult {
-    /** The Theme was added; [previousLook] is the look it replaced when it was also applied, else null. */
-    data class Imported(val themeName: String, val previousLook: ThemeSnapshot?) : ThemeImportCommitResult
+    /**
+     * The Theme was added; [previousLook] is the look it replaced when it was also applied, else null,
+     * and [wallpaper] is the stored wallpaper to apply when it was applied.
+     */
+    data class Imported(val themeName: String, val previousLook: ThemeSnapshot?, val wallpaper: ThemeWallpaper.Stored?) :
+        ThemeImportCommitResult
 
     /** Rail could not store the Theme or its fonts, so it left both unchanged. */
     data object Failed : ThemeImportCommitResult
@@ -63,8 +72,8 @@ sealed interface ThemeImportCommitResult {
 
 /** What saving an Imported Theme did. */
 sealed interface ThemeImportSaveResult {
-    /** Saved and applied; [previousLook] is the look it replaced. */
-    data class Applied(val previousLook: ThemeSnapshot) : ThemeImportSaveResult
+    /** Saved and applied; [previousLook] is the look it replaced and [wallpaper] is its stored wallpaper. */
+    data class Applied(val previousLook: ThemeSnapshot, val wallpaper: ThemeWallpaper.Stored?) : ThemeImportSaveResult
 
     /** Saved without applying. */
     data object NotApplied : ThemeImportSaveResult

@@ -11,7 +11,6 @@ import core.data.testing.TEST_OPAQUE_CONTENT_URI
 import core.data.testing.TEST_SDK
 import core.data.testing.TEST_THEME_URI
 import java.io.File
-import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -188,8 +187,7 @@ class MainActivityOpenedFileIntentTest {
      */
     private fun readMainActivityIntentFilters(): List<IntentFilter> {
         val manifestFile: File = File("src/main/AndroidManifest.xml")
-        val document: Document = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder()
-            .parse(manifestFile)
+        val document: Document = parseXmlDocument(file = manifestFile)
         val activities: NodeList = document.getElementsByTagName("activity")
         val mainActivity: Element = (0 until activities.length)
             .map { index: Int -> activities.item(index) as Element }

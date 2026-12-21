@@ -29,6 +29,8 @@ import core.data.themes.IThemeFileWriter
 import core.data.themes.IThemeImportRepository
 import core.data.themes.IThemePreviewSource
 import core.data.themes.IThemeRepository
+import core.data.wallpapers.IThemeWallpaperStore
+import core.data.wallpapers.IWallpaperSource
 import core.ui.IHomeIconsDrawn
 import core.util.IAnnouncementDelay
 import core.util.IRailProcess
@@ -102,8 +104,10 @@ class MainApplicationModulesTest {
     }
 
     @Test
-    fun `resolves the Themes ViewModels and the store they share`() {
+    fun `resolves the Themes ViewModels and the stores they share`() {
         val koin = GlobalContext.get()
+        assertNotNull(koin.get<IThemeWallpaperStore>())
+        assertNotNull(koin.get<IWallpaperSource>())
         assertSame(koin.get<IKeptThemeDraftStore>(), koin.get<IKeptThemeDraftStore>())
         assertNotNull(koin.get<ThemesViewModel>())
         assertNotNull(koin.get<ThemeEditorViewModel> { parametersOf(SavedStateHandle()) })

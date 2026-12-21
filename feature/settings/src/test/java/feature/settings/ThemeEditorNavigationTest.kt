@@ -55,7 +55,7 @@ class ThemeEditorNavigationTest {
     @get:Rule
     val composeRule: ComposeContentTestRule = createComposeRule()
 
-    private val keptDraftStore: IKeptThemeDraftStore = IKeptThemeDraftStoreImpl()
+    private val keptDraftStore: IKeptThemeDraftStore = createKeptThemeDraftStore()
     private val inputSignals: MutableSharedFlow<LauncherSignal> = MutableSharedFlow(extraBufferCapacity = 1)
     private lateinit var actualNavController: NavController
     private lateinit var actualViewModel: ThemeEditorViewModel

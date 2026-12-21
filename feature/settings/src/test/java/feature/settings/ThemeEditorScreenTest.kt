@@ -2,6 +2,7 @@ package feature.settings
 
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.annotation.StringRes
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -44,29 +46,50 @@ import core.data.testing.TEST_ICON_PACK_PACKAGE
 import core.data.testing.TEST_IMPORTED_FONT
 import core.data.testing.TEST_SDK
 import core.data.testing.TEST_THEME_NAME
+import core.data.testing.TEST_WALLPAPER_DRAFT_NAME
 import core.data.testing.createCustomIconPack
 import core.data.testing.createImportedFontStoreMock
+import core.data.testing.createThemeWallpaperStoreMock
+import core.data.testing.createWallpaperImageFile
 import core.data.themes.IThemeRepository
 import core.data.themes.Theme
 import core.data.themes.ThemeSnapshot
+import core.data.themes.ThemeWallpaper
+import core.data.themes.ThemeWallpaperChange
+import core.data.wallpapers.IThemeWallpaperStore
+import core.data.wallpapers.WallpaperImportFailure
+import core.data.wallpapers.WallpaperImportResult
 import core.ui.R as CoreUiR
 import core.ui.composables.getString
+import core.ui.testing.ActivityResultRegistryContent
 import core.ui.testing.KoinRule
+import core.ui.testing.RecordingActivityResultRegistry
 import core.ui.testing.UI_WAIT_TIMEOUT_MILLIS
 import core.ui.testing.createResolvedAppearance
 import core.ui.theme.LocalResolvedAppearance
+import io.mockk.Runs
+import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.just
+import io.mockk.verify
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [TEST_SDK])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ThemeEditorScreenTest {
     @get:Rule
     val mainDispatcherRule: MainDispatcherRule = MainDispatcherRule()
@@ -231,7 +254,7 @@ class ThemeEditorScreenTest {
         composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MILLIS) { actualClosed == 1 }
 
         coVerify(exactly = 1) {
-            mockThemeRepository.saveTheme(name = TEST_NEW_THEME_NAME, snapshot = expectedSnapshot)
+            mockThemeRepository.saveTheme(name = TEST_NEW_THEME_NAME, snapshot = expectedSnapshot, wallpaperSource = null)
         }
     }
 
@@ -257,7 +280,11 @@ class ThemeEditorScreenTest {
 
         composeRule.onNodeWithText(getString(CoreUiR.string.save_theme_title)).assertDoesNotExist()
         coVerify(exactly = 1) {
-            mockThemeRepository.updateTheme(themeId = TEST_EDITOR_THEME_ID, snapshot = expectedSnapshot)
+            mockThemeRepository.updateTheme(
+                themeId = TEST_EDITOR_THEME_ID,
+                snapshot = expectedSnapshot,
+                wallpaper = ThemeWallpaperChange.Keep
+            )
         }
     }
 
@@ -495,20 +522,242 @@ class ThemeEditorScreenTest {
         composeRule.onNodeWithText(getString(CoreUiR.string.icon_pack_unavailable)).assertDoesNotExist()
     }
 
-    private fun setEditorContent(viewModel: ThemeEditorViewModel, title: String, onClose: () -> Unit = {}, fontScale: Float = 1f) {
+    @Test
+    fun `adds, replaces and removes the wallpaper through the system photo picker`() {
+        val mockActivityResultRegistry: RecordingActivityResultRegistry = RecordingActivityResultRegistry()
+        val inputWallpaperFile: File = createWallpaperImageFile(
+            directory = RuntimeEnvironment.getApplication().cacheDir,
+            width = 32,
+            height = 32
+        )
+        val inputSecondDraft: String = "44444444-4444-4444-8444-444444444444.jpg"
+        val mockWallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock(file = { inputWallpaperFile })
+        val viewModel: ThemeEditorViewModel = createThemeEditorViewModel(mockWallpaperStore = mockWallpaperStore)
+        setEditorContent(
+            viewModel = viewModel,
+            title = getString(R.string.create_theme),
+            mockActivityResultRegistry = mockActivityResultRegistry,
+            wallpaperStore = mockWallpaperStore
+        )
+        showEditorLabel(R.string.add_wallpaper).performClick()
+        composeRule.runOnIdle { mockActivityResultRegistry.deliverResult(TEST_WALLPAPER_URI) }
+        composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MILLIS) {
+            viewModel.uiState.value?.wallpaper == ThemeWallpaper.Draft(fileName = TEST_WALLPAPER_DRAFT_NAME)
+        }
+        showEditorLabel(R.string.replace_wallpaper).assertIsDisplayed()
+        coEvery { mockWallpaperStore.importPickedImage(any()) } returns
+            WallpaperImportResult.Imported(fileName = inputSecondDraft)
+        showEditorLabel(R.string.replace_wallpaper).performClick()
+        composeRule.runOnIdle { mockActivityResultRegistry.deliverResult(TEST_WALLPAPER_URI) }
+        composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MILLIS) {
+            viewModel.uiState.value?.wallpaper == ThemeWallpaper.Draft(fileName = inputSecondDraft)
+        }
+        verify(exactly = 1) { mockWallpaperStore.deleteDraft(fileName = TEST_WALLPAPER_DRAFT_NAME) }
+        showEditorLabel(R.string.remove_wallpaper).performClick()
+        composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MILLIS) {
+            viewModel.uiState.value?.wallpaper == null
+        }
+        composeRule.runOnIdle { assertTrue(viewModel.uiState.value?.isDirty == false) }
+        showEditorLabel(R.string.add_wallpaper).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.replace_wallpaper)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `shows a clear message when a picked wallpaper is refused`() =
+        assertWallpaperFailureShown(failure = WallpaperImportFailure.TOO_LARGE, messageResource = R.string.wallpaper_import_too_large)
+
+    @Test
+    fun `does not blame the image when a picked wallpaper cannot be saved`() =
+        assertWallpaperFailureShown(failure = WallpaperImportFailure.SAVE_FAILED, messageResource = R.string.wallpaper_import_save_failed)
+
+    private fun assertWallpaperFailureShown(failure: WallpaperImportFailure, @StringRes messageResource: Int) {
+        val mockActivityResultRegistry: RecordingActivityResultRegistry = RecordingActivityResultRegistry()
+        val mockWallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock(
+            importResult = WallpaperImportResult.Rejected(failure = failure)
+        )
+        val viewModel: ThemeEditorViewModel = createThemeEditorViewModel(mockWallpaperStore = mockWallpaperStore)
+        setEditorContent(
+            viewModel = viewModel,
+            title = getString(R.string.create_theme),
+            mockActivityResultRegistry = mockActivityResultRegistry,
+            wallpaperStore = mockWallpaperStore
+        )
+        showEditorLabel(R.string.add_wallpaper).performClick()
+        composeRule.runOnIdle { mockActivityResultRegistry.deliverResult(TEST_WALLPAPER_URI) }
+        composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MILLIS) {
+            composeRule.onAllNodesWithText(getString(messageResource))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(getString(messageResource)).assertIsDisplayed()
+        composeRule.runOnIdle { assertNull(viewModel.uiState.value?.wallpaper) }
+    }
+
+    @Test
+    fun `discarding the draft deletes its picked wallpaper file`() {
+        var actualClosed: Int = 0
+        val mockActivityResultRegistry: RecordingActivityResultRegistry = RecordingActivityResultRegistry()
+        val mockWallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock(file = { File("draft.jpg") })
+        val viewModel: ThemeEditorViewModel = createThemeEditorViewModel(mockWallpaperStore = mockWallpaperStore)
+        setEditorContent(
+            viewModel = viewModel,
+            title = getString(R.string.create_theme),
+            onClose = { actualClosed++ },
+            mockActivityResultRegistry = mockActivityResultRegistry,
+            wallpaperStore = mockWallpaperStore
+        )
+        showEditorLabel(R.string.add_wallpaper).performClick()
+        composeRule.runOnIdle { mockActivityResultRegistry.deliverResult(TEST_WALLPAPER_URI) }
+        composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MILLIS) {
+            viewModel.uiState.value?.wallpaper == ThemeWallpaper.Draft(fileName = TEST_WALLPAPER_DRAFT_NAME)
+        }
+        composeRule.onNodeWithContentDescription(getString(CoreUiR.string.back)).performClick()
+        composeRule.onNodeWithText(getString(R.string.discard)).performClick()
+        composeRule.runOnIdle { assertEquals(1, actualClosed) }
+        verify(exactly = 1) { mockWallpaperStore.deleteDraft(fileName = TEST_WALLPAPER_DRAFT_NAME) }
+    }
+
+    @Test
+    fun `disables saving and wallpaper actions and keeps the editor open while a save runs`() {
+        var actualClosed: Int = 0
+        val inputDraftFile: File = File("draft.jpg")
+        val inputSaveGate: CompletableDeferred<Unit> = CompletableDeferred()
+        val mockThemeRepository: IThemeRepository = createThemeEditorRepositoryMock()
+        coEvery { mockThemeRepository.saveTheme(any(), any(), any()) } coAnswers { inputSaveGate.await() }
+        val mockWallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock(file = { inputDraftFile })
+        val viewModel: ThemeEditorViewModel = createThemeEditorViewModel(
+            mockThemeRepository = mockThemeRepository,
+            mockWallpaperStore = mockWallpaperStore
+        )
+        setEditorContent(
+            viewModel = viewModel,
+            title = getString(R.string.create_theme),
+            onClose = { actualClosed++ },
+            wallpaperStore = mockWallpaperStore
+        )
+        composeRule.runOnIdle { viewModel.importWallpaper(uri = TEST_WALLPAPER_URI) }
+        composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MILLIS) {
+            viewModel.uiState.value?.wallpaper == ThemeWallpaper.Draft(fileName = TEST_WALLPAPER_DRAFT_NAME)
+        }
+        saveNewTheme()
+
+        composeRule.onNodeWithText(getString(CoreUiR.string.save)).assertIsNotEnabled()
+        showEditorLabel(R.string.remove_wallpaper)
+        composeRule.onNodeWithText(getString(R.string.remove_wallpaper)).assertIsNotEnabled()
+        composeRule.onNodeWithText(getString(R.string.replace_wallpaper)).assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription(getString(CoreUiR.string.back)).performClick()
+        composeRule.onNodeWithText(getString(R.string.discard_theme_changes_title)).assertDoesNotExist()
+        composeRule.runOnIdle { assertEquals(0, actualClosed) }
+        inputSaveGate.complete(Unit)
+        composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MILLIS) { actualClosed == 1 }
+    }
+
+    @Test
+    fun `shows a message when saving fails on a missing draft wallpaper and lets the user remove it and save`() {
+        var actualClosed: Int = 0
+        val mockThemeRepository: IThemeRepository = createThemeEditorRepositoryMock()
+        coEvery { mockThemeRepository.saveTheme(any(), any(), any()) } just Runs
+        val mockWallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock(file = { null })
+        val viewModel: ThemeEditorViewModel = createThemeEditorViewModel(
+            mockThemeRepository = mockThemeRepository,
+            mockWallpaperStore = mockWallpaperStore
+        )
+        setEditorContent(
+            viewModel = viewModel,
+            title = getString(R.string.create_theme),
+            onClose = { actualClosed++ },
+            wallpaperStore = mockWallpaperStore
+        )
+        composeRule.runOnIdle { viewModel.importWallpaper(uri = TEST_WALLPAPER_URI) }
+        composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MILLIS) {
+            viewModel.uiState.value?.wallpaper == ThemeWallpaper.Draft(fileName = TEST_WALLPAPER_DRAFT_NAME)
+        }
+        saveNewTheme()
+        composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MILLIS) {
+            composeRule.onAllNodesWithText(getString(R.string.theme_editor_save_failed_wallpaper))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(getString(R.string.theme_editor_save_failed_wallpaper)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.theme_save_failed)).assertDoesNotExist()
+        composeRule.runOnIdle {
+            assertEquals(0, actualClosed)
+            assertEquals(ThemeWallpaper.Draft(fileName = TEST_WALLPAPER_DRAFT_NAME), viewModel.uiState.value?.wallpaper)
+        }
+        showEditorLabel(R.string.remove_wallpaper).performClick()
+        composeRule.onNodeWithText(getString(R.string.theme_editor_save_failed_wallpaper)).assertDoesNotExist()
+        saveNewTheme()
+        composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MILLIS) { actualClosed == 1 }
+        coVerify(exactly = 1) { mockThemeRepository.saveTheme(TEST_NEW_THEME_NAME, TEST_EDITOR_CURRENT_LOOK, null) }
+    }
+
+    @Test
+    fun `shows the unavailable wallpaper notice only when the draft has a wallpaper whose file is missing`() {
+        val mockWallpaperStore: IThemeWallpaperStore = createThemeWallpaperStoreMock(file = { null })
+        val viewModel: ThemeEditorViewModel = createThemeEditorViewModel(mockWallpaperStore = mockWallpaperStore)
+        setEditorContent(
+            viewModel = viewModel,
+            title = getString(R.string.create_theme),
+            wallpaperStore = mockWallpaperStore
+        )
+        composeRule.onNodeWithText(getString(R.string.theme_wallpaper_unavailable)).assertDoesNotExist()
+
+        composeRule.runOnIdle { viewModel.importWallpaper(uri = TEST_WALLPAPER_URI) }
+
+        composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MILLIS) {
+            composeRule.onAllNodesWithText(getString(R.string.theme_wallpaper_unavailable))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(getString(R.string.theme_wallpaper_unavailable)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `shows the general save failure message when the wallpaper did not cause it`() {
+        val mockThemeRepository: IThemeRepository = createThemeEditorRepositoryMock()
+        coEvery { mockThemeRepository.saveTheme(any(), any(), any()) } throws IOException("No space")
+        val viewModel: ThemeEditorViewModel = createThemeEditorViewModel(mockThemeRepository = mockThemeRepository)
+        setEditorContent(viewModel = viewModel, title = getString(R.string.create_theme))
+
+        saveNewTheme()
+
+        composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MILLIS) {
+            composeRule.onAllNodesWithText(getString(R.string.theme_save_failed))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(getString(R.string.theme_save_failed)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.theme_editor_save_failed_wallpaper)).assertDoesNotExist()
+    }
+
+    private fun setEditorContent(
+        viewModel: ThemeEditorViewModel,
+        title: String,
+        onClose: () -> Unit = {},
+        fontScale: Float = 1f,
+        mockActivityResultRegistry: RecordingActivityResultRegistry? = null,
+        wallpaperStore: IThemeWallpaperStore? = null
+    ) {
         currentViewModel = viewModel
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalResolvedAppearance provides createResolvedAppearance(),
-                LocalDensity provides Density(density = 1f, fontScale = fontScale)
-            ) {
-                ThemeEditorScreen(onClose = onClose, viewModel = viewModel)
+            ActivityResultRegistryContent(registry = mockActivityResultRegistry) {
+                CompositionLocalProvider(
+                    LocalResolvedAppearance provides createResolvedAppearance(),
+                    LocalDensity provides Density(density = 1f, fontScale = fontScale)
+                ) {
+                    if (wallpaperStore == null) {
+                        ThemeEditorScreen(onClose = onClose, viewModel = viewModel)
+                    } else {
+                        ThemeEditorScreen(onClose = onClose, viewModel = viewModel, wallpaperStore = wallpaperStore)
+                    }
+                }
             }
         }
         val previewDescription: String = getString(CoreUiR.string.preview_of, title)
         composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MILLIS) {
             composeRule.onAllNodesWithContentDescription(previewDescription).fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    private fun saveNewTheme() {
+        composeRule.onNodeWithText(getString(CoreUiR.string.save)).performClick()
+        composeRule.enterThemeName(name = TEST_NEW_THEME_NAME)
     }
 
     private fun showEditorLabel(label: Int) = composeRule.showSettingsLabel(getString(label))

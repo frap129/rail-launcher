@@ -1,5 +1,7 @@
 package feature.settings
 
+import android.content.Context
+import android.net.Uri
 import app.cash.turbine.test
 import core.data.appearance.AccentColor
 import core.data.appearance.AppearanceSettings
@@ -28,12 +30,21 @@ import core.data.testing.TEST_SDK
 import core.data.testing.TEST_THEME_NAME
 import core.data.testing.createImportedFontStoreMock
 import core.data.testing.createThemeRepository
+import core.data.testing.createThemeWallpaperStore
+import core.data.testing.createThemeWallpaperStoreMock
+import core.data.testing.createWallpaperImageFile
+import core.data.testing.privateWallpaperDraftDirectory
+import core.data.testing.privateWallpaperFiles
 import core.data.testing.seedThemeLook
 import core.data.themes.IThemeRepository
 import core.data.themes.Theme
 import core.data.themes.ThemeSnapshot
+import core.data.themes.ThemeWallpaper
+import core.data.wallpapers.IThemeWallpaperStore
+import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -44,7 +55,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 private val INPUT_LIVE_APPEARANCE: AppearanceSettings = AppearanceSettings(
     themeMode = ThemeMode.DARK,
@@ -86,9 +99,16 @@ private val INPUT_LIVE_SNAPSHOT: ThemeSnapshot = TEST_EDITOR_SAVED_SNAPSHOT.copy
     iconPack = null
 )
 
+private class WallpaperEditorSetup(val context: Context, val repository: IThemeRepository, val wallpaperStore: IThemeWallpaperStore) {
+    /** The draft file of the one picked wallpaper. */
+    fun draftFile(): File = privateWallpaperDraftDirectory(context = context).listFiles().orEmpty()
+        .single { file: File -> file.name.endsWith(".jpg") }
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [TEST_SDK])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ThemeEditorPersistenceTest {
     @get:Rule
     val mainDispatcherRule: MainDispatcherRule = MainDispatcherRule()
@@ -100,7 +120,8 @@ class ThemeEditorPersistenceTest {
             val repository: IThemeRepository = createThemeRepository(
                 database = database,
                 iconRepository = createThemeEditorIconRepositoryMock(),
-                importedFontStore = mockImportedFontStore
+                importedFontStore = mockImportedFontStore,
+                wallpaperStore = createThemeWallpaperStoreMock()
             )
             repository.saveTheme(name = TEST_THEME_NAME)
             val inputTheme: Theme = repository.themes.first().single()
@@ -136,7 +157,8 @@ class ThemeEditorPersistenceTest {
         val repository: IThemeRepository = createThemeRepository(
             database = database,
             iconRepository = createThemeEditorIconRepositoryMock(),
-            importedFontStore = createImportedFontStoreMock()
+            importedFontStore = createImportedFontStoreMock(),
+            wallpaperStore = createThemeWallpaperStoreMock()
         )
         val viewModel: ThemeEditorViewModel = createThemeEditorViewModel(mockThemeRepository = repository)
 
@@ -158,6 +180,85 @@ class ThemeEditorPersistenceTest {
         )
         assertFalse(actualNewTheme.isCurrent)
         assertEquals(1, database.getThemeDao().getAll().size)
+    }
+
+    @Test
+    fun `keeps the draft and reports a failed save when the edited theme was deleted`() = editorDatabaseTest { database ->
+        val setup: WallpaperEditorSetup = createWallpaperEditorSetup(database = database)
+        setup.repository.saveTheme(name = TEST_THEME_NAME)
+        val inputTheme: Theme = setup.repository.themes.first().single()
+        val inputImage: File = createWallpaperImageFile(directory = setup.context.cacheDir, width = 32, height = 24)
+        val viewModel: ThemeEditorViewModel = createThemeEditorViewModel(
+            mockThemeRepository = setup.repository,
+            mockWallpaperStore = setup.wallpaperStore,
+            savedStateHandle = createThemeEditorSavedStateHandle(themeId = inputTheme.id)
+        )
+        advanceUntilIdle()
+        viewModel.uiState.test {
+            requireNotNull(expectMostRecentItem())
+            viewModel.importWallpaper(uri = Uri.fromFile(inputImage))
+            advanceUntilIdle()
+            val actualDraftFile: File = setup.draftFile()
+            setup.repository.deleteTheme(theme = inputTheme)
+            advanceUntilIdle()
+
+            viewModel.saveEditedTheme()
+            advanceUntilIdle()
+
+            assertTrue(actualDraftFile.isFile)
+            assertEquals(ThemeEditorSaveFailure.GENERAL, requireNotNull(expectMostRecentItem()).saveFailure)
+            assertTrue(setup.repository.themes.first().isEmpty())
+        }
+        viewModel.events.test { expectNoEvents() }
+    }
+
+    @Test
+    fun `saves a new theme with a picked wallpaper file and removes the draft file`() = editorDatabaseTest { database ->
+        val setup: WallpaperEditorSetup = createWallpaperEditorSetup(database = database)
+        val inputImage: File = createWallpaperImageFile(directory = setup.context.cacheDir, width = 32, height = 24)
+        val viewModel: ThemeEditorViewModel = createThemeEditorViewModel(
+            mockThemeRepository = setup.repository,
+            mockWallpaperStore = setup.wallpaperStore
+        )
+        advanceUntilIdle()
+
+        viewModel.importWallpaper(uri = Uri.fromFile(inputImage))
+        advanceUntilIdle()
+        val actualDraftFile: File = setup.draftFile()
+        viewModel.saveNewTheme(name = TEST_NEW_THEME_NAME)
+        advanceUntilIdle()
+
+        viewModel.events.test {
+            assertEquals(ThemeEditorEvent.Saved, awaitItem())
+        }
+        val actualTheme: Theme = setup.repository.themes.first().single()
+        assertEquals(TEST_NEW_THEME_NAME, actualTheme.name)
+        val actualStoredWallpaper: ThemeWallpaper.Stored = requireNotNull(actualTheme.wallpaper)
+        val actualStoredFile: File = requireNotNull(setup.wallpaperStore.file(wallpaper = actualStoredWallpaper))
+        assertTrue(actualStoredFile.isFile)
+        assertEquals(1, privateWallpaperFiles(context = setup.context).size)
+        assertEquals(false, actualDraftFile.exists())
+        assertEquals(
+            emptyList<File>(),
+            privateWallpaperDraftDirectory(context = setup.context).listFiles().orEmpty().toList()
+        )
+    }
+
+    private fun TestScope.createWallpaperEditorSetup(database: AppDatabase): WallpaperEditorSetup {
+        val context: Context = RuntimeEnvironment.getApplication()
+        privateWallpaperFiles(context = context).forEach { file: File -> file.delete() }
+        privateWallpaperDraftDirectory(context = context).deleteRecursively()
+        val wallpaperStore: IThemeWallpaperStore = createThemeWallpaperStore(
+            context = context,
+            dispatcher = StandardTestDispatcher(testScheduler)
+        )
+        val repository: IThemeRepository = createThemeRepository(
+            database = database,
+            iconRepository = createThemeEditorIconRepositoryMock(),
+            importedFontStore = createImportedFontStoreMock(),
+            wallpaperStore = wallpaperStore
+        )
+        return WallpaperEditorSetup(context = context, repository = repository, wallpaperStore = wallpaperStore)
     }
 
     private fun editorDatabaseTest(testBody: suspend TestScope.(AppDatabase) -> Unit): TestResult = themeDatabaseTest(

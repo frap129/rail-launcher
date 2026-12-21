@@ -1,5 +1,8 @@
 package core.ui.themes
 
+import android.app.WallpaperColors
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
 import android.provider.Settings
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -13,6 +16,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -44,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import core.data.appearance.AccentColorPalette
+import core.data.appearance.DimLevel
 import core.data.appearance.FontId
 import core.data.appearance.IAppearanceSettingsRepository
 import core.data.appearance.IconSize
@@ -383,8 +389,8 @@ class ThemePreviewTest {
             previewSource = mockPreviewSource
         )
 
-        val previewNode = composeRule.onNodeWithContentDescription(TEST_PREVIEW_DESCRIPTION)
-        val cornerPixel: Color = previewNode.captureToImage().toPixelMap().let { pixels -> pixels[pixels.width - 2, 2] }
+        val previewNode: SemanticsNodeInteraction = composeRule.onNodeWithContentDescription(TEST_PREVIEW_DESCRIPTION)
+        val cornerPixel: Color = previewNode.captureToImage().toPixelMap().let { pixels: PixelMap -> pixels[pixels.width - 2, 2] }
         assertTrue(
             cornerPixel.red > LIGHT_PIXEL_MIN_CHANNEL &&
                 cornerPixel.green > LIGHT_PIXEL_MIN_CHANNEL &&
@@ -459,40 +465,103 @@ class ThemePreviewTest {
     }
 
     @Test
-    fun `describes the preview while it loads as one element`() {
-        val mockLoadingPreviewSource: IThemePreviewSource = object : IThemePreviewSource {
-            override fun preview(
-                snapshot: ThemeSnapshot,
-                accentColorArgb: Int,
-                previewFontFiles: Map<FontId, File>
-            ): Flow<ThemePreviewContent> = emptyFlow()
-        }
-        composeRule.setContent {
-            TestThemePreview(snapshot = ThemeSnapshot(), previewSource = mockLoadingPreviewSource)
-        }
-        composeRule.waitForIdle()
+    fun `draws the wallpaper behind the mock Home with its Dim level applied`() {
+        val inputWallpaper: ThemeWallpaperPreview = ThemeWallpaperPreview.Ready(
+            bitmap = createBitmap(color = AndroidColor.WHITE).asImageBitmap(),
+            wallpaperColorHints = null
+        )
+        val inputSnapshot: ThemeSnapshot = ThemeSnapshot(
+            textColor = TextColor.BLACK,
+            dimLevel = DimLevel(50),
+            clockVisible = false,
+            dateVisible = false
+        )
+        setPreview(
+            snapshot = inputSnapshot,
+            wallpaperPreview = inputWallpaper,
+            launchables = listOf(inputSampleApp)
+        )
 
-        val previewNode = composeRule.onNodeWithContentDescription(TEST_PREVIEW_DESCRIPTION)
-        previewNode.assertIsDisplayed().assert(hasNoClickAction())
-        composeRule.onAllNodes(hasContentDescription(TEST_PREVIEW_DESCRIPTION), useUnmergedTree = true).assertCountEquals(1)
-        composeRule.onAllNodes(hasClickAction(), useUnmergedTree = true).assertCountEquals(0)
-        composeRule.onAllNodesWithText(inputSampleApp.name, useUnmergedTree = true).assertCountEquals(0)
+        val previewNode: SemanticsNodeInteraction = composeRule.onNodeWithContentDescription(TEST_PREVIEW_DESCRIPTION)
+        val actualCorner: Color = previewNode.captureToImage().toPixelMap().let { pixels: PixelMap -> pixels[pixels.width - 2, 2] }
+        assertTrue(
+            actualCorner.red in 0.4f..0.6f &&
+                actualCorner.green in 0.4f..0.6f &&
+                actualCorner.blue in 0.4f..0.6f
+        )
+        val actualStyle: TextStyle? = sampleLabelNode().fetchSemanticsNode().textStyle()
+        assertEquals(Color.Black, actualStyle?.color)
     }
 
     @Test
-    fun `is one described semantics element with no clickable descendants`() {
-        setPreview(snapshot = ThemeSnapshot())
+    fun `leaves the wallpaper undimmed at no Dim level and uses White Text colour`() {
+        val inputWallpaper: ThemeWallpaperPreview = ThemeWallpaperPreview.Ready(
+            bitmap = createBitmap(color = AndroidColor.WHITE).asImageBitmap(),
+            wallpaperColorHints = null
+        )
+        val inputSnapshot: ThemeSnapshot = ThemeSnapshot(
+            textColor = TextColor.WHITE,
+            dimLevel = DimLevel(0),
+            clockVisible = false,
+            dateVisible = false
+        )
+        setPreview(
+            snapshot = inputSnapshot,
+            wallpaperPreview = inputWallpaper,
+            launchables = listOf(inputSampleApp)
+        )
 
-        val previewNode = composeRule.onNodeWithContentDescription(TEST_PREVIEW_DESCRIPTION)
-        previewNode.assertIsDisplayed().assert(hasNoClickAction())
-        composeRule.onAllNodes(hasClickAction()).assertCountEquals(0)
-        composeRule.onAllNodes(hasClickAction(), useUnmergedTree = true).assertCountEquals(0)
-        composeRule.onAllNodes(hasContentDescription(TEST_PREVIEW_DESCRIPTION), useUnmergedTree = true).assertCountEquals(1)
-        composeRule.onAllNodesWithText(inputSampleApp.name).assertCountEquals(0)
+        val previewNode: SemanticsNodeInteraction = composeRule.onNodeWithContentDescription(TEST_PREVIEW_DESCRIPTION)
+        val actualCorner: Color = previewNode.captureToImage().toPixelMap().let { pixels: PixelMap -> pixels[pixels.width - 2, 2] }
+        assertTrue(actualCorner.red > LIGHT_PIXEL_MIN_CHANNEL)
+        val actualStyle: TextStyle? = sampleLabelNode().fetchSemanticsNode().textStyle()
+        assertEquals(Color.White, actualStyle?.color)
     }
 
-    private fun setSystemTimeFormat(value: String) {
-        Settings.System.putString(RuntimeEnvironment.getApplication().contentResolver, Settings.System.TIME_12_24, value)
+    @Test
+    fun `uses black Automatic Text colour over a light wallpaper`() {
+        val inputWallpaper: ThemeWallpaperPreview = ThemeWallpaperPreview.Ready(
+            bitmap = createBitmap(color = AndroidColor.WHITE).asImageBitmap(),
+            wallpaperColorHints = WallpaperColors.HINT_SUPPORTS_DARK_TEXT
+        )
+        val inputSnapshot: ThemeSnapshot = ThemeSnapshot(
+            textColor = TextColor.AUTOMATIC,
+            dimLevel = DimLevel(0),
+            clockVisible = false,
+            dateVisible = false
+        )
+        setPreview(
+            snapshot = inputSnapshot,
+            wallpaperPreview = inputWallpaper,
+            launchables = listOf(inputSampleApp)
+        )
+
+        val actualStyle: TextStyle? = sampleLabelNode().fetchSemanticsNode().textStyle()
+
+        assertEquals(Color.Black, actualStyle?.color)
+    }
+
+    @Test
+    fun `uses white Automatic Text colour over a dark wallpaper`() {
+        val inputWallpaper: ThemeWallpaperPreview = ThemeWallpaperPreview.Ready(
+            bitmap = createBitmap(color = AndroidColor.BLACK).asImageBitmap(),
+            wallpaperColorHints = WallpaperColors.HINT_SUPPORTS_DARK_THEME
+        )
+        val inputSnapshot: ThemeSnapshot = ThemeSnapshot(
+            textColor = TextColor.AUTOMATIC,
+            dimLevel = DimLevel(0),
+            clockVisible = false,
+            dateVisible = false
+        )
+        setPreview(
+            snapshot = inputSnapshot,
+            wallpaperPreview = inputWallpaper,
+            launchables = listOf(inputSampleApp)
+        )
+
+        val actualStyle: TextStyle? = sampleLabelNode().fetchSemanticsNode().textStyle()
+
+        assertEquals(Color.White, actualStyle?.color)
     }
 
     @Test
@@ -512,6 +581,43 @@ class ThemePreviewTest {
 
         assertTrue(hasUnmergedText(inputSampleApp.name))
         assertTrue(!hasUnmergedText(TIME_12_HOUR_TEXT))
+    }
+
+    @Test
+    fun `describes the preview while it loads as one element`() {
+        val mockLoadingPreviewSource: IThemePreviewSource = object : IThemePreviewSource {
+            override fun preview(
+                snapshot: ThemeSnapshot,
+                accentColorArgb: Int,
+                previewFontFiles: Map<FontId, File>
+            ): Flow<ThemePreviewContent> = emptyFlow()
+        }
+        composeRule.setContent {
+            TestThemePreview(snapshot = ThemeSnapshot(), previewSource = mockLoadingPreviewSource)
+        }
+        composeRule.waitForIdle()
+
+        val previewNode: SemanticsNodeInteraction = composeRule.onNodeWithContentDescription(TEST_PREVIEW_DESCRIPTION)
+        previewNode.assertIsDisplayed().assert(hasNoClickAction())
+        composeRule.onAllNodes(hasContentDescription(TEST_PREVIEW_DESCRIPTION), useUnmergedTree = true).assertCountEquals(1)
+        composeRule.onAllNodes(hasClickAction(), useUnmergedTree = true).assertCountEquals(0)
+        composeRule.onAllNodesWithText(inputSampleApp.name, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `is one described semantics element with no clickable descendants`() {
+        setPreview(snapshot = ThemeSnapshot())
+
+        val previewNode: SemanticsNodeInteraction = composeRule.onNodeWithContentDescription(TEST_PREVIEW_DESCRIPTION)
+        previewNode.assertIsDisplayed().assert(hasNoClickAction())
+        composeRule.onAllNodes(hasClickAction()).assertCountEquals(0)
+        composeRule.onAllNodes(hasClickAction(), useUnmergedTree = true).assertCountEquals(0)
+        composeRule.onAllNodes(hasContentDescription(TEST_PREVIEW_DESCRIPTION), useUnmergedTree = true).assertCountEquals(1)
+        composeRule.onAllNodesWithText(inputSampleApp.name).assertCountEquals(0)
+    }
+
+    private fun setSystemTimeFormat(value: String) {
+        Settings.System.putString(RuntimeEnvironment.getApplication().contentResolver, Settings.System.TIME_12_24, value)
     }
 
     private fun setDynamicPreview(snapshotState: MutableState<ThemeSnapshot>) {
@@ -547,7 +653,8 @@ class ThemePreviewTest {
         launchables: List<Launchable> = listOf(inputSampleApp),
         liveAppearance: ResolvedAppearance = createResolvedAppearance(),
         previewSource: IThemePreviewSource? = null,
-        modifier: Modifier = Modifier.fillMaxSize()
+        modifier: Modifier = Modifier.fillMaxSize(),
+        wallpaperPreview: ThemeWallpaperPreview = ThemeWallpaperPreview.None
     ) {
         val mockSource: IThemePreviewSource = previewSource ?: FakeThemePreviewSource {
             ThemePreviewContent(snapshot = snapshot, launchables = launchables)
@@ -557,10 +664,15 @@ class ThemePreviewTest {
                 snapshot = snapshot,
                 previewSource = mockSource,
                 modifier = modifier,
-                liveAppearance = liveAppearance
+                liveAppearance = liveAppearance,
+                wallpaperPreview = wallpaperPreview
             )
         }
         waitForPreview()
+    }
+
+    private fun createBitmap(color: Int): Bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply {
+        eraseColor(color)
     }
 
     private fun waitForPreview() {
@@ -578,7 +690,8 @@ private fun TestThemePreview(
     snapshot: ThemeSnapshot,
     previewSource: IThemePreviewSource,
     modifier: Modifier = Modifier.fillMaxSize(),
-    liveAppearance: ResolvedAppearance = createResolvedAppearance()
+    liveAppearance: ResolvedAppearance = createResolvedAppearance(),
+    wallpaperPreview: ThemeWallpaperPreview = ThemeWallpaperPreview.None
 ) {
     val headerFormatter: HeaderFormatter = remember { createThemePreviewHeaderFormatter() }
     val importedFontStore: IImportedFontStore = remember { createImportedFontStoreMock() }
@@ -590,7 +703,8 @@ private fun TestThemePreview(
                 modifier = modifier,
                 previewSource = previewSource,
                 headerFormatter = headerFormatter,
-                importedFontStore = importedFontStore
+                importedFontStore = importedFontStore,
+                wallpaperPreview = wallpaperPreview
             )
         }
     }

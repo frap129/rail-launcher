@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-21
-- Ticket: RL-24, RL-25, RL-26
+- Ticket: RL-24, RL-25, RL-26, RL-27
 
 ## Context
 
@@ -45,6 +45,7 @@ without covering list content or colliding with the Undo Snackbar.
 - `assets/`, always present even when empty.
 - `assets/fonts/`, always present even when empty.
 - `assets/fonts/<fontId>`, one entry for each included Imported font.
+- `assets/wallpaper.jpg`, when the saved Theme has a Theme wallpaper that fits.
 
 No other entries are written. Every entry has the same fixed local timestamp
 (`1980-02-01T00:00:00`, converted through the device's default time zone) and
@@ -66,6 +67,12 @@ display name, which is what the share sheet's receiver reads.
   is the font's `assets/fonts/<fontId>` path.
 - `omitted_fonts`, the left-out fonts, each `{ "id", "name" }` where `name` is
   the font's display name, so a recipient can be told what the file lacks.
+- `wallpaper`, optional, `{ "entry": "assets/wallpaper.jpg" }` when the
+  wallpaper is included.
+- `omitted_wallpaper`, optional `true` when the saved Theme has a Theme
+  wallpaper that was left out because its file was missing or unreadable or
+  because it did not fit after the fonts. It is absent when no wallpaper was
+  included or omitted.
 
 An abbreviated sample Manifest (the `theme` object is the full
 `ThemeSnapshot.toJson()` object) is:
@@ -88,9 +95,9 @@ The snapshot inside `theme` keeps its own `version` and lenient read from
 `format_version` changes only when an older Rail could not read the file.
 Importers ignore unknown fields and give missing fields their defaults, so a
 newer file's optional additions do not need a version bump: import validation
-(RL-25) and an optional wallpaper asset and manifest reference (RL-27) can be
-added as new optional fields under the same version 1, and this change does not
-implement or scaffold either.
+(RL-25) and the optional wallpaper asset and manifest reference (RL-27) use
+this same version 1 layout, and an older Rail ignores the wallpaper fields and
+entries.
 
 **Fonts and the 20 MB limit.** The file includes exactly the Imported fonts the
 snapshot uses. The primary font is used when it is an Imported font. The
@@ -103,6 +110,81 @@ and each is included if the finished file still fits. A font whose file is
 missing or unreadable is left out without failing the export, is named in
 `omitted_fonts`, and is reported to the user in the same status row as fonts
 left out for size, so nothing is dropped silently.
+
+**Theme wallpaper.** A saved Theme's wallpaper is its own private file, named
+by a generated id in Rail's private `theme-wallpapers` directory, never a
+name from the picker or the file. Duplicated Themes share that one file, and
+Rail removes a stored wallpaper only when no Theme row uses it, including
+after a replace, a removal or deleting a Theme. Android backup and device
+transfer exclude that directory (ADR 0007), so a restored Theme may name a
+missing wallpaper file and reports it as unavailable. A draft the Theme
+editor picks lives in its private cache directory until replace, remove,
+confirmed discard or a successful save removes it; a cancelled pick deletes
+its own draft file, and the editor does not delete a draft when its ViewModel
+is cleared because the SavedStateHandle draft must still restore it. When the
+editor is cleared with unsaved changes the user neither saved nor discarded,
+as on a Home press, an application-scoped in-memory store keeps that one draft
+for Themes to resume; replacing or discarding the kept draft, or deleting the
+Theme it edits, deletes its draft file. An editor still open on a deleted Theme
+leaves no kept draft when it is cleared. A save that is running when the editor
+is cleared finishes, and the draft is kept only when that save fails. A later
+pick removes interrupted temporary files and draft files older than 24 hours
+that an earlier process left, never the source file of a pick still being read
+nor a draft this process picked or an editor in it restored. One editor's pick
+therefore never deletes the draft of another open editor or the kept draft,
+while abandoned drafts do not stay forever; a draft from an earlier process
+that no editor restores within 24 hours can be removed, and its editor then
+reports the wallpaper as unavailable. The saved draft survives
+configuration changes and process death. A newer pick cancels an earlier
+pick and the newest wins; removing the wallpaper, discarding the draft or
+saving cancels a running pick, and a pick while a save runs is ignored so
+nothing deletes the draft a save uses.
+
+A picked image may be any image the platform can decode, including JPEG, PNG,
+WebP, GIF, BMP and HEIC. An imported entry and every stored wallpaper must be
+JPEG. A source is at most 32 MB (an imported entry is also bound by the 20 MB
+zip limit), 16,384 pixels on either side and 64 million pixels, and must
+decode completely: a truncated or otherwise damaged image with a valid header
+is refused when picked, imported, stored, exported or applied. The decode is
+downsampled to at most 16 million pixels, then EXIF orientation and scaling
+to a 2560-pixel longest side run in one step, and Rail re-encodes a fresh
+JPEG of at most 8 MB with no EXIF, GPS or other source metadata. The user is
+told when an image is refused, and a failure to store it, such as full storage,
+is reported as a save failure rather than as a fault in the image. The provider
+is read into a private source file on the application scope without holding the
+wallpaper store's lock, so a stalled provider blocks no other pick, save or
+apply. Cancelling a pick releases it at once, and a read that finishes
+later deletes its own file. A missing or damaged stored wallpaper never
+crashes the preview, applying or export: the preview reports it could not be
+loaded rather than drawing a partial image, applying asks for no Home-only or
+Both target and applies the settings with a message that the wallpaper is
+missing or damaged, and a system refusal to set a valid wallpaper is reported
+separately. Rail cannot read the device's current wallpaper, so a Theme
+snapshot never records a wallpaper and Current matching compares only the
+settings; Undo restores the settings only and the Snackbar tells the user the
+wallpaper stays.
+
+Export includes the saved Theme's wallpaper when its stored file is a complete
+JPEG and the finished file fits; otherwise it is left out and reported in
+`omitted_wallpaper` and the status row. Fonts are selected first, primary then
+decorative, and the wallpaper after them: a missing Imported font changes every
+label, whereas a Theme without its wallpaper still applies its settings over
+the recipient's wallpaper, and existing files without a wallpaper keep their
+font selection. The wallpaper entry is stored uncompressed, and the exact size
+calculation counts the Manifest with its wallpaper fields, the directories, the
+chosen font entries and the wallpaper entry. A wallpaper whose file changes
+between preparation and writing fails the write like a font.
+
+Import validates the wallpaper entry the Manifest names before storing
+anything: an absent entry, a file over the read limits, a non-JPEG format or
+one that does not decode completely rejects the whole file as
+`UNLOADABLE_WALLPAPER`. A valid entry is re-encoded into the import staging
+directory, shown in the Theme import preview and copied to a newly generated
+stored wallpaper file when the Theme is added; the copy is removed if the
+Theme transaction fails, and cancellation after commit keeps both the Theme
+and its stored wallpaper. A Manifest with `omitted_wallpaper: true` imports a
+Theme without a wallpaper and the preview says the file left it out. A missing
+or damaged stored file leaves the Theme usable without its wallpaper.
 
 The 20 MB limit applies to the finished zip file. Font entries are stored
 uncompressed, so an incompressible font can never expand past its own size.
@@ -149,10 +231,12 @@ finishes, so it is not lost. A file arriving while a preview is open
 replaces the preview. Add to My themes leaves the live
 look unchanged and reports the added Theme in the status row. Add and apply
 also applies the Theme and announces the existing Undo Snackbar with the look
-it replaced. The Undo Snackbar waits while an import preview covers Themes, including while its
+it replaced; the import counts as running until its wallpaper is set. The Undo
+Snackbar waits while an import preview covers Themes, including while its
 Theme is added, and shows once the preview is gone, also when another screen
 covered Themes meanwhile. Reading a file covers nothing, so Undo stays shown.
-Rejections appear in the announced status row above the scrolling
+Leaving Themes does not cancel an Add that has started, so a Theme's wallpaper always
+follows its applied settings. Rejections appear in the announced status row above the scrolling
 Themes list, so every rejection message stays visible and announced wherever
 the list is scrolled. Logs name no Theme name, URI, file path or font file
 name, and no exception whose message could carry one is logged.

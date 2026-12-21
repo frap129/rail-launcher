@@ -9,12 +9,14 @@ import core.data.room.AppDatabase
 import core.data.room.dao.ThemeDao
 import core.data.themes.IThemeRepository
 import core.data.themes.IThemeRepositoryImpl
+import core.data.wallpapers.IThemeWallpaperStore
 
-/** An [IThemeRepositoryImpl] over [database]'s Theme and live look rows, [iconRepository] and [importedFontStore]. */
+/** An [IThemeRepositoryImpl] over [database]'s Theme and live look rows, [iconRepository], [importedFontStore] and [wallpaperStore]. */
 fun createThemeRepository(
     database: AppDatabase,
     iconRepository: IIconRepository,
     importedFontStore: IImportedFontStore,
+    wallpaperStore: IThemeWallpaperStore,
     themeDao: ThemeDao = database.getThemeDao()
 ): IThemeRepository = IThemeRepositoryImpl(
     themeDao = themeDao,
@@ -22,7 +24,8 @@ fun createThemeRepository(
     settingsDao = database.getSettingsDao(),
     headerSettingsDao = database.getHeaderSettingsDao(),
     iconRepository = iconRepository,
-    importedFontStore = importedFontStore
+    importedFontStore = importedFontStore,
+    wallpaperStore = wallpaperStore
 )
 
 /** Stores [appearance], [settings] and [header] as [database]'s live look rows. */

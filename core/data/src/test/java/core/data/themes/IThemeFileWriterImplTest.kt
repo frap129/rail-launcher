@@ -9,6 +9,7 @@ import core.data.testing.TEST_IMPORTED_FONT_NAME
 import core.data.testing.TEST_SDK
 import core.data.testing.TEST_SECOND_IMPORTED_FONT_ID
 import core.data.testing.TEST_SECOND_IMPORTED_FONT_NAME
+import core.data.testing.TEST_SINGLE_FONT_ZIP_SIZE_BYTES
 import core.data.testing.TEST_SMALL_THEME_FILE_LIMIT_BYTES
 import core.data.testing.TEST_THEME_FILE_ASSETS_ENTRY
 import core.data.testing.TEST_THEME_FILE_BASE_ENTRIES
@@ -19,7 +20,9 @@ import core.data.testing.TEST_THEME_NAME
 import core.data.testing.TEST_TWO_FONT_SNAPSHOT
 import core.data.testing.createPrimaryFontFiles
 import core.data.testing.createThemeFontFile
+import core.data.testing.createTruncatedJpeg
 import core.data.testing.createTwoFontFiles
+import core.data.testing.createWallpaperImageFile
 import core.data.testing.prepareThemeFile
 import core.data.testing.themeFileFontEntryName
 import core.data.testing.themeFileManifest
@@ -46,11 +49,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 private const val EXPECTED_FORMAT_VERSION: Int = 1
 private const val EXPECTED_UTC_ZIP_ENTRY_TIME_MS: Long = 318_211_200_000L
-private const val EXPECTED_SINGLE_FONT_ZIP_SIZE_BYTES: Int = 53_775
 private const val GENEROUS_LIMIT_BYTES: Long = 10L * 1024L * 1024L
+private const val EXPECTED_WALLPAPER_ENTRY: String = "assets/wallpaper.jpg"
+private const val WALLPAPER_SIZE: Int = 512
 private val EXPECTED_MANIFEST_KEYS: Set<String> = setOf(
     "format_version",
     "created_at",
@@ -62,6 +67,7 @@ private val EXPECTED_MANIFEST_KEYS: Set<String> = setOf(
 
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [TEST_SDK])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class IThemeFileWriterImplTest {
     @get:Rule
     val fontDirectoryRule: FontDirectoryRule = FontDirectoryRule()
@@ -278,8 +284,8 @@ class IThemeFileWriterImplTest {
             maxFileSizeBytes = GENEROUS_LIMIT_BYTES
         )
         assertWritten(inputFullZip, emptyList())
-        assertEquals(EXPECTED_SINGLE_FONT_ZIP_SIZE_BYTES, inputFullZip.bytes.size)
-        val inputExactLimit: Long = EXPECTED_SINGLE_FONT_ZIP_SIZE_BYTES.toLong()
+        assertEquals(TEST_SINGLE_FONT_ZIP_SIZE_BYTES, inputFullZip.bytes.size)
+        val inputExactLimit: Long = TEST_SINGLE_FONT_ZIP_SIZE_BYTES.toLong()
 
         val actualFitting: ZipWriteResult = writeZip(
             snapshot = inputSnapshot,
@@ -297,6 +303,135 @@ class IThemeFileWriterImplTest {
         assertWritten(actualOverLimit, listOf(TEST_IMPORTED_FONT_NAME))
         assertTrue(actualOverLimit.bytes.size <= inputExactLimit - 1L)
         assertFalse(actualOverLimit.entries.containsKey(themeFileFontEntryName(TEST_IMPORTED_FONT_ID)))
+    }
+
+    @Test
+    fun `writes the wallpaper after the used fonts and references it in the manifest`() {
+        val inputWallpaper: File = createWallpaperImageFile(directory = fontDirectory, width = WALLPAPER_SIZE, height = WALLPAPER_SIZE)
+        val actualResult: ZipWriteResult = writeZip(
+            snapshot = TEST_TWO_FONT_SNAPSHOT,
+            fontFiles = createTwoFontFiles(fontDirectory),
+            wallpaper = ThemeFileWallpaperInput(file = inputWallpaper),
+            maxFileSizeBytes = GENEROUS_LIMIT_BYTES
+        )
+        assertWritten(actualResult, emptyList())
+        assertFalse(actualResult.plan.isWallpaperLeftOut)
+        assertEquals(
+            TEST_THEME_FILE_BASE_ENTRIES + listOf(
+                themeFileFontEntryName(TEST_IMPORTED_FONT_ID),
+                themeFileFontEntryName(TEST_SECOND_IMPORTED_FONT_ID),
+                EXPECTED_WALLPAPER_ENTRY
+            ),
+            actualResult.entries.keys.toList()
+        )
+        assertArrayEquals(inputWallpaper.readBytes(), actualResult.entries.getValue(EXPECTED_WALLPAPER_ENTRY))
+        val actualManifest: JSONObject = themeFileManifest(actualResult.entries)
+        assertEquals(EXPECTED_MANIFEST_KEYS + "wallpaper", actualManifest.keys().asSequence().toSet())
+        assertEquals(
+            "assets/wallpaper.jpg",
+            actualManifest.getJSONObject("wallpaper").getString("entry")
+        )
+    }
+
+    @Test
+    fun `leaves out a wallpaper that does not fit after the fonts and records it`() {
+        val inputWallpaper: File = createWallpaperImageFile(directory = fontDirectory, width = WALLPAPER_SIZE, height = WALLPAPER_SIZE)
+        val inputFontFiles: Map<FontId, File> = createPrimaryFontFiles(fontDirectory)
+        val fontOnlyBytes: ByteArray = writeZip(
+            snapshot = ThemeSnapshot(fontId = TEST_IMPORTED_FONT_ID),
+            fontFiles = inputFontFiles,
+            maxFileSizeBytes = GENEROUS_LIMIT_BYTES
+        ).bytes
+        val inputLimit: Long = fontOnlyBytes.size + inputWallpaper.length() - 1L
+        val actualResult: ZipWriteResult = writeZip(
+            snapshot = ThemeSnapshot(fontId = TEST_IMPORTED_FONT_ID),
+            fontFiles = inputFontFiles,
+            wallpaper = ThemeFileWallpaperInput(file = inputWallpaper),
+            maxFileSizeBytes = inputLimit
+        )
+        assertWritten(actualResult, emptyList())
+        assertTrue(actualResult.plan.isWallpaperLeftOut)
+        assertTrue(actualResult.bytes.size <= inputLimit)
+        assertEquals(
+            TEST_THEME_FILE_BASE_ENTRIES + themeFileFontEntryName(TEST_IMPORTED_FONT_ID),
+            actualResult.entries.keys.toList()
+        )
+        val actualManifest: JSONObject = themeFileManifest(actualResult.entries)
+        assertEquals(EXPECTED_MANIFEST_KEYS + "omitted_wallpaper", actualManifest.keys().asSequence().toSet())
+        assertEquals(true, actualManifest.getBoolean("omitted_wallpaper"))
+    }
+
+    @Test
+    fun `keeps a wallpaper whose finished file fits exactly and leaves it out one byte over`() {
+        val inputWallpaper: File = createWallpaperImageFile(directory = fontDirectory, width = WALLPAPER_SIZE, height = WALLPAPER_SIZE)
+        val inputWallpaperInput: ThemeFileWallpaperInput = ThemeFileWallpaperInput(file = inputWallpaper)
+        val inputFullZip: ZipWriteResult = writeZip(
+            snapshot = ThemeSnapshot(),
+            fontFiles = emptyMap(),
+            wallpaper = inputWallpaperInput,
+            maxFileSizeBytes = GENEROUS_LIMIT_BYTES
+        )
+        assertWritten(inputFullZip, emptyList())
+        assertFalse(inputFullZip.plan.isWallpaperLeftOut)
+        val inputExactLimit: Long = inputFullZip.bytes.size.toLong()
+
+        val actualFitting: ZipWriteResult = writeZip(
+            snapshot = ThemeSnapshot(),
+            fontFiles = emptyMap(),
+            wallpaper = inputWallpaperInput,
+            maxFileSizeBytes = inputExactLimit
+        )
+        val actualOverLimit: ZipWriteResult = writeZip(
+            snapshot = ThemeSnapshot(),
+            fontFiles = emptyMap(),
+            wallpaper = inputWallpaperInput,
+            maxFileSizeBytes = inputExactLimit - 1L
+        )
+
+        assertArrayEquals(inputFullZip.bytes, actualFitting.bytes)
+        assertWritten(actualFitting, emptyList())
+        assertFalse(actualFitting.plan.isWallpaperLeftOut)
+        assertTrue(actualOverLimit.plan.isWallpaperLeftOut)
+        assertTrue(actualOverLimit.bytes.size <= inputExactLimit - 1L)
+        assertFalse(actualOverLimit.entries.containsKey(EXPECTED_WALLPAPER_ENTRY))
+        assertEquals(true, themeFileManifest(actualOverLimit.entries).getBoolean("omitted_wallpaper"))
+    }
+
+    @Test
+    fun `leaves out a missing or unreadable wallpaper and records it`() {
+        val inputUnreadable: File = File(fontDirectory, "unreadable.jpg").apply { writeText("not an image") }
+        val inputTruncated: File = createTruncatedJpeg(directory = fontDirectory)
+        listOf<ThemeFileWallpaperInput>(
+            ThemeFileWallpaperInput(file = null),
+            ThemeFileWallpaperInput(file = inputUnreadable),
+            ThemeFileWallpaperInput(file = inputTruncated)
+        ).forEach { inputWallpaper: ThemeFileWallpaperInput ->
+            val actualResult: ZipWriteResult = writeZip(
+                snapshot = ThemeSnapshot(),
+                fontFiles = emptyMap(),
+                wallpaper = inputWallpaper,
+                maxFileSizeBytes = GENEROUS_LIMIT_BYTES
+            )
+            assertWritten(actualResult, emptyList())
+            assertTrue(actualResult.plan.isWallpaperLeftOut)
+            assertEquals(TEST_THEME_FILE_BASE_ENTRIES, actualResult.entries.keys.toList())
+            assertEquals(true, themeFileManifest(actualResult.entries).getBoolean("omitted_wallpaper"))
+        }
+    }
+
+    @Test
+    fun `fails when the wallpaper changes between prepare and write`() {
+        val inputWallpaper: File = createWallpaperImageFile(directory = fontDirectory, width = WALLPAPER_SIZE, height = WALLPAPER_SIZE)
+        val writer: IThemeFileWriter = IThemeFileWriterImpl(maxFileSizeBytes = GENEROUS_LIMIT_BYTES)
+        val inputPlan: ThemeFilePlan = prepareThemeFile(
+            snapshot = ThemeSnapshot(),
+            wallpaper = ThemeFileWallpaperInput(file = inputWallpaper),
+            writer = writer
+        )
+        inputWallpaper.appendBytes(byteArrayOf(0))
+        assertThrows(IOException::class.java) {
+            writer.write(output = ByteArrayOutputStream(), plan = inputPlan)
+        }
     }
 
     @Test
@@ -340,7 +475,8 @@ class IThemeFileWriterImplTest {
             name = TEST_THEME_NAME,
             snapshot = ThemeSnapshot(),
             createdAt = TEST_THEME_FILE_CREATED_AT,
-            fontFiles = emptyMap()
+            fontFiles = emptyMap(),
+            wallpaper = null
         )
 
         assertNull(actualPlan)
@@ -396,11 +532,30 @@ class IThemeFileWriterImplTest {
         }
     }
 
-    private fun writeZip(snapshot: ThemeSnapshot, fontFiles: Map<FontId, File>, maxFileSizeBytes: Long): ZipWriteResult =
-        writeZip(snapshot = snapshot, fontFiles = fontFiles, writer = IThemeFileWriterImpl(maxFileSizeBytes))
+    private fun writeZip(
+        snapshot: ThemeSnapshot,
+        fontFiles: Map<FontId, File>,
+        maxFileSizeBytes: Long,
+        wallpaper: ThemeFileWallpaperInput? = null
+    ): ZipWriteResult = writeZip(
+        snapshot = snapshot,
+        fontFiles = fontFiles,
+        writer = IThemeFileWriterImpl(maxFileSizeBytes),
+        wallpaper = wallpaper
+    )
 
-    private fun writeZip(snapshot: ThemeSnapshot, fontFiles: Map<FontId, File>, writer: IThemeFileWriter): ZipWriteResult {
-        val plan: ThemeFilePlan = prepareThemeFile(snapshot = snapshot, fontFiles = fontFiles, writer = writer)
+    private fun writeZip(
+        snapshot: ThemeSnapshot,
+        fontFiles: Map<FontId, File>,
+        writer: IThemeFileWriter,
+        wallpaper: ThemeFileWallpaperInput? = null
+    ): ZipWriteResult {
+        val plan: ThemeFilePlan = prepareThemeFile(
+            snapshot = snapshot,
+            fontFiles = fontFiles,
+            wallpaper = wallpaper,
+            writer = writer
+        )
         val bytes: ByteArray = writeThemeFile(plan = plan, writer = writer)
         return ZipWriteResult(
             plan = plan,

@@ -227,5 +227,5 @@ private fun AppListOrder.labelResource(): Int = when (this) {
 private fun ScrubEdges.labelResource(isRtl: Boolean): Int = when (this) {
     ScrubEdges.START -> if (isRtl) R.string.scrub_edges_right else R.string.scrub_edges_left
     ScrubEdges.END -> if (isRtl) R.string.scrub_edges_left else R.string.scrub_edges_right
-    ScrubEdges.BOTH -> R.string.scrub_edges_both
+    ScrubEdges.BOTH -> R.string.both
 }

@@ -3,9 +3,10 @@ package core.data.icons
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import core.data.images.applyExifOrientation
+import core.data.images.readExifOrientation
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -77,43 +78,8 @@ class IIconImageImporterImpl(
     }
 
     private fun readOrientation(uri: Uri): Int = runCatching {
-        context.contentResolver.openInputStream(uri)?.use { stream ->
-            ExifInterface(stream).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
-        }
-    }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
-}
-
-/** Applies [orientation] to this image; returns this bitmap when it is already upright. */
-private fun Bitmap.applyExifOrientation(orientation: Int): Bitmap {
-    val matrix: Matrix = Matrix()
-    when (orientation) {
-        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
-
-        ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
-
-        ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.setScale(1f, -1f)
-
-        ExifInterface.ORIENTATION_TRANSPOSE -> {
-            matrix.setRotate(90f)
-            matrix.postScale(-1f, 1f)
-        }
-
-        ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
-
-        ExifInterface.ORIENTATION_TRANSVERSE -> {
-            matrix.setRotate(-90f)
-            matrix.postScale(-1f, 1f)
-        }
-
-        ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(-90f)
-
-        else -> return this
-    }
-    val oriented: Bitmap = Bitmap.createBitmap(this, 0, 0, width, height, matrix, true)
-    if (oriented !== this) {
-        recycle()
-    }
-    return oriented
+        context.contentResolver.openInputStream(uri)?.use(::readExifOrientation) ?: ExifInterface.ORIENTATION_NORMAL
+    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
 }
 
 private fun Bitmap.centerCropSquare(): Bitmap {

@@ -8,6 +8,7 @@ import core.data.files.FileShareRequest
 import core.data.files.IDownloadsFileWriter
 import core.data.fonts.IImportedFontStore
 import core.data.time.IClockSource
+import core.data.wallpapers.IThemeWallpaperStore
 import java.io.File
 import java.time.Instant
 import kotlinx.coroutines.CoroutineDispatcher
@@ -25,6 +26,7 @@ class IThemeExportRepositoryImpl(
     private val clockSource: IClockSource,
     private val importedFontStore: IImportedFontStore,
     private val themeFileWriter: IThemeFileWriter,
+    private val wallpaperStore: IThemeWallpaperStore,
     private val downloadsFileWriter: IDownloadsFileWriter,
     private val scope: CoroutineScope,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO
@@ -47,7 +49,10 @@ class IThemeExportRepositoryImpl(
     override fun reportShareFailure() {
         exportState.update { current: ThemeExportState ->
             if (current is ThemeExportState.Written) {
-                ThemeExportState.ShareFailed(leftOutFontNames = current.leftOutFontNames)
+                ThemeExportState.ShareFailed(
+                    leftOutFontNames = current.leftOutFontNames,
+                    isWallpaperLeftOut = current.isWallpaperLeftOut
+                )
             } else {
                 current
             }
@@ -68,11 +73,15 @@ class IThemeExportRepositoryImpl(
     private suspend fun writeThemeFile(theme: Theme, share: Boolean) {
         val createdAt: Instant = clockSource.now()
         val fontFiles: Map<FontId, File> = readUsedFontFiles(snapshot = theme.snapshot)
+        val wallpaperInput: ThemeFileWallpaperInput? = theme.wallpaper?.let { wallpaper: ThemeWallpaper.Stored ->
+            ThemeFileWallpaperInput(file = wallpaperStore.file(wallpaper = wallpaper))
+        }
         val plan: ThemeFilePlan = themeFileWriter.prepare(
             name = theme.name,
             snapshot = theme.snapshot,
             createdAt = createdAt,
-            fontFiles = fontFiles
+            fontFiles = fontFiles,
+            wallpaper = wallpaperInput
         ) ?: run {
             exportState.value = ThemeExportState.Failed
             return
@@ -86,7 +95,8 @@ class IThemeExportRepositoryImpl(
         }
         exportState.value = ThemeExportState.Written(
             displayName = written.displayName,
-            leftOutFontNames = plan.leftOutFontNames
+            leftOutFontNames = plan.leftOutFontNames,
+            isWallpaperLeftOut = plan.isWallpaperLeftOut
         )
         if (share) exportRunner.publishShareRequest(contentUri = written.contentUri)
     }

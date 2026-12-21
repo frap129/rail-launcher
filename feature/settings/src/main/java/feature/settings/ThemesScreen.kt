@@ -60,6 +60,8 @@ import core.data.themes.ThemeExportState
 import core.data.themes.ThemeFileFormat
 import core.data.themes.ThemeImportPreview
 import core.data.themes.ThemeSnapshot
+import core.data.wallpapers.IThemeWallpaperStore
+import core.data.wallpapers.WallpaperTarget
 import core.ui.R as CoreUiR
 import core.ui.composables.SettingsActionRow
 import core.ui.composables.SettingsEmptyState
@@ -76,6 +78,7 @@ import core.ui.model.data.createThemeImportOpenRequest
 import core.util.runLogged
 import kotlinx.coroutines.flow.collectLatest
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 import timber.log.Timber
 
 internal const val READY_MADE_THEME_NAME_RESOURCE_PREFIX: String = "ready_made_theme_"
@@ -91,13 +94,15 @@ fun ThemesScreen(
     onCreateTheme: () -> Unit,
     onEditTheme: (Long) -> Unit,
     savedStateHandle: SavedStateHandle,
-    viewModel: ThemesViewModel = koinViewModel()
+    viewModel: ThemesViewModel = koinViewModel(),
+    wallpaperStore: IThemeWallpaperStore = koinInject()
 ) {
     val themes: List<Theme>? by viewModel.themes.collectAsState()
     val readyMadeThemes: List<ReadyMadeTheme>? by viewModel.readyMadeThemes.collectAsState()
     val themeExportState: ThemeExportState by viewModel.themeExportState.collectAsState()
     val themeImportState: ThemeImportState by viewModel.themeImportState.collectAsState()
     val themeAppliedState: ThemeAppliedEvent? by viewModel.themeAppliedState.collectAsState()
+    val isApplyingTheme: Boolean by viewModel.isApplyingTheme.collectAsState()
     val hasThemeActionFailed: Boolean by viewModel.hasThemeActionFailed.collectAsState()
     val keptDraft: ThemeEditorDraft? by viewModel.keptDraft.collectAsState()
     val snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
@@ -130,7 +135,7 @@ fun ThemesScreen(
         if (isImportPreviewShown) return@LaunchedEffect
         runLogged(message = "Failed to handle a Theme applied event") {
             val result: SnackbarResult = snackbarHostState.showSnackbar(
-                message = context.getString(R.string.theme_applied, event.themeName),
+                message = context.getString(event.messageResource(), event.themeName),
                 actionLabel = context.getString(CoreUiR.string.undo),
                 duration = SnackbarDuration.Short
             )
@@ -177,10 +182,14 @@ fun ThemesScreen(
         onDiscardKeptDraft = viewModel::discardKeptDraft,
         onImportTheme = { themeImportPicker.launch(ThemeFileFormat.MIME_TYPES.toTypedArray()) },
         onDismissThemeImport = viewModel::dismissThemeImportPreview,
-        onAddThemeImport = { viewModel.addThemeImport(apply = false) },
-        onAddAndApplyThemeImport = { viewModel.addThemeImport(apply = true) },
+        onAddThemeImport = { viewModel.addThemeImport(apply = false, wallpaperTarget = null) },
+        onAddAndApplyThemeImport = { target: WallpaperTarget? ->
+            viewModel.addThemeImport(apply = true, wallpaperTarget = target)
+        },
         onCreateTheme = onCreateTheme,
         onEditTheme = onEditTheme,
+        wallpaperStore = wallpaperStore,
+        isApplyingTheme = isApplyingTheme,
         snackbarHostState = snackbarHostState
     )
 }
@@ -194,7 +203,7 @@ internal fun ThemesContent(
     themes: List<Theme>?,
     readyMadeThemes: Map<ReadyMadeTheme, String>?,
     onSaveTheme: (String) -> Unit,
-    onApplyTheme: (String, ThemeSnapshot) -> Unit,
+    onApplyTheme: (String, ThemeSnapshot, ThemeWallpaperApplication) -> Unit,
     onEditReadyMadeTheme: (ReadyMadeTheme, String, ThemeDuplicateNameFormatter) -> Unit,
     onRenameTheme: (Theme, String) -> Unit,
     onDuplicateTheme: (Theme, ThemeDuplicateNameFormatter) -> Unit,
@@ -209,14 +218,17 @@ internal fun ThemesContent(
     onImportTheme: () -> Unit,
     onDismissThemeImport: () -> Unit,
     onAddThemeImport: () -> Unit,
-    onAddAndApplyThemeImport: () -> Unit,
+    onAddAndApplyThemeImport: (WallpaperTarget?) -> Unit,
     onCreateTheme: () -> Unit,
     onEditTheme: (Long) -> Unit,
+    wallpaperStore: IThemeWallpaperStore,
+    isApplyingTheme: Boolean,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     val context: Context = LocalContext.current
     val dialogKeyState: MutableState<ThemeDialogKey?> = rememberSaveable { mutableStateOf(null) }
     val themeImportPreview: ThemeImportPreview? = themeImportState.shownPreview
+    var isChoosingImportTarget: Boolean by rememberSaveable(themeImportPreview) { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxSize()) {
         ThemeExportStatusRow(state = exportState)
         ThemeImportStatusRow(state = themeImportState)
@@ -308,12 +320,17 @@ internal fun ThemesContent(
         onDeleteTheme = onDeleteTheme,
         onSaveThemeToFile = onSaveThemeToFile,
         onShareTheme = onShareTheme,
-        onEditTheme = onEditTheme
+        onEditTheme = onEditTheme,
+        wallpaperStore = wallpaperStore,
+        isApplyingTheme = isApplyingTheme
     )
     if (themeImportPreview != null) {
         ThemeImportPreviewDialog(
             preview = themeImportPreview,
             isImporting = themeImportState is ThemeImportState.Importing,
+            isApplyingTheme = isApplyingTheme,
+            isChoosingWallpaperTarget = isChoosingImportTarget,
+            onChoosingWallpaperTargetChange = { isChoosing: Boolean -> isChoosingImportTarget = isChoosing },
             onAddToMyThemes = onAddThemeImport,
             onAddAndApply = onAddAndApplyThemeImport,
             onDismiss = onDismissThemeImport
@@ -389,6 +406,13 @@ private fun ThemeCard(name: String, isCurrent: Boolean, onShowPreview: () -> Uni
             )
         }
     }
+}
+
+private fun ThemeAppliedEvent.messageResource(): Int = when (wallpaperOutcome) {
+    ThemeWallpaperOutcome.NONE -> R.string.theme_applied
+    ThemeWallpaperOutcome.APPLIED -> R.string.theme_applied_with_wallpaper
+    ThemeWallpaperOutcome.UNAVAILABLE -> R.string.theme_applied_wallpaper_unavailable
+    ThemeWallpaperOutcome.FAILED -> R.string.theme_applied_wallpaper_failed
 }
 
 internal fun readyMadeThemeName(context: Context, id: String): String? {

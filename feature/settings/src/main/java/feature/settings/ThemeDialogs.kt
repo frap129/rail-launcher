@@ -3,11 +3,15 @@ package feature.settings
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -18,7 +22,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.dropUnlessResumed
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
@@ -34,6 +41,9 @@ import core.data.themes.ReadyMadeTheme
 import core.data.themes.Theme
 import core.data.themes.ThemeDuplicateNameFormatter
 import core.data.themes.ThemeSnapshot
+import core.data.themes.ThemeWallpaper
+import core.data.wallpapers.IThemeWallpaperStore
+import core.data.wallpapers.WallpaperTarget
 import core.ui.R as CoreUiR
 import core.ui.composables.DestructiveConfirmationDialog
 import core.ui.composables.FullScreenDialog
@@ -45,6 +55,8 @@ import core.ui.composables.SheetActionRow
 import core.ui.composables.SheetTextTitle
 import core.ui.composables.settingsContentPadding
 import core.ui.themes.ThemePreview
+import core.ui.themes.ThemeWallpaperPreview
+import core.ui.themes.rememberThemeWallpaperPreview
 import java.io.File
 import java.io.Serializable
 
@@ -53,7 +65,10 @@ internal sealed interface ThemeDialogState {
 
     data object Saving : ThemeDialogState
 
-    data class Previewing(val name: String, val snapshot: ThemeSnapshot) : ThemeDialogState
+    data class Previewing(val name: String, val snapshot: ThemeSnapshot, val wallpaper: ThemeWallpaper.Stored?) : ThemeDialogState
+
+    data class ChoosingWallpaperTarget(val name: String, val snapshot: ThemeSnapshot, val wallpaper: ThemeWallpaper.Stored) :
+        ThemeDialogState
 
     data class Actions(val theme: Theme) : ThemeDialogState
 
@@ -65,7 +80,7 @@ internal sealed interface ThemeDialogState {
 }
 
 /** The dialogs Themes opens on itself or on one Theme. */
-internal enum class ThemeDialogKind { SAVING, PREVIEWING, ACTIONS, RENAMING, DELETING }
+internal enum class ThemeDialogKind { SAVING, PREVIEWING, CHOOSING_WALLPAPER_TARGET, ACTIONS, RENAMING, DELETING }
 
 /** The open dialog and the id of its saved or ready-made Theme, small enough to survive Activity recreation. */
 internal data class ThemeDialogKey(val kind: ThemeDialogKind, val savedThemeId: Long? = null, val readyMadeThemeId: String? = null) :
@@ -85,14 +100,23 @@ internal data class ThemeDialogKey(val kind: ThemeDialogKind, val savedThemeId: 
 
     private fun resolveSaved(theme: Theme): ThemeDialogState = when (kind) {
         ThemeDialogKind.SAVING -> ThemeDialogState.Saving
-        ThemeDialogKind.PREVIEWING -> ThemeDialogState.Previewing(name = theme.name, snapshot = theme.snapshot)
+
+        ThemeDialogKind.PREVIEWING ->
+            ThemeDialogState.Previewing(name = theme.name, snapshot = theme.snapshot, wallpaper = theme.wallpaper)
+
+        ThemeDialogKind.CHOOSING_WALLPAPER_TARGET -> theme.wallpaper?.let { wallpaper: ThemeWallpaper.Stored ->
+            ThemeDialogState.ChoosingWallpaperTarget(name = theme.name, snapshot = theme.snapshot, wallpaper = wallpaper)
+        } ?: ThemeDialogState.Closed
+
         ThemeDialogKind.ACTIONS -> ThemeDialogState.Actions(theme = theme)
+
         ThemeDialogKind.RENAMING -> ThemeDialogState.Renaming(theme = theme)
+
         ThemeDialogKind.DELETING -> ThemeDialogState.Deleting(theme = theme)
     }
 
     private fun resolveReadyMade(theme: ReadyMadeTheme, name: String): ThemeDialogState = when (kind) {
-        ThemeDialogKind.PREVIEWING -> ThemeDialogState.Previewing(name = name, snapshot = theme.snapshot)
+        ThemeDialogKind.PREVIEWING -> ThemeDialogState.Previewing(name = name, snapshot = theme.snapshot, wallpaper = null)
         ThemeDialogKind.ACTIONS -> ThemeDialogState.ActionsReadyMade(theme = theme, name = name)
         else -> ThemeDialogState.Closed
     }
@@ -105,14 +129,16 @@ internal fun ThemeDialogs(
     themes: List<Theme>?,
     readyMadeThemes: Map<ReadyMadeTheme, String>?,
     onSaveTheme: (String) -> Unit,
-    onApplyTheme: (String, ThemeSnapshot) -> Unit,
+    onApplyTheme: (String, ThemeSnapshot, ThemeWallpaperApplication) -> Unit,
     onEditReadyMadeTheme: (ReadyMadeTheme, String, ThemeDuplicateNameFormatter) -> Unit,
     onRenameTheme: (Theme, String) -> Unit,
     onDuplicateTheme: (Theme, ThemeDuplicateNameFormatter) -> Unit,
     onDeleteTheme: (Theme) -> Unit,
     onSaveThemeToFile: (Theme) -> Unit,
     onShareTheme: (Theme) -> Unit,
-    onEditTheme: (Long) -> Unit
+    onEditTheme: (Long) -> Unit,
+    wallpaperStore: IThemeWallpaperStore,
+    isApplyingTheme: Boolean
 ) {
     val context: Context = LocalContext.current
     val formatDuplicateName: ThemeDuplicateNameFormatter = remember(context) {
@@ -138,21 +164,59 @@ internal fun ThemeDialogs(
             onDismiss = { dialogKey = null }
         )
 
-        is ThemeDialogState.Previewing -> ThemePreviewDialog(
-            name = currentDialog.name,
-            snapshot = currentDialog.snapshot,
-            onDismiss = { dialogKey = null },
-            actions = {
-                Button(
-                    onClick = {
-                        dialogKey = null
-                        onApplyTheme(currentDialog.name, currentDialog.snapshot)
-                    },
-                    modifier = Modifier.fillMaxWidth().padding(settingsContentPadding)
-                ) {
-                    Text(text = stringResource(R.string.apply))
-                }
+        is ThemeDialogState.Previewing -> {
+            val wallpaperFile: File? = remember(currentDialog.wallpaper, wallpaperStore) {
+                currentDialog.wallpaper?.let(wallpaperStore::file)
             }
+            val wallpaperPreview: ThemeWallpaperPreview = rememberThemeWallpaperPreview(
+                file = wallpaperFile,
+                hasWallpaper = currentDialog.wallpaper != null
+            )
+            ThemePreviewDialog(
+                name = currentDialog.name,
+                snapshot = currentDialog.snapshot,
+                wallpaperPreview = wallpaperPreview,
+                onDismiss = { dialogKey = null },
+                actions = {
+                    Button(
+                        onClick = {
+                            val wallpaper: ThemeWallpaper.Stored? = currentDialog.wallpaper
+                            when {
+                                wallpaper == null -> {
+                                    dialogKey = null
+                                    onApplyTheme(currentDialog.name, currentDialog.snapshot, ThemeWallpaperApplication.None)
+                                }
+
+                                wallpaperPreview == ThemeWallpaperPreview.Unavailable -> {
+                                    dialogKey = null
+                                    onApplyTheme(currentDialog.name, currentDialog.snapshot, ThemeWallpaperApplication.Unavailable)
+                                }
+
+                                else -> {
+                                    dialogKey = dialogKey?.copy(kind = ThemeDialogKind.CHOOSING_WALLPAPER_TARGET)
+                                }
+                            }
+                        },
+                        enabled = !isApplyingTheme,
+                        modifier = Modifier.fillMaxWidth().padding(settingsContentPadding)
+                    ) {
+                        Text(text = stringResource(R.string.apply))
+                    }
+                }
+            )
+        }
+
+        is ThemeDialogState.ChoosingWallpaperTarget -> WallpaperTargetDialog(
+            enabled = !isApplyingTheme,
+            onTargetSelected = { target: WallpaperTarget ->
+                dialogKey = null
+                onApplyTheme(
+                    currentDialog.name,
+                    currentDialog.snapshot,
+                    ThemeWallpaperApplication.ToTarget(wallpaper = currentDialog.wallpaper, target = target)
+                )
+            },
+            onDismiss = { dialogKey = dialogKey?.copy(kind = ThemeDialogKind.PREVIEWING) }
         )
 
         is ThemeDialogState.Actions -> ThemeActionsSheet(
@@ -248,6 +312,7 @@ internal fun ThemeDialogs(
 internal fun ThemePreviewDialog(
     name: String,
     snapshot: ThemeSnapshot,
+    wallpaperPreview: ThemeWallpaperPreview,
     onDismiss: () -> Unit,
     previewFontFiles: Map<FontId, File> = emptyMap(),
     notices: (@Composable () -> Unit)? = null,
@@ -262,12 +327,53 @@ internal fun ThemePreviewDialog(
         ThemePreview(
             snapshot = snapshot,
             contentDescription = stringResource(CoreUiR.string.preview_of, name),
+            wallpaperPreview = wallpaperPreview,
             previewFontFiles = previewFontFiles,
             modifier = Modifier.weight(1f).fillMaxWidth()
         )
         notices?.invoke()
+        if (wallpaperPreview == ThemeWallpaperPreview.Unavailable) {
+            ThemePreviewNotice(text = stringResource(R.string.theme_wallpaper_unavailable))
+        }
         actions()
     }
+}
+
+@Composable
+private fun ThemePreviewNotice(text: String) {
+    Text(
+        text = text,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = settingsContentPadding, vertical = themeCardVerticalPadding)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.error
+    )
+}
+
+@Composable
+internal fun WallpaperTargetDialog(enabled: Boolean, onTargetSelected: (WallpaperTarget) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.wallpaper_target_title)) },
+        text = { Text(text = stringResource(R.string.wallpaper_target_body)) },
+        confirmButton = {
+            Row {
+                TextButton(onClick = { onTargetSelected(WallpaperTarget.HOME) }, enabled = enabled) {
+                    Text(text = stringResource(R.string.wallpaper_target_home_only))
+                }
+                TextButton(onClick = { onTargetSelected(WallpaperTarget.BOTH) }, enabled = enabled) {
+                    Text(text = stringResource(R.string.both))
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(CoreUiR.string.cancel))
+            }
+        }
+    )
 }
 
 private fun formatDuplicateThemeName(context: Context, sourceName: String, copyNumber: Int): String =

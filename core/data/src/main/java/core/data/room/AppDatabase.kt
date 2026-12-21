@@ -50,7 +50,7 @@ import core.data.widgets.WidgetPlaceRecord
 import core.data.widgets.WidgetRecord
 
 /** The AppDatabase schema version this Rail build uses, which a Backup file's schema is checked against. */
-const val APP_DATABASE_SCHEMA_VERSION: Int = 54
+const val APP_DATABASE_SCHEMA_VERSION: Int = 55
 
 @Database(
     entities = [

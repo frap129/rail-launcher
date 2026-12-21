@@ -1,5 +1,6 @@
 package core.data.themes
 
+import java.io.File
 import kotlinx.coroutines.flow.Flow
 
 /** Rail's saved Themes and the live look they apply to. */
@@ -16,21 +17,24 @@ interface IThemeRepository {
     /** Saves the current look under [name] as a new Theme, ignoring a blank name. */
     suspend fun saveTheme(name: String)
 
-    /** Saves [snapshot] under [name] as a new Theme, ignoring a blank name and leaving the live look unchanged. */
-    suspend fun saveTheme(name: String, snapshot: ThemeSnapshot)
+    /**
+     * Saves [snapshot] under [name], with a copy of [wallpaperSource] as its wallpaper when given,
+     * ignoring a blank name and leaving the live look unchanged.
+     */
+    suspend fun saveTheme(name: String, snapshot: ThemeSnapshot, wallpaperSource: File?)
 
     /**
-     * Saves an Imported Theme named [name] with [snapshot] and, when [apply] is set, applies it in
-     * the same transaction, reporting whether it was saved with or without applying or the name
-     * was blank. Leaves the live look unchanged when [apply] is false.
+     * Saves an Imported Theme named [name] with [snapshot], a copy of [wallpaperSource] when given
+     * and, when [apply] is set, applies it in the same transaction, reporting whether it was saved
+     * with or without applying or the name was blank. Leaves the live look unchanged when [apply] is false.
      */
-    suspend fun importTheme(name: String, snapshot: ThemeSnapshot, apply: Boolean): ThemeImportSaveResult
+    suspend fun importTheme(name: String, snapshot: ThemeSnapshot, apply: Boolean, wallpaperSource: File?): ThemeImportSaveResult
 
     /**
-     * Replaces the snapshot of the Theme with [themeId], keeping its name and id and leaving the
-     * live look unchanged. Returns false when no Theme has [themeId].
+     * Replaces the snapshot of the Theme with [themeId] and changes its wallpaper as [wallpaper]
+     * says, keeping its name and id. Returns false when no Theme has [themeId].
      */
-    suspend fun updateTheme(themeId: Long, snapshot: ThemeSnapshot): Boolean
+    suspend fun updateTheme(themeId: Long, snapshot: ThemeSnapshot, wallpaper: ThemeWallpaperChange): Boolean
 
     /** Renames [theme] to [name], ignoring a blank name and leaving the live look unchanged. */
     suspend fun renameTheme(theme: Theme, name: String)
@@ -38,7 +42,7 @@ interface IThemeRepository {
     /**
      * Saves an independent copy of [theme]'s snapshot under a name no saved Theme uses, formatted
      * by [formatDuplicateName] and shortened to the name limit by shortening the source name,
-     * leaving the live look unchanged.
+     * keeping its wallpaper reference, leaving the live look unchanged.
      */
     suspend fun duplicateTheme(theme: Theme, formatDuplicateName: ThemeDuplicateNameFormatter)
 
@@ -50,7 +54,7 @@ interface IThemeRepository {
      */
     suspend fun duplicateTheme(theme: ReadyMadeTheme, sourceName: String, formatDuplicateName: ThemeDuplicateNameFormatter): Long?
 
-    /** Deletes [theme] and leaves the live look unchanged, even when [theme] is current. */
+    /** Deletes [theme] and leaves the live look unchanged, even when [theme] is current, removing its wallpaper file when no other Theme uses it. */
     suspend fun deleteTheme(theme: Theme)
 
     /**

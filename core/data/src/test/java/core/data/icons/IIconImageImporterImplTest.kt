@@ -1,12 +1,19 @@
 package core.data.icons
 
+import android.content.ContentResolver
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import core.data.testing.TEST_GALLERY_ICON_SIZE
 import core.data.testing.TEST_SDK
+import core.data.testing.createDownloadsContext
+import io.mockk.every
+import io.mockk.mockk
+import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -25,6 +32,7 @@ import org.robolectric.annotation.Config
 private const val SOURCE_IMAGE_WIDTH: Int = 400
 private const val SOURCE_IMAGE_HEIGHT: Int = 200
 private const val SOURCE_BAND_WIDTH: Int = 100
+private const val ORIENTATION_STREAM_OPEN: Int = 3
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -75,6 +83,26 @@ class IIconImageImporterImplTest {
         val actualFileName: String? = importer.importImage(uri = inputUri)
 
         assertNull(actualFileName)
+    }
+
+    @Test
+    fun `uses the normal orientation when reading the orientation stream fails`() = runTest {
+        val inputBytes: ByteArray = createSourceImage().readBytes()
+        val mockResolver: ContentResolver = mockk()
+        var openCount: Int = 0
+        every { mockResolver.openInputStream(any()) } answers {
+            openCount++
+            if (openCount == ORIENTATION_STREAM_OPEN) throw IOException("Orientation read failed")
+            ByteArrayInputStream(inputBytes)
+        }
+        val inputContext: Context = createDownloadsContext(contentResolver = mockResolver)
+        val inputImporter: IIconImageImporter = IIconImageImporterImpl(
+            context = inputContext,
+            imageStore = inputImageStore,
+            dispatcher = UnconfinedTestDispatcher()
+        )
+        val actualFileName: String? = inputImporter.importImage(uri = Uri.parse("content://rail.test/icon"))
+        assertNotNull(actualFileName)
     }
 
     private fun createSourceImage(): File {
