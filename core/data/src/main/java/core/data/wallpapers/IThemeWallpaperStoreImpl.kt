@@ -9,7 +9,6 @@ import core.data.files.PrivateAssetDirectory
 import core.data.files.TruncatedZipException
 import core.data.files.copyToLimited
 import core.data.files.readDetached
-import core.data.icons.isSafeFileName
 import core.data.themes.ThemeWallpaper
 import java.io.File
 import java.io.FileOutputStream
@@ -27,6 +26,14 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 internal const val THEME_WALLPAPER_DRAFT_DIRECTORY: String = "theme-wallpaper-drafts"
+
+/** Removes every Theme editor draft from the draft cache, as a committed Restore replaces the setup they belonged to. */
+internal fun deleteThemeWallpaperDrafts(context: Context) {
+    CacheFiles.deleteEntry(
+        entry = File(context.cacheDir, THEME_WALLPAPER_DRAFT_DIRECTORY),
+        onDeleteFailed = { Timber.w("Could not remove the Theme wallpaper drafts after a Restore") }
+    )
+}
 
 /** How long a draft file an earlier process picked may sit in the cache before a later pick treats it as abandoned. */
 internal const val THEME_WALLPAPER_DRAFT_MAX_AGE_MILLIS: Long = 24L * 60L * 60L * 1000L
@@ -52,11 +59,16 @@ class IThemeWallpaperStoreImpl(
     private val liveDraftNames: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val mutex: Mutex = Mutex()
 
+    @Volatile
+    private var isDiscarded: Boolean = false
+
     override suspend fun importPickedImage(uri: Uri): WallpaperImportResult {
         var importedFileName: String? = null
         try {
             return withContext(dispatcher) {
-                prepareDraftDirectory()
+                if (!prepareDraftDirectory()) {
+                    return@withContext WallpaperImportResult.Rejected(failure = WallpaperImportFailure.READ_FAILED)
+                }
                 val copy: PickedImageCopy = scope.readDetached(
                     dispatcher = dispatcher,
                     onUnclaimed = { unclaimed: PickedImageCopy ->
@@ -83,15 +95,17 @@ class IThemeWallpaperStoreImpl(
         }
     }
 
-    private suspend fun prepareDraftDirectory() {
-        mutex.withLock {
-            deleteStaleDrafts()
-            draftDirectory.mkdirs()
-        }
+    /** Readies the draft directory for a pick, or returns false once a Restore discarded this store. */
+    private suspend fun prepareDraftDirectory(): Boolean = mutex.withLock {
+        if (isDiscarded) return@withLock false
+        deleteStaleDrafts()
+        draftDirectory.mkdirs()
+        true
     }
 
-    /** Normalizes the copied [sourceFile] into a new draft file. */
+    /** Normalizes the copied [sourceFile] into a new draft file, unless a Restore discarded this store during the copy. */
     private fun importDraft(sourceFile: File): WallpaperImportResult {
+        if (isDiscarded) return WallpaperImportResult.Rejected(failure = WallpaperImportFailure.READ_FAILED)
         val fileName: String = generateWallpaperFileName()
         val outputFile: File = File(draftDirectory, fileName)
         val failure: WallpaperImportFailure? = try {
@@ -109,7 +123,7 @@ class IThemeWallpaperStoreImpl(
     }
 
     override fun file(wallpaper: ThemeWallpaper): File? {
-        if (!isSafeFileName(name = wallpaper.fileName)) return null
+        if (isDiscarded || !isSafeThemeWallpaperFileName(name = wallpaper.fileName)) return null
         val directory: File = when (wallpaper) {
             is ThemeWallpaper.Stored -> storedDirectory
             is ThemeWallpaper.Draft -> draftDirectory
@@ -125,7 +139,7 @@ class IThemeWallpaperStoreImpl(
 
     override suspend fun persistFile(source: File): ThemeWallpaper.Stored? = withContext(dispatcher) {
         mutex.withLock {
-            if (!isUsableWallpaperFile(file = source)) return@withLock null
+            if (isDiscarded || !isUsableWallpaperFile(file = source)) return@withLock null
             storedDirectory.mkdirs()
             val fileName: String = generateWallpaperFileName()
             val targetFile: File = File(storedDirectory, fileName)
@@ -161,10 +175,26 @@ class IThemeWallpaperStoreImpl(
     override suspend fun pruneStored(keepFileNames: Set<String>) {
         withContext(dispatcher) {
             mutex.withLock {
+                if (isDiscarded) return@withLock
                 storedDirectory.listFiles().orEmpty()
                     .filter { file: File -> file.isFile && (file.name !in keepFileNames || file.name.endsWith(PRIVATE_FILE_TEMP_SUFFIX)) }
                     .forEach { file: File -> deleteWallpaperFile(file = file) }
             }
+        }
+    }
+
+    override suspend fun acquireRestoreLock() {
+        mutex.lock()
+    }
+
+    override fun releaseRestoreLock(committed: Boolean) {
+        try {
+            if (committed) {
+                isDiscarded = true
+                deleteThemeWallpaperDrafts(context = context)
+            }
+        } finally {
+            mutex.unlock()
         }
     }
 
@@ -212,11 +242,7 @@ class IThemeWallpaperStoreImpl(
     }
 
     private fun copyBounded(source: File, target: File): Boolean = try {
-        source.inputStream().use { input: InputStream ->
-            FileOutputStream(target).use { output: FileOutputStream ->
-                input.copyToLimited(output = output, limit = WALLPAPER_STORED_MAX_BYTES) != null
-            }
-        }
+        copyStoredWallpaper(source = source, target = target) != null
     } catch (_: IOException) {
         false
     }

@@ -361,7 +361,7 @@ A font Rail ships in `core:ui` under the SIL Open Font License 1.1, chosen by it
 _Avoid_: Built-in font, packaged font, installed font
 
 **Imported font**:
-A .ttf or .otf font file the user imports with the Import font file row or receives in a Theme file. Rail stores it in its private fonts directory under a generated Font id, lists it in the Font choices by name, and deletes its file when the user removes it. Removing the chosen Imported font returns the Font to the system font, and an Imported font whose file no longer loads draws in the system font. Imported fonts are excluded from Android backup, so after a restore the stored Font id falls back to the system font with the load-failure message until the user imports the font again.
+A .ttf or .otf font file the user imports with the Import font file row or receives in a Theme file. Rail stores it in its private fonts directory under a generated Font id, lists it in the Font choices by name, and deletes its file when the user removes it. Removing the chosen Imported font returns the Font to the system font, and an Imported font whose file no longer loads draws in the system font. Imported fonts are excluded from Android backup, so after an Android backup restore the stored Font id falls back to the system font with the load-failure message until the user imports the font again; a Backup file carries them.
 _Avoid_: Custom font, user font, downloaded font
 
 **Two-font mode**:
@@ -397,7 +397,7 @@ A named look the user saves on the Themes screen, stored in a Room table behind 
 _Avoid_: Theme file (when meaning a Theme), skin, preset
 
 **Theme wallpaper**:
-An image a saved Theme can carry, stored in Rail's private wallpaper storage and shown behind the Theme preview with the Theme's Dim level and Text colour; the editor picks, replaces or removes it through the system photo picker. It is not part of the Theme snapshot or Current matching, Undo never restores it, a `.rlt` file can carry it, and Android backup excludes it. See ADR 0010.
+An image a saved Theme can carry, stored in Rail's private wallpaper storage and shown behind the Theme preview with the Theme's Dim level and Text colour; the editor picks, replaces or removes it through the system photo picker. It is not part of the Theme snapshot or Current matching, Undo never restores it, a `.rlt` file can carry it, a Backup file carries each saved Theme's referenced wallpapers, and Android backup excludes it. See ADR 0010 and ADR 0009.
 _Avoid_: Theme background, wallpaper setting
 
 **Ready-made theme**:
@@ -826,11 +826,11 @@ The gap between Widget Area places, chosen from None, Small, Default, Large and 
 _Avoid_: Widget padding, place margin
 
 **Backup file**:
-The timestamped `.rlb` file a user creates from Rail Settings > Advanced: a Manifest, a `VACUUM INTO` copy of the `AppDatabase`, the Gallery Custom icons and the Imported fonts, never the Last-known App list.
+The timestamped `.rlb` file a user creates from Rail Settings > Advanced: a Manifest, a `VACUUM INTO` copy of the `AppDatabase`, the Gallery Custom icons, the Imported fonts and the saved Themes' wallpapers, never the Last-known App list.
 _Avoid_: Export, backup archive
 
 **Backup preview**:
-What Rail shows after the user picks a Backup file or another app opens or shares one with Rail, and before anything is restored: the Manifest's creation time, Rail version code and counts of Favorites, Folders and widgets, with a warning that restoring replaces the current setup.
+What Rail shows after the user picks a Backup file or another app opens or shares one with Rail, and before anything is restored: the Manifest's creation time, Rail version code and counts of Favorites, Folders, widgets and saved Themes, with a warning that restoring replaces the current setup.
 _Avoid_: Restore details, backup info
 
 **Share backup**:
@@ -838,7 +838,7 @@ The Advanced action that writes a Backup file to Downloads and opens the system 
 _Avoid_: Send backup, share archive
 
 **Restore**:
-Replacing Rail's setup with a Backup file's contents after the user confirms its Backup preview: the Backup file's database is migrated in a staged copy, its App Widget ids are dropped, onboarding is marked complete, and the live database, icons and fonts are swapped in before Rail restarts.
+Replacing Rail's setup with a Backup file's contents after the user confirms its Backup preview: the Backup file's database is migrated in a staged copy, its App Widget ids are dropped, onboarding is marked complete, and the live database, icons, fonts and Theme wallpapers are swapped in before Rail restarts.
 _Avoid_: Import, backup import, load backup
 
 **Announcement delay**:
@@ -858,5 +858,5 @@ The state of a restored App Widget that was rebound but must still run its provi
 _Avoid_: Unconfigured, pending setup
 
 **Manifest**:
-The JSON that describes what a Backup file, a Theme file or a Ready-made theme holds. A Backup file and a Theme file each begin with theirs, the zip entry `manifest.json`: a Backup file's records its format version, Rail version code, `AppDatabase` schema version, creation time and counts of Favorites, Folders and widgets; a Theme file's records its format version, creation time, the Theme's name and Theme snapshot, and the fonts and wallpaper it carries or leaves out. A Ready-made theme's is the bundled asset holding only its Theme snapshot.
+The JSON that describes what a Backup file, a Theme file or a Ready-made theme holds. A Backup file and a Theme file each begin with theirs, the zip entry `manifest.json`: a Backup file's records its format version, Rail version code, `AppDatabase` schema version, creation time and counts of Favorites, Folders, widgets and saved Themes; a Theme file's records its format version, creation time, the Theme's name and Theme snapshot, and the fonts and wallpaper it carries or leaves out. A Ready-made theme's is the bundled asset holding only its Theme snapshot.
 _Avoid_: Metadata, index

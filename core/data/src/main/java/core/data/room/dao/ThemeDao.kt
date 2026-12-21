@@ -14,6 +14,12 @@ import core.data.themes.themeSnapshotFrom
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
+internal const val CLEAR_WALLPAPER_ID_CHUNK_SIZE: Int = 500
+
+/** The statement that clears the wallpaper references of the Theme ids listed in parentheses after it. */
+internal const val CLEAR_WALLPAPER_SQL_PREFIX: String =
+    "UPDATE ${ThemeRecord.TABLE_NAME} SET ${ThemeRecord.COLUMN_WALLPAPER} = NULL WHERE id IN "
+
 @Dao
 abstract class ThemeDao(private val database: AppDatabase) : TransactionalDao {
     @Query("SELECT * FROM ${ThemeRecord.TABLE_NAME} ORDER BY id ASC")
@@ -31,8 +37,16 @@ abstract class ThemeDao(private val database: AppDatabase) : TransactionalDao {
     @Query("UPDATE ${ThemeRecord.TABLE_NAME} SET snapshot = :snapshot, ${ThemeRecord.COLUMN_WALLPAPER} = :wallpaperFileName WHERE id = :id")
     abstract suspend fun update(id: Long, snapshot: String, wallpaperFileName: String?)
 
-    @Query("UPDATE ${ThemeRecord.TABLE_NAME} SET ${ThemeRecord.COLUMN_WALLPAPER} = NULL")
-    abstract suspend fun clearWallpapers()
+    @Query("$CLEAR_WALLPAPER_SQL_PREFIX(:ids)")
+    abstract suspend fun clearWallpaperChunk(ids: List<Long>)
+
+    /** Clears the wallpaper references of [ids], splitting them so no SQLite bind limit is exceeded. */
+    @Transaction
+    open suspend fun clearWallpapers(ids: List<Long>) {
+        ids.chunked(CLEAR_WALLPAPER_ID_CHUNK_SIZE).forEach { chunk: List<Long> ->
+            clearWallpaperChunk(ids = chunk)
+        }
+    }
 
     @Query("DELETE FROM ${ThemeRecord.TABLE_NAME} WHERE id = :id")
     abstract suspend fun delete(id: Long)

@@ -116,8 +116,10 @@ by a generated id in Rail's private `theme-wallpapers` directory, never a
 name from the picker or the file. Duplicated Themes share that one file, and
 Rail removes a stored wallpaper only when no Theme row uses it, including
 after a replace, a removal or deleting a Theme. Android backup and device
-transfer exclude that directory (ADR 0007), so a restored Theme may name a
-missing wallpaper file and reports it as unavailable. A draft the Theme
+transfer exclude that directory (ADR 0007), so a Theme restored from Android
+backup may name a missing wallpaper file and reports it as unavailable; a
+Backup file (ADR 0009) carries each saved Theme's referenced wallpapers. A
+draft the Theme
 editor picks lives in its private cache directory until replace, remove,
 confirmed discard or a successful save removes it; a cancelled pick deletes
 its own draft file, and the editor does not delete a draft when its ViewModel
@@ -152,9 +154,10 @@ JPEG of at most 8 MB with no EXIF, GPS or other source metadata. The user is
 told when an image is refused, and a failure to store it, such as full storage,
 is reported as a save failure rather than as a fault in the image. The provider
 is read into a private source file on the application scope without holding the
-wallpaper store's lock, so a stalled provider blocks no other pick, save or
-apply. Cancelling a pick releases it at once, and a read that finishes
-later deletes its own file. A missing or damaged stored wallpaper never
+wallpaper store's lock, so a stalled provider blocks no other pick, save, apply
+or Restore. Cancelling a pick releases it at once, and a read that finishes
+later deletes its own file. Rail rechecks after the copy, so a pick is refused
+when a Restore committed meanwhile. A missing or damaged stored wallpaper never
 crashes the preview, applying or export: the preview reports it could not be
 loaded rather than drawing a partial image, applying asks for no Home-only or
 Both target and applies the settings with a message that the wallpaper is
@@ -212,8 +215,9 @@ Logs name neither the Theme name nor any path or URI.
 failure, timestamped name, application-scoped single-operation write and share
 request delivery are shared with Backup files through one Downloads writer and
 one export runner. Zip entry writing, the resumed share-sheet composable, the
-share intent and the announced Settings status row are shared too. Backup file
-behaviour and its tests are unchanged.
+share intent and the announced Settings status row are shared too. Backup files
+are unchanged by Theme files, while ADR 0009's Backup file carries saved Themes
+and their wallpapers in format version 2.
 
 **Importing a Theme file.** Themes ends its list with an Import theme row that
 opens the system document picker for `application/zip` and
@@ -314,8 +318,9 @@ is read (at most 20 MB per entry, 1 MB for `manifest.json`, 64 MB declared in
 total, and no entry expanding past 200 uncompressed bytes per compressed
 byte), and extraction stops at each declared size, refusing an entry that
 writes past its declaration with `ENTRY_TOO_LARGE` and one that ends before it
-with `TRUNCATED`. Backup file validation and behaviour are unchanged; rules
-that differ stay in each reader.
+with `TRUNCATED`. Backup file validation stays in its own reader, which also
+carries saved Themes and their wallpapers (ADR 0009); rules that differ stay in
+each reader.
 
 A Theme file holds `manifest.json` and entries under `assets/`; entries
 elsewhere are refused as not a Theme file. Any entry under `assets/` is

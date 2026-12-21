@@ -6,6 +6,9 @@ import androidx.room.RoomDatabase
 import core.data.room.AppDatabase
 import core.data.room.buildAppDatabase
 import core.data.shortcuts.markAllStoredShortcuts
+import core.data.themes.ThemeRecord
+import core.data.wallpapers.IThemeWallpaperStore
+import core.data.wallpapers.isStoredWallpaperFileName
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -14,22 +17,25 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import timber.log.Timber
 
-/** Stages a Restored database, Custom icons and Imported fonts, then swaps them into the live setup or rolls back. */
+/** Stages a Restored database, Custom icons, Imported fonts and Theme wallpapers, then swaps them into the live setup or rolls back. */
 class IRestoreSetupSwapperImpl internal constructor(
     private val context: Context,
     private val database: AppDatabase,
     private val dispatcher: CoroutineDispatcher,
-    private val fileMover: RestoreFileMover
+    private val fileMover: RestoreFileMover,
+    private val themeWallpaperStore: IThemeWallpaperStore
 ) : IRestoreSetupSwapper {
     constructor(
         context: Context,
         database: AppDatabase,
+        themeWallpaperStore: IThemeWallpaperStore,
         dispatcher: CoroutineDispatcher = Dispatchers.IO
     ) : this(
         context = context,
         database = database,
         dispatcher = dispatcher,
-        fileMover = RestoreFileMover { source, target -> moveFile(source = source, target = target) }
+        fileMover = RestoreFileMover { source: File, target: File -> moveFile(source = source, target = target) },
+        themeWallpaperStore = themeWallpaperStore
     )
 
     override fun createStaging(): RestoreStaging {
@@ -47,14 +53,14 @@ class IRestoreSetupSwapperImpl internal constructor(
     }
 
     override suspend fun swapIn(staging: RestoreStaging, expectedSchemaVersion: Int) {
-        prepareStagedDatabase(expectedSchemaVersion = expectedSchemaVersion)
+        prepareStagedDatabase(staging = staging, expectedSchemaVersion = expectedSchemaVersion)
         deleteStaleAsides()
         writeRestoreJournal(context = context)
         installStagedSetup(staging = staging)
     }
 
     /** Opens the staged database without a destructive fallback, migrates it, then makes it safe to restore. */
-    private suspend fun prepareStagedDatabase(expectedSchemaVersion: Int) {
+    private suspend fun prepareStagedDatabase(staging: RestoreStaging, expectedSchemaVersion: Int) {
         val stagedFile: File = BackupRestoreFiles.stagingDatabaseFile(context)
         assertStagedDatabase(stagedFile = stagedFile, expectedSchemaVersion = expectedSchemaVersion)
         val stagedDatabase: AppDatabase = buildAppDatabase(context = context, name = STAGING_DATABASE_NAME) {
@@ -73,12 +79,31 @@ class IRestoreSetupSwapperImpl internal constructor(
                 standaloneShortcutDao = stagedDatabase.getStandaloneShortcutDao(),
                 popupDao = stagedDatabase.getPopupDao()
             )
-            // Backup files do not carry Theme wallpapers yet, so a restored Theme must not point at a missing file.
-            stagedDatabase.getThemeDao().clearWallpapers()
+            clearMissingThemeWallpaperReferences(
+                stagedDatabase = stagedDatabase,
+                stagedWallpapersDirectory = staging.assetDirectories.getValue(BackupAssetDirectory.WALLPAPERS)
+            )
         } finally {
             stagedDatabase.close()
         }
         deleteDatabaseSidecars(databaseFile = stagedFile)
+    }
+
+    /** Clears every restored Theme wallpaper a missing, unsafe or temporary file name could not restore. */
+    private suspend fun clearMissingThemeWallpaperReferences(stagedDatabase: AppDatabase, stagedWallpapersDirectory: File) {
+        val invalidIds: List<Long> = stagedDatabase.getThemeDao().getAll()
+            .filter { record: ThemeRecord ->
+                val wallpaperFileName: String? = record.wallpaperFileName
+                wallpaperFileName != null &&
+                    !isStagedWallpaperReference(fileName = wallpaperFileName, stagedWallpapersDirectory = stagedWallpapersDirectory)
+            }
+            .map { record: ThemeRecord -> record.id }
+        if (invalidIds.isNotEmpty()) stagedDatabase.getThemeDao().clearWallpapers(ids = invalidIds)
+    }
+
+    private fun isStagedWallpaperReference(fileName: String, stagedWallpapersDirectory: File): Boolean {
+        if (!isStoredWallpaperFileName(name = fileName)) return false
+        return File(stagedWallpapersDirectory, fileName).isFile
     }
 
     /** Checks that the extracted database copy is a SQLite database at the Manifest's schema version before Room opens it. */
@@ -101,8 +126,8 @@ class IRestoreSetupSwapperImpl internal constructor(
     }
 
     /** Closes the live database, replaces it, then replaces the assets, and commits by removing the old database. */
-    private fun installStagedSetup(staging: RestoreStaging) {
-        val directories: List<RestoreDirectory> = BackupAssetDirectory.entries.map { asset ->
+    private suspend fun installStagedSetup(staging: RestoreStaging) {
+        val directories: List<RestoreDirectory> = BackupAssetDirectory.entries.map { asset: BackupAssetDirectory ->
             RestoreDirectory(
                 live = asset.liveDirectory(context),
                 aside = asset.asideDirectory(context),
@@ -113,21 +138,27 @@ class IRestoreSetupSwapperImpl internal constructor(
         }
         val liveDatabaseFile: File = BackupRestoreFiles.liveDatabaseFile(context)
         val asideDatabaseFile: File = BackupRestoreFiles.asideDatabaseFile(context)
-        // Closing first keeps a database user from reading the old database against the new assets,
-        // and Room refuses DAO work once closed instead of reopening the file.
-        swapOrRollBack(directories = directories) { database.close() }
-        swapOrRollBack(directories = directories) {
-            deleteDatabaseSidecars(databaseFile = liveDatabaseFile)
-            fileMover.move(source = liveDatabaseFile, target = asideDatabaseFile)
-            fileMover.move(source = staging.databaseFile, target = liveDatabaseFile)
+        themeWallpaperStore.acquireRestoreLock()
+        var isCommitted: Boolean = false
+        try {
+            // Closing first keeps a database user from reading the old database against the new assets,
+            // and Room refuses DAO work once closed instead of reopening the file.
+            swapOrRollBack(directories = directories) { database.close() }
+            swapOrRollBack(directories = directories) {
+                deleteDatabaseSidecars(databaseFile = liveDatabaseFile)
+                fileMover.move(source = liveDatabaseFile, target = asideDatabaseFile)
+                fileMover.move(source = staging.databaseFile, target = liveDatabaseFile)
+            }
+            swapOrRollBack(directories = directories) {
+                directories.forEach { directory: RestoreDirectory -> directory.replaceWith() }
+            }
+            swapOrRollBack(directories = directories) { deleteAsideDatabase(asideDatabaseFile = asideDatabaseFile) }
+            isCommitted = true
+        } finally {
+            themeWallpaperStore.releaseRestoreLock(committed = isCommitted)
         }
-        swapOrRollBack(directories = directories) {
-            directories.forEach { directory -> directory.replaceWith() }
-        }
-        swapOrRollBack(directories = directories) { deleteAsideDatabase(asideDatabaseFile = asideDatabaseFile) }
         runCatching { deleteAsideDirectories(context = context) }
             .onFailure { exception -> Timber.w(exception, "Could not remove the Restore aside directories") }
-        deleteThemeWallpapersAfterRestore(context = context)
         deleteRestoreJournal(context = context)
     }
 
@@ -145,7 +176,7 @@ class IRestoreSetupSwapperImpl internal constructor(
      * still keeps the aside database that recovery needs. Keeps the journal when the rollback fails.
      */
     private fun failSwap(exception: Exception, directories: List<RestoreDirectory>): Nothing {
-        val rollBacks: List<Boolean> = directories.map { directory -> directory.rollBack() }
+        val rollBacks: List<Boolean> = directories.map { directory: RestoreDirectory -> directory.rollBack() }
         val isRolledBack: Boolean = rollBacks.all { wasRolledBack -> wasRolledBack } && rollBackDatabase()
         if (isRolledBack) deleteRestoreJournal(context = context)
         throw RestoreSwapException(cause = exception)
@@ -171,9 +202,8 @@ class RestoreStaging internal constructor(
     private val stagingRoot: File
 ) {
     internal fun extractor(): BackupEntryExtractor = BackupEntryExtractor { entryName: String ->
-        val asset: BackupAssetDirectory? = BackupAssetDirectory.entries.firstOrNull { candidate ->
-            entryName.isAssetEntry(prefix = candidate.entryPrefix) && !entryName.isExcluded(asset = candidate)
-        }
+        val asset: BackupAssetDirectory? = BackupAssetDirectory.forEntryName(entryName = entryName)
+            ?.takeUnless { candidate: BackupAssetDirectory -> entryName.isExcluded(asset = candidate) }
         when {
             entryName == BackupFileFormat.DATABASE_ENTRY -> FileOutputStream(databaseFile)
             asset != null -> openAsset(directory = assetDirectories.getValue(asset), entryName = entryName, prefix = asset.entryPrefix)
@@ -190,8 +220,6 @@ class RestoreStaging internal constructor(
         file.parentFile?.mkdirs()
         return FileOutputStream(file)
     }
-
-    private fun String.isAssetEntry(prefix: String): Boolean = startsWith(prefix) && this != prefix
 
     internal fun delete() {
         runCatching { deleteStaging(databaseFile = databaseFile, stagingRoot = stagingRoot) }

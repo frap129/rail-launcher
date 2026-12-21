@@ -3,6 +3,7 @@ package core.data.themes
 import android.content.Context
 import android.net.Uri
 import core.data.appearance.FontId
+import core.data.files.CacheFiles
 import core.data.files.TruncatedZipException
 import core.data.files.ZipArchive
 import core.data.files.ZipArchiveReader
@@ -249,11 +250,11 @@ class IThemeImportRepositoryImpl(
     }
 
     private fun deleteStaleImportFiles() {
-        context.cacheDir.listFiles().orEmpty()
-            .filter { file -> file.name.startsWith(THEME_IMPORT_STAGING_PREFIX) }
-            .forEach { file ->
-                if (!file.deleteRecursively()) Timber.w("Could not remove stale Theme import files")
-            }
+        CacheFiles.deleteStaleEntries(
+            directory = context.cacheDir,
+            namePrefix = THEME_IMPORT_STAGING_PREFIX,
+            onDeleteFailed = { Timber.w("Could not remove stale Theme import files") }
+        )
     }
 
     private fun createStagingDirectory(): File? {

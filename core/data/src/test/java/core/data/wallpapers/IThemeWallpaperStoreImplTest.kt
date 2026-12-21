@@ -176,9 +176,9 @@ class IThemeWallpaperStoreImplTest {
 
     @Test
     fun `an old abandoned draft is removed on the next pick`() = runTest {
-        val draftsDirectory: File = privateWallpaperDraftDirectory(context = context).apply { mkdirs() }
-        val inputOldDraft: File = File(draftsDirectory, "abandoned.jpg").apply {
-            writeBytes(byteArrayOf(1))
+        val inputOldDraft: File = createWallpaperDraftFile(
+            directory = privateWallpaperDraftDirectory(context = context)
+        ).apply {
             setLastModified(FIXED_NOW_MILLIS - THEME_WALLPAPER_DRAFT_MAX_AGE_MILLIS - 1L)
         }
         val inputStore: IThemeWallpaperStore = createThemeWallpaperStore(
@@ -311,23 +311,79 @@ class IThemeWallpaperStoreImplTest {
     }
 
     @Test
-    fun `deletes stored and draft files by their reference and rejects unsafe names`() = runTest {
-        assertNull(store.file(wallpaper = ThemeWallpaper.Draft(fileName = "../escape.jpg")))
-        val inputSource: File = createWallpaperImageFile(directory = context.cacheDir, width = INPUT_WIDTH, height = INPUT_HEIGHT)
-        val actualStored: ThemeWallpaper.Stored = requireNotNull(store.persistFile(source = inputSource))
-        val actualDraftFile: File = File(privateWallpaperDraftDirectory(context = context).apply { mkdirs() }, "draft.jpg")
-        actualDraftFile.writeBytes(byteArrayOf(1))
-        store.deleteStored(wallpaper = actualStored)
-        store.deleteDraft(fileName = actualDraftFile.name)
-        assertNull(store.file(wallpaper = actualStored))
-        assertFalse(actualDraftFile.exists())
+    fun `a committed restore lock retires the store and removes drafts without deleting stored files`() = runTest {
+        val inputFixture: StoredWallpaperFixture = arrangeStoredWallpaperAndDraft()
+        val inputSource: File = createWallpaperSource(fileName = "retired-source.jpg")
+
+        retireStore()
+
+        assertNull(store.file(wallpaper = inputFixture.stored))
+        assertNull(store.usableFile(wallpaper = inputFixture.stored))
+        assertNull(store.persistFile(source = inputSource))
+        store.deleteStored(wallpaper = inputFixture.stored)
+        store.pruneStored(keepFileNames = emptySet())
+        assertTrue(File(privateWallpaperDirectory(context = context), TEST_WALLPAPER_STORED_NAME).isFile)
+        assertFalse(inputFixture.draftFile.exists())
     }
 
     @Test
-    fun `a cancelled pick from a stalled provider blocks no later pick and leaves no file`() = stalledPickTest {
+    fun `a rolled back restore lock keeps the store usable and keeps drafts`() = runTest {
+        val inputFixture: StoredWallpaperFixture = arrangeStoredWallpaperAndDraft()
+        val inputStoredFile: File = File(privateWallpaperDirectory(context = context), TEST_WALLPAPER_STORED_NAME)
+
+        store.acquireRestoreLock()
+        store.releaseRestoreLock(committed = false)
+
+        assertEquals(inputStoredFile, store.usableFile(wallpaper = inputFixture.stored))
+        store.deleteStored(wallpaper = inputFixture.stored)
+        assertFalse(inputStoredFile.exists())
+        assertTrue(inputFixture.draftFile.exists())
+    }
+
+    @Test
+    fun `a retired store rejects a picked wallpaper without writing a draft`() = runTest {
+        val inputSource: File = createWallpaperSource(fileName = "retired-pick.jpg")
+
+        retireStore()
+
+        val actualResult: WallpaperImportResult = store.importPickedImage(uri = Uri.fromFile(inputSource))
+
+        assertEquals(WallpaperImportResult.Rejected(failure = WallpaperImportFailure.READ_FAILED), actualResult)
+        assertEquals(emptyList<File>(), privateWallpaperDraftDirectory(context = context).listFiles().orEmpty().toList())
+    }
+
+    @Test
+    fun `persistFile waits while the restore lock is held and finishes after release`() = runTest {
+        val inputStore: IThemeWallpaperStore = createThemeWallpaperStore(
+            context = context,
+            dispatcher = StandardTestDispatcher(testScheduler)
+        )
+        val inputSource: File = createWallpaperSource(fileName = "locked-source.jpg")
+        val inputLockJob: Job = launch { inputStore.acquireRestoreLock() }
+        advanceUntilIdle()
+        assertTrue(inputLockJob.isCompleted)
+        var actualStored: ThemeWallpaper.Stored? = null
+        val inputPersistJob: Job = launch { actualStored = inputStore.persistFile(source = inputSource) }
+
+        advanceUntilIdle()
+
+        assertTrue(inputPersistJob.isActive)
+        assertNull(actualStored)
+        assertEquals(emptyList<File>(), privateWallpaperFiles(context = context))
+        inputStore.releaseRestoreLock(committed = false)
+        advanceUntilIdle()
+        inputPersistJob.join()
+        assertNotNull(actualStored)
+        assertTrue(inputPersistJob.isCompleted)
+    }
+
+    @Test
+    fun `a cancelled pick from a stalled provider blocks no later pick or Restore and leaves no file`() = stalledPickTest {
         pick.cancelAndJoin()
 
         val actualSecond: WallpaperImportResult = store.importPickedImage(uri = inputSecondUri)
+        store.acquireRestoreLock()
+        store.releaseRestoreLock(committed = false)
         releaseStalledRead()
 
         assertEquals(listOf((actualSecond as WallpaperImportResult.Imported).fileName), draftFileNames())
@@ -344,6 +400,16 @@ class IThemeWallpaperStoreImplTest {
             .toSet()
         assertEquals(2, expectedDraftNames.size)
         assertEquals(expectedDraftNames, draftFileNames().toSet())
+    }
+
+    @Test
+    fun `a Restore that commits during the copy makes the pick reject and leaves no draft`() = stalledPickTest {
+        store.acquireRestoreLock()
+        store.releaseRestoreLock(committed = true)
+        releaseStalledRead()
+
+        assertEquals(WallpaperImportResult.Rejected(failure = WallpaperImportFailure.READ_FAILED), pick.await())
+        assertEquals(emptyList<String>(), draftFileNames())
     }
 
     @Test
@@ -366,12 +432,24 @@ class IThemeWallpaperStoreImplTest {
         assertEquals(WallpaperImportResult.Rejected(failure = WallpaperImportFailure.SAVE_FAILED), actualResult)
     }
 
-    private fun createWallpaperSource(fileName: String): File = createWallpaperImageFile(
-        directory = context.cacheDir,
-        fileName = fileName,
-        width = INPUT_WIDTH,
-        height = INPUT_HEIGHT
-    )
+    @Test
+    fun `rejects wallpaper names with path separators or control characters`() {
+        assertTrue(isSafeThemeWallpaperFileName(name = "wallpaper.jpg"))
+        assertFalse(isSafeThemeWallpaperFileName(name = "wall\u0000paper.jpg"))
+        assertFalse(isSafeThemeWallpaperFileName(name = "../escape.jpg"))
+    }
+
+    @Test
+    fun `deletes stored and draft files by their reference and rejects unsafe names`() = runTest {
+        assertNull(store.file(wallpaper = ThemeWallpaper.Draft(fileName = "../escape.jpg")))
+        val inputSource: File = createWallpaperImageFile(directory = context.cacheDir, width = INPUT_WIDTH, height = INPUT_HEIGHT)
+        val actualStored: ThemeWallpaper.Stored = requireNotNull(store.persistFile(source = inputSource))
+        val actualDraftFile: File = createWallpaperDraftFile(directory = privateWallpaperDraftDirectory(context = context))
+        store.deleteStored(wallpaper = actualStored)
+        store.deleteDraft(fileName = actualDraftFile.name)
+        assertNull(store.file(wallpaper = actualStored))
+        assertFalse(actualDraftFile.exists())
+    }
 
     /** Runs [testBody] while a pick is blocked in a provider that ignores interruption. */
     private fun stalledPickTest(testBody: suspend StalledPick.() -> Unit): TestResult = runTest(timeout = STALLED_TEST_TIMEOUT) {
@@ -402,6 +480,32 @@ class IThemeWallpaperStoreImplTest {
 
     private fun draftFileNames(): List<String> =
         privateWallpaperDraftDirectory(context = context).listFiles().orEmpty().map { file: File -> file.name }
+
+    private fun arrangeStoredWallpaperAndDraft(): StoredWallpaperFixture {
+        createWallpaperImageFile(
+            directory = privateWallpaperDirectory(context = context).apply { mkdirs() },
+            fileName = TEST_WALLPAPER_STORED_NAME,
+            width = INPUT_WIDTH,
+            height = INPUT_HEIGHT
+        )
+        val inputDraftFile: File = createWallpaperDraftFile(directory = privateWallpaperDraftDirectory(context = context))
+        return StoredWallpaperFixture(
+            stored = ThemeWallpaper.Stored(fileName = TEST_WALLPAPER_STORED_NAME),
+            draftFile = inputDraftFile
+        )
+    }
+
+    private fun createWallpaperSource(fileName: String): File = createWallpaperImageFile(
+        directory = context.cacheDir,
+        fileName = fileName,
+        width = INPUT_WIDTH,
+        height = INPUT_HEIGHT
+    )
+
+    private suspend fun retireStore() {
+        store.acquireRestoreLock()
+        store.releaseRestoreLock(committed = true)
+    }
 }
 
 private class StalledPick(
@@ -413,3 +517,5 @@ private class StalledPick(
 ) {
     suspend fun releaseStalledRead() = stream.releaseAndJoinReads(readScope = readScope)
 }
+
+private data class StoredWallpaperFixture(val stored: ThemeWallpaper.Stored, val draftFile: File)

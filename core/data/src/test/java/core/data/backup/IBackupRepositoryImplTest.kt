@@ -2,6 +2,7 @@ package core.data.backup
 
 import android.content.ContentResolver
 import android.content.Context
+import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.os.Environment
@@ -9,6 +10,7 @@ import android.provider.MediaStore
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import app.cash.turbine.test
+import core.data.appearance.ThemeMode
 import core.data.favorites.FavoriteRecord
 import core.data.files.FileShareRequest
 import core.data.files.IDownloadsFileWriterImpl
@@ -38,6 +40,9 @@ import core.data.testing.TEST_FAVORITE_KEY
 import core.data.testing.TEST_FONT_FILE_NAME
 import core.data.testing.TEST_ICON_FILE_NAME
 import core.data.testing.TEST_ICON_PACK_PACKAGE
+import core.data.testing.TEST_OTHER_THEME_NAME
+import core.data.testing.TEST_THEME_NAME
+import core.data.testing.TEST_WALLPAPER_DRAFT_NAME
 import core.data.testing.TEST_WALLPAPER_STORED_NAME
 import core.data.testing.TimberLogRecorder
 import core.data.testing.centralDirectoryOffset
@@ -45,10 +50,16 @@ import core.data.testing.createAppDatabaseFromSchema
 import core.data.testing.createClockReading
 import core.data.testing.createClockSourceMock
 import core.data.testing.createDownloadsContext
+import core.data.testing.createThemeWallpaperStore
+import core.data.testing.createTruncatedJpeg
 import core.data.testing.createVersionedDatabase
+import core.data.testing.createWallpaperDraftFile
+import core.data.testing.createWallpaperImageFile
 import core.data.testing.createZip
 import core.data.testing.privateFontDirectory
 import core.data.testing.privateWallpaperDirectory
+import core.data.testing.privateWallpaperDraftDirectory
+import core.data.testing.privateWallpaperFiles
 import core.data.testing.recordDownloadNamesAcrossZones
 import core.data.testing.stubDownloadsEntry
 import core.data.testing.stubStoredDisplayName
@@ -61,14 +72,20 @@ import core.data.testing.writeAssetFile
 import core.data.testing.writeFile
 import core.data.themes.ThemeRecord
 import core.data.themes.ThemeSnapshot
+import core.data.themes.ThemeWallpaper
+import core.data.themes.parseThemeSnapshot
 import core.data.themes.toJson
 import core.data.time.IClockSource
+import core.data.wallpapers.IThemeWallpaperStore
+import core.data.wallpapers.isUsableWallpaperFile
 import core.data.widgets.PendingAppWidgetRecord
 import core.data.widgets.WidgetKind
 import core.data.widgets.WidgetPlaceRecord
 import core.data.widgets.WidgetRecord
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
 import io.mockk.verify
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -82,6 +99,14 @@ import java.nio.ByteOrder
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Random
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.locks.Condition
+import java.util.concurrent.locks.Lock
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.thread
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -89,12 +114,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import org.json.JSONObject
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.annotation.GraphicsMode
 
 private const val INPUT_FOLDER_ID: Long = 1L
 private const val INPUT_FAVORITE_POSITION: Int = 0
@@ -105,6 +132,7 @@ private const val INPUT_FONT_TEMP_FILE_NAME: String = TEST_FONT_FILE_NAME + PRIV
 private const val INPUT_ICON_CONTENT: String = "icon"
 private const val INPUT_FONT_CONTENT: String = "font"
 private const val INPUT_STALE_ICON_CONTENT: String = "stale icon"
+private const val INPUT_STALE_WALLPAPER_CONTENT: String = "stale wallpaper"
 private const val INPUT_STALE_FONT_CONTENT: String = "stale font"
 private const val INPUT_EXTRA_ICON_FILE_NAME: String = "live-only.png"
 private const val INPUT_EXTRA_FONT_FILE_NAME: String = "live-only.ttf"
@@ -145,6 +173,37 @@ private const val INPUT_HIGHLY_COMPRESSED_ENTRY_SIZE: Int = 64 * 1024
 private const val INPUT_DATABASE_PAGE_SIZE: Int = 4096
 private const val INPUT_DATABASE_CHANGE_COUNTER: Int = 1
 private const val INPUT_MALFORMED_MANIFEST: String = """{"format_version":1}"""
+
+private const val INPUT_SECOND_WALLPAPER_NAME: String = "22222222-2222-4222-8222-222222222222.jpg"
+private const val INPUT_OLD_WALLPAPER_NAME: String = "33333333-3333-4333-8333-333333333333.jpg"
+private const val INPUT_MISSING_WALLPAPER_NAME: String = "missing-wallpaper.jpg"
+private const val INPUT_DAMAGED_WALLPAPER_NAME: String = "damaged-wallpaper.jpg"
+private const val INPUT_UNUSED_WALLPAPER_NAME: String = "unused-wallpaper.jpg"
+private const val INPUT_DECOY_WALLPAPER_NAME: String = "escape.jpg"
+private const val INPUT_TEMP_WALLPAPER_NAME: String = TEST_WALLPAPER_STORED_NAME + PRIVATE_FILE_TEMP_SUFFIX
+private const val INPUT_OVERSIZED_WALLPAPER_SIZE: Int = 8 * 1024 * 1024 + 1
+private const val INPUT_LIVE_THEME_NAME: String = "Live"
+private const val INPUT_LIVE_WALLPAPER_CONTENT: String = "live wallpaper"
+private const val INPUT_CHANGED_THEME_NAME: String = "Changed"
+private const val INPUT_SHARED_THEME_NAME: String = "Shared"
+private const val INPUT_PLAIN_THEME_NAME: String = "Plain"
+private const val INPUT_OLD_CURRENT_THEME_NAME: String = "Old Current"
+private const val INPUT_DECOY_CONTENT: String = "decoy"
+private const val INPUT_ESCAPED_ICON_WALLPAPER_NAME: String = "../icons/$TEST_ICON_FILE_NAME"
+private const val INPUT_NESTED_WALLPAPER_NAME: String = "nested/$INPUT_DECOY_WALLPAPER_NAME"
+private const val INPUT_NESTED_STORED_WALLPAPER_NAME: String = "nested/$TEST_WALLPAPER_STORED_NAME"
+private const val INPUT_OUTSIDE_WALLPAPER_NAME: String = "../$INPUT_DECOY_WALLPAPER_NAME"
+private const val INPUT_MANY_THEME_COUNT: Int = 1005
+private const val INPUT_VERSION_ONE_SCHEMA_VERSION: Int = 55
+private const val INPUT_VERSION_ONE_MANIFEST: String = """{
+    "format_version": 1,
+    "rail_version_code": 42,
+    "database_schema_version": $INPUT_VERSION_ONE_SCHEMA_VERSION,
+    "created_at": "2026-12-04T16:47:12Z",
+    "favorites_count": 0,
+    "folders_count": 0,
+    "widgets_count": 0
+}"""
 private val INPUT_RAIL_VERSION_CODE: Long = TEST_BACKUP_PREVIEW.railVersionCode
 private val INPUT_CREATED_AT: Instant = TEST_BACKUP_PREVIEW.createdAt
 private val INPUT_SETTINGS: Settings = Settings(showRail = false)
@@ -206,7 +265,8 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
                 BackupAssetDirectory.ICONS.entryPrefix,
                 BackupAssetDirectory.ICONS.entryPrefix + TEST_ICON_FILE_NAME,
                 BackupAssetDirectory.FONTS.entryPrefix,
-                BackupAssetDirectory.FONTS.entryPrefix + TEST_FONT_FILE_NAME
+                BackupAssetDirectory.FONTS.entryPrefix + TEST_FONT_FILE_NAME,
+                BackupAssetDirectory.WALLPAPERS.entryPrefix
             ),
             actualEntries.keys
         )
@@ -754,7 +814,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
                 preview = BackupPreview(
                     createdAt = INPUT_CREATED_AT,
                     railVersionCode = INPUT_RAIL_VERSION_CODE,
-                    counts = BackupCounts(favorites = 0, folders = 0, widgets = 0)
+                    counts = BackupCounts(favorites = 0, folders = 0, widgets = 0, themes = 0)
                 )
             ),
             actualResult
@@ -821,40 +881,593 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
-    fun `clears restored Theme wallpaper references and removes wallpaper files because Backup files carry none`() = databaseTest {
-        seedRestoredSetup()
-        database.getThemeDao().insert(
-            record = ThemeRecord(
-                name = "Work",
-                snapshot = ThemeSnapshot().toJson(),
-                wallpaperFileName = TEST_WALLPAPER_STORED_NAME
-            )
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `round-trips saved Themes, shared and unreferenced wallpapers, and an imported font`() = databaseTest {
+        val inputSharedBytes: ByteArray = createWallpaperBytes(fileName = "shared-input.jpg")
+        val inputOwnBytes: ByteArray = createWallpaperBytes(fileName = "own-input.jpg")
+        val inputSharedFile: File = writeWallpaperFile(fileName = TEST_WALLPAPER_STORED_NAME, bytes = inputSharedBytes)
+        val inputOwnFile: File = writeWallpaperFile(fileName = INPUT_SECOND_WALLPAPER_NAME, bytes = inputOwnBytes)
+        assertTrue(inputSharedFile.isFile)
+        assertTrue(inputOwnFile.isFile)
+        writeAssetFile(
+            directory = privateWallpaperDirectory(context = context),
+            fileName = INPUT_UNUSED_WALLPAPER_NAME,
+            content = INPUT_STALE_WALLPAPER_CONTENT
         )
+        val inputWorkSnapshot: ThemeSnapshot = ThemeSnapshot(themeMode = ThemeMode.LIGHT)
+        val inputWeekendSnapshot: ThemeSnapshot = ThemeSnapshot(themeMode = ThemeMode.DARK)
+        val inputPlainSnapshot: ThemeSnapshot = ThemeSnapshot(themeMode = ThemeMode.DEFAULT)
+        insertThemeRecord(
+            database = database,
+            name = TEST_THEME_NAME,
+            wallpaperFileName = TEST_WALLPAPER_STORED_NAME,
+            snapshot = inputWorkSnapshot
+        )
+        insertThemeRecord(
+            database = database,
+            name = TEST_OTHER_THEME_NAME,
+            wallpaperFileName = INPUT_SECOND_WALLPAPER_NAME,
+            snapshot = inputWeekendSnapshot
+        )
+        insertThemeRecord(
+            database = database,
+            name = INPUT_SHARED_THEME_NAME,
+            wallpaperFileName = TEST_WALLPAPER_STORED_NAME,
+            snapshot = inputWorkSnapshot
+        )
+        insertThemeRecord(
+            database = database,
+            name = INPUT_PLAIN_THEME_NAME,
+            wallpaperFileName = null,
+            snapshot = inputPlainSnapshot
+        )
+        writeAssetFile(directory = privateFontDirectory(context = context), fileName = TEST_FONT_FILE_NAME, content = INPUT_FONT_CONTENT)
+
         val repository: IBackupRepositoryImpl = exportBackup(storedDisplayName = INPUT_REQUESTED_FILE_NAME)
         val inputBackupFile: ByteArray = output.toByteArray()
+
+        assertEquals(BackupState.Written(displayName = INPUT_REQUESTED_FILE_NAME), repository.state.value)
+        val actualEntries: Map<String, ByteArray> = unzipEntries(bytes = inputBackupFile)
+        assertEquals(
+            setOf(
+                ZipFormat.MANIFEST_ENTRY,
+                BackupFileFormat.DATABASE_ENTRY,
+                BackupAssetDirectory.ICONS.entryPrefix,
+                BackupAssetDirectory.FONTS.entryPrefix,
+                BackupAssetDirectory.FONTS.entryPrefix + TEST_FONT_FILE_NAME,
+                BackupAssetDirectory.WALLPAPERS.entryPrefix,
+                BackupAssetDirectory.WALLPAPERS.entryPrefix + TEST_WALLPAPER_STORED_NAME,
+                BackupAssetDirectory.WALLPAPERS.entryPrefix + INPUT_SECOND_WALLPAPER_NAME
+            ),
+            actualEntries.keys
+        )
+        assertTrue(
+            actualEntries.keys.all { entryName: String ->
+                entryName == "manifest.json" ||
+                    entryName == "database/app-database" ||
+                    entryName.startsWith("icons/") ||
+                    entryName.startsWith("fonts/")
+            }
+        )
+        val actualManifest: JSONObject = JSONObject(String(actualEntries.getValue(ZipFormat.MANIFEST_ENTRY), Charsets.UTF_8))
+        assertEquals(2, actualManifest.getInt(BackupManifest.KEY_FORMAT_VERSION))
+        assertEquals(4, actualManifest.getInt(BackupManifest.KEY_THEMES_COUNT))
+        assertArrayEquals(
+            inputSharedBytes,
+            actualEntries.getValue(BackupAssetDirectory.WALLPAPERS.entryPrefix + TEST_WALLPAPER_STORED_NAME)
+        )
+        assertArrayEquals(inputOwnBytes, actualEntries.getValue(BackupAssetDirectory.WALLPAPERS.entryPrefix + INPUT_SECOND_WALLPAPER_NAME))
         wipeLiveDatabase()
         val liveDatabase: AppDatabase = openLiveDatabase()
-        val inputWallpaperDirectory: File = privateWallpaperDirectory(context = context).apply { mkdirs() }
-        val inputWallpaperFile: File = File(inputWallpaperDirectory, TEST_WALLPAPER_STORED_NAME).apply { writeBytes(byteArrayOf(1, 2, 3)) }
-        stubBackupFile(bytes = inputBackupFile)
-        val actualRepository: IBackupRepositoryImpl = createRepository(
-            restoreSwapper = createSwapper(database = liveDatabase)
+        insertThemeRecord(
+            database = liveDatabase,
+            name = INPUT_OLD_CURRENT_THEME_NAME,
+            wallpaperFileName = INPUT_OLD_WALLPAPER_NAME
+        )
+        writeWallpaperFile(fileName = INPUT_OLD_WALLPAPER_NAME, bytes = inputOwnBytes)
+        restoreBackupFromFile(bytes = inputBackupFile, liveDatabase = liveDatabase)
+        withRestoredThemes { actualThemes: List<ThemeRecord> ->
+            assertEquals(
+                listOf(TEST_THEME_NAME, TEST_OTHER_THEME_NAME, INPUT_SHARED_THEME_NAME, INPUT_PLAIN_THEME_NAME),
+                actualThemes.map { theme: ThemeRecord -> theme.name }
+            )
+            assertEquals(
+                listOf(TEST_WALLPAPER_STORED_NAME, INPUT_SECOND_WALLPAPER_NAME, TEST_WALLPAPER_STORED_NAME, null),
+                actualThemes.map { theme: ThemeRecord -> theme.wallpaperFileName }
+            )
+            assertEquals(
+                listOf(inputWorkSnapshot, inputWeekendSnapshot, inputWorkSnapshot, inputPlainSnapshot),
+                actualThemes.map { theme: ThemeRecord -> parseThemeSnapshot(json = theme.snapshot) }
+            )
+        }
+        assertArrayEquals(
+            inputSharedBytes,
+            File(privateWallpaperDirectory(context = context), TEST_WALLPAPER_STORED_NAME).readBytes()
+        )
+        assertArrayEquals(
+            inputOwnBytes,
+            File(privateWallpaperDirectory(context = context), INPUT_SECOND_WALLPAPER_NAME).readBytes()
+        )
+        assertFalse(File(privateWallpaperDirectory(context = context), INPUT_OLD_WALLPAPER_NAME).exists())
+        assertFalse(File(privateWallpaperDirectory(context = context), INPUT_UNUSED_WALLPAPER_NAME).exists())
+        assertEquals(INPUT_FONT_CONTENT, File(privateFontDirectory(context = context), TEST_FONT_FILE_NAME).readText())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `clears missing, damaged and temporary Theme wallpaper references in the Backup file`() = databaseTest {
+        val inputDamagedFile: File = File(privateWallpaperDirectory(context = context).apply { mkdirs() }, INPUT_DAMAGED_WALLPAPER_NAME)
+            .apply { writeText(INPUT_FONT_CONTENT) }
+        val inputTemporaryFile: File = writeWallpaperFile(
+            fileName = INPUT_TEMP_WALLPAPER_NAME,
+            bytes = createWallpaperBytes(fileName = "temporary-input.jpg")
+        )
+        insertThemeRecord(
+            database = database,
+            name = TEST_THEME_NAME,
+            wallpaperFileName = INPUT_MISSING_WALLPAPER_NAME
+        )
+        insertThemeRecord(
+            database = database,
+            name = TEST_OTHER_THEME_NAME,
+            wallpaperFileName = INPUT_DAMAGED_WALLPAPER_NAME
+        )
+        insertThemeRecord(
+            database = database,
+            name = INPUT_SHARED_THEME_NAME,
+            wallpaperFileName = INPUT_TEMP_WALLPAPER_NAME
         )
 
-        actualRepository.restoreBackup(uri = inputBackupUri)
-        finishPendingWork()
+        exportBackup(storedDisplayName = INPUT_REQUESTED_FILE_NAME)
+        val inputBackupFile: ByteArray = output.toByteArray()
 
-        assertEquals(BackupRestoreState.Restored, actualRepository.restoreState.value)
-        val actualRestoredDatabase: AppDatabase = openRestoredDatabase()
-        try {
-            val actualTheme: ThemeRecord = actualRestoredDatabase.getThemeDao().getAll().single()
-            assertEquals("Work", actualTheme.name)
-            assertNull(actualTheme.wallpaperFileName)
-        } finally {
-            actualRestoredDatabase.close()
-            context.deleteDatabase(AppDatabase.DATABASE_NAME)
+        val actualEntries: Map<String, ByteArray> = unzipEntries(bytes = inputBackupFile)
+        assertEquals(
+            setOf(
+                ZipFormat.MANIFEST_ENTRY,
+                BackupFileFormat.DATABASE_ENTRY,
+                BackupAssetDirectory.ICONS.entryPrefix,
+                BackupAssetDirectory.FONTS.entryPrefix,
+                BackupAssetDirectory.WALLPAPERS.entryPrefix
+            ),
+            actualEntries.keys
+        )
+        assertTrue(inputDamagedFile.exists())
+        assertTrue(inputTemporaryFile.exists())
+        wipeLiveDatabase()
+        restoreBackupFromFile(bytes = inputBackupFile)
+        withRestoredThemes { actualThemes: List<ThemeRecord> ->
+            assertEquals(
+                listOf(TEST_THEME_NAME, TEST_OTHER_THEME_NAME, INPUT_SHARED_THEME_NAME),
+                actualThemes.map { theme: ThemeRecord -> theme.name }
+            )
+            assertEquals(listOf(null, null, null), actualThemes.map { theme: ThemeRecord -> theme.wallpaperFileName })
         }
-        assertFalse(inputWallpaperFile.exists())
+        assertEquals(emptyList<File>(), privateWallpaperFiles(context = context))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `rejects a Backup file with a wallpaper entry in a nested path`() = databaseTest {
+        val inputWallpaperBytes: ByteArray = createWallpaperBytes(fileName = "nested-input.jpg")
+        assertRejected(
+            bytes = createBackupFile(
+                extraEntries = listOf(
+                    BackupAssetDirectory.WALLPAPERS.entryPrefix + INPUT_NESTED_STORED_WALLPAPER_NAME to inputWallpaperBytes
+                )
+            ),
+            expectedRejection = BackupRejection.UNSAFE_PATH
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `rejects a Backup file whose wallpaper is not a JPEG`() = databaseTest {
+        assertRejected(
+            bytes = createBackupFile(
+                extraEntries = listOf(
+                    BackupAssetDirectory.WALLPAPERS.entryPrefix + TEST_WALLPAPER_STORED_NAME to INPUT_ICON_CONTENT.toByteArray()
+                )
+            ),
+            expectedRejection = BackupRejection.UNLOADABLE_WALLPAPER
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `rejects a Backup file whose wallpaper is a truncated JPEG`() = databaseTest {
+        val inputTruncatedBytes: ByteArray = createTruncatedJpeg(directory = context.cacheDir).readBytes()
+        assertRejected(
+            bytes = createBackupFile(
+                extraEntries = listOf(
+                    BackupAssetDirectory.WALLPAPERS.entryPrefix + TEST_WALLPAPER_STORED_NAME to inputTruncatedBytes
+                )
+            ),
+            expectedRejection = BackupRejection.UNLOADABLE_WALLPAPER
+        )
+    }
+
+    @Test
+    fun `rejects a Backup file whose wallpaper entry is too large`() = databaseTest {
+        assertRejected(
+            bytes = createBackupFile(
+                extraEntries = listOf(
+                    BackupAssetDirectory.WALLPAPERS.entryPrefix + TEST_WALLPAPER_STORED_NAME to createOversizedWallpaperBytes()
+                )
+            ),
+            expectedRejection = BackupRejection.ENTRY_TOO_LARGE
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `rejects a Backup file whose temporary wallpaper entry is not a JPEG`() = databaseTest {
+        val inputEntryName: String = BackupAssetDirectory.WALLPAPERS.entryPrefix + TEST_WALLPAPER_STORED_NAME + PRIVATE_FILE_TEMP_SUFFIX
+        assertRejected(
+            bytes = createBackupFile(extraEntries = listOf(inputEntryName to INPUT_ICON_CONTENT.toByteArray())),
+            expectedRejection = BackupRejection.UNLOADABLE_WALLPAPER
+        )
+    }
+
+    @Test
+    fun `rejects a Backup file whose temporary wallpaper entry is too large`() = databaseTest {
+        val inputEntryName: String = BackupAssetDirectory.WALLPAPERS.entryPrefix + TEST_WALLPAPER_STORED_NAME + PRIVATE_FILE_TEMP_SUFFIX
+        assertRejected(
+            bytes = createBackupFile(extraEntries = listOf(inputEntryName to createOversizedWallpaperBytes())),
+            expectedRejection = BackupRejection.ENTRY_TOO_LARGE
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `clears unsafe and missing Theme wallpaper references on Restore without touching files outside the wallpaper directory`() =
+        databaseTest {
+            val inputWallpaperBytes: ByteArray = createWallpaperBytes(fileName = "safe-input.jpg")
+            val inputDecoyFile: File = createDecoyWallpaperFile()
+            val inputBackupFile: ByteArray = createBackupFileWithDatabase(
+                schemaVersion = APP_DATABASE_SCHEMA_VERSION,
+                extraEntries = listOf(
+                    BackupAssetDirectory.ICONS.entryPrefix + TEST_ICON_FILE_NAME to INPUT_ICON_CONTENT.toByteArray(),
+                    BackupAssetDirectory.WALLPAPERS.entryPrefix + TEST_WALLPAPER_STORED_NAME to inputWallpaperBytes
+                ),
+                insertRows = { db: SupportSQLiteDatabase ->
+                    db.insertTheme(name = TEST_THEME_NAME, wallpaperFileName = INPUT_ESCAPED_ICON_WALLPAPER_NAME)
+                    db.insertTheme(name = TEST_OTHER_THEME_NAME, wallpaperFileName = INPUT_NESTED_WALLPAPER_NAME)
+                    db.insertTheme(name = INPUT_SHARED_THEME_NAME, wallpaperFileName = INPUT_MISSING_WALLPAPER_NAME)
+                    db.insertTheme(name = INPUT_PLAIN_THEME_NAME, wallpaperFileName = TEST_WALLPAPER_STORED_NAME)
+                }
+            )
+            restoreBackupFromFile(bytes = inputBackupFile)
+            withRestoredThemes { actualThemes: List<ThemeRecord> ->
+                assertEquals(
+                    listOf(TEST_THEME_NAME, TEST_OTHER_THEME_NAME, INPUT_SHARED_THEME_NAME, INPUT_PLAIN_THEME_NAME),
+                    actualThemes.map { theme: ThemeRecord -> theme.name }
+                )
+                assertEquals(
+                    listOf(null, null, null, TEST_WALLPAPER_STORED_NAME),
+                    actualThemes.map { theme: ThemeRecord -> theme.wallpaperFileName }
+                )
+            }
+            assertTrue(inputDecoyFile.exists())
+            assertEquals(INPUT_DECOY_CONTENT, inputDecoyFile.readText())
+            assertEquals(
+                listOf(TEST_WALLPAPER_STORED_NAME),
+                privateWallpaperFiles(context = context).map { file: File -> file.name }
+            )
+            assertArrayEquals(
+                inputWallpaperBytes,
+                File(privateWallpaperDirectory(context = context), TEST_WALLPAPER_STORED_NAME).readBytes()
+            )
+        }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `previews and restores a version 1 Backup file without Themes over a setup with wallpapers`() = databaseTest {
+        val inputCurrentBytes: ByteArray = createWallpaperBytes(fileName = "current-input.jpg")
+        val inputCurrentFile: File = writeWallpaperFile(fileName = INPUT_OLD_WALLPAPER_NAME, bytes = inputCurrentBytes)
+        val inputBackupFile: ByteArray = createVersionOneBackupFile()
+        val liveDatabase: AppDatabase = openLiveDatabase()
+        insertThemeRecord(
+            database = liveDatabase,
+            name = INPUT_OLD_CURRENT_THEME_NAME,
+            wallpaperFileName = INPUT_OLD_WALLPAPER_NAME
+        )
+        lateinit var actualPreview: BackupPreviewResult
+        restoreBackupFromFile(
+            bytes = inputBackupFile,
+            liveDatabase = liveDatabase,
+            beforeRestore = { repository: IBackupRepositoryImpl ->
+                actualPreview = repository.previewBackup(uri = inputBackupUri)
+            }
+        )
+
+        assertEquals(
+            BackupPreviewResult.Ready(
+                preview = BackupPreview(
+                    createdAt = INPUT_CREATED_AT,
+                    railVersionCode = INPUT_RAIL_VERSION_CODE,
+                    counts = BackupCounts(favorites = 0, folders = 0, widgets = 0, themes = 0)
+                )
+            ),
+            actualPreview
+        )
+        withRestoredThemes { actualThemes: List<ThemeRecord> ->
+            assertEquals(emptyList<ThemeRecord>(), actualThemes)
+        }
+        assertFalse(inputCurrentFile.exists())
+        assertEquals(emptyList<File>(), privateWallpaperFiles(context = context))
+    }
+
+    @Test
+    fun `clears dangling Theme wallpaper references restored from a version 1 Backup file`() = databaseTest {
+        val inputDecoyFile: File = createDecoyWallpaperFile()
+        val inputBackupFile: ByteArray = createVersionOneBackupFile { db: SupportSQLiteDatabase ->
+            db.insertTheme(name = TEST_THEME_NAME, wallpaperFileName = INPUT_OUTSIDE_WALLPAPER_NAME)
+            db.insertTheme(name = TEST_OTHER_THEME_NAME, wallpaperFileName = INPUT_MISSING_WALLPAPER_NAME)
+        }
+        restoreBackupFromFile(bytes = inputBackupFile)
+        withRestoredThemes { actualThemes: List<ThemeRecord> ->
+            assertEquals(listOf(TEST_THEME_NAME, TEST_OTHER_THEME_NAME), actualThemes.map { theme: ThemeRecord -> theme.name })
+            assertEquals(listOf(null, null), actualThemes.map { theme: ThemeRecord -> theme.wallpaperFileName })
+        }
+        assertTrue(inputDecoyFile.exists())
+        assertEquals(emptyList<File>(), privateWallpaperFiles(context = context))
+    }
+
+    @Test
+    fun `rejects a version 2 Backup file without a themes count`() = databaseTest {
+        val inputWithoutThemesCount: String = JSONObject(createManifest().toJson()).apply {
+            remove(BackupManifest.KEY_THEMES_COUNT)
+        }.toString()
+        assertRejected(
+            bytes = createBackupFile(manifest = inputWithoutThemesCount),
+            expectedRejection = BackupRejection.MALFORMED_MANIFEST
+        )
+    }
+
+    @Test
+    fun `rejects a version 2 Backup file without a wallpaper directory`() = databaseTest {
+        assertRejected(
+            bytes = createBackupFile(includeWallpaperDirectory = false),
+            expectedRejection = BackupRejection.TRUNCATED
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `rejects a version 2 Backup file whose only icons entries are wallpapers`() = databaseTest {
+        val inputWallpaperBytes: ByteArray = createWallpaperBytes(fileName = "only-wallpaper.jpg")
+        assertRejected(
+            bytes = createBackupFile(
+                includeAssetDirectories = false,
+                extraEntries = listOf(
+                    BackupAssetDirectory.FONTS.entryPrefix to ByteArray(0),
+                    BackupAssetDirectory.WALLPAPERS.entryPrefix to ByteArray(0),
+                    BackupAssetDirectory.WALLPAPERS.entryPrefix + TEST_WALLPAPER_STORED_NAME to inputWallpaperBytes
+                )
+            ),
+            expectedRejection = BackupRejection.TRUNCATED
+        )
+    }
+
+    @Test
+    fun `clears more than one SQLite bind chunk of missing Theme wallpaper references in the Backup file`() = databaseTest {
+        repeat(INPUT_MANY_THEME_COUNT) { index: Int ->
+            insertThemeRecord(
+                database = database,
+                name = "Theme $index",
+                wallpaperFileName = INPUT_MISSING_WALLPAPER_NAME
+            )
+        }
+
+        exportBackup(storedDisplayName = INPUT_REQUESTED_FILE_NAME)
+        val actualThemes: List<ThemeRecord> = readBackupThemes(bytes = output.toByteArray())
+
+        assertEquals(INPUT_MANY_THEME_COUNT, actualThemes.size)
+        assertTrue(actualThemes.all { theme: ThemeRecord -> theme.wallpaperFileName == null })
+    }
+
+    @Test
+    fun `clears more than one SQLite bind chunk of dangling Theme wallpaper references on Restore`() = databaseTest {
+        val inputBackupFile: ByteArray = createBackupFileWithDatabase(
+            schemaVersion = APP_DATABASE_SCHEMA_VERSION,
+            insertRows = { db: SupportSQLiteDatabase ->
+                for (index: Int in 0 until INPUT_MANY_THEME_COUNT) {
+                    db.insertTheme(name = "Theme $index", wallpaperFileName = INPUT_MISSING_WALLPAPER_NAME)
+                }
+            }
+        )
+        restoreBackupFromFile(bytes = inputBackupFile)
+        withRestoredThemes { actualThemes: List<ThemeRecord> ->
+            assertEquals(INPUT_MANY_THEME_COUNT, actualThemes.size)
+            assertTrue(actualThemes.all { theme: ThemeRecord -> theme.wallpaperFileName == null })
+        }
+    }
+
+    @Test
+    fun `rejects a Backup file from a newer format`() = databaseTest {
+        assertRejected(
+            bytes = createBackupFile(
+                manifest = createManifest(formatVersion = BackupManifest.CURRENT_FORMAT_VERSION + 1).toJson()
+            ),
+            expectedRejection = BackupRejection.MADE_BY_NEWER_RAIL
+        )
+    }
+
+    @Test
+    fun `rejects a newer format Backup file whose wallpaper exceeds the current limit as made by a newer Rail`() = databaseTest {
+        assertRejected(
+            bytes = createBackupFile(
+                manifest = createManifest(formatVersion = BackupManifest.CURRENT_FORMAT_VERSION + 1).toJson(),
+                extraEntries = listOf(
+                    BackupAssetDirectory.WALLPAPERS.entryPrefix + TEST_WALLPAPER_STORED_NAME to createOversizedWallpaperBytes()
+                )
+            ),
+            expectedRejection = BackupRejection.MADE_BY_NEWER_RAIL
+        )
+    }
+
+    @Test
+    fun `rejects a version 1 Backup file carrying a plain wallpaper entry`() = databaseTest {
+        assertVersionOneWallpaperEntryRejected(
+            BackupAssetDirectory.WALLPAPERS.entryPrefix + TEST_WALLPAPER_STORED_NAME to INPUT_ICON_CONTENT.toByteArray()
+        )
+    }
+
+    @Test
+    fun `rejects a version 1 Backup file carrying a nested wallpaper entry`() = databaseTest {
+        assertVersionOneWallpaperEntryRejected(
+            BackupAssetDirectory.WALLPAPERS.entryPrefix + INPUT_NESTED_STORED_WALLPAPER_NAME to INPUT_ICON_CONTENT.toByteArray()
+        )
+    }
+
+    @Test
+    fun `rejects a version 1 Backup file carrying an oversized wallpaper entry`() = databaseTest {
+        assertVersionOneWallpaperEntryRejected(
+            BackupAssetDirectory.WALLPAPERS.entryPrefix + TEST_WALLPAPER_STORED_NAME to createOversizedWallpaperBytes()
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `keeps the database copy and wallpapers consistent when a Theme changes during the write`() = databaseTest {
+        val inputOldBytes: ByteArray = createWallpaperBytes(fileName = "old-during-write.jpg")
+        val inputNewBytes: ByteArray = createWallpaperBytes(fileName = "new-during-write.jpg")
+        val inputOldFile: File = writeWallpaperFile(fileName = TEST_WALLPAPER_STORED_NAME, bytes = inputOldBytes)
+        val inputNewFile: File = writeWallpaperFile(fileName = INPUT_SECOND_WALLPAPER_NAME, bytes = inputNewBytes)
+        val inputThemeId: Long = insertThemeRecord(
+            database = database,
+            name = TEST_THEME_NAME,
+            wallpaperFileName = TEST_WALLPAPER_STORED_NAME,
+            snapshot = ThemeSnapshot(themeMode = ThemeMode.LIGHT)
+        )
+        val inputOutput: ByteArrayOutputStream = object : ByteArrayOutputStream() {
+            private var hasChanged: Boolean = false
+
+            override fun write(buffer: ByteArray, offset: Int, length: Int) {
+                super.write(buffer, offset, length)
+                if (!hasChanged) {
+                    hasChanged = true
+                    database.openHelper.writableDatabase.execSQL(
+                        "UPDATE ${ThemeRecord.TABLE_NAME} SET name = ?, ${ThemeRecord.COLUMN_WALLPAPER} = ? WHERE id = ?",
+                        arrayOf<Any>(INPUT_CHANGED_THEME_NAME, INPUT_SECOND_WALLPAPER_NAME, inputThemeId)
+                    )
+                    inputOldFile.delete()
+                }
+            }
+        }
+
+        IBackupFileWriterImpl(context = context, database = database, railVersionCode = INPUT_RAIL_VERSION_CODE).write(
+            output = inputOutput,
+            createdAt = INPUT_CREATED_AT
+        )
+
+        val inputBackupFile: ByteArray = inputOutput.toByteArray()
+        val actualEntries: Map<String, ByteArray> = unzipEntries(bytes = inputBackupFile)
+        assertEquals(
+            setOf(
+                ZipFormat.MANIFEST_ENTRY,
+                BackupFileFormat.DATABASE_ENTRY,
+                BackupAssetDirectory.ICONS.entryPrefix,
+                BackupAssetDirectory.FONTS.entryPrefix,
+                BackupAssetDirectory.WALLPAPERS.entryPrefix,
+                BackupAssetDirectory.WALLPAPERS.entryPrefix + TEST_WALLPAPER_STORED_NAME
+            ),
+            actualEntries.keys
+        )
+        assertArrayEquals(inputOldBytes, actualEntries.getValue(BackupAssetDirectory.WALLPAPERS.entryPrefix + TEST_WALLPAPER_STORED_NAME))
+        val actualBackupThemes: List<ThemeRecord> = readBackupThemes(bytes = inputBackupFile)
+        assertEquals(listOf(TEST_THEME_NAME), actualBackupThemes.map { theme: ThemeRecord -> theme.name })
+        assertEquals(listOf(TEST_WALLPAPER_STORED_NAME), actualBackupThemes.map { theme: ThemeRecord -> theme.wallpaperFileName })
+        val actualLiveTheme: ThemeRecord = database.getThemeDao().getAll().single()
+        assertEquals(INPUT_CHANGED_THEME_NAME, actualLiveTheme.name)
+        assertEquals(INPUT_SECOND_WALLPAPER_NAME, actualLiveTheme.wallpaperFileName)
+        assertFalse(inputOldFile.exists())
+        assertTrue(inputNewFile.exists())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `keeps the old Themes and wallpapers when the wallpaper directory install fails during the swap`() = databaseTest {
+        val inputOldBytes: ByteArray = createWallpaperBytes(fileName = "old-swap.jpg")
+        val inputNewBytes: ByteArray = createWallpaperBytes(fileName = "new-swap.jpg")
+        val inputOldFile: File = writeWallpaperFile(fileName = TEST_WALLPAPER_STORED_NAME, bytes = inputOldBytes)
+        val liveDatabase: AppDatabase = openLiveDatabase()
+        insertThemeRecord(
+            database = liveDatabase,
+            name = INPUT_LIVE_THEME_NAME,
+            wallpaperFileName = TEST_WALLPAPER_STORED_NAME
+        )
+        val swapper: IRestoreSetupSwapper = createSwapper(
+            database = liveDatabase,
+            fileMover = RestoreFileMover { source: File, target: File ->
+                if (target == BackupAssetDirectory.WALLPAPERS.liveDirectory(context)) {
+                    throw IOException("Blocked the wallpaper directory install")
+                }
+                moveFile(source = source, target = target)
+            }
+        )
+        val staging: RestoreStaging = swapper.createStaging()
+        createAppDatabaseFromSchema(context = context, name = STAGING_DATABASE_NAME, version = APP_DATABASE_SCHEMA_VERSION)
+        writeWallpaperFile(
+            directory = BackupAssetDirectory.WALLPAPERS.stagingDirectory(context),
+            fileName = INPUT_SECOND_WALLPAPER_NAME,
+            bytes = inputNewBytes
+        )
+
+        val actualException: Throwable? = runCatching {
+            swapper.swapIn(staging = staging, expectedSchemaVersion = APP_DATABASE_SCHEMA_VERSION)
+        }.exceptionOrNull()
+
+        assertTrue(actualException is RestoreSwapException)
+        assertFalse(BackupRestoreFiles.journalFile(context).exists())
+        withRestoredThemes { actualThemes: List<ThemeRecord> ->
+            val actualTheme: ThemeRecord = actualThemes.single()
+            assertEquals(INPUT_LIVE_THEME_NAME, actualTheme.name)
+            assertEquals(TEST_WALLPAPER_STORED_NAME, actualTheme.wallpaperFileName)
+        }
+        assertArrayEquals(inputOldBytes, inputOldFile.readBytes())
+        assertFalse(File(privateWallpaperDirectory(context = context), INPUT_SECOND_WALLPAPER_NAME).exists())
+        staging.delete()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `a stale in-memory wallpaper store and the draft cache cannot touch restored wallpapers`() = databaseTest {
+        val inputRestoredBytes: ByteArray = createWallpaperBytes(fileName = "restored-store.jpg")
+        writeWallpaperFile(fileName = TEST_WALLPAPER_STORED_NAME, bytes = inputRestoredBytes)
+        insertThemeRecord(
+            database = database,
+            name = TEST_THEME_NAME,
+            wallpaperFileName = TEST_WALLPAPER_STORED_NAME
+        )
+        exportBackup(storedDisplayName = INPUT_REQUESTED_FILE_NAME)
+        val inputBackupFile: ByteArray = output.toByteArray()
+        val inputDraftFile: File = createWallpaperDraftFile(
+            directory = privateWallpaperDraftDirectory(context = context),
+            content = INPUT_LIVE_WALLPAPER_CONTENT
+        )
+        writeWallpaperFile(fileName = TEST_WALLPAPER_STORED_NAME, bytes = INPUT_LIVE_WALLPAPER_CONTENT.toByteArray())
+        wipeLiveDatabase()
+        val oldStore: IThemeWallpaperStore = createWallpaperStore()
+        restoreBackupFromFile(bytes = inputBackupFile, themeWallpaperStore = oldStore)
+        assertFalse(inputDraftFile.exists())
+        assertNull(oldStore.file(ThemeWallpaper.Stored(fileName = TEST_WALLPAPER_STORED_NAME)))
+        assertNull(oldStore.usableFile(ThemeWallpaper.Stored(fileName = TEST_WALLPAPER_STORED_NAME)))
+        oldStore.deleteStored(ThemeWallpaper.Stored(fileName = TEST_WALLPAPER_STORED_NAME))
+        oldStore.pruneStored(keepFileNames = emptySet())
+        val inputSource: File = createWallpaperImageFile(directory = context.cacheDir, fileName = "stale-store-source.jpg")
+        assertNull(oldStore.persistFile(source = inputSource))
+        oldStore.deleteDraft(fileName = TEST_WALLPAPER_DRAFT_NAME)
+        assertEquals(
+            listOf(TEST_WALLPAPER_STORED_NAME),
+            privateWallpaperFiles(context = context).map { file: File -> file.name }
+        )
+        assertArrayEquals(
+            inputRestoredBytes,
+            File(privateWallpaperDirectory(context = context), TEST_WALLPAPER_STORED_NAME).readBytes()
+        )
+        inputSource.delete()
     }
 
     @Test
@@ -1111,7 +1724,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             preview = BackupPreview(
                 createdAt = INPUT_CREATED_AT,
                 railVersionCode = INPUT_RAIL_VERSION_CODE,
-                counts = BackupCounts(favorites = 1, folders = 0, widgets = 0)
+                counts = BackupCounts(favorites = 1, folders = 0, widgets = 0, themes = 0)
             )
         )
         assertEquals(expectedPreview, actualPreview)
@@ -1239,13 +1852,47 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun `reports SwapFailed and removes the journal when a swap failure rolls back`() = databaseTest {
         restoreFailingSwap(canRollBack = true)
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun `reports SwapFailed and keeps the journal when a swap failure cannot roll back`() = databaseTest {
         restoreFailingSwap(canRollBack = false)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `keeps drafts when Rail dies after a failed swap rolled back but before removing the journal`() = databaseTest {
+        val inputDraftFile: File = createWallpaperDraftFile(directory = privateWallpaperDraftDirectory(context = context))
+        val liveDatabase: AppDatabase = openRestoredDatabase()
+        liveDatabase.getFavoriteDao().add(TEST_FAVORITE_KEY)
+        stubBackupFile(bytes = createBackupFileWithDatabase(schemaVersion = APP_DATABASE_SCHEMA_VERSION))
+        val stagingDatabaseFile: File = BackupRestoreFiles.stagingDatabaseFile(context)
+        val swapper: IRestoreSetupSwapper = createSwapper(
+            database = liveDatabase,
+            fileMover = RestoreFileMover { source: File, target: File ->
+                if (source == stagingDatabaseFile) throw IOException("Blocked the database install")
+                moveFile(source = source, target = target)
+            }
+        )
+        keepingRestoreJournal {
+            createRepository(restoreSwapper = swapper).restoreBackup(uri = inputBackupUri)
+            finishPendingWork()
+        }
+        assertTrue(BackupRestoreFiles.journalFile(context).exists())
+        // The staged database is gone too when Rail dies while recovery removes the staging.
+        assertTrue(stagingDatabaseFile.delete())
+
+        recoverInterruptedBackupRestore(context = context)
+
+        assertTrue(inputDraftFile.isFile)
+        assertFalse(BackupRestoreFiles.journalFile(context).exists())
+        assertFalse(BackupRestoreFiles.stagingRoot(context).exists())
+        assertReopenedFavoriteDatabase()
+        cleanRestoreFiles(context = context)
     }
 
     @Test
@@ -1357,6 +2004,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         maxTotalSizeBytes: Long = BackupFileFormat.MAX_TOTAL_SIZE_BYTES
     ) {
         seedSetup()
+        seedLiveThemeAndWallpaper()
         stubBackupFile(bytes = bytes)
         val repository: IBackupRepositoryImpl = createRepository(
             maxEntrySizeBytes = maxEntrySizeBytes,
@@ -1366,14 +2014,214 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         val actualPreview: BackupPreviewResult = repository.previewBackup(uri = inputBackupUri)
         assertEquals(expectedPreview, actualPreview)
         assertStoredSetup()
+        assertLiveThemeAndWallpaper()
 
         repository.restoreBackup(uri = inputBackupUri)
         finishPendingWork()
 
         assertEquals(BackupRestoreState.Rejected(rejection = expectedRejection), repository.restoreState.value)
         assertStoredSetup()
+        assertLiveThemeAndWallpaper()
         assertFalse(BackupRestoreFiles.journalFile(context).exists())
         assertFalse(BackupRestoreFiles.stagingRoot(context).exists())
+    }
+
+    @Test
+    fun `removes a stale wallpaper validation file before reading a Backup file without wallpapers`() = databaseTest {
+        val inputStaleFile: File = File(context.cacheDir, BACKUP_WALLPAPER_VALIDATION_FILE_PREFIX + "stale").apply {
+            writeText(INPUT_DATABASE_CONTENT)
+        }
+        stubBackupFile(bytes = createBackupFile())
+        val repository: IBackupRepositoryImpl = createRepository()
+
+        val actualResult: BackupPreviewResult = repository.previewBackup(uri = inputBackupUri)
+
+        assertEquals(BackupPreviewResult.Ready(preview = TEST_BACKUP_PREVIEW), actualResult)
+        assertFalse(inputStaleFile.exists())
+    }
+
+    @Test
+    fun `serialises wallpaper validation so overlapping reads keep each others validation file`() = databaseTest {
+        val inputBackupBytes: ByteArray = createBackupFile(
+            extraEntries = listOf(
+                BackupAssetDirectory.WALLPAPERS.entryPrefix + TEST_WALLPAPER_STORED_NAME to INPUT_ICON_CONTENT.toByteArray()
+            )
+        )
+        val inputFirstValidationStarted: CountDownLatch = CountDownLatch(1)
+        val inputReleaseFirstValidation: CountDownLatch = CountDownLatch(1)
+        val inputSecondReached: CountDownLatch = CountDownLatch(1)
+        val inputValidationCalls: AtomicInteger = AtomicInteger(0)
+        val mockLock: Lock = SignalingLock(onSecondLock = { inputSecondReached.countDown() })
+        val reader: IBackupFileReader = IBackupFileReaderImpl(
+            context = context,
+            maxEntrySizeBytes = BackupFileFormat.MAX_ENTRY_SIZE_BYTES,
+            maxEntryCount = BackupFileFormat.MAX_ENTRY_COUNT,
+            maxTotalSizeBytes = BackupFileFormat.MAX_TOTAL_SIZE_BYTES,
+            wallpaperValidationLock = mockLock
+        )
+        val actualFirstResult: AtomicReference<BackupFileRead> = AtomicReference()
+        val actualSecondResult: AtomicReference<BackupFileRead> = AtomicReference()
+        mockkStatic("core.data.wallpapers.WallpaperImageKt")
+        try {
+            every { isUsableWallpaperFile(any()) } answers {
+                val inputFile: File = firstArg()
+                if (inputValidationCalls.incrementAndGet() == 1) {
+                    inputFirstValidationStarted.countDown()
+                    inputReleaseFirstValidation.await()
+                }
+                inputFile.isFile
+            }
+            val firstThread: Thread = thread(name = "backup-validation-first") {
+                actualFirstResult.set(reader.read(input = inputBackupBytes.inputStream(), extractor = null))
+            }
+            inputFirstValidationStarted.await()
+            val secondThread: Thread = thread(name = "backup-validation-second") {
+                try {
+                    actualSecondResult.set(reader.read(input = inputBackupBytes.inputStream(), extractor = null))
+                } finally {
+                    inputSecondReached.countDown()
+                }
+            }
+            inputSecondReached.await()
+            inputReleaseFirstValidation.countDown()
+            firstThread.join()
+            secondThread.join()
+        } finally {
+            unmockkStatic("core.data.wallpapers.WallpaperImageKt")
+            inputReleaseFirstValidation.countDown()
+        }
+
+        val expectedRead: BackupFileRead = BackupFileRead.Ready(
+            databaseSchemaVersion = APP_DATABASE_SCHEMA_VERSION,
+            preview = TEST_BACKUP_PREVIEW
+        )
+        assertEquals(expectedRead, actualFirstResult.get())
+        assertEquals(expectedRead, actualSecondResult.get())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `fails the Backup and removes the Downloads entry when copying a Theme wallpaper fails`() = databaseTest {
+        val inputWallpaperFile: File = writeWallpaperFile(
+            fileName = TEST_WALLPAPER_STORED_NAME,
+            bytes = createWallpaperBytes(fileName = "failed-copy.jpg")
+        )
+        insertThemeRecord(
+            database = database,
+            name = TEST_THEME_NAME,
+            wallpaperFileName = TEST_WALLPAPER_STORED_NAME
+        )
+        mockContentResolver.stubDownloadsEntry(output = output)
+        val repository: IBackupRepositoryImpl = createRepository(
+            backupFileWriter = IBackupFileWriterImpl(
+                context = context,
+                database = database,
+                railVersionCode = INPUT_RAIL_VERSION_CODE,
+                copyWallpaperFile = { source: File, _: File ->
+                    assertTrue(source.isFile)
+                    throw IOException("No space left")
+                }
+            )
+        )
+
+        repository.createBackup()
+        finishPendingWork()
+
+        assertEquals(BackupState.Failed, repository.state.value)
+        assertTrue(inputWallpaperFile.isFile)
+        verify(exactly = 1) { mockContentResolver.delete(TEST_DOWNLOADS_URI, null, null) }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `skips a Theme wallpaper whose source disappears during the copy`() = databaseTest {
+        val inputWallpaperFile: File = writeWallpaperFile(
+            fileName = TEST_WALLPAPER_STORED_NAME,
+            bytes = createWallpaperBytes(fileName = "vanishing-copy.jpg")
+        )
+        insertThemeRecord(
+            database = database,
+            name = TEST_THEME_NAME,
+            wallpaperFileName = TEST_WALLPAPER_STORED_NAME
+        )
+        val inputOutput: ByteArrayOutputStream = ByteArrayOutputStream()
+        val writer: IBackupFileWriter = IBackupFileWriterImpl(
+            context = context,
+            database = database,
+            railVersionCode = INPUT_RAIL_VERSION_CODE,
+            copyWallpaperFile = { source: File, target: File ->
+                assertFalse(target.exists())
+                source.delete()
+                throw IOException("Source vanished")
+            }
+        )
+
+        writer.write(output = inputOutput, createdAt = INPUT_CREATED_AT)
+
+        val actualBackupBytes: ByteArray = inputOutput.toByteArray()
+        val actualEntries: Map<String, ByteArray> = unzipEntries(bytes = actualBackupBytes)
+        assertEquals(
+            setOf(
+                ZipFormat.MANIFEST_ENTRY,
+                BackupFileFormat.DATABASE_ENTRY,
+                BackupAssetDirectory.ICONS.entryPrefix,
+                BackupAssetDirectory.FONTS.entryPrefix,
+                BackupAssetDirectory.WALLPAPERS.entryPrefix
+            ),
+            actualEntries.keys
+        )
+        val actualThemes: List<ThemeRecord> = readBackupThemes(bytes = actualBackupBytes)
+        assertEquals(listOf(TEST_THEME_NAME), actualThemes.map { theme: ThemeRecord -> theme.name })
+        assertNull(actualThemes.single().wallpaperFileName)
+        assertFalse(inputWallpaperFile.exists())
+    }
+
+    private suspend fun TestScope.assertVersionOneWallpaperEntryRejected(extraEntry: Pair<String, ByteArray>) {
+        assertRejected(
+            bytes = createBackupFile(
+                manifest = INPUT_VERSION_ONE_MANIFEST,
+                includeWallpaperDirectory = false,
+                extraEntries = listOf(extraEntry)
+            ),
+            expectedRejection = BackupRejection.NOT_A_BACKUP
+        )
+    }
+
+    private suspend fun insertThemeRecord(
+        database: AppDatabase,
+        name: String,
+        wallpaperFileName: String?,
+        snapshot: ThemeSnapshot = ThemeSnapshot()
+    ): Long = database.getThemeDao().insert(
+        record = ThemeRecord(
+            name = name,
+            snapshot = snapshot.toJson(),
+            wallpaperFileName = wallpaperFileName
+        )
+    )
+
+    /** Seeds a live Theme and its wallpaper file. */
+    private suspend fun seedLiveThemeAndWallpaper() {
+        insertThemeRecord(
+            database = database,
+            name = INPUT_LIVE_THEME_NAME,
+            wallpaperFileName = TEST_WALLPAPER_STORED_NAME
+        )
+        writeAssetFile(
+            directory = privateWallpaperDirectory(context = context),
+            fileName = TEST_WALLPAPER_STORED_NAME,
+            content = INPUT_LIVE_WALLPAPER_CONTENT
+        )
+    }
+
+    private suspend fun assertLiveThemeAndWallpaper() {
+        val actualTheme: ThemeRecord = database.getThemeDao().getAll().single()
+        assertEquals(INPUT_LIVE_THEME_NAME, actualTheme.name)
+        assertEquals(TEST_WALLPAPER_STORED_NAME, actualTheme.wallpaperFileName)
+        assertEquals(
+            INPUT_LIVE_WALLPAPER_CONTENT,
+            File(privateWallpaperDirectory(context = context), TEST_WALLPAPER_STORED_NAME).readText()
+        )
     }
 
     private suspend fun seedSetup() {
@@ -1475,15 +2323,20 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     /** A setup swapper over [database], moving files with [fileMover] as the running app does. */
+    private fun createWallpaperStore(dispatcher: CoroutineDispatcher = databaseDispatcher): IThemeWallpaperStore =
+        createThemeWallpaperStore(context = context, dispatcher = dispatcher)
+
     private fun createSwapper(
         database: AppDatabase = this.database,
         fileMover: RestoreFileMover = RestoreFileMover(::moveFile),
-        dispatcher: CoroutineDispatcher = databaseDispatcher
+        dispatcher: CoroutineDispatcher = databaseDispatcher,
+        themeWallpaperStore: IThemeWallpaperStore = createWallpaperStore(dispatcher = dispatcher)
     ): IRestoreSetupSwapper = IRestoreSetupSwapperImpl(
         context = context,
         database = database,
         dispatcher = dispatcher,
-        fileMover = fileMover
+        fileMover = fileMover,
+        themeWallpaperStore = themeWallpaperStore
     )
 
     /**
@@ -1534,6 +2387,34 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             )
         } finally {
             actualReopenedDatabase.close()
+            context.deleteDatabase(AppDatabase.DATABASE_NAME)
+        }
+    }
+
+    /** Restores [bytes] into the live setup and asserts the Restore succeeded. */
+    private suspend fun TestScope.restoreBackupFromFile(
+        bytes: ByteArray,
+        liveDatabase: AppDatabase = openLiveDatabase(),
+        themeWallpaperStore: IThemeWallpaperStore = createWallpaperStore(),
+        beforeRestore: suspend (IBackupRepositoryImpl) -> Unit = { _: IBackupRepositoryImpl -> }
+    ) {
+        stubBackupFile(bytes = bytes)
+        val actualRepository: IBackupRepositoryImpl = createRepository(
+            restoreSwapper = createSwapper(database = liveDatabase, themeWallpaperStore = themeWallpaperStore)
+        )
+        beforeRestore(actualRepository)
+        actualRepository.restoreBackup(uri = inputBackupUri)
+        finishPendingWork()
+        assertEquals(BackupRestoreState.Restored, actualRepository.restoreState.value)
+    }
+
+    /** Opens the restored live database, reads its Themes for [assertThemes], then closes and removes it. */
+    private suspend fun withRestoredThemes(assertThemes: (List<ThemeRecord>) -> Unit) {
+        val actualRestoredDatabase: AppDatabase = openRestoredDatabase()
+        try {
+            assertThemes(actualRestoredDatabase.getThemeDao().getAll())
+        } finally {
+            actualRestoredDatabase.close()
             context.deleteDatabase(AppDatabase.DATABASE_NAME)
         }
     }
@@ -1635,6 +2516,12 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
      * whether the rollback can put the old setup back, and asserts what production leaves behind.
      */
     private suspend fun TestScope.restoreFailingSwap(canRollBack: Boolean) {
+        val inputLiveWallpaperFile: File = writeWallpaperFile(
+            fileName = TEST_WALLPAPER_STORED_NAME,
+            bytes = createWallpaperBytes(fileName = "failed-swap-store.jpg")
+        )
+        val inputDraftFile: File = createWallpaperDraftFile(directory = privateWallpaperDraftDirectory(context = context))
+        val inputStore: IThemeWallpaperStore = createWallpaperStore()
         val liveDatabase: AppDatabase = openRestoredDatabase()
         liveDatabase.getFavoriteDao().add(TEST_FAVORITE_KEY)
         stubBackupFile(bytes = createBackupFileWithDatabase(schemaVersion = APP_DATABASE_SCHEMA_VERSION))
@@ -1648,7 +2535,8 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
                     throw IOException("Blocked the database install")
                 }
                 moveFile(source = source, target = target)
-            }
+            },
+            themeWallpaperStore = inputStore
         )
         val repository: IBackupRepositoryImpl = createRepository(restoreSwapper = swapper)
 
@@ -1659,6 +2547,10 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         assertEquals(!canRollBack, BackupRestoreFiles.journalFile(context).exists())
         assertEquals(!canRollBack, BackupRestoreFiles.stagingRoot(context).exists())
         assertEquals(!canRollBack, BackupRestoreFiles.asideDatabaseFile(context).exists())
+        assertNotNull(inputStore.usableFile(wallpaper = ThemeWallpaper.Stored(fileName = TEST_WALLPAPER_STORED_NAME)))
+        assertTrue(inputDraftFile.isFile)
+        inputStore.deleteStored(wallpaper = ThemeWallpaper.Stored(fileName = TEST_WALLPAPER_STORED_NAME))
+        assertFalse(inputLiveWallpaperFile.exists())
         if (canRollBack) {
             assertReopenedFavoriteDatabase()
         }
@@ -1667,7 +2559,13 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     /** A Backup file holding a database at [schemaVersion], created from the exported schema with [insertRows]. */
-    private fun createBackupFileWithDatabase(schemaVersion: Int, insertRows: (SupportSQLiteDatabase) -> Unit = {}): ByteArray {
+    private fun createBackupFileWithDatabase(
+        schemaVersion: Int,
+        manifest: String = createManifest(schemaVersion = schemaVersion).toJson(),
+        includeWallpaperDirectory: Boolean = true,
+        extraEntries: List<Pair<String, ByteArray>> = emptyList(),
+        insertRows: (SupportSQLiteDatabase) -> Unit = {}
+    ): ByteArray {
         createAppDatabaseFromSchema(
             context = context,
             name = INPUT_OLD_SCHEMA_DATABASE_NAME,
@@ -1677,8 +2575,10 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         val inputDatabaseBytes: ByteArray = context.getDatabasePath(INPUT_OLD_SCHEMA_DATABASE_NAME).readBytes()
         context.deleteDatabase(INPUT_OLD_SCHEMA_DATABASE_NAME)
         return createBackupFile(
-            manifest = createManifest(schemaVersion = schemaVersion).toJson(),
-            databaseContent = inputDatabaseBytes
+            manifest = manifest,
+            databaseContent = inputDatabaseBytes,
+            includeWallpaperDirectory = includeWallpaperDirectory,
+            extraEntries = extraEntries
         )
     }
 
@@ -1800,6 +2700,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         manifest: String? = createManifest().toJson(),
         databaseContent: ByteArray = INPUT_DATABASE_CONTENT.toByteArray(Charsets.UTF_8),
         includeAssetDirectories: Boolean = true,
+        includeWallpaperDirectory: Boolean = true,
         extraEntries: List<Pair<String, ByteArray>> = emptyList()
     ): ByteArray = createZip(
         entries = buildList {
@@ -1808,6 +2709,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             if (includeAssetDirectories) {
                 add(BackupAssetDirectory.ICONS.entryPrefix to ByteArray(0))
                 add(BackupAssetDirectory.FONTS.entryPrefix to ByteArray(0))
+                if (includeWallpaperDirectory) add(BackupAssetDirectory.WALLPAPERS.entryPrefix to ByteArray(0))
             }
             addAll(extraEntries)
         }
@@ -1904,7 +2806,12 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         maxEntrySizeBytes: Long = BackupFileFormat.MAX_ENTRY_SIZE_BYTES,
         maxEntryCount: Int = BackupFileFormat.MAX_ENTRY_COUNT,
         maxTotalSizeBytes: Long = BackupFileFormat.MAX_TOTAL_SIZE_BYTES,
-        restoreSwapper: IRestoreSetupSwapper = createSwapper()
+        restoreSwapper: IRestoreSetupSwapper = createSwapper(),
+        backupFileWriter: IBackupFileWriter = IBackupFileWriterImpl(
+            context = context,
+            database = database,
+            railVersionCode = INPUT_RAIL_VERSION_CODE
+        )
     ): IBackupRepositoryImpl = IBackupRepositoryImpl(
         context = context,
         clockSource = clockSource,
@@ -1914,25 +2821,27 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             maxEntryCount = maxEntryCount,
             maxTotalSizeBytes = maxTotalSizeBytes
         ),
-        backupFileWriter = IBackupFileWriterImpl(
-            context = context,
-            database = database,
-            railVersionCode = INPUT_RAIL_VERSION_CODE
-        ),
+        backupFileWriter = backupFileWriter,
         downloadsFileWriter = IDownloadsFileWriterImpl(context = context, timeZone = timeZone),
         scope = backgroundScope,
         dispatcher = databaseDispatcher
     )
 
     private fun assertBackupDatabase(bytes: ByteArray, expectedSchemaVersion: Int) {
-        val snapshotFile: File = File(context.cacheDir, TEST_SNAPSHOT_FILE_NAME)
-        snapshotFile.writeBytes(bytes)
-        val snapshotDatabase: SQLiteDatabase = SQLiteDatabase.openDatabase(snapshotFile.path, null, SQLiteDatabase.OPEN_READONLY)
-        try {
+        withBackupDatabase(bytes = bytes) { snapshotDatabase: SQLiteDatabase ->
             assertEquals(expectedSchemaVersion, snapshotDatabase.version)
             assertEquals(listOf(TEST_FAVORITE_KEY), snapshotDatabase.keys(tableName = FavoriteRecord.TABLE_NAME))
             assertEquals(1, snapshotDatabase.countRows(tableName = FolderRecord.TABLE_NAME))
             assertEquals(1, snapshotDatabase.countRows(tableName = WidgetRecord.TABLE_NAME))
+        }
+    }
+
+    private fun <T> withBackupDatabase(bytes: ByteArray, block: (SQLiteDatabase) -> T): T {
+        val snapshotFile: File = File(context.cacheDir, TEST_SNAPSHOT_FILE_NAME)
+        snapshotFile.writeBytes(bytes)
+        val snapshotDatabase: SQLiteDatabase = SQLiteDatabase.openDatabase(snapshotFile.path, null, SQLiteDatabase.OPEN_READONLY)
+        return try {
+            block(snapshotDatabase)
         } finally {
             snapshotDatabase.close()
             snapshotFile.delete()
@@ -1944,4 +2853,88 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             while (cursor.moveToNext()) add(cursor.getString(0))
         }
     }
+
+    private fun createOversizedWallpaperBytes(): ByteArray = ByteArray(INPUT_OVERSIZED_WALLPAPER_SIZE).also { bytes: ByteArray ->
+        Random(INPUT_TRUNCATED_SEED).nextBytes(bytes)
+    }
+
+    private fun createWallpaperBytes(fileName: String): ByteArray {
+        val inputFile: File = createWallpaperImageFile(directory = context.cacheDir, fileName = fileName)
+        return try {
+            inputFile.readBytes()
+        } finally {
+            inputFile.delete()
+        }
+    }
+
+    private fun writeWallpaperFile(fileName: String, bytes: ByteArray): File =
+        writeWallpaperFile(directory = privateWallpaperDirectory(context = context), fileName = fileName, bytes = bytes)
+
+    private fun writeWallpaperFile(directory: File, fileName: String, bytes: ByteArray): File {
+        directory.mkdirs()
+        return File(directory, fileName).apply { writeBytes(bytes) }
+    }
+
+    private fun createVersionOneBackupFile(insertRows: (SupportSQLiteDatabase) -> Unit = {}): ByteArray = createBackupFileWithDatabase(
+        schemaVersion = INPUT_VERSION_ONE_SCHEMA_VERSION,
+        manifest = INPUT_VERSION_ONE_MANIFEST,
+        includeWallpaperDirectory = false,
+        insertRows = insertRows
+    )
+
+    private fun readBackupThemes(bytes: ByteArray): List<ThemeRecord> {
+        val inputEntries: Map<String, ByteArray> = unzipEntries(bytes = bytes)
+        return withBackupDatabase(bytes = inputEntries.getValue(BackupFileFormat.DATABASE_ENTRY)) { snapshotDatabase: SQLiteDatabase ->
+            snapshotDatabase.rawQuery(
+                "SELECT id, name, snapshot, ${ThemeRecord.COLUMN_WALLPAPER} FROM ${ThemeRecord.TABLE_NAME} ORDER BY id ASC",
+                null
+            ).use { cursor: Cursor ->
+                buildList {
+                    while (cursor.moveToNext()) {
+                        add(
+                            ThemeRecord(
+                                id = cursor.getLong(0),
+                                name = cursor.getString(1),
+                                snapshot = cursor.getString(2),
+                                wallpaperFileName = if (cursor.isNull(3)) null else cursor.getString(3)
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun createDecoyWallpaperFile(): File = File(context.filesDir, INPUT_DECOY_WALLPAPER_NAME).apply {
+        parentFile?.mkdirs()
+        writeText(INPUT_DECOY_CONTENT)
+    }
+}
+
+private fun SupportSQLiteDatabase.insertTheme(name: String, wallpaperFileName: String?) {
+    execSQL(
+        "INSERT INTO ${ThemeRecord.TABLE_NAME} (name, snapshot, ${ThemeRecord.COLUMN_WALLPAPER}) VALUES (?, ?, ?)",
+        arrayOf<Any?>(name, ThemeSnapshot().toJson(), wallpaperFileName)
+    )
+}
+
+/** A lock that signals when its second caller tries to lock, before blocking on the real lock. */
+private class SignalingLock(private val onSecondLock: () -> Unit) : Lock {
+    private val delegate: ReentrantLock = ReentrantLock()
+    private val lockCalls: AtomicInteger = AtomicInteger(0)
+
+    override fun lock() {
+        if (lockCalls.incrementAndGet() == 2) onSecondLock()
+        delegate.lock()
+    }
+
+    override fun lockInterruptibly() = delegate.lockInterruptibly()
+
+    override fun tryLock(): Boolean = delegate.tryLock()
+
+    override fun tryLock(time: Long, unit: TimeUnit): Boolean = delegate.tryLock(time, unit)
+
+    override fun unlock() = delegate.unlock()
+
+    override fun newCondition(): Condition = delegate.newCondition()
 }

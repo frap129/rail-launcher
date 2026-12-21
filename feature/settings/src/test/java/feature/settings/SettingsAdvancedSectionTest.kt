@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import core.data.backup.BackupCounts
 import core.data.backup.BackupFileFormat
 import core.data.backup.BackupPreviewResult
 import core.data.backup.BackupRejection
@@ -27,7 +28,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 private const val INPUT_VERSION_NAME: String = "9.8.7"
@@ -155,7 +155,7 @@ class SettingsAdvancedSectionTest {
         composeRule.onNode(hasText(expectedYear, substring = true)).assertIsDisplayed()
         composeRule.onNodeWithText(getString(R.string.backup_preview_rail_version, TEST_BACKUP_PREVIEW.railVersionCode))
             .assertIsDisplayed()
-        composeRule.onNodeWithText(expectedCounts()).assertIsDisplayed()
+        composeRule.onNodeWithText("3 Favorites · 1 Folder · 2 widgets · 4 Themes").assertIsDisplayed()
         composeRule.onNodeWithText(getString(R.string.backup_preview_warning)).assertPoliteLiveRegion()
     }
 
@@ -171,10 +171,32 @@ class SettingsAdvancedSectionTest {
     }
 
     @Test
+    fun `given a checked backup with no Themes, when its preview loads, then it shows zero Themes`() {
+        assertBackupCounts(
+            counts = BackupCounts(favorites = 0, folders = 0, widgets = 0, themes = 0),
+            expectedText = "0 Favorites · 0 Folders · 0 widgets · 0 Themes"
+        )
+    }
+
+    @Test
+    fun `given a checked backup with one Theme, when its preview loads, then it shows one Theme`() {
+        assertBackupCounts(
+            counts = BackupCounts(favorites = 2, folders = 1, widgets = 3, themes = 1),
+            expectedText = "2 Favorites · 1 Folder · 3 widgets · 1 Theme"
+        )
+    }
+
+    @Test
     fun `given a rejected backup, when its rejection loads, then the reason is shown and announced`() {
         setMainContent(backupPreview = BackupPreviewResult.Rejected(rejection = BackupRejection.MADE_BY_NEWER_RAIL))
         composeRule.onNodeWithText(getString(R.string.backup_rejected_title)).assertIsDisplayed()
         composeRule.onNodeWithText(getString(R.string.backup_rejected_made_by_newer_rail)).assertPoliteLiveRegion()
+    }
+
+    @Test
+    fun `given a backup with an unreadable wallpaper, when its rejection loads, then the reason is shown and announced`() {
+        setMainContent(backupPreview = BackupPreviewResult.Rejected(rejection = BackupRejection.UNLOADABLE_WALLPAPER))
+        composeRule.onNodeWithText(getString(R.string.backup_rejected_unloadable_wallpaper)).assertPoliteLiveRegion()
     }
 
     @Test
@@ -326,15 +348,11 @@ class SettingsAdvancedSectionTest {
         onOpenAppInfo = onOpenAppInfo
     )
 
-    private fun expectedCounts(): String {
-        val resources = RuntimeEnvironment.getApplication().resources
-        val counts = TEST_BACKUP_PREVIEW.counts
-        return getString(
-            R.string.backup_preview_counts,
-            resources.getQuantityString(R.plurals.backup_preview_favorites, counts.favorites, counts.favorites),
-            resources.getQuantityString(R.plurals.backup_preview_folders, counts.folders, counts.folders),
-            resources.getQuantityString(R.plurals.backup_preview_widgets, counts.widgets, counts.widgets)
+    private fun assertBackupCounts(counts: BackupCounts, expectedText: String) {
+        setMainContent(
+            backupPreview = BackupPreviewResult.Ready(preview = TEST_BACKUP_PREVIEW.copy(counts = counts))
         )
+        composeRule.onNodeWithText(expectedText).assertIsDisplayed()
     }
 
     private fun setMainContent(
