@@ -241,13 +241,41 @@ fun BoxScope.SettingsSnackbarHost(hostState: SnackbarHostState) {
 
 data class SingleChoiceOption<T>(val value: T, val label: String, val enabled: Boolean = true)
 
+/** A Settings single-choice row: [title] with the chosen option and every option in a dialog. */
+@Composable
+internal fun <T> SettingsChoiceRow(
+    title: String,
+    selected: T,
+    options: List<T>,
+    label: @Composable (T) -> String,
+    onSelect: (T) -> Unit,
+    enabled: Boolean = true
+) {
+    SingleChoiceSettingsRow(
+        title = title,
+        value = label(selected),
+        selected = selected,
+        options = options.map { option -> SingleChoiceOption(value = option, label = label(option)) },
+        onSelect = onSelect,
+        enabled = enabled
+    )
+}
+
 /** A Settings action row that shows [value] and opens a single-choice dialog of [options]. */
 @Composable
-fun <T> SingleChoiceSettingsRow(title: String, value: String, selected: T, options: List<SingleChoiceOption<T>>, onSelect: (T) -> Unit) {
+fun <T> SingleChoiceSettingsRow(
+    title: String,
+    value: String,
+    selected: T,
+    options: List<SingleChoiceOption<T>>,
+    onSelect: (T) -> Unit,
+    enabled: Boolean = true
+) {
     var showDialog: Boolean by remember { mutableStateOf(false) }
     SettingsActionRow(
         title = title,
         value = value,
+        enabled = enabled,
         onClick = { showDialog = true }
     )
     if (showDialog) {

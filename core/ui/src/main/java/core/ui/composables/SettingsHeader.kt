@@ -1,6 +1,7 @@
 package core.ui.composables
 
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -44,7 +45,8 @@ fun SettingsDialogHeader(
     modifier: Modifier = Modifier,
     titleStartPadding: Dp = 0.dp,
     imageVector: ImageVector = Icons.AutoMirrored.Filled.ArrowBack,
-    contentDescription: String = stringResource(R.string.back)
+    contentDescription: String = stringResource(R.string.back),
+    trailingContent: @Composable RowScope.() -> Unit = {}
 ) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         SettingsBackButton(onClick = onDismiss, imageVector = imageVector, contentDescription = contentDescription)
@@ -52,5 +54,6 @@ fun SettingsDialogHeader(
             text = title,
             modifier = Modifier.weight(1f).padding(start = titleStartPadding)
         )
+        trailingContent()
     }
 }

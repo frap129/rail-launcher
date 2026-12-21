@@ -129,6 +129,9 @@ fun TimeFormat.is24Hour(isSystem24Hour: Boolean): Boolean = when (this) {
     TimeFormat.H24 -> true
 }
 
+/** Whether Show AM/PM can apply: false in effective 24-hour time. */
+fun TimeFormat.canShowAmPm(isSystem24Hour: Boolean): Boolean = !is24Hour(isSystem24Hour = isSystem24Hour)
+
 enum class DateFormatPreset(val skeleton: String) {
     FULL("EEEEMMMMd"),
     SHORT("EEEMMMd"),

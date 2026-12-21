@@ -23,6 +23,7 @@ dependencies {
     testFixturesImplementation(testFixtures(project(":core:data")))
     testImplementation(testFixtures(project(":core:data")))
     testImplementation(testFixtures(project(":core:ui")))
+    testImplementation(libs.androidx.room.runtime)
     testImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.test.compose.ui.testManifest)
 }

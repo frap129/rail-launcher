@@ -19,11 +19,17 @@ abstract class ThemeDao(private val database: AppDatabase) : TransactionalDao {
     @Query("SELECT * FROM ${ThemeRecord.TABLE_NAME} ORDER BY id ASC")
     abstract suspend fun getAll(): List<ThemeRecord>
 
+    @Query("SELECT * FROM ${ThemeRecord.TABLE_NAME} WHERE id = :id")
+    abstract suspend fun getById(id: Long): ThemeRecord?
+
     @Insert
     abstract suspend fun insert(record: ThemeRecord): Long
 
     @Query("UPDATE ${ThemeRecord.TABLE_NAME} SET name = :name WHERE id = :id")
     abstract suspend fun rename(id: Long, name: String)
+
+    @Query("UPDATE ${ThemeRecord.TABLE_NAME} SET snapshot = :snapshot WHERE id = :id")
+    abstract suspend fun updateSnapshot(id: Long, snapshot: String)
 
     @Query("DELETE FROM ${ThemeRecord.TABLE_NAME} WHERE id = :id")
     abstract suspend fun delete(id: Long)

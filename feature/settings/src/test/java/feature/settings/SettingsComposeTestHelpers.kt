@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import core.ui.R as CoreUiR
 import core.ui.composables.getString
 import core.ui.testing.UI_WAIT_TIMEOUT_MILLIS
 
@@ -29,7 +30,7 @@ fun ComposeContentTestRule.showSettingsLabel(label: String): SemanticsNodeIntera
 /** Types [name] into the open Save theme dialog and saves it. */
 fun ComposeContentTestRule.enterThemeName(name: String) {
     onNode(hasSetTextAction()).performTextInput(name)
-    onNode(hasText(getString(R.string.save)) and hasAnyAncestor(isDialog())).performClick()
+    onNode(hasText(getString(CoreUiR.string.save)) and hasAnyAncestor(isDialog())).performClick()
 }
 
 /** Asserts this node announces its changes politely to accessibility services. */

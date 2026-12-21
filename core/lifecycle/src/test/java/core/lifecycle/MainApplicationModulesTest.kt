@@ -1,5 +1,6 @@
 package core.lifecycle
 
+import androidx.lifecycle.SavedStateHandle
 import core.data.accessibility.ILockScreenSource
 import core.data.cleanup.IStaleKeyCleanup
 import core.data.cleanup.IStoredKeyClassifier
@@ -25,16 +26,21 @@ import core.data.themes.IThemeRepository
 import core.ui.IHomeIconsDrawn
 import core.util.IAnnouncementDelay
 import core.util.IRailProcess
+import feature.settings.IKeptThemeDraftStore
+import feature.settings.ThemeEditorViewModel
+import feature.settings.ThemesViewModel
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.After
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.koin.core.context.GlobalContext
 import org.koin.core.context.loadKoinModules
 import org.koin.core.context.stopKoin
+import org.koin.core.parameter.parametersOf
 import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -81,6 +87,14 @@ class MainApplicationModulesTest {
         assertNotNull(koin.get<IRailProcess>())
         assertNotNull(koin.get<IAnnouncementDelay>())
         assertNotNull(koin.get<IRestoreRestarter>())
+    }
+
+    @Test
+    fun `resolves the Themes ViewModels and the store they share`() {
+        val koin = GlobalContext.get()
+        assertSame(koin.get<IKeptThemeDraftStore>(), koin.get<IKeptThemeDraftStore>())
+        assertNotNull(koin.get<ThemesViewModel>())
+        assertNotNull(koin.get<ThemeEditorViewModel> { parametersOf(SavedStateHandle()) })
     }
 
     @Test

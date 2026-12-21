@@ -49,7 +49,7 @@ private const val KEY_HEADER_SIZE: String = "header_size"
 private const val KEY_BATTERY_VISIBILITY: String = "battery_visibility"
 
 /** This snapshot as the versioned JSON object stored in a Theme row and reused by `.rlt` files. */
-internal fun ThemeSnapshot.toJson(): String {
+fun ThemeSnapshot.toJson(): String {
     val json: JSONObject = JSONObject()
         .put(KEY_VERSION, CURRENT_VERSION)
         .put(KEY_THEME_MODE, themeMode.name)
@@ -89,7 +89,7 @@ internal fun ThemeSnapshot.toJson(): String {
  * validation. The Header layout is normalized so it cannot hide every part, and null is returned
  * when [json] is not a JSON object.
  */
-internal fun parseThemeSnapshot(json: String): ThemeSnapshot? = runCatching {
+fun parseThemeSnapshot(json: String): ThemeSnapshot? = runCatching {
     val data: JSONObject = JSONObject(json)
     ThemeSnapshot(
         themeMode = data.enumOrDefault(key = KEY_THEME_MODE, default = ThemeMode.DEFAULT),

@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTouchInput
 import core.data.prefs.ClockStyle
 import core.data.prefs.HeaderSettings
+import core.data.testing.TEST_CLOCK_READING_INSTANT
 import core.data.testing.TEST_SDK
 import core.data.testing.createClockReading
 import core.data.testing.createDatePatternSourceMock
@@ -23,7 +24,6 @@ import core.ui.gestures.EmptyAreaTestContent
 import core.ui.gestures.claimsEmptyAreaTouches
 import core.ui.testing.createResolvedAppearance
 import core.ui.theme.LocalResolvedAppearance
-import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -41,7 +41,7 @@ class HeaderContentTest {
     fun `shows the weekday while the time is hidden`() {
         val inputModel: HeaderModel = HeaderFormatter(createDatePatternSourceMock()).format(
             id = 1L,
-            reading = createClockReading(instant = Instant.parse("2026-10-20T14:05:00Z")),
+            reading = createClockReading(instant = TEST_CLOCK_READING_INSTANT),
             settings = HeaderSettings(clockStyle = ClockStyle.WEEKDAY, clockVisible = false)
         )
 

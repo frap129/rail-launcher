@@ -1,6 +1,7 @@
 package feature.settings
 
 import app.cash.turbine.test
+import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
 import core.data.fonts.IImportedFontStore
 import core.data.testing.MainDispatcherRule
@@ -19,10 +20,13 @@ import io.mockk.coVerify
 import io.mockk.just
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -158,8 +162,7 @@ class ThemesViewModelTest {
         val inputTheme: Theme = createTheme()
         val inputFailure: IOException = IOException("No space")
         val mockThemeRepository: IThemeRepository = createThemeRepositoryMock()
-        coEvery { mockThemeRepository.saveTheme(name = TEST_THEME_NAME) } throws inputFailure
-        coEvery { mockThemeRepository.saveTheme(name = TEST_NEW_THEME_NAME) } just Runs
+        coEvery { mockThemeRepository.saveTheme(any()) } throws inputFailure
         coEvery { mockThemeRepository.applyTheme(any()) } throws inputFailure
         coEvery { mockThemeRepository.undoApply(any()) } throws inputFailure
         coEvery { mockThemeRepository.renameTheme(any(), any()) } throws inputFailure
@@ -179,7 +182,7 @@ class ThemesViewModelTest {
             action()
             advanceUntilIdle()
             assertTrue(name, viewModel.hasThemeActionFailed.value)
-            viewModel.saveTheme(name = TEST_NEW_THEME_NAME)
+            viewModel.discardKeptDraft(draft = createThemeEditorDraft())
             assertFalse(name, viewModel.hasThemeActionFailed.value)
         }
     }
@@ -194,5 +197,53 @@ class ThemesViewModelTest {
         advanceUntilIdle()
 
         assertFalse(viewModel.hasThemeActionFailed.value)
+    }
+
+    @Test
+    fun `deleting the edited theme drops its kept draft`() = runTest {
+        val inputTheme: Theme = createEditedTheme()
+        val inputDraft: ThemeEditorDraft = createThemeEditorDraft(
+            mode = ThemeEditorMode.Edit(themeId = inputTheme.id, name = inputTheme.name)
+        )
+        val mockThemeRepository: IThemeRepository = createThemeRepositoryMock()
+        coEvery { mockThemeRepository.deleteTheme(any()) } just Runs
+        val keptDraftStore: IKeptThemeDraftStore = IKeptThemeDraftStoreImpl()
+        val viewModel: ThemesViewModel = createThemesViewModel(themeRepository = mockThemeRepository, keptDraftStore = keptDraftStore)
+        keptDraftStore.keepDraft(draft = inputDraft)
+
+        viewModel.deleteTheme(theme = createTheme(id = inputTheme.id + 1))
+        advanceUntilIdle()
+        assertEquals(inputDraft, viewModel.keptDraft.value)
+        viewModel.deleteTheme(theme = inputTheme)
+        advanceUntilIdle()
+
+        assertNull(viewModel.keptDraft.value)
+    }
+
+    @Test
+    fun `clearing an editor on a deleted theme keeps no draft and leaves another kept draft alone`() = runTest {
+        val inputTheme: Theme = createEditedTheme()
+        val mockThemeRepository: IThemeRepository = createThemeEditorRepositoryMock(themes = listOf(inputTheme))
+        val inputDeleteGate: CompletableDeferred<Unit> = CompletableDeferred()
+        coEvery { mockThemeRepository.deleteTheme(any()) } coAnswers { withContext(NonCancellable) { inputDeleteGate.await() } }
+        val keptDraftStore: IKeptThemeDraftStore = IKeptThemeDraftStoreImpl()
+        val editorViewModel: ThemeEditorViewModel = createThemeEditorViewModel(
+            mockThemeRepository = mockThemeRepository,
+            keptDraftStore = keptDraftStore,
+            savedStateHandle = createThemeEditorSavedStateHandle()
+        )
+        editorViewModel.setTextSize(TextSize(120))
+        val inputOtherDraft: ThemeEditorDraft = createThemeEditorDraft()
+        keptDraftStore.keepDraft(draft = inputOtherDraft)
+        val themesViewModel: ThemesViewModel =
+            createThemesViewModel(themeRepository = mockThemeRepository, keptDraftStore = keptDraftStore)
+        themesViewModel.deleteTheme(theme = inputTheme)
+        createViewModelStoreOf(themesViewModel).clear()
+        inputDeleteGate.complete(Unit)
+        advanceUntilIdle()
+
+        createViewModelStoreOf(editorViewModel).clear()
+
+        assertEquals(inputOtherDraft, keptDraftStore.keptDraft.value)
     }
 }

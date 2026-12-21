@@ -15,13 +15,11 @@ import core.data.appearance.IconSize
 import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
-import core.data.appearance.canDrawFont
 import core.data.backup.BackupPreviewResult
 import core.data.backup.BackupRestoreState
 import core.data.backup.BackupShareRequest
 import core.data.backup.BackupState
 import core.data.backup.IBackupRepository
-import core.data.fonts.FontImportResult
 import core.data.fonts.IImportedFontImporter
 import core.data.fonts.IImportedFontStore
 import core.data.fonts.ImportedFont
@@ -30,6 +28,7 @@ import core.data.icons.model.DotColor
 import core.data.icons.model.IconPack
 import core.data.icons.model.IconShape
 import core.data.icons.model.IconStyle
+import core.data.icons.model.selectedIconPack
 import core.data.launchables.ILaunchableRepository
 import core.data.launchables.model.Launchable
 import core.data.prefs.AppListOrder
@@ -47,6 +46,11 @@ import core.ui.model.data.SEARCH_SETTINGS_KEY
 import core.ui.model.data.SETTINGS_MAIN_KEY
 import core.ui.search.SearchContactsUiEvent
 import core.ui.search.SearchContactsUiEvents
+import core.ui.settings.FontImportFailure
+import core.ui.settings.FontsUiState
+import core.ui.settings.IAppearanceActions
+import core.ui.settings.createFontsUiState
+import core.ui.settings.importFont
 import core.util.WHILE_SUBSCRIBED_TIMEOUT_MS
 import core.util.launchLogged
 import kotlinx.coroutines.Job
@@ -72,15 +76,6 @@ enum class SettingsScreen(val key: String) {
     HiddenApps("hidden_apps"),
     Licences("licences")
 }
-
-/** The Font the Appearance screen shows as chosen: the system font when the stored one cannot be drawn. */
-data class ChosenFont(val fontId: FontId, val isUnavailable: Boolean)
-
-/** Why the last Imported font import failed, or null when it did not. */
-enum class FontImportFailure { NOT_A_FONT, TOO_LARGE }
-
-/** The Font choices the Appearance screen shows once the Imported fonts load. */
-data class FontsUiState(val font: ChosenFont, val decorativeFont: ChosenFont, val importedFonts: List<ImportedFont>)
 
 /**
  * The stored Appearance settings as the Appearance screen shows them, with [fonts] null until the
@@ -189,20 +184,14 @@ private fun SettingsAppearanceInputs.toAppearanceUiState(): AppearanceUiState? =
     AppearanceUiState(
         settings = settings,
         fonts = importedFonts?.let { fonts ->
-            FontsUiState(
-                font = settings.fontId.toChosenFont(importedFonts = fonts),
-                decorativeFont = (settings.decorativeFontId ?: settings.fontId).toChosenFont(importedFonts = fonts),
+            createFontsUiState(
+                fontId = settings.fontId,
+                decorativeFontId = settings.decorativeFontId,
                 importedFonts = fonts
             )
         },
         fontImportFailure = fontImportFailure
     )
-}
-
-/** This Font shown as the Appearance screen's chosen Font, or the system font when Rail cannot draw it. */
-private fun FontId.toChosenFont(importedFonts: List<ImportedFont>): ChosenFont {
-    val isUnavailable: Boolean = !canDrawFont(fontId = this, importedFonts = importedFonts)
-    return ChosenFont(fontId = if (isUnavailable) FontId.SYSTEM else this, isUnavailable = isUnavailable)
 }
 
 class SettingsViewModel(
@@ -217,7 +206,8 @@ class SettingsViewModel(
     private val importedFontImporter: IImportedFontImporter,
     private val backupRepository: IBackupRepository,
     private val lockScreenSource: ILockScreenSource
-) : ViewModel() {
+) : ViewModel(),
+    IAppearanceActions {
     private val searchContactsUiEvents: SearchContactsUiEvents = SearchContactsUiEvents()
 
     /** The permission prompts and denials the Contact results row must show. */
@@ -274,7 +264,7 @@ class SettingsViewModel(
         )
 
     private val selectedIconPack: Flow<IconPack> = iconRepo.iconPacks.combine(prefsRepo.settings) { iconPacks, settings ->
-        iconPacks.find { it is IconPack.CustomIconPack && it.packageName == settings.iconPack } ?: IconPack.SystemIconPack
+        iconPacks.selectedIconPack(packageName = settings.iconPack)
     }
 
     private val iconPacksInputs: Flow<IconPacksInputs> = combine(iconRepo.iconPacks, selectedIconPack) { iconPacks, selected ->
@@ -329,95 +319,90 @@ class SettingsViewModel(
         )
     )
 
-    fun setIconPack(iconPack: IconPack) = prefsRepo.setIconPack(iconPack)
+    override fun setIconPack(iconPack: IconPack) = prefsRepo.setIconPack(iconPack)
 
     /** Persists the Icon shape every icon draws in, or the system default. */
-    fun setIconShape(iconShape: IconShape) = prefsRepo.setIconShape(iconShape)
+    override fun setIconShape(iconShape: IconShape) = prefsRepo.setIconShape(iconShape)
 
     /** Persists whether non-adaptive icons fit onto a tinted plate in the Icon shape. */
-    fun setReshapeOldIcons(enabled: Boolean) = prefsRepo.setReshapeOldIcons(enabled = enabled)
+    override fun setReshapeOldIcons(enabled: Boolean) = prefsRepo.setReshapeOldIcons(enabled = enabled)
 
     /** Persists the Icon style every icon draws in: the icon itself, or a coloured dot. */
-    fun setIconStyle(iconStyle: IconStyle) = prefsRepo.setIconStyle(iconStyle = iconStyle)
+    override fun setIconStyle(iconStyle: IconStyle) = prefsRepo.setIconStyle(iconStyle = iconStyle)
 
     /** Persists how a dot draws its colour: the icon's dominant colour, or the Accent colour. */
-    fun setDotColor(dotColor: DotColor) = prefsRepo.setDotColor(dotColor = dotColor)
+    override fun setDotColor(dotColor: DotColor) = prefsRepo.setDotColor(dotColor = dotColor)
 
     /** Persists whether Apps the Icon pack does not cover fill from the other installed Icon packs. */
-    fun setAutoFill(enabled: Boolean) = prefsRepo.setAutoFill(enabled = enabled)
+    override fun setAutoFill(enabled: Boolean) = prefsRepo.setAutoFill(enabled = enabled)
 
     /** Persists the Theme mode that chooses Rail's light or dark colour scheme. */
-    fun setThemeMode(themeMode: ThemeMode) {
+    override fun setThemeMode(themeMode: ThemeMode) {
         viewModelScope.launchLogged(message = "Failed to store the Theme mode") {
             appearanceSettingsRepository.setThemeMode(themeMode)
         }
     }
 
     /** Persists the Text colour, or Automatic to pick the legible option for the wallpaper. */
-    fun setTextColor(textColor: TextColor) {
+    override fun setTextColor(textColor: TextColor) {
         viewModelScope.launchLogged(message = "Failed to store the Text colour") {
             appearanceSettingsRepository.setTextColor(textColor)
         }
     }
 
     /** Persists the Text size that scales Rail's text over the system font size. */
-    fun setTextSize(textSize: TextSize) {
+    override fun setTextSize(textSize: TextSize) {
         viewModelScope.launchLogged(message = "Failed to store the Text size") {
             appearanceSettingsRepository.setTextSize(textSize)
         }
     }
 
     /** Persists the Icon size that scales a Launchable's icon and its row. */
-    fun setIconSize(iconSize: IconSize) {
+    override fun setIconSize(iconSize: IconSize) {
         viewModelScope.launchLogged(message = "Failed to store the Icon size") {
             appearanceSettingsRepository.setIconSize(iconSize)
         }
     }
 
     /** Persists whether Rail hides the status bar on Home and the App List. */
-    fun setHideStatusBar(hideStatusBar: Boolean) {
+    override fun setHideStatusBar(hideStatusBar: Boolean) {
         viewModelScope.launchLogged(message = "Failed to store the Hide status bar setting") {
             appearanceSettingsRepository.setHideStatusBar(hideStatusBar = hideStatusBar)
         }
     }
 
     /** Persists the Dim level of the scrim behind the App List and Search. */
-    fun setDimLevel(dimLevel: DimLevel) {
+    override fun setDimLevel(dimLevel: DimLevel) {
         viewModelScope.launchLogged(message = "Failed to store the Dim level") {
             appearanceSettingsRepository.setDimLevel(dimLevel = dimLevel)
         }
     }
 
     /** Persists the Font Rail draws its text in, or the system font. */
-    fun setFont(fontId: FontId) {
+    override fun setFont(fontId: FontId) {
         viewModelScope.launchLogged(message = "Failed to store the Font") {
             appearanceSettingsRepository.setFont(fontId = fontId)
         }
     }
 
     /** Persists whether the Header and group marks draw in a Decorative font while the rest keeps the main Font. */
-    fun setTwoFontMode(enabled: Boolean) {
+    override fun setTwoFontMode(enabled: Boolean) {
         viewModelScope.launchLogged(message = "Failed to store Two-font mode") {
             appearanceSettingsRepository.setTwoFontMode(enabled = enabled)
         }
     }
 
     /** Persists the Decorative font Two-font mode draws the Header and group marks in. */
-    fun setDecorativeFont(fontId: FontId) {
+    override fun setDecorativeFont(fontId: FontId) {
         viewModelScope.launchLogged(message = "Failed to store the decorative Font") {
             appearanceSettingsRepository.setDecorativeFont(fontId = fontId)
         }
     }
 
     /** Imports the picked .ttf or .otf file as an Imported font, recording why it failed when Rail cannot use it. */
-    fun importFont(uri: Uri) {
-        fontImportFailure.value = null
+    override fun importFont(uri: Uri) {
         viewModelScope.launchLogged(message = "Failed to import a font") {
-            fontImportFailure.value = when (importedFontImporter.importFont(uri = uri)) {
-                is FontImportResult.Success -> null
-                FontImportResult.NotAFont -> FontImportFailure.NOT_A_FONT
-                FontImportResult.TooLarge -> FontImportFailure.TOO_LARGE
-            }
+            fontImportFailure.importFont(importer = importedFontImporter, uri = uri)
         }
     }
 
@@ -437,7 +422,7 @@ class SettingsViewModel(
     }
 
     /** Persists the Accent colour, or Material You to follow the wallpaper. */
-    fun setAccentColor(accentColor: AccentColor) {
+    override fun setAccentColor(accentColor: AccentColor) {
         viewModelScope.launchLogged(message = "Failed to store the Accent colour") {
             appearanceSettingsRepository.setAccentColor(accentColor)
         }

@@ -9,7 +9,7 @@ internal fun Set<IconPack>.installedIconPackPackages(): Set<String> =
     filterIsInstance<IconPack.CustomIconPack>().mapTo(mutableSetOf()) { pack -> pack.packageName }
 
 /** The package names of the installed Icon packs right now, or null when the system could not be read. */
-internal suspend fun IIconRepository.readInstalledIconPackPackages(): Set<String>? = try {
+suspend fun IIconRepository.readInstalledIconPackPackages(): Set<String>? = try {
     getInstalledIconPacks().installedIconPackPackages()
 } catch (exception: CancellationException) {
     throw exception

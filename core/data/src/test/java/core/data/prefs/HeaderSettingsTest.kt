@@ -22,6 +22,14 @@ import org.robolectric.annotation.Config
 @Config(manifest = Config.NONE, sdk = [TEST_SDK])
 class HeaderSettingsTest {
     @Test
+    fun `shows AM-PM only in effective 12-hour time`() {
+        assertTrue(TimeFormat.H12.canShowAmPm(isSystem24Hour = true))
+        assertFalse(TimeFormat.H24.canShowAmPm(isSystem24Hour = false))
+        assertTrue(TimeFormat.SYSTEM.canShowAmPm(isSystem24Hour = false))
+        assertFalse(TimeFormat.SYSTEM.canShowAmPm(isSystem24Hour = true))
+    }
+
+    @Test
     fun `allows hiding the clock while the battery is always visible`() {
         val inputSettings: HeaderSettings = HeaderSettings(
             clockVisible = true,

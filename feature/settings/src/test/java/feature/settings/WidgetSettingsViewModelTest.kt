@@ -25,11 +25,13 @@ import core.data.profiles.ProfileKind
 import core.data.profiles.toProfileToken
 import core.data.testing.MainDispatcherRule
 import core.data.testing.PRIVATE_USER_ID
+import core.data.testing.TEST_CLOCK_READING_INSTANT
 import core.data.testing.TEST_SDK
 import core.data.testing.WidgetAreaRepositoryState
 import core.data.testing.createApp
 import core.data.testing.createAppWidgetHostMock
 import core.data.testing.createCalendarEventSourceMock
+import core.data.testing.createClockReading
 import core.data.testing.createClockSourceMock
 import core.data.testing.createDatePatternSourceMock
 import core.data.testing.createHeaderSettingsActions
@@ -44,7 +46,6 @@ import core.data.testing.createWidgetSettingsRepositoryMock
 import core.data.testing.headerPlace
 import core.data.testing.personalCalendar
 import core.data.testing.workCalendar
-import core.data.time.ClockReading
 import core.data.time.IClockSource
 import core.data.widgets.AppWidgetId
 import core.data.widgets.IAppWidgetHostSource
@@ -61,9 +62,6 @@ import core.ui.widgets.IHeaderTapTargetResolverImpl
 import core.ui.widgets.TapActionPickerState
 import io.mockk.coVerify
 import io.mockk.verify
-import java.time.Instant
-import java.time.ZoneId
-import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -141,7 +139,9 @@ class WidgetSettingsViewModelTest {
         }
 
         val systemTwentyFourHour: WidgetSettingsViewModel = createViewModel(
-            mockClockSource = createClockSourceMock(MutableStateFlow(reading(isSystem24Hour = true)))
+            mockClockSource = createClockSourceMock(
+                MutableStateFlow(createClockReading(instant = TEST_CLOCK_READING_INSTANT, isSystem24Hour = true))
+            )
         )
         systemTwentyFourHour.uiState.test {
             assertFalse(expectMostRecentItem().canShowAmPm)
@@ -152,7 +152,9 @@ class WidgetSettingsViewModelTest {
             mockSettingsRepository = createWidgetSettingsRepositoryMock(
                 headerSettings = HeaderSettings(timeFormat = TimeFormat.H12)
             ),
-            mockClockSource = createClockSourceMock(MutableStateFlow(reading(isSystem24Hour = true)))
+            mockClockSource = createClockSourceMock(
+                MutableStateFlow(createClockReading(instant = TEST_CLOCK_READING_INSTANT, isSystem24Hour = true))
+            )
         )
         forcedTwelveHour.uiState.test {
             assertTrue(expectMostRecentItem().canShowAmPm)
@@ -169,10 +171,10 @@ class WidgetSettingsViewModelTest {
 
         viewModel.setClockStyle(ClockStyle.BOLD)
         viewModel.setTimeFormat(TimeFormat.H24)
-        viewModel.setShowAmPm(show = true)
+        viewModel.setShowAmPm(showAmPm = true)
         viewModel.setDateFormat(DateFormatPreset.NUMERIC)
         viewModel.setAlignment(HeaderAlignment.END)
-        viewModel.setSize(HeaderSize.EXTRA_LARGE)
+        viewModel.setHeaderSize(headerSize = HeaderSize.EXTRA_LARGE)
         advanceUntilIdle()
 
         val actualSettings: HeaderSettings = inputHeaderSettings.value
@@ -771,7 +773,8 @@ class WidgetSettingsViewModelTest {
         mockAreaRepository: IWidgetAreaRepository = createWidgetAreaRepositoryMock(
             WidgetAreaRepositoryState(initialPlacesByOwner = mapOf(null to listOf(headerPlace)))
         ),
-        mockClockSource: IClockSource = createClockSourceMock(MutableStateFlow(reading())),
+        mockClockSource: IClockSource =
+            createClockSourceMock(MutableStateFlow(createClockReading(instant = TEST_CLOCK_READING_INSTANT, isSystem24Hour = false))),
         mockLaunchableRepository: ILaunchableRepository = createLaunchableRepositoryMock(groups = emptyList()),
         mockCalendarEventSource: ICalendarEventSource = createCalendarEventSourceMock(),
         mockAppWidgetHost: IAppWidgetHostSource = createAppWidgetHostMock(),
@@ -794,12 +797,5 @@ class WidgetSettingsViewModelTest {
             calendarEventSource = mockCalendarEventSource
         ),
         tapTargetResolver = IHeaderTapTargetResolverImpl()
-    )
-
-    private fun reading(isSystem24Hour: Boolean = false): ClockReading = ClockReading(
-        instant = Instant.parse("2026-10-20T14:05:00Z"),
-        zoneId = ZoneId.of("UTC"),
-        locale = Locale.US,
-        isSystem24Hour = isSystem24Hour
     )
 }

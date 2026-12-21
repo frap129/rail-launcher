@@ -94,12 +94,7 @@ import core.data.backup.BackupRestoreState
 import core.data.backup.BackupState
 import core.data.calendar.CalendarInfo
 import core.data.calendar.ICalendarPermissionGate
-import core.data.prefs.BatteryVisibility
 import core.data.prefs.EventSettings
-import core.data.prefs.HeaderAlignment
-import core.data.prefs.HeaderSize
-import core.data.prefs.TimeFormat
-import core.data.prefs.canSetBatteryVisibility
 import core.data.widgets.MediaPlayerPlacement
 import core.data.widgets.WidgetAreaHeightLimit
 import core.data.widgets.WidgetAreaSettings
@@ -123,10 +118,8 @@ import core.ui.composables.SettingsEmptyState
 import core.ui.composables.SettingsHeaderTitle
 import core.ui.composables.SettingsNavigationRow
 import core.ui.composables.SettingsSectionTitle
-import core.ui.composables.SettingsSegmentedRow
 import core.ui.composables.SettingsSnackbarHost
 import core.ui.composables.SettingsStatusRow
-import core.ui.composables.SettingsSwitchDependency
 import core.ui.composables.SettingsSwitchRow
 import core.ui.composables.SingleChoiceDialog
 import core.ui.composables.SingleChoiceOption
@@ -141,9 +134,14 @@ import core.ui.model.data.ONBOARDING_ROUTE
 import core.ui.model.data.POPUPS_SETTINGS_ROUTE
 import core.ui.model.data.SEARCH_SETTINGS_ROUTE
 import core.ui.model.data.SETTINGS_ROUTE
+import core.ui.model.data.THEME_EDITOR_ROUTE
 import core.ui.model.data.createHomeAddWidgetRequest
+import core.ui.model.data.themeEditorRoute
+import core.ui.settings.HeaderFormatRows
+import core.ui.settings.HeaderLayoutRows
+import core.ui.settings.HeaderPartVisibilityRows
+import core.ui.settings.IconsSectionSettings
 import core.ui.util.formatDpLabel
-import core.ui.widgets.HeaderClockStyleChooser
 import core.ui.widgets.HeaderTapTargetPart
 import core.ui.widgets.IAppWidgetViewCache
 import core.ui.widgets.MoveWidgetAreaSlider
@@ -158,6 +156,7 @@ import core.util.openApplicationDetailsSettings
 import core.util.openDefaultHomeSettings
 import core.util.readAppVersionName
 import core.util.requestUninstall
+import core.util.runLogged
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -334,11 +333,13 @@ fun SettingsScreen(
                     SettingsScreen.Appearance -> SettingsAppearanceScreen(
                         iconPacks = uiState.iconPacks,
                         selectedIconPack = uiState.selectedIconPack,
-                        iconShape = uiState.iconShape,
-                        reshapeOldIcons = uiState.reshapeOldIcons,
-                        iconStyle = uiState.iconStyle,
-                        dotColor = uiState.dotColor,
-                        autoFill = uiState.autoFill,
+                        iconSettings = IconsSectionSettings(
+                            iconShape = uiState.iconShape,
+                            reshapeOldIcons = uiState.reshapeOldIcons,
+                            iconStyle = uiState.iconStyle,
+                            dotColor = uiState.dotColor,
+                            autoFill = uiState.autoFill
+                        ),
                         appearance = uiState.appearance,
                         railSide = uiState.railSide,
                         scrubEdges = uiState.scrubEdges,
@@ -351,25 +352,9 @@ fun SettingsScreen(
                         rotateHome = uiState.rotateHome,
                         smallestScreenWidthDp = LocalConfiguration.current.smallestScreenWidthDp,
                         hasStoppedSuggestions = hasStoppedSuggestions,
+                        appearanceActions = viewModel,
                         actions = SettingsAppearanceActions(
-                            onIconPackSelected = { iconPack -> viewModel.setIconPack(iconPack) },
-                            onIconShapeSelected = viewModel::setIconShape,
-                            onReshapeOldIconsChange = viewModel::setReshapeOldIcons,
-                            onIconStyleSelected = viewModel::setIconStyle,
-                            onDotColorSelected = viewModel::setDotColor,
-                            onAutoFillChange = viewModel::setAutoFill,
-                            onThemeModeSelected = viewModel::setThemeMode,
-                            onTextColorSelected = viewModel::setTextColor,
-                            onTextSizeChange = viewModel::setTextSize,
-                            onIconSizeSelected = viewModel::setIconSize,
-                            onHideStatusBarChange = viewModel::setHideStatusBar,
-                            onDimLevelChange = viewModel::setDimLevel,
-                            onFontSelected = viewModel::setFont,
-                            onTwoFontModeChange = viewModel::setTwoFontMode,
-                            onDecorativeFontSelected = viewModel::setDecorativeFont,
-                            onImportFont = viewModel::importFont,
                             onRemoveImportedFont = viewModel::removeImportedFont,
-                            onAccentColorSelected = viewModel::setAccentColor,
                             onResetAppearance = viewModel::resetAppearance,
                             onResetCustomIcons = viewModel::resetCustomIcons,
                             onAppListOrderSelected = viewModel::setAppListOrder,
@@ -385,7 +370,10 @@ fun SettingsScreen(
                         )
                     )
 
-                    SettingsScreen.Themes -> ThemesScreen()
+                    SettingsScreen.Themes -> ThemesScreen(
+                        onCreateTheme = { navController.navigate(THEME_EDITOR_ROUTE) },
+                        onEditTheme = { themeId -> navController.navigate(themeEditorRoute(themeId = themeId)) }
+                    )
 
                     SettingsScreen.Widgets -> SettingsWidgetsScreen(
                         section = section,
@@ -743,7 +731,6 @@ fun SettingsWidgetsScreen(section: String?, onAddWidget: () -> Unit, viewModel: 
     val coroutineScope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     var scrolledToMedia: Boolean by remember { mutableStateOf(false) }
-    var showClockStyleChooser: Boolean by remember { mutableStateOf(false) }
     var openDialog: WidgetSettingsDialog? by remember { mutableStateOf(null) }
     var showNotificationAccessDialog: Boolean by remember { mutableStateOf(false) }
     val permissionState: PermissionRequestState =
@@ -752,19 +739,21 @@ fun SettingsWidgetsScreen(section: String?, onAddWidget: () -> Unit, viewModel: 
         }
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event: WidgetSettingsEvent ->
-            when (event) {
-                WidgetSettingsEvent.RequestCalendarPermission -> permissionState.launch()
+            runLogged(message = "Failed to handle a Widget settings event") {
+                when (event) {
+                    WidgetSettingsEvent.RequestCalendarPermission -> permissionState.launch()
 
-                is WidgetSettingsEvent.ShowCalendarPermissionDenied -> permissionState.showDenied()
+                    is WidgetSettingsEvent.ShowCalendarPermissionDenied -> permissionState.showDenied()
 
-                WidgetSettingsEvent.RequestNotificationAccess -> showNotificationAccessDialog = true
+                    WidgetSettingsEvent.RequestNotificationAccess -> showNotificationAccessDialog = true
 
-                WidgetSettingsEvent.StartAddWidget -> onAddWidget()
+                    WidgetSettingsEvent.StartAddWidget -> onAddWidget()
 
-                is WidgetSettingsEvent.AppWidgetRemoved -> appWidgetViewCache.remove(event.appWidgetId)
+                    is WidgetSettingsEvent.AppWidgetRemoved -> appWidgetViewCache.remove(event.appWidgetId)
 
-                is WidgetSettingsEvent.ShowMessage -> coroutineScope.launch {
-                    snackbarHostState.showSnackbar(context.getString(event.message))
+                    is WidgetSettingsEvent.ShowMessage -> coroutineScope.launch {
+                        snackbarHostState.showSnackbar(context.getString(event.message))
+                    }
                 }
             }
         }
@@ -778,7 +767,6 @@ fun SettingsWidgetsScreen(section: String?, onAddWidget: () -> Unit, viewModel: 
             uiState = uiState,
             viewModel = viewModel,
             listState = listState,
-            onClockStyleClick = { showClockStyleChooser = true },
             onDialogClick = { dialog -> openDialog = dialog },
             onTapActionClick = viewModel::openTapActionPicker,
             onAddWidget = viewModel::openAddWidget,
@@ -791,13 +779,6 @@ fun SettingsWidgetsScreen(section: String?, onAddWidget: () -> Unit, viewModel: 
             listState.scrollToItem(index = mediaSectionIndex(appWidgetCount = uiState.appWidgets.size))
             scrolledToMedia = true
         }
-    }
-    if (showClockStyleChooser) {
-        ClockStyleChooserSheet(
-            uiState = uiState,
-            viewModel = viewModel,
-            onDismiss = { showClockStyleChooser = false }
-        )
     }
     tapActionPicker?.let { picker ->
         TapActionPickerSheet(
@@ -834,7 +815,6 @@ private fun WidgetSettingsList(
     uiState: WidgetSettingsUiState,
     viewModel: WidgetSettingsViewModel,
     listState: LazyListState,
-    onClockStyleClick: () -> Unit,
     onDialogClick: (WidgetSettingsDialog) -> Unit,
     onTapActionClick: (HeaderTapTargetPart) -> Unit,
     onAddWidget: () -> Unit,
@@ -882,17 +862,26 @@ private fun WidgetSettingsList(
         item { HeaderVisibilityRows(uiState = uiState, viewModel = viewModel) }
         item {
             HeaderFormatRows(
-                uiState = uiState,
-                viewModel = viewModel,
-                onClockStyleClick = onClockStyleClick,
-                onDialogClick = onDialogClick
+                clockStyle = uiState.clockStyle,
+                clockStylePreviews = uiState.clockStylePreviews,
+                timeFormat = uiState.timeFormat,
+                showAmPm = uiState.showAmPm,
+                canShowAmPm = uiState.canShowAmPm,
+                batteryVisibility = uiState.batteryVisibility,
+                clockVisible = uiState.clockVisible,
+                dateVisible = uiState.dateVisible,
+                enabled = uiState.headerShown,
+                actions = viewModel
             )
         }
         item {
             HeaderLayoutRows(
-                uiState = uiState,
-                viewModel = viewModel,
-                onDialogClick = onDialogClick
+                dateFormatOptions = uiState.dateFormatOptions,
+                dateFormat = uiState.dateFormat,
+                alignment = uiState.alignment,
+                headerSize = uiState.size,
+                enabled = uiState.headerShown,
+                actions = viewModel
             )
         }
         item { HeaderTapActionRows(uiState = uiState, onTapActionClick = onTapActionClick) }
@@ -1106,95 +1095,13 @@ private fun HeaderVisibilityRows(uiState: WidgetSettingsUiState, viewModel: Widg
             checked = uiState.headerShown,
             onCheckedChange = viewModel::setHeaderShown
         )
-        SettingsSwitchRow(
-            title = stringResource(R.string.clock),
-            checked = uiState.clockVisible,
+        HeaderPartVisibilityRows(
+            clockVisible = uiState.clockVisible,
+            dateVisible = uiState.dateVisible,
+            canHideClock = !uiState.headerShown || uiState.canHideClock,
+            canHideDate = !uiState.headerShown || uiState.canHideDate,
             enabled = uiState.headerShown,
-            dependency = SettingsSwitchDependency(
-                isMet = !uiState.headerShown || uiState.canHideClock,
-                supportingText = stringResource(CoreUiR.string.header_last_part_supporting_text)
-            ),
-            onCheckedChange = viewModel::setClockVisible
-        )
-        SettingsSwitchRow(
-            title = stringResource(R.string.date),
-            checked = uiState.dateVisible,
-            enabled = uiState.headerShown,
-            dependency = SettingsSwitchDependency(
-                isMet = !uiState.headerShown || uiState.canHideDate,
-                supportingText = stringResource(CoreUiR.string.header_last_part_supporting_text)
-            ),
-            onCheckedChange = viewModel::setDateVisible
-        )
-    }
-}
-
-@Composable
-private fun HeaderFormatRows(
-    uiState: WidgetSettingsUiState,
-    viewModel: WidgetSettingsViewModel,
-    onClockStyleClick: () -> Unit,
-    onDialogClick: (WidgetSettingsDialog) -> Unit
-) {
-    Column {
-        SettingsActionRow(
-            title = stringResource(CoreUiR.string.clock_style_title),
-            value = stringResource(uiState.clockStyle.labelResource()),
-            enabled = uiState.headerShown,
-            onClick = onClockStyleClick
-        )
-        SettingsActionRow(
-            title = stringResource(R.string.time_format),
-            value = stringResource(uiState.timeFormat.labelResource()),
-            enabled = uiState.headerShown,
-            onClick = { onDialogClick(WidgetSettingsDialog.TimeFormat) }
-        )
-        SettingsSwitchRow(
-            title = stringResource(R.string.show_am_pm),
-            checked = uiState.showAmPm,
-            enabled = uiState.headerShown,
-            dependency = SettingsSwitchDependency(
-                isMet = uiState.canShowAmPm,
-                supportingText = stringResource(R.string.only_in_12_hour)
-            ),
-            onCheckedChange = viewModel::setShowAmPm
-        )
-        SettingsActionRow(
-            title = stringResource(CoreUiR.string.battery),
-            value = stringResource(uiState.batteryVisibility.labelResource()),
-            enabled = uiState.headerShown,
-            onClick = { onDialogClick(WidgetSettingsDialog.Battery) }
-        )
-    }
-}
-
-@Composable
-private fun HeaderLayoutRows(
-    uiState: WidgetSettingsUiState,
-    viewModel: WidgetSettingsViewModel,
-    onDialogClick: (WidgetSettingsDialog) -> Unit
-) {
-    val dateFormatLabel: String = uiState.dateFormatOptions
-        .firstOrNull { option -> option.preset == uiState.dateFormat }
-        ?.label
-        .orEmpty()
-    Column {
-        SettingsActionRow(
-            title = stringResource(R.string.date_format),
-            value = dateFormatLabel,
-            enabled = uiState.headerShown,
-            onClick = { onDialogClick(WidgetSettingsDialog.DateFormat) }
-        )
-        SettingsAlignmentRow(
-            alignment = uiState.alignment,
-            enabled = uiState.headerShown,
-            onAlignmentSelected = viewModel::setAlignment
-        )
-        SettingsActionRow(
-            title = stringResource(R.string.size),
-            value = stringResource(uiState.size.labelResource()),
-            enabled = uiState.headerShown,
-            onClick = { onDialogClick(WidgetSettingsDialog.Size) }
+            actions = viewModel
         )
     }
 }
@@ -1254,21 +1161,6 @@ private fun TapActionLabel.resolve(): String = when (this) {
     is TapActionLabel.Launchable -> name
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ClockStyleChooserSheet(uiState: WidgetSettingsUiState, viewModel: WidgetSettingsViewModel, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        HeaderClockStyleChooser(
-            selected = uiState.clockStyle,
-            previews = uiState.clockStylePreviews,
-            onSelect = { style ->
-                viewModel.setClockStyle(style)
-                onDismiss()
-            }
-        )
-    }
-}
-
 @Composable
 private fun WidgetSettingsDialogContent(
     dialog: WidgetSettingsDialog,
@@ -1277,67 +1169,6 @@ private fun WidgetSettingsDialogContent(
     onDismiss: () -> Unit
 ) {
     when (dialog) {
-        WidgetSettingsDialog.TimeFormat -> SingleChoiceDialog(
-            title = stringResource(R.string.time_format),
-            options = TimeFormat.entries.map { format ->
-                SingleChoiceOption(value = format, label = stringResource(format.labelResource()))
-            },
-            selected = uiState.timeFormat,
-            onSelect = { format ->
-                viewModel.setTimeFormat(format)
-                onDismiss()
-            },
-            onDismiss = onDismiss
-        )
-
-        WidgetSettingsDialog.DateFormat -> SingleChoiceDialog(
-            title = stringResource(R.string.date_format),
-            options = uiState.dateFormatOptions.map { option ->
-                SingleChoiceOption(value = option.preset, label = option.label)
-            },
-            selected = uiState.dateFormat,
-            onSelect = { format ->
-                viewModel.setDateFormat(format)
-                onDismiss()
-            },
-            onDismiss = onDismiss
-        )
-
-        WidgetSettingsDialog.Size -> SingleChoiceDialog(
-            title = stringResource(R.string.size),
-            options = HeaderSize.entries.map { size ->
-                SingleChoiceOption(value = size, label = stringResource(size.labelResource()))
-            },
-            selected = uiState.size,
-            onSelect = { size ->
-                viewModel.setSize(size)
-                onDismiss()
-            },
-            onDismiss = onDismiss
-        )
-
-        WidgetSettingsDialog.Battery -> SingleChoiceDialog(
-            title = stringResource(CoreUiR.string.battery),
-            options = BatteryVisibility.entries.map { visibility ->
-                SingleChoiceOption(
-                    value = visibility,
-                    label = stringResource(visibility.labelResource()),
-                    enabled = canSetBatteryVisibility(
-                        visibility = visibility,
-                        clockVisible = uiState.clockVisible,
-                        dateVisible = uiState.dateVisible,
-                        clockStyle = uiState.clockStyle
-                    )
-                )
-            },
-            selected = uiState.batteryVisibility,
-            onSelect = { visibility ->
-                viewModel.setBatteryVisibility(visibility)
-                onDismiss()
-            },
-            onDismiss = onDismiss
-        )
-
         WidgetSettingsDialog.EventLookahead -> SingleChoiceDialog(
             title = stringResource(R.string.event_lookahead),
             options = EventSettings.LOOKAHEAD_OPTIONS.map { hours ->
@@ -1442,10 +1273,6 @@ private fun WidgetSettingsDialogContent(
 }
 
 private enum class WidgetSettingsDialog {
-    TimeFormat,
-    DateFormat,
-    Size,
-    Battery,
     EventLookahead,
     EventCount,
     MaxStackPages,
@@ -1610,40 +1437,6 @@ private fun CalendarSelectionRow(calendar: CalendarInfo, selected: Boolean, onCh
             )
         }
     }
-}
-
-@Composable
-private fun SettingsAlignmentRow(alignment: HeaderAlignment, enabled: Boolean, onAlignmentSelected: (HeaderAlignment) -> Unit) {
-    SettingsSegmentedRow(
-        title = stringResource(R.string.alignment),
-        options = HeaderAlignment.entries,
-        selected = alignment,
-        onSelect = onAlignmentSelected,
-        label = { option -> stringResource(option.labelResource()) },
-        enabled = enabled
-    )
-}
-
-@StringRes
-private fun TimeFormat.labelResource(): Int = when (this) {
-    TimeFormat.SYSTEM -> R.string.time_format_system
-    TimeFormat.H12 -> R.string.time_format_12_hour
-    TimeFormat.H24 -> R.string.time_format_24_hour
-}
-
-@StringRes
-private fun HeaderAlignment.labelResource(): Int = when (this) {
-    HeaderAlignment.START -> R.string.align_start
-    HeaderAlignment.CENTER -> R.string.align_center
-    HeaderAlignment.END -> R.string.align_end
-}
-
-@StringRes
-private fun HeaderSize.labelResource(): Int = when (this) {
-    HeaderSize.SMALL -> R.string.size_small
-    HeaderSize.DEFAULT -> R.string.size_default
-    HeaderSize.LARGE -> R.string.size_large
-    HeaderSize.EXTRA_LARGE -> R.string.size_extra_large
 }
 
 @StringRes

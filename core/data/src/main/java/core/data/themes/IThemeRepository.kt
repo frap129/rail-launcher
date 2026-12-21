@@ -10,8 +10,20 @@ interface IThemeRepository {
      */
     val themes: Flow<List<Theme>>
 
+    /** The snapshot of the live look, read without writing anything. */
+    suspend fun currentLook(): ThemeSnapshot
+
     /** Saves the current look under [name] as a new Theme, ignoring a blank name. */
     suspend fun saveTheme(name: String)
+
+    /** Saves [snapshot] under [name] as a new Theme, ignoring a blank name and leaving the live look unchanged. */
+    suspend fun saveTheme(name: String, snapshot: ThemeSnapshot)
+
+    /**
+     * Replaces the snapshot of the Theme with [themeId], keeping its name and id and leaving the
+     * live look unchanged. Returns false when no Theme has [themeId].
+     */
+    suspend fun updateTheme(themeId: Long, snapshot: ThemeSnapshot): Boolean
 
     /** Renames [theme] to [name], ignoring a blank name and leaving the live look unchanged. */
     suspend fun renameTheme(theme: Theme, name: String)

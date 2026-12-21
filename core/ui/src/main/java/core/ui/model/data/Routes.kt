@@ -32,3 +32,18 @@ const val POPUPS_SETTINGS_KEY: String = "popups"
 
 /** The Gestures and Pop-ups settings screen. */
 const val POPUPS_SETTINGS_ROUTE: String = "$SETTINGS_ROUTE/$POPUPS_SETTINGS_KEY"
+
+/** The Theme editor screen. */
+const val THEME_EDITOR_ROUTE: String = "theme_editor"
+
+/** The route argument naming the saved Theme the Theme editor edits; [NO_THEME_ID] creates a new Theme. */
+const val THEME_EDITOR_THEME_ID_ARGUMENT: String = "themeId"
+
+/** The Theme editor route with its optional saved Theme id. */
+const val THEME_EDITOR_ROUTE_PATTERN: String = "$THEME_EDITOR_ROUTE?$THEME_EDITOR_THEME_ID_ARGUMENT={$THEME_EDITOR_THEME_ID_ARGUMENT}"
+
+/** The saved Theme id that opens the Theme editor for a new Theme. */
+const val NO_THEME_ID: Long = -1L
+
+/** The Theme editor route editing the saved Theme [themeId]. */
+fun themeEditorRoute(themeId: Long): String = "$THEME_EDITOR_ROUTE?$THEME_EDITOR_THEME_ID_ARGUMENT=$themeId"
