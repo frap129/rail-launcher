@@ -1,11 +1,14 @@
 package core.data.fonts
 
+import core.util.takeWithinLength
 import java.util.UUID
 
 private const val MAX_IMPORTED_FONT_NAME_LENGTH: Int = 48
 private const val FONT_NAME_SEPARATOR: Char = '_'
 internal const val FONT_FILE_EXTENSION_SEPARATOR: Char = '.'
-internal val FONT_FILE_EXTENSIONS: Set<String> = setOf("ttf", "otf")
+internal const val FONT_TRUETYPE_EXTENSION: String = "ttf"
+internal const val FONT_OPENTYPE_EXTENSION: String = "otf"
+internal val FONT_FILE_EXTENSIONS: Set<String> = setOf(FONT_TRUETYPE_EXTENSION, FONT_OPENTYPE_EXTENSION)
 private val IMPORTED_FONT_FILE_NAME: Regex = Regex(
     "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(_.+)?" +
         Regex.escape(FONT_FILE_EXTENSION_SEPARATOR.toString()) +
@@ -34,11 +37,8 @@ internal object ImportedFontFileName {
         .substringBeforeLast(FONT_FILE_EXTENSION_SEPARATOR)
 
     /** [baseName] with every path separator and control character replaced, short enough for a file name. */
-    fun sanitize(baseName: String): String {
-        val sanitized: String = baseName
-            .replace(UNSAFE_FONT_NAME_CHARACTERS, "_")
-            .trim { character -> character == ' ' || character == FONT_FILE_EXTENSION_SEPARATOR }
-            .take(MAX_IMPORTED_FONT_NAME_LENGTH)
-        return if (sanitized.lastOrNull()?.isHighSurrogate() == true) sanitized.dropLast(1) else sanitized
-    }
+    fun sanitize(baseName: String): String = baseName
+        .replace(UNSAFE_FONT_NAME_CHARACTERS, "_")
+        .trim { character -> character == ' ' || character == FONT_FILE_EXTENSION_SEPARATOR }
+        .takeWithinLength(MAX_IMPORTED_FONT_NAME_LENGTH)
 }

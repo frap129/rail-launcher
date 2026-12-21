@@ -361,7 +361,7 @@ A font Rail ships in `core:ui` under the SIL Open Font License 1.1, chosen by it
 _Avoid_: Built-in font, packaged font, installed font
 
 **Imported font**:
-A .ttf or .otf font file the user imports with the Import font file row. Rail copies it into its private fonts directory under a generated Font id, lists it in the Font choices by name, and deletes its file when the user removes it. Removing the chosen Imported font returns the Font to the system font, and an Imported font whose file no longer loads draws in the system font. Imported fonts are excluded from Android backup, so after a restore the stored Font id falls back to the system font with the load-failure message until the user imports the font again.
+A .ttf or .otf font file the user imports with the Import font file row or receives in a Theme file. Rail stores it in its private fonts directory under a generated Font id, lists it in the Font choices by name, and deletes its file when the user removes it. Removing the chosen Imported font returns the Font to the system font, and an Imported font whose file no longer loads draws in the system font. Imported fonts are excluded from Android backup, so after a restore the stored Font id falls back to the system font with the load-failure message until the user imports the font again.
 _Avoid_: Custom font, user font, downloaded font
 
 **Two-font mode**:
@@ -409,23 +409,31 @@ The versioned JSON object a Theme stores and that `.rlt` files and ready-made th
 _Avoid_: Theme data, theme payload
 
 **Theme file**:
-The timestamped `.rlt` file a saved Theme is exported or shared as: a zip whose first entry is `manifest.json` (format version, creation time, the Theme's name, its Theme snapshot JSON and its `assets/fonts/` references) followed by `assets/`, `assets/fonts/` and exactly the Imported fonts the snapshot uses that fit the 20 MB limit. A Decorative font counts only while Two-font mode is on, a font used in both slots is stored once, and Bundled and system fonts are never included; fonts that do not fit or whose files are missing or unreadable are left out, named in the manifest's `omitted_fonts` and told to the user. It holds no Favorites, Custom icons, Tap actions, Folders, widgets or live look, uses the `application/zip` MIME type and a fixed `rail-theme-yyyy-MM-dd-HHmmss.rlt` Downloads name.
+The timestamped `.rlt` file a saved Theme is exported, shared or imported as: a zip whose first entry is `manifest.json` (format version, creation time, the Theme's name, its Theme snapshot JSON and its `assets/fonts/` references) followed by `assets/`, `assets/fonts/` and exactly the Imported fonts the snapshot uses that fit the 20 MB limit. A Decorative font counts only while Two-font mode is on, a font used in both slots is stored once, and Bundled and system fonts are never included; fonts that do not fit or whose files are missing or unreadable are left out, named in the manifest's `omitted_fonts` and told to the user. It holds no Favorites, Custom icons, Tap actions, Folders, widgets or live look, uses the `application/zip` MIME type and a fixed `rail-theme-yyyy-MM-dd-HHmmss.rlt` Downloads name.
 _Avoid_: Theme archive, `.rlt` backup
+
+**Theme import**:
+The Themes action that picks a `.rlt` file with the system document picker and opens its Theme import preview before storing anything; importing stores the Theme in My themes and its contained fonts as Imported fonts, naming a missing Icon pack and missing fonts in the preview. See ADR 0010.
+_Avoid_: Theme restore, theme upload, theme install
+
+**Theme import preview**:
+A validated `.rlt` file's Theme shown in the shared full-screen Theme preview dialog before it is stored, with notices for a missing Icon pack and missing fonts and Add to My themes and Add and apply actions. Its unstored fonts draw through preview font files rather than the Imported fonts. See ADR 0010.
+_Avoid_: Import dialog (alone), theme upload preview
 
 **Current theme**:
 The saved or ready-made Theme whose snapshot, after its Icon pack and Font fallbacks resolve, matches the live look. My themes marks matching saved Themes Current and pins them first; Ready-made themes marks a matching ready-made Theme Current too; no Theme is current when none matches.
 _Avoid_: Active theme, applied theme
 
 **Theme preview**:
-A Theme, or a Theme editor draft, shown on a mock Home before applying it or saving it: a mock status bar unless the Theme hides it, Home's Header and a few sample Launchables drawn with Home's own composables under an `AppTheme` scoped to the Theme's snapshot, with its Icon pack and Font fallbacks resolved as applying resolves them. Its sample Launchables are installed personal Apps when any are eligible, or built-in sample Launchables otherwise, resolved through the same icon settings. It shows sample Launchables instead of live Favorites, notifications, calendar, media or battery data; it waits for the Apps to load while keeping the same blank, theme-independent surface and described semantics node, is never interactive, TalkBack hears it as one described element, and an Apply action stays separately reachable. Opening a Theme from My themes shows its Theme preview; leaving without applying changes nothing. The Theme editor keeps its draft's Theme preview visible above the controls and updates it as the draft changes.
+A Theme, a Theme editor draft or a Theme import preview, shown on a mock Home before applying it or saving it: a mock status bar unless the Theme hides it, Home's Header and a few sample Launchables drawn with Home's own composables under an `AppTheme` scoped to the Theme's snapshot, with its Icon pack and Font fallbacks resolved as applying resolves them. Its sample Launchables are installed personal Apps when any are eligible, or built-in sample Launchables otherwise, resolved through the same icon settings. It shows sample Launchables instead of live Favorites, notifications, calendar, media or battery data; it waits for the Apps to load while keeping the same blank, theme-independent surface and described semantics node, is never interactive, TalkBack hears it as one described element, and an Apply action stays separately reachable. Opening a Theme from My themes shows its Theme preview; leaving without applying changes nothing. A Theme import preview adds its notices and Add actions. The Theme editor keeps its draft's Theme preview visible above the controls and updates it as the draft changes.
 _Avoid_: Theme thumbnail, mockup, theme card preview
 
 **My themes**:
-The Themes screen's list of the user's saved Themes, with the Current theme pinned first; opening one shows its Theme preview, and Save to file, Share, Rename, Duplicate and Delete are offered on each.
+The Themes screen's list of the user's saved Themes, including imported Themes, with the Current theme pinned first; opening one shows its Theme preview, and Save to file, Share, Rename, Duplicate and Delete are offered on each.
 _Avoid_: Saved themes list, theme library
 
 **Themes screen**:
-The Rail Settings screen holding Create theme, Save current look, the Kept Theme draft's Resume and Discard, My themes with its Theme preview, theme actions sheet, rename dialog, delete confirmation, Theme file status messages and a message when a Theme action fails, Ready-made themes with its Theme preview and Edit-only theme actions sheet, and the Undo Snackbar after applying a Theme. Each saved Theme's actions open the Theme editor, save or share a Theme file, rename, duplicate or delete it, while a ready-made Theme's Edit saves a duplicate and opens the Theme editor on it.
+The Rail Settings screen holding Create theme, Save current look, the Kept Theme draft's Resume and Discard, My themes with its Theme preview, theme actions sheet, rename dialog, delete confirmation, Theme file status messages and a message when a Theme action fails, Ready-made themes with its Theme preview and Edit-only theme actions sheet, the Import theme row opening the Theme import preview, and the Undo Snackbar after applying a Theme. Each saved Theme's actions open the Theme editor, save or share a Theme file, rename, duplicate or delete it, while a ready-made Theme's Edit saves a duplicate and opens the Theme editor on it.
 _Avoid_: Theme settings, Theme Studio (when meaning the editor)
 
 **Kept Theme draft**:

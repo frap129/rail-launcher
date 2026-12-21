@@ -30,6 +30,7 @@ import core.data.appearance.TextColor
 import core.data.appearance.isImportedFont
 import core.data.fonts.IImportedFontStore
 import core.ui.composables.wallpaperScrimColor
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -252,6 +253,7 @@ fun AppTheme(
     appearanceSettings: AppearanceSettings,
     wallpaperColorHints: Int? = null,
     importedFontStore: IImportedFontStore = koinInject(),
+    previewFontFiles: Map<FontId, File> = emptyMap(),
     content: @Composable () -> Unit
 ) {
     val appearanceFontIds: AppearanceFontIds = resolveAppearanceFontIds(
@@ -265,11 +267,17 @@ fun AppTheme(
         initialValue = initialTypography,
         appearanceFontIds,
         fontFamilyResolver,
-        importedFontStore
+        importedFontStore,
+        previewFontFiles
     ) {
         value = withContext(Dispatchers.IO) {
             resolveTypography(fontIds = appearanceFontIds) { fontId: FontId ->
-                importedFontStore.loadTypography(fontId = fontId, fontFamilyResolver = fontFamilyResolver)
+                val importedFontFile: File? = previewFontFiles[fontId] ?: importedFontStore.fontFile(fontId = fontId)
+                loadTypography(
+                    fontId = fontId,
+                    fontFamilyResolver = fontFamilyResolver,
+                    importedFontFile = importedFontFile
+                )
             }
         }
     }
@@ -332,11 +340,12 @@ private fun resolveTypographyWithoutFiles(fontIds: AppearanceFontIds): ResolvedT
     }
 
 /**
- * The typography [fontId] draws in, from the Imported font file the store keeps for it, with its
- * typefaces loaded by [fontFamilyResolver] so the first text layout does not read the file.
+ * The typography [fontId] draws in, from [importedFontFile] the store or a Theme preview keeps
+ * for it, with its typefaces loaded by [fontFamilyResolver] so the first text layout does not
+ * read the file.
  */
-private suspend fun IImportedFontStore.loadTypography(fontId: FontId, fontFamilyResolver: FontFamily.Resolver): Typography {
-    val typography: Typography = getTypography(fontId = fontId, importedFontFile = fontFile(fontId = fontId))
+private suspend fun loadTypography(fontId: FontId, fontFamilyResolver: FontFamily.Resolver, importedFontFile: File?): Typography {
+    val typography: Typography = getTypography(fontId = fontId, importedFontFile = importedFontFile)
     val fontFamily: FontFamily = typography.bodyLarge.fontFamily ?: return typography
     return try {
         fontFamilyResolver.preload(fontFamily)

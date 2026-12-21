@@ -10,3 +10,6 @@ internal enum class PrivateAssetDirectory(val directoryName: String) {
 
     fun liveDirectory(context: Context): File = File(context.filesDir, directoryName)
 }
+
+/** The suffix of a temporary file written before it is renamed into place. */
+internal const val PRIVATE_FILE_TEMP_SUFFIX: String = ".tmp"

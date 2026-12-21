@@ -11,6 +11,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontListFontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import core.data.appearance.AccentColorPalette
 import core.data.appearance.AppearanceSettings
@@ -22,13 +24,16 @@ import core.data.appearance.TextColor
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
 import core.data.fonts.IImportedFontStore
+import core.data.testing.TEST_FONT_BYTES
 import core.data.testing.TEST_IMPORTED_FONT_ID
 import core.data.testing.TEST_SDK
 import core.data.testing.createImportedFontStoreMock
+import core.data.testing.createTestFontFile
 import core.ui.testing.KoinRule
 import core.ui.testing.UI_WAIT_TIMEOUT_MILLIS
 import core.ui.testing.createResolvedAppearance
 import core.ui.testing.createThrowingAppearanceSettingsRepository
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
@@ -38,7 +43,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 private const val EXPECTED_130_PERCENT_FONT_SIZE: Float = 20.8f
 
@@ -91,6 +98,31 @@ class AppThemeSnapshotTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `draws an Imported font from previewFontFiles before it is stored`() {
+        val inputFontFile: File = createTestFontFile(
+            directory = RuntimeEnvironment.getApplication().cacheDir,
+            bytes = TEST_FONT_BYTES
+        )
+        val inputSettings: AppearanceSettings = AppearanceSettings(fontId = TEST_IMPORTED_FONT_ID)
+        val mockImportedFontStore: IImportedFontStore = createImportedFontStoreMock()
+        val captured: CapturedTheme = CapturedTheme()
+        setAppThemeContent(
+            appearanceSettings = inputSettings,
+            importedFontStore = mockImportedFontStore,
+            captured = captured,
+            previewFontFiles = mapOf(TEST_IMPORTED_FONT_ID to inputFontFile)
+        )
+
+        composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MILLIS) { captured.resolvedAppearance != null }
+
+        val actualFontFamily: FontFamily? = captured.requireTypography().bodyLarge.fontFamily
+        assertTrue(actualFontFamily is FontListFontFamily)
+        val actualFonts = (actualFontFamily as FontListFontFamily).fonts
+        assertEquals(listOf(FontWeight.Normal), actualFonts.map { font -> font.weight })
+    }
+
+    @Test
     fun `draws the system font when the snapshot names an Imported font whose file is missing`() {
         val inputSettings: AppearanceSettings = AppearanceSettings(fontId = TEST_IMPORTED_FONT_ID)
         val mockImportedFontStore: IImportedFontStore = createImportedFontStoreMock()
@@ -133,12 +165,18 @@ class AppThemeSnapshotTest {
         assertTrue(actualColorScheme.surface.isDarkSurface())
     }
 
-    private fun setAppThemeContent(appearanceSettings: AppearanceSettings, importedFontStore: IImportedFontStore, captured: CapturedTheme) {
+    private fun setAppThemeContent(
+        appearanceSettings: AppearanceSettings,
+        importedFontStore: IImportedFontStore,
+        captured: CapturedTheme,
+        previewFontFiles: Map<FontId, File> = emptyMap()
+    ) {
         composeRule.setContent {
             CompositionLocalProvider(LocalResolvedAppearance provides createResolvedAppearance(launcherTextColor = Color.White)) {
                 AppTheme(
                     appearanceSettings = appearanceSettings,
-                    importedFontStore = importedFontStore
+                    importedFontStore = importedFontStore,
+                    previewFontFiles = previewFontFiles
                 ) {
                     captured.resolvedAppearance = LocalResolvedAppearance.current
                     captured.colorScheme = MaterialTheme.colorScheme

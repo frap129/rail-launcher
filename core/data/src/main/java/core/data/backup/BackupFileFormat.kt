@@ -1,5 +1,7 @@
 package core.data.backup
 
+import core.data.files.ZIP_DOCUMENT_MIME_TYPES
+import core.data.files.ZIP_MIME_TYPE
 import core.data.room.AppDatabase
 
 /** Where a Backup file stores its parts and how the system identifies it. */
@@ -8,13 +10,13 @@ object BackupFileFormat {
     const val FILE_EXTENSION: String = ".rlb"
 
     /** The MIME type Rail writes a Backup file with. */
-    const val MIME_TYPE: String = "application/zip"
+    const val MIME_TYPE: String = ZIP_MIME_TYPE
 
     /**
      * The MIME types the document picker offers. Android registers no `.rlb` MIME type, so a provider
      * may report one as [MIME_TYPE] or as the generic octet-stream.
      */
-    val MIME_TYPES: List<String> = listOf(MIME_TYPE, "application/octet-stream")
+    val MIME_TYPES: List<String> = ZIP_DOCUMENT_MIME_TYPES
 
     /** The largest entry Rail reads from a Backup file, in bytes. */
     const val MAX_ENTRY_SIZE_BYTES: Long = 512L * 1024L * 1024L
@@ -31,9 +33,6 @@ object BackupFileFormat {
     /** The most compressed bytes Rail reads from a Backup file. */
     const val MAX_FILE_SIZE_BYTES: Long = MAX_TOTAL_SIZE_BYTES + MAX_ENTRY_COUNT * MAX_ENTRY_OVERHEAD_BYTES
 
-    /** The most uncompressed bytes Rail reads for each compressed byte of an asset entry. */
-    const val MAX_COMPRESSION_RATIO: Long = 200L
-
     /**
      * The most uncompressed bytes Rail reads for each compressed byte of the database copy. A
      * `VACUUM INTO` snapshot of an empty schema compresses at about 53:1 because most of every page
@@ -43,6 +42,5 @@ object BackupFileFormat {
      */
     const val MAX_DATABASE_COMPRESSION_RATIO: Long = 64L
 
-    internal const val MANIFEST_ENTRY: String = "manifest.json"
     internal const val DATABASE_ENTRY: String = "database/${AppDatabase.DATABASE_NAME}"
 }

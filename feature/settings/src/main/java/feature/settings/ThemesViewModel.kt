@@ -1,20 +1,27 @@
 package feature.settings
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import core.data.files.FileShareRequest
 import core.data.fonts.IImportedFontStore
 import core.data.themes.IReadyMadeThemeRepository
 import core.data.themes.IThemeExportRepository
+import core.data.themes.IThemeImportRepository
 import core.data.themes.IThemeRepository
 import core.data.themes.ReadyMadeTheme
 import core.data.themes.Theme
 import core.data.themes.ThemeDuplicateNameFormatter
 import core.data.themes.ThemeExportState
+import core.data.themes.ThemeImportCommitResult
+import core.data.themes.ThemeImportPreview
+import core.data.themes.ThemeImportPreviewResult
+import core.data.themes.ThemeImportRejection
 import core.data.themes.ThemeSnapshot
 import core.util.EventChannel
 import core.util.WHILE_SUBSCRIBED_TIMEOUT_MS
 import core.util.runLogged
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,8 +32,40 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** A Theme event carrying the look before the Theme was applied, so Undo can restore that look. */
-data class ThemeAppliedEvent(val themeName: String, val previousLook: ThemeSnapshot)
+/** What the Themes screen's Theme import is doing or last reported. */
+sealed interface ThemeImportState {
+    data object Idle : ThemeImportState
+
+    data object Reading : ThemeImportState
+
+    /** The validated Theme file waiting for Add to My themes or Add and apply. */
+    data class Previewing(val preview: ThemeImportPreview) : ThemeImportState
+
+    /** The previewed Theme file is being stored, with its preview still shown disabled. */
+    data class Importing(val preview: ThemeImportPreview) : ThemeImportState
+
+    /** The Theme named [themeName] was added to My themes. */
+    data class Added(val themeName: String) : ThemeImportState
+
+    /** Rail refused the picked file for [rejection]. */
+    data class Rejected(val rejection: ThemeImportRejection) : ThemeImportState
+
+    data object Failed : ThemeImportState
+}
+
+/** The preview whose full-screen dialog covers Themes while it waits for an action or is stored, or null while none does. */
+internal val ThemeImportState.shownPreview: ThemeImportPreview?
+    get() = when (this) {
+        is ThemeImportState.Previewing -> preview
+        is ThemeImportState.Importing -> preview
+        else -> null
+    }
+
+/**
+ * A Theme application carrying the look before it was applied, so Undo can restore that look.
+ * [id] gives each application its own identity so equal applications never conflate.
+ */
+data class ThemeAppliedEvent(val themeName: String, val previousLook: ThemeSnapshot, val id: Long)
 
 /** A Theme editor request carrying the saved Theme [themeId] to open. */
 data class ThemeEditorRequestedEvent(val themeId: Long)
@@ -40,12 +79,16 @@ class ThemesViewModel(
     readyMadeThemeRepository: IReadyMadeThemeRepository,
     importedFontStore: IImportedFontStore,
     private val themeExportRepository: IThemeExportRepository,
+    private val themeImportRepository: IThemeImportRepository,
     private val keptDraftStore: IKeptThemeDraftStore
 ) : ViewModel() {
-    private val themeAppliedEventChannel: EventChannel<ThemeAppliedEvent> = EventChannel()
+    private val themeAppliedStateStore: MutableStateFlow<ThemeAppliedEvent?> = MutableStateFlow(null)
     private val themeEditorRequestedChannel: EventChannel<ThemeEditorRequestedEvent> = EventChannel()
+    private val themeImportStateStore: MutableStateFlow<ThemeImportState> = MutableStateFlow(ThemeImportState.Idle)
+    private var themeImportJob: Job? = null
     private var isEditingReadyMadeTheme: Boolean = false
     private val themeActionFailedStore: MutableStateFlow<Boolean> = MutableStateFlow(false)
+    private var nextAppliedEventId: Long = 0L
 
     /** Whether the last Theme action failed, until the next action starts. */
     val hasThemeActionFailed: StateFlow<Boolean> = themeActionFailedStore.asStateFlow()
@@ -53,8 +96,8 @@ class ThemesViewModel(
     /** The Kept Theme draft the user can resume or discard, or null while there is none. */
     val keptDraft: StateFlow<ThemeEditorDraft?> = keptDraftStore.keptDraft
 
-    /** Every Theme applied, for the screen's Undo Snackbar. */
-    val themeAppliedEvents: Flow<ThemeAppliedEvent> = themeAppliedEventChannel.flow
+    /** The last Theme applied while its Undo Snackbar is still pending, kept across Activity recreation. */
+    val themeAppliedState: StateFlow<ThemeAppliedEvent?> = themeAppliedStateStore.asStateFlow()
 
     /** Every editor request for a duplicated ready-made Theme, for the screen to open the Theme editor. */
     val openThemeEditorEvents: Flow<ThemeEditorRequestedEvent> = themeEditorRequestedChannel.flow
@@ -79,8 +122,17 @@ class ThemesViewModel(
     /** The Theme files Themes must show in the system share sheet. */
     val themeShareRequests: Flow<FileShareRequest> = themeExportRepository.shareRequests
 
+    /** What the last Theme import read, previewed, stored, refused or failed at. */
+    val themeImportState: StateFlow<ThemeImportState> = themeImportStateStore.asStateFlow()
+
     init {
         loadImportedFonts(importedFontStore = importedFontStore)
+    }
+
+    override fun onCleared() {
+        themeImportJob?.cancel()
+        themeImportRepository.discardPreviewedTheme()
+        super.onCleared()
     }
 
     /** Launches [action], logging any failure with [message] and reporting it until the next action starts. */
@@ -135,8 +187,18 @@ class ThemesViewModel(
     fun applyTheme(name: String, snapshot: ThemeSnapshot) {
         launchThemeAction(message = "Failed to apply a Theme") {
             val previousLook: ThemeSnapshot = themeRepository.applyTheme(snapshot = snapshot)
-            themeAppliedEventChannel.send(event = ThemeAppliedEvent(themeName = name, previousLook = previousLook))
+            announceAppliedTheme(themeName = name, previousLook = previousLook)
         }
+    }
+
+    /** Clears the shown applied Theme only while it is still [event], keeping a newer application. */
+    fun clearThemeApplied(event: ThemeAppliedEvent) {
+        themeAppliedStateStore.compareAndSet(expect = event, update = null)
+    }
+
+    private fun announceAppliedTheme(themeName: String, previousLook: ThemeSnapshot) {
+        nextAppliedEventId++
+        themeAppliedStateStore.value = ThemeAppliedEvent(themeName = themeName, previousLook = previousLook, id = nextAppliedEventId)
     }
 
     /**
@@ -183,6 +245,69 @@ class ThemesViewModel(
 
     /** Shows that the written Theme file could not be shared, keeping the file in Downloads. */
     fun reportThemeShareFailure() = themeExportRepository.reportShareFailure()
+
+    /** Reads the picked `.rlt` file and shows its preview or why Rail refused it, ignoring a pick while an import runs. */
+    fun previewThemeImport(uri: Uri) {
+        clearThemeActionFailure()
+        if (themeImportStateStore.value is ThemeImportState.Importing) return
+        themeImportJob?.cancel()
+        themeImportStateStore.value = ThemeImportState.Reading
+        themeImportJob = viewModelScope.launch {
+            runLogged(message = "Failed to read the Theme file") {
+                when (val result: ThemeImportPreviewResult = themeImportRepository.previewTheme(uri = uri)) {
+                    is ThemeImportPreviewResult.Ready -> themeImportStateStore.value = ThemeImportState.Previewing(preview = result.preview)
+
+                    is ThemeImportPreviewResult.Rejected ->
+                        themeImportStateStore.value = ThemeImportState.Rejected(rejection = result.rejection)
+                }
+            }
+            if (themeImportStateStore.value == ThemeImportState.Reading) {
+                themeImportStateStore.value = ThemeImportState.Rejected(rejection = ThemeImportRejection.READ_FAILED)
+            }
+        }
+    }
+
+    /** Closes the import preview and discards its staged files, ignoring a close while an import runs. */
+    fun dismissThemeImportPreview() {
+        if (themeImportStateStore.value is ThemeImportState.Importing) return
+        themeImportJob?.cancel()
+        themeImportJob = null
+        themeImportStateStore.value = ThemeImportState.Idle
+        themeImportRepository.discardPreviewedTheme()
+    }
+
+    /**
+     * Adds the previewed Theme to My themes and its fonts, also applying it when [apply] is set, and
+     * announces it for Undo. The Importing state set synchronously ignores a second quick tap, so
+     * only one Theme is added.
+     */
+    fun addThemeImport(apply: Boolean) {
+        val currentState: ThemeImportState = themeImportStateStore.value
+        if (currentState !is ThemeImportState.Previewing) return
+        clearThemeActionFailure()
+        themeImportStateStore.value = ThemeImportState.Importing(preview = currentState.preview)
+        themeImportJob = viewModelScope.launch {
+            try {
+                importTheme(apply = apply)
+            } finally {
+                if (themeImportJob === coroutineContext[Job]) themeImportJob = null
+            }
+        }
+    }
+
+    private suspend fun importTheme(apply: Boolean) {
+        var finishedState: ThemeImportState = ThemeImportState.Failed
+        runLogged(message = "Failed to import a Theme") {
+            val result: ThemeImportCommitResult = themeImportRepository.importPreviewedTheme(apply = apply)
+            if (result is ThemeImportCommitResult.Imported) {
+                finishedState = ThemeImportState.Added(themeName = result.themeName)
+                result.previousLook?.let { previousLook: ThemeSnapshot ->
+                    announceAppliedTheme(themeName = result.themeName, previousLook = previousLook)
+                }
+            }
+        }
+        themeImportStateStore.value = finishedState
+    }
 
     /** Deletes the Kept Theme draft [draft]. */
     fun discardKeptDraft(draft: ThemeEditorDraft) {

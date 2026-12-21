@@ -2,6 +2,7 @@ package core.data.fonts
 
 import android.content.Context
 import core.data.appearance.FontId
+import core.data.files.PRIVATE_FILE_TEMP_SUFFIX
 import core.data.files.PrivateAssetDirectory
 import core.data.icons.isSafeFileName
 import java.io.File
@@ -19,7 +20,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 
-internal const val FONT_TEMP_FILE_SUFFIX: String = ".tmp"
 private const val FONT_COPY_BUFFER_SIZE: Int = 8 * 1024
 
 class IImportedFontStoreImpl(context: Context, private val dispatcher: CoroutineDispatcher = Dispatchers.IO) : IImportedFontStore {
@@ -53,7 +53,7 @@ class IImportedFontStoreImpl(context: Context, private val dispatcher: Coroutine
             deleteLeftoverTemporaryFontFiles()
         }
         val file: File = File(directory, fileName)
-        val tempFile: File = File(directory, fileName + FONT_TEMP_FILE_SUFFIX)
+        val tempFile: File = File(directory, fileName + PRIVATE_FILE_TEMP_SUFFIX)
         try {
             var written: Long = 0L
             var isTooLarge: Boolean = false
@@ -81,8 +81,8 @@ class IImportedFontStoreImpl(context: Context, private val dispatcher: Coroutine
             FontWriteResult.Written(file = file)
         } catch (exception: CancellationException) {
             throw exception
-        } catch (exception: Exception) {
-            Timber.w(exception, "Could not store an Imported font file")
+        } catch (_: Exception) {
+            Timber.w("Could not store an Imported font file")
             FontWriteResult.Failed
         } finally {
             tempFile.delete()
@@ -108,7 +108,7 @@ class IImportedFontStoreImpl(context: Context, private val dispatcher: Coroutine
         if (hasDeletedLeftoverTemporaryFiles) return
         hasDeletedLeftoverTemporaryFiles = true
         directory.listFiles().orEmpty()
-            .filter { file -> file.isFile && file.name.endsWith(FONT_TEMP_FILE_SUFFIX) }
+            .filter { file -> file.isFile && file.name.endsWith(PRIVATE_FILE_TEMP_SUFFIX) }
             .forEach { file -> file.delete() }
     }
 

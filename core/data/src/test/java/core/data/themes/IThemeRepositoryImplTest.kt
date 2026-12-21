@@ -1281,6 +1281,43 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         assertEquals(inputLiveHeader, database.getHeaderSettingsDao().getRow())
     }
 
+    @Test
+    fun `imports a Theme without applying it, ignoring a blank name`() = databaseTest {
+        val inputLiveAppearance: AppearanceSettings = AppearanceSettings(themeMode = ThemeMode.LIGHT)
+        seedThemeLook(database = database, appearance = inputLiveAppearance)
+        val repository: IThemeRepository = createRepository()
+        val inputSnapshot: ThemeSnapshot = ThemeSnapshot(themeMode = ThemeMode.DARK, fontId = FontId.FRAUNCES)
+
+        val actualBlank: ThemeImportSaveResult = repository.importTheme(name = "   ", snapshot = inputSnapshot, apply = false)
+        val actualImported: ThemeImportSaveResult = repository.importTheme(name = "  Imported  ", snapshot = inputSnapshot, apply = false)
+
+        assertEquals(ThemeImportSaveResult.BlankName, actualBlank)
+        assertEquals(ThemeImportSaveResult.NotApplied, actualImported)
+        val actualRow: ThemeRecord = database.getThemeDao().getAll().single()
+        assertEquals("Imported", actualRow.name)
+        assertEquals(inputSnapshot, parseThemeSnapshot(json = actualRow.snapshot))
+        assertEquals(inputLiveAppearance, database.getAppearanceSettingsDao().getRow())
+    }
+
+    @Test
+    fun `imports and applies a Theme returning the look it replaced`() = databaseTest {
+        val inputLiveAppearance: AppearanceSettings = AppearanceSettings(themeMode = ThemeMode.LIGHT)
+        seedThemeLook(database = database, appearance = inputLiveAppearance)
+        val repository: IThemeRepository = createRepository()
+        val expectedPreviousLook: ThemeSnapshot = ThemeSnapshot(themeMode = ThemeMode.LIGHT)
+        val inputSnapshot: ThemeSnapshot = ThemeSnapshot(themeMode = ThemeMode.DARK, fontId = FontId.FRAUNCES)
+
+        val actualImported: ThemeImportSaveResult = repository.importTheme(name = TEST_THEME_NAME, snapshot = inputSnapshot, apply = true)
+
+        assertEquals(ThemeImportSaveResult.Applied(previousLook = expectedPreviousLook), actualImported)
+        assertEquals(ThemeMode.DARK, database.getAppearanceSettingsDao().getRow()?.themeMode)
+        assertEquals(FontId.FRAUNCES, database.getAppearanceSettingsDao().getRow()?.fontId)
+        assertEquals(
+            inputSnapshot,
+            parseThemeSnapshot(json = database.getThemeDao().getAll().single().snapshot)
+        )
+    }
+
     private suspend fun createRepository(
         installedIconPacks: Set<IconPack> = setOf(IconPack.SystemIconPack),
         iconPacks: Flow<Set<IconPack>> = MutableStateFlow(installedIconPacks),

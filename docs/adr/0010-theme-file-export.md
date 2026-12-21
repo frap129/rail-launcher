@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-21
-- Ticket: RL-24
+- Ticket: RL-24, RL-25
 
 ## Context
 
@@ -133,6 +133,151 @@ one export runner. Zip entry writing, the resumed share-sheet composable, the
 share intent and the announced Settings status row are shared too. Backup file
 behaviour and its tests are unchanged.
 
+**Importing a Theme file.** Themes ends its list with an Import theme row that
+opens the system document picker for `application/zip` and
+`application/octet-stream`, the same MIME types as Restore backup because
+Android registers no `.rlt` MIME type. Rail reads the picked URI once with the
+picker's grant and never persists it or changes the picked file. The file is
+spooled and fully validated before anything is stored, and a valid file shows
+the Theme preview dialog before anything changes. The preview's notices name a
+missing Icon pack and every font the theme refers to that the file does not
+contain. Its actions are Add to My themes and Add and apply; both disable
+while an import runs, the ViewModel and repository both ignore a second
+request, so two quick taps store one Theme, and a pick arriving while an
+import runs is ignored. Add to My themes leaves the live
+look unchanged and reports the added Theme in the status row. Add and apply
+also applies the Theme and announces the existing Undo Snackbar with the look
+it replaced. The Undo Snackbar waits while an import preview covers Themes, including while its
+Theme is added, and shows once the preview is gone, also when another screen
+covered Themes meanwhile. Reading a file covers nothing, so Undo stays shown.
+Rejections appear in the announced status row above the scrolling
+Themes list, so every rejection message stays visible and announced wherever
+the list is scrolled. Logs name no Theme name, URI, file path or font file
+name, and no exception whose message could carry one is logged.
+
+**Zip validation and limits.** Zip-level validation is shared with Backup files
+in `core.data.files`: the picked stream is spooled to a private cache file
+whose first bytes must be a zip signature, its compressed size is capped at
+20 MB, its end-of-central-directory record is checked before `ZipFile` parses
+the central directory (entries on disk and total entries agree, non-ZIP64,
+single disk, central directory size fits and its end reaches the file end),
+and a truncated or corrupt archive is refused. The archive holds at most 64
+entries with unique, safe names (no absolute path, backslash, Windows drive
+prefix, empty segment, `..` or control character). The central directory's
+declared sizes are never trusted: declared sizes are checked before any entry
+is read (at most 20 MB per entry, 1 MB for `manifest.json`, 64 MB declared in
+total, and no entry expanding past 200 uncompressed bytes per compressed
+byte), and extraction stops at each declared size, refusing an entry that
+writes past its declaration with `ENTRY_TOO_LARGE` and one that ends before it
+with `TRUNCATED`. Backup file validation and behaviour are unchanged; rules
+that differ stay in each reader.
+
+A Theme file holds `manifest.json` and entries under `assets/`; entries
+elsewhere are refused as not a Theme file. Any entry under `assets/` is
+accepted (and its name and declared/actual size validated) but unknown ones
+are ignored, so a newer file may add an optional wallpaper or other asset
+under `assets/` without a `format_version` bump; the directory entries
+`assets/` and `assets/fonts/` are accepted but not required. The Manifest's
+`format_version` is required and must be an integer: a newer version is
+refused as made by a newer Rail, a non-positive or otherwise non-current
+version as unsupported, and a missing or non-integer value as a malformed
+Manifest. Unknown Manifest fields are ignored and missing `fonts` or
+`omitted_fonts` default to empty. The nested `theme` snapshot is parsed from
+its `JSONObject` by `parseThemeSnapshot`'s shared body without reserializing
+it, so unknown snapshot fields are ignored, missing fields take their defaults
+and a newer, missing or invalid snapshot `version` is read leniently; an
+unreadable JSON object, missing `theme` or deep nesting whose parse fails is a
+malformed Manifest. `created_at` is not needed to import and is ignored. The
+Manifest's `name` is sanitized by replacing control characters with spaces,
+trimming and capping to the 40-UTF-16-code-unit Theme name limit without
+splitting a surrogate pair, and a blank result is a malformed Manifest; an
+imported Theme may share a name with a saved Theme,
+following `IThemeRepository`'s existing rule that only Duplicate ensures a
+unique name. Each `fonts` reference requires a safe single-segment Font id of
+at most 255 characters whose `entry` equals `assets/fonts/<id>`, with unique
+ids disjoint from the unique `omitted_fonts` ids; a wrong shape, missing id or
+mismatched entry is a malformed Manifest. Omitted font names are sanitized and
+capped with the Imported font name rules, falling back to the name derived
+from the id when absent or blank. `fonts` and `omitted_fonts` may each list at
+most 64 fonts, the zip's entry limit. The snapshot's Font ids, including a
+dormant decorative font, must also be safe single-segment ids of at most 255
+characters, and its Icon pack a syntactically valid package name of at most 255
+characters; anything else is a malformed Manifest. These are the snapshot's only
+free text, so an accepted snapshot stays a few kilobytes and its row always
+fits Android's 2 MB cursor window. Stored snapshots keep the lenient read.
+
+**Importing fonts.** Each Manifest font entry present in the zip is extracted
+to a staging file named only by its Manifest position, never by its entry name
+or Font id, and must pass Rail's SFNT font check; an entry present in the zip
+that is not a loadable font rejects the whole file as `UNLOADABLE_FONT`. A
+Manifest font entry absent from the zip is not rejected: it is not contained,
+is not stored, and is named in the preview. A font's local file name is never
+derived from the file's entry name or Font id: Rail chooses its extension from
+the font bytes (`ttf` or `otf`), derives the stored base name by sanitizing and
+capping the name in the Manifest Font id (empty when the id carries none), and
+generates a fresh UUID-based Imported Font id through
+`ImportedFontFileName.generate`. An existing Imported
+font is matched by content, not by id alone: an existing font with the same id
+and identical bytes is preferred, otherwise any existing Imported font with
+identical bytes is reused without writing or overwriting its file; the same id
+with different bytes never overwrites or reuses that font and gets a new local
+id; two font entries in the file with identical bytes share one local id.
+Reused fonts are never deleted during rollback. The snapshot's used Imported
+font ids (the primary font, then the decorative font only while Two-font mode
+is on) are remapped to their local ids. A used font the file does not contain
+is rewritten to the system font rather than reusing any existing recipient
+font with that id, because the file's bytes cannot verify that match, and it
+is named as missing; a dormant decorative font reference is remapped when the
+file carries it but otherwise left unchanged and never reported missing.
+Missing font names combine used fonts absent from the file, Manifest `fonts`
+entries absent from the zip and every `omitted_fonts` name, in that order,
+sanitizing them, falling back to the Font id when a name is empty, and
+deduplicating them. A missing Icon pack is named in the
+preview only after the installed Icon packs are read successfully, keeps its
+package in the snapshot, and resolves to the System pack when applied through
+the existing apply resolution. When the installed Icon packs cannot be read,
+applying keeps the snapshot's Icon pack because Rail cannot tell it is missing.
+
+**Previewing unstored fonts.** Extracted font files stay in a private cache
+staging directory until the preview is dismissed or imported. `ThemePreview`
+and `AppTheme` take a map of preview Font files: the preview source treats
+those ids as available Fonts when resolving the snapshot, and `AppTheme` reads
+a preview id's file from the map before asking `IImportedFontStore`, so the
+preview draws the file's own fonts without adding anything to the Imported
+fonts list. The preview source has one `preview` method taking the preview
+font files map, defaulting to empty. The import preview reuses the full-screen
+Theme preview dialog with additional announced notices for the missing Icon
+pack and missing fonts.
+
+**Staging, cancellation and rollback.** A preview keeps its result and staged
+files in the Themes ViewModel and cache directory, so rotation while the
+preview is open keeps the same preview and staged fonts. The provider is read
+into a private read file on the application scope without holding the
+repository's lock, so a stalled provider never blocks a newer pick or an
+import; cancelling a preview releases it at once, and a read that finishes later
+deletes its own file. Staging a preview and importing are serialized in the
+repository, and only a current, non-discarded read stores its session; a
+discarded read always deletes its own staging, and session storage is atomic with the
+current-preview and discard state. Dismissing the preview, a rejection, a
+failed read or leaving the Themes screen (onCleared) detaches the staging
+directory at once and deletes its files off the main thread in the injected
+application scope, storing nothing. A killed process leaves cache staging and
+spool files behind; the next preview removes stale `rail-theme-import-*`
+staging and the zip reader removes stale `rail-theme-read-*` files before
+reading, as Backup reads remove stale read files; neither removes a file
+another read is still using. Add records each newly
+generated Font id before writing its font through `IImportedFontStore`, so a
+write cancelled as it returns is still rolled back, then asks
+`IThemeRepository.importTheme` to insert the Theme row and, when applying,
+write the resolved live look in one Room transaction. The Theme transaction and apply run non-cancellably once
+font writes finish, and the commit outcome is recorded there, so cancellation
+after commit leaves both the Theme and fonts; a failed write, failed Theme
+transaction or cancellation before commit rolls back every newly written font
+in reverse order without touching reused fonts and deletes the staging
+directory, leaving no Theme row, new font or temporary file; a process killed
+while previewing leaves no Theme or font and only its cache staging for the
+next preview to remove.
+
 ## Consequences
 
 - A saved Theme can be saved to Downloads or sent through the share sheet as a
@@ -141,7 +286,15 @@ behaviour and its tests are unchanged.
   settings, the font entries it carries and the fonts left out.
 - No `.rlt` file Rail writes exceeds 20 MB, and no failed export leaves a partial
   Downloads entry.
-- Import validation and wallpaper support can extend the version 1 layout with
-  optional fields and entries without breaking existing files.
+- A `.rlt` file picked in Themes is validated before anything is stored and
+  can be previewed, then added to My themes or added and applied with Undo; its
+  fonts become ordinary Imported fonts covered by backups.
+- Import validation and wallpaper support extend the version 1 layout with
+  optional fields and entries without breaking existing files; a newer format
+  version, malformed manifest, unsafe path, oversized content or unreadable
+  font is refused with a clear message.
+- A font the file does not contain never silently reuses a recipient font by
+  id; the preview names it and the imported theme falls back to the system
+  font.
 - Ready-made themes stay read-only and are exported only after being edited into
   a saved Theme.

@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import core.data.appearance.FontId
 import core.data.appearance.resolveAccentColorArgb
 import core.data.battery.BatteryStatus
 import core.data.fonts.IImportedFontStore
@@ -49,6 +50,7 @@ import core.ui.theme.launcherTextColor
 import core.ui.widgets.HeaderContent
 import core.ui.widgets.HeaderFormatter
 import core.ui.widgets.HeaderModel
+import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
@@ -86,7 +88,8 @@ fun ThemePreview(
     modifier: Modifier = Modifier,
     previewSource: IThemePreviewSource = koinInject(),
     headerFormatter: HeaderFormatter = koinInject(),
-    importedFontStore: IImportedFontStore = koinInject()
+    importedFontStore: IImportedFontStore = koinInject(),
+    previewFontFiles: Map<FontId, File> = emptyMap()
 ) {
     val context: Context = LocalContext.current
     val isSystemDark: Boolean = isSystemInDarkTheme()
@@ -94,8 +97,8 @@ fun ThemePreview(
     val accentColorArgb: Int = remember(snapshot.themeMode, snapshot.accentColor, isSystemDark, context) {
         snapshot.toAppearanceSettings().resolveAccentColorArgb(context = context, isSystemDark = isSystemDark)
     }
-    val preview: ThemePreviewContent? by remember(previewSource, snapshot, accentColorArgb) {
-        previewSource.preview(snapshot = snapshot, accentColorArgb = accentColorArgb)
+    val preview: ThemePreviewContent? by remember(previewSource, snapshot, accentColorArgb, previewFontFiles) {
+        previewSource.preview(snapshot = snapshot, accentColorArgb = accentColorArgb, previewFontFiles = previewFontFiles)
     }.collectAsState(initial = null)
     Box(modifier = modifier.clipToBounds().clearAndSetSemantics { this.contentDescription = contentDescription }) {
         val currentPreview: ThemePreviewContent? = preview
@@ -122,7 +125,8 @@ fun ThemePreview(
             }
             AppTheme(
                 appearanceSettings = resolvedSnapshot.toAppearanceSettings(),
-                importedFontStore = importedFontStore
+                importedFontStore = importedFontStore,
+                previewFontFiles = previewFontFiles
             ) {
                 ProvideLauncherTextColor {
                     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {

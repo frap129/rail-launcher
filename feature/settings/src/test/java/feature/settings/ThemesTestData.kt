@@ -45,8 +45,10 @@ import core.data.testing.createImportedFontStoreMock
 import core.data.testing.createInMemoryDatabase
 import core.data.testing.createTheme
 import core.data.testing.createThemeExportRepositoryMock
+import core.data.testing.createThemeImportRepositoryMock
 import core.data.themes.IReadyMadeThemeRepository
 import core.data.themes.IThemeExportRepository
+import core.data.themes.IThemeImportRepository
 import core.data.themes.IThemePreviewSource
 import core.data.themes.IThemeRepository
 import core.data.themes.ReadyMadeTheme
@@ -195,12 +197,14 @@ fun createThemesViewModel(
     importedFontStore: IImportedFontStore = createImportedFontStoreMock(),
     readyMadeThemeRepository: IReadyMadeThemeRepository = createReadyMadeThemeRepositoryMock(),
     themeExportRepository: IThemeExportRepository = createThemeExportRepositoryMock(),
+    themeImportRepository: IThemeImportRepository = createThemeImportRepositoryMock(),
     keptDraftStore: IKeptThemeDraftStore = IKeptThemeDraftStoreImpl()
 ): ThemesViewModel = ThemesViewModel(
     themeRepository = themeRepository,
     readyMadeThemeRepository = readyMadeThemeRepository,
     importedFontStore = importedFontStore,
     themeExportRepository = themeExportRepository,
+    themeImportRepository = themeImportRepository,
     keptDraftStore = keptDraftStore
 )
 

@@ -26,6 +26,7 @@ dependencies {
     debugImplementation(libs.test.compose.ui.testManifest)
     // The compose compiler plugin also runs on testFixtures and needs the runtime.
     testFixturesImplementation(platform(libs.compose.bom))
+    testFixturesImplementation(libs.compose.activity)
     testFixturesImplementation(libs.compose.foundation.android)
     testFixturesImplementation(libs.compose.material3)
     testFixturesImplementation(libs.compose.ui)

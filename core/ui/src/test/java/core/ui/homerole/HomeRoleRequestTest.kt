@@ -4,17 +4,15 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.LocalActivityResultRegistryOwner
-import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
-import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.core.app.ActivityOptionsCompat
 import core.data.homerole.IHomeRoleSource
 import core.data.testing.TEST_SDK
 import core.data.testing.TimberLogRecorder
+import core.ui.testing.RecordingActivityResultRegistry
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -108,15 +106,5 @@ class HomeRoleRequestTest {
                 actualRequestHomeRole = rememberHomeRoleRequest(mockHomeRoleSource)
             }
         }
-    }
-}
-
-private class RecordingActivityResultRegistry : ActivityResultRegistry() {
-    val actualDispatchedIntents: MutableList<Intent> = mutableListOf()
-    var inputLaunchFailure: ActivityNotFoundException? = null
-
-    override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
-        actualDispatchedIntents += input as Intent
-        inputLaunchFailure?.let { exception -> throw exception }
     }
 }

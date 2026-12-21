@@ -1,6 +1,7 @@
 package core.data.fonts
 
 import core.data.appearance.FontId
+import core.data.files.PRIVATE_FILE_TEMP_SUFFIX
 import core.data.testing.TEST_CORRUPT_FONT_BYTES
 import core.data.testing.TEST_FONT_BYTES
 import core.data.testing.TEST_FONT_MAX_BYTES
@@ -243,7 +244,7 @@ class IImportedFontStoreImplTest {
     fun `removes a leftover temporary font file on refresh`() = runTest {
         inputDirectory.mkdirs()
         val inputTempFile: File = inputDirectory
-            .resolve(TEST_IMPORTED_FONT_ID.value + FONT_TEMP_FILE_SUFFIX)
+            .resolve(TEST_IMPORTED_FONT_ID.value + PRIVATE_FILE_TEMP_SUFFIX)
             .apply { writeBytes(TEST_FONT_BYTES) }
 
         store.refresh()
@@ -257,7 +258,7 @@ class IImportedFontStoreImplTest {
         inputDirectory.mkdirs()
         store.refresh()
         val inputTempFile: File = inputDirectory
-            .resolve(TEST_IMPORTED_FONT_ID.value + FONT_TEMP_FILE_SUFFIX)
+            .resolve(TEST_IMPORTED_FONT_ID.value + PRIVATE_FILE_TEMP_SUFFIX)
             .apply { writeBytes(TEST_FONT_BYTES) }
 
         store.refresh()
@@ -269,7 +270,7 @@ class IImportedFontStoreImplTest {
     fun `removes a leftover temporary font file before its first import`() = runTest {
         inputDirectory.mkdirs()
         val inputTempFile: File = inputDirectory
-            .resolve(SECOND_IMPORTED_FONT_ID.value + FONT_TEMP_FILE_SUFFIX)
+            .resolve(SECOND_IMPORTED_FONT_ID.value + PRIVATE_FILE_TEMP_SUFFIX)
             .apply { writeBytes(TEST_FONT_BYTES) }
 
         store.write(fileName = TEST_IMPORTED_FONT_ID.value, source = TEST_FONT_BYTES.inputStream(), maxBytes = TEST_FONT_MAX_BYTES)
@@ -289,7 +290,7 @@ class IImportedFontStoreImplTest {
         )
 
         assertEquals(FontWriteResult.Failed, actualResult)
-        assertFalse(inputDirectory.resolve(TEST_IMPORTED_FONT_ID.value + FONT_TEMP_FILE_SUFFIX).exists())
+        assertFalse(inputDirectory.resolve(TEST_IMPORTED_FONT_ID.value + PRIVATE_FILE_TEMP_SUFFIX).exists())
         assertTrue(inputBlockedFile.isDirectory)
         assertEquals(emptyList<ImportedFont>(), store.importedFonts.value.orEmpty())
     }

@@ -20,6 +20,13 @@ interface IThemeRepository {
     suspend fun saveTheme(name: String, snapshot: ThemeSnapshot)
 
     /**
+     * Saves an Imported Theme named [name] with [snapshot] and, when [apply] is set, applies it in
+     * the same transaction, reporting whether it was saved with or without applying or the name
+     * was blank. Leaves the live look unchanged when [apply] is false.
+     */
+    suspend fun importTheme(name: String, snapshot: ThemeSnapshot, apply: Boolean): ThemeImportSaveResult
+
+    /**
      * Replaces the snapshot of the Theme with [themeId], keeping its name and id and leaving the
      * live look unchanged. Returns false when no Theme has [themeId].
      */

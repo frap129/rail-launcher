@@ -1,8 +1,8 @@
 package core.data.backup
 
 import android.content.Context
+import core.data.files.PRIVATE_FILE_TEMP_SUFFIX
 import core.data.files.PrivateAssetDirectory
-import core.data.fonts.FONT_TEMP_FILE_SUFFIX
 import java.io.File
 
 /**
@@ -21,7 +21,7 @@ internal enum class BackupAssetDirectory(
     ),
     FONTS(
         directory = PrivateAssetDirectory.FONTS,
-        excludedSuffix = FONT_TEMP_FILE_SUFFIX,
+        excludedSuffix = PRIVATE_FILE_TEMP_SUFFIX,
         restoreFailureMessage = "Could not restore the Imported fonts after a failed Restore"
     );
 

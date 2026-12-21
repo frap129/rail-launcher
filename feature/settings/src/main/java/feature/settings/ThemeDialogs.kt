@@ -28,6 +28,7 @@ import compose.icons.fontawesomeicons.solid.PencilAlt
 import compose.icons.fontawesomeicons.solid.ShareAlt
 import compose.icons.fontawesomeicons.solid.SlidersH
 import compose.icons.fontawesomeicons.solid.TrashAlt
+import core.data.appearance.FontId
 import core.data.themes.FIRST_THEME_COPY_NUMBER
 import core.data.themes.ReadyMadeTheme
 import core.data.themes.Theme
@@ -44,6 +45,7 @@ import core.ui.composables.SheetActionRow
 import core.ui.composables.SheetTextTitle
 import core.ui.composables.settingsContentPadding
 import core.ui.themes.ThemePreview
+import java.io.File
 import java.io.Serializable
 
 internal sealed interface ThemeDialogState {
@@ -139,11 +141,18 @@ internal fun ThemeDialogs(
         is ThemeDialogState.Previewing -> ThemePreviewDialog(
             name = currentDialog.name,
             snapshot = currentDialog.snapshot,
-            onApply = {
-                dialogKey = null
-                onApplyTheme(currentDialog.name, currentDialog.snapshot)
-            },
-            onDismiss = { dialogKey = null }
+            onDismiss = { dialogKey = null },
+            actions = {
+                Button(
+                    onClick = {
+                        dialogKey = null
+                        onApplyTheme(currentDialog.name, currentDialog.snapshot)
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(settingsContentPadding)
+                ) {
+                    Text(text = stringResource(R.string.apply))
+                }
+            }
         )
 
         is ThemeDialogState.Actions -> ThemeActionsSheet(
@@ -236,7 +245,14 @@ internal fun ThemeDialogs(
 }
 
 @Composable
-private fun ThemePreviewDialog(name: String, snapshot: ThemeSnapshot, onApply: () -> Unit, onDismiss: () -> Unit) {
+internal fun ThemePreviewDialog(
+    name: String,
+    snapshot: ThemeSnapshot,
+    onDismiss: () -> Unit,
+    previewFontFiles: Map<FontId, File> = emptyMap(),
+    notices: (@Composable () -> Unit)? = null,
+    actions: @Composable () -> Unit
+) {
     FullScreenDialog(onDismissRequest = onDismiss, modifier = Modifier.safeDrawingPadding()) {
         SettingsDialogHeader(
             title = name,
@@ -246,14 +262,11 @@ private fun ThemePreviewDialog(name: String, snapshot: ThemeSnapshot, onApply: (
         ThemePreview(
             snapshot = snapshot,
             contentDescription = stringResource(CoreUiR.string.preview_of, name),
+            previewFontFiles = previewFontFiles,
             modifier = Modifier.weight(1f).fillMaxWidth()
         )
-        Button(
-            onClick = onApply,
-            modifier = Modifier.fillMaxWidth().padding(settingsContentPadding)
-        ) {
-            Text(text = stringResource(R.string.apply))
-        }
+        notices?.invoke()
+        actions()
     }
 }
 

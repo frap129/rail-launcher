@@ -34,6 +34,7 @@ import core.data.themes.IThemeRepository
 import core.data.themes.ReadyMadeTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceUntilIdle
 import org.junit.Assert.assertEquals
@@ -119,21 +120,21 @@ class ReadyMadeThemesPersistenceTest {
             inputReadyMadeTheme = inputReadyMadeTheme
         )
 
-        setup.viewModel.themeAppliedEvents.test {
-            setup.viewModel.applyTheme(name = TEST_READY_MADE_THEME_NAME, snapshot = inputReadyMadeTheme.snapshot)
-            advanceUntilIdle()
-            val actualEvent: ThemeAppliedEvent = awaitItem()
+        setup.viewModel.applyTheme(
+            name = TEST_READY_MADE_THEME_NAME,
+            snapshot = inputReadyMadeTheme.snapshot
+        )
+        val actualEvent: ThemeAppliedEvent = setup.viewModel.themeAppliedState.filterNotNull().first()
 
-            assertEquals(TEST_READY_MADE_THEME_NAME, actualEvent.themeName)
-            database.assertLookRows(
-                appearance = EXPECTED_APPLIED_APPEARANCE,
-                settings = EXPECTED_APPLIED_SETTINGS,
-                header = EXPECTED_APPLIED_HEADER
-            )
-            setup.viewModel.undoApply(previousLook = actualEvent.previousLook)
-            advanceUntilIdle()
-            database.assertLookRows(appearance = INPUT_LIVE_APPEARANCE, settings = INPUT_LIVE_SETTINGS, header = INPUT_LIVE_HEADER)
-        }
+        assertEquals(TEST_READY_MADE_THEME_NAME, actualEvent.themeName)
+        database.assertLookRows(
+            appearance = EXPECTED_APPLIED_APPEARANCE,
+            settings = EXPECTED_APPLIED_SETTINGS,
+            header = EXPECTED_APPLIED_HEADER
+        )
+        setup.viewModel.undoApply(previousLook = actualEvent.previousLook)
+        advanceUntilIdle()
+        database.assertLookRows(appearance = INPUT_LIVE_APPEARANCE, settings = INPUT_LIVE_SETTINGS, header = INPUT_LIVE_HEADER)
     }
 
     @Test
