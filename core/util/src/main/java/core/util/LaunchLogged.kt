@@ -6,8 +6,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
-/** Launches [action] in [this] scope, logging [message] with any failure. */
-fun CoroutineScope.launchLogged(message: String, action: suspend () -> Unit): Job = launch {
+/** Runs [action], logging any failure other than cancellation with [message]. */
+suspend fun runLogged(message: String, action: suspend () -> Unit) {
     try {
         action()
     } catch (exception: CancellationException) {
@@ -15,4 +15,9 @@ fun CoroutineScope.launchLogged(message: String, action: suspend () -> Unit): Jo
     } catch (exception: Exception) {
         Timber.e(exception, message)
     }
+}
+
+/** Launches [action] in [this] scope, logging [message] with any failure. */
+fun CoroutineScope.launchLogged(message: String, action: suspend () -> Unit): Job = launch {
+    runLogged(message = message, action = action)
 }

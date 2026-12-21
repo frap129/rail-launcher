@@ -748,7 +748,7 @@ internal suspend fun handleWidgetEvent(
                     is UndoAction.ReplaceHeader -> context.getString(R.string.header_replaced)
                     is UndoAction.IncludeMediaApp -> context.getString(R.string.media_player_excluded, action.appLabel)
                 },
-                actionLabel = context.getString(R.string.undo),
+                actionLabel = context.getString(CoreUiR.string.undo),
                 duration = SnackbarDuration.Short
             )
             if (result == SnackbarResult.ActionPerformed) {

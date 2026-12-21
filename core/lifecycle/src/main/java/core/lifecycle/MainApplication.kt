@@ -124,6 +124,7 @@ import core.data.room.dao.SettingsDao
 import core.data.room.dao.ShortcutPlaceholderMarkDao
 import core.data.room.dao.StandaloneShortcutDao
 import core.data.room.dao.StoppedSuggestionDao
+import core.data.room.dao.ThemeDao
 import core.data.room.dao.WidgetAreaDao
 import core.data.room.dao.WidgetAreaSettingsDao
 import core.data.search.IContactSearchSource
@@ -154,6 +155,8 @@ import core.data.shortcuts.IStandaloneShortcutRepository
 import core.data.shortcuts.IStandaloneShortcutRepositoryImpl
 import core.data.shortcuts.IStandaloneShortcutSource
 import core.data.shortcuts.IStandaloneShortcutSourceImpl
+import core.data.themes.IThemeRepository
+import core.data.themes.IThemeRepositoryImpl
 import core.data.time.IClockSource
 import core.data.time.IClockSourceImpl
 import core.data.time.IDatePatternSource
@@ -225,6 +228,7 @@ import feature.launcher.agenda.AgendaViewModel
 import feature.launcher.widgets.WidgetAreaViewModel
 import feature.settings.PopupSettingsViewModel
 import feature.settings.SettingsViewModel
+import feature.settings.ThemesViewModel
 import feature.settings.WidgetSettingsViewModel
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -331,6 +335,7 @@ class MainApplication :
         single<SearchHistoryDao> { database.getSearchHistoryDao() }
         single<LaunchCountDao> { database.getLaunchCountDao() }
         single<StoppedSuggestionDao> { database.getStoppedSuggestionDao() }
+        single<ThemeDao> { database.getThemeDao() }
     }
 
     /**
@@ -476,6 +481,16 @@ class MainApplication :
         single<ISearchHistoryRepository> { ISearchHistoryRepositoryImpl(searchHistoryDao = get(), clockSource = get()) }
         single<ILaunchCountRepository> { ILaunchCountRepositoryImpl(launchCountDao = get(), clockSource = get()) }
         single<IStoppedSuggestionRepository> { IStoppedSuggestionRepositoryImpl(stoppedSuggestionDao = get()) }
+        single<IThemeRepository> {
+            IThemeRepositoryImpl(
+                themeDao = get(),
+                appearanceSettingsDao = get(),
+                settingsDao = get(),
+                headerSettingsDao = get(),
+                iconRepository = get(),
+                importedFontStore = get()
+            )
+        }
         single<IShortcutPickerSource> { IShortcutPickerSourceImpl(shortcutSource = get(), launchableRepository = get()) }
         single<IShortcutSearchSource> { IShortcutSearchSourceImpl(shortcutPickerSource = get(), popupRepository = get()) }
         single<IContactSearchSource> {
@@ -776,6 +791,7 @@ class MainApplication :
                 lockScreenSource = get()
             )
         }
+        viewModel { ThemesViewModel(themeRepository = get(), importedFontStore = get()) }
         viewModel { (session: IPopupSession) ->
             PopupSettingsViewModel(
                 folderRepository = get(),

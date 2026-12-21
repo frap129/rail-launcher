@@ -6,7 +6,7 @@ import androidx.room.PrimaryKey
 import core.data.folders.Folder
 import core.data.launchables.LaunchableState
 
-@Entity(tableName = "header_settings")
+@Entity(tableName = HeaderSettings.TABLE_NAME)
 data class HeaderSettings(
     @PrimaryKey val id: Int = 0,
     @ColumnInfo(name = "clock_visible") val clockVisible: Boolean = true,
@@ -30,6 +30,10 @@ data class HeaderSettings(
     val resolvedTimeTapTarget: HeaderTapSetting get() = timeTapTarget ?: HeaderTapSetting.SystemDefault
 
     val resolvedDateTapTarget: HeaderTapSetting get() = dateTapTarget ?: HeaderTapSetting.SystemDefault
+
+    companion object {
+        const val TABLE_NAME: String = "header_settings"
+    }
 }
 
 /** What a Header line opens when tapped. A null database value stands for [SystemDefault]. */
@@ -70,6 +74,12 @@ fun HeaderSettings.withClockVisible(visible: Boolean): HeaderSettings =
     if (!visible && !canHideClock) this else copy(clockVisible = visible)
 
 fun HeaderSettings.withDateVisible(visible: Boolean): HeaderSettings = if (!visible && !canHideDate) this else copy(dateVisible = visible)
+
+/** Sets the clock style, showing the Date when the new style would hide every Header part. */
+fun HeaderSettings.withClockStyle(style: ClockStyle): HeaderSettings = copy(clockStyle = style).withVisiblePart()
+
+/** These settings with the Date shown when they hide every Header part, and unchanged otherwise. */
+internal fun HeaderSettings.withVisiblePart(): HeaderSettings = copy(dateVisible = true).withDateVisible(visible = dateVisible)
 
 /** Reports whether this Tap action points at a Launchable the Header can open now. */
 fun HeaderTapSetting?.isDisplayable(state: LaunchableState): Boolean = when {

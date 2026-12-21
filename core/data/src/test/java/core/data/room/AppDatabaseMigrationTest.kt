@@ -26,11 +26,13 @@ import core.data.shortcuts.ShortcutPlaceholderMark
 import core.data.shortcuts.StandaloneShortcutRecord
 import core.data.testing.TEST_ACCENT_COLOR
 import core.data.testing.TEST_CUSTOM_SEARCH_ENGINE_TEMPLATE
+import core.data.testing.TEST_FAVORITE_KEY
 import core.data.testing.TEST_ICON_PACK_PACKAGE
 import core.data.testing.TEST_SDK
 import core.data.testing.createAppDatabaseFromSchema
 import core.data.testing.createVersionedDatabase
 import core.data.testing.withAppDatabaseFromSchema
+import core.data.themes.ThemeRecord
 import core.data.widgets.PendingAppWidgetRecord
 import core.data.widgets.WidgetRecord
 import org.junit.Assert.assertEquals
@@ -79,7 +81,6 @@ private const val SHORTCUT_PLACEHOLDER_DATABASE_NAME: String = "shortcut-placeho
 private const val SHORTCUT_PLACEHOLDER_DATABASE_VERSION: Int = 46
 private const val FIRST_FOLDER_ID: Long = 1L
 private const val SECOND_FOLDER_ID: Long = 2L
-private const val FAVORITE_KEY: String = "com.example.app/.MainActivity_UserHandle{0}"
 private const val STANDALONE_SHORTCUT_KEY: String = "shortcut:com.example.app:action:UserHandle{0}"
 
 @RunWith(RobolectricTestRunner::class)
@@ -138,13 +139,13 @@ class AppDatabaseMigrationTest {
                 db.execSQL(
                     "CREATE TABLE ${FavoriteRecord.TABLE_NAME} (key TEXT NOT NULL, position INTEGER NOT NULL, PRIMARY KEY(key))"
                 )
-                db.execSQL("INSERT INTO ${FavoriteRecord.TABLE_NAME} (key, position) VALUES ('$FAVORITE_KEY', 0)")
+                db.execSQL("INSERT INTO ${FavoriteRecord.TABLE_NAME} (key, position) VALUES ('$TEST_FAVORITE_KEY', 0)")
             }
         ) { db ->
             MIGRATION_13_14.migrate(db)
 
             assertEquals(listOf("key", "added_at"), db.columnNames(table = StandaloneShortcutRecord.TABLE_NAME))
-            assertEquals(listOf(FAVORITE_KEY), db.favoriteKeys())
+            assertEquals(listOf(TEST_FAVORITE_KEY), db.favoriteKeys())
         }
     }
 
@@ -181,7 +182,7 @@ class AppDatabaseMigrationTest {
             version = LAUNCHABLE_CUSTOMIZATIONS_DATABASE_VERSION,
             createTables = { db ->
                 db.execSQL("CREATE TABLE ${LaunchableCustomization.TABLE_NAME} (key TEXT NOT NULL, name TEXT, PRIMARY KEY(key))")
-                db.execSQL("INSERT INTO ${LaunchableCustomization.TABLE_NAME} (key, name) VALUES ('$FAVORITE_KEY', 'Renamed')")
+                db.execSQL("INSERT INTO ${LaunchableCustomization.TABLE_NAME} (key, name) VALUES ('$TEST_FAVORITE_KEY', 'Renamed')")
             }
         ) { db ->
             MIGRATION_16_17.migrate(db)
@@ -603,7 +604,7 @@ class AppDatabaseMigrationTest {
                     "CREATE TABLE ${LaunchableCustomization.TABLE_NAME} (key TEXT NOT NULL, name TEXT, icon TEXT, PRIMARY KEY(key))"
                 )
                 db.execSQL(
-                    "INSERT INTO ${LaunchableCustomization.TABLE_NAME} (key, name, icon) VALUES ('$FAVORITE_KEY', 'Renamed', 'icon')"
+                    "INSERT INTO ${LaunchableCustomization.TABLE_NAME} (key, name, icon) VALUES ('$TEST_FAVORITE_KEY', 'Renamed', 'icon')"
                 )
                 db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE, searchSuggestions = false)
             }
@@ -1578,6 +1579,32 @@ class AppDatabaseMigrationTest {
     @Test
     fun `opens a version 52 database with Room after adding Auto-fill`() {
         assertOpensAfterMigration(version = 52)
+    }
+
+    @Test
+    fun `adds the Themes table and keeps the settings row`() {
+        withDatabase(
+            name = "migration-53-54-test",
+            version = 53,
+            createTables = { db -> db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE) }
+        ) { db ->
+            MIGRATION_53_54.migrate(db)
+
+            assertEquals(
+                listOf(
+                    TableColumn(name = "id", type = "INTEGER", isNotNull = true, isPrimaryKey = true),
+                    TableColumn(name = "name", type = "TEXT", isNotNull = true, isPrimaryKey = false),
+                    TableColumn(name = "snapshot", type = "TEXT", isNotNull = true, isPrimaryKey = false)
+                ),
+                db.tableColumns(table = ThemeRecord.TABLE_NAME)
+            )
+            assertEquals(TEST_ICON_PACK_PACKAGE, db.iconPack())
+        }
+    }
+
+    @Test
+    fun `opens a version 53 database with Room after adding the Themes table`() {
+        assertOpensAfterMigration(version = 53)
     }
 
     @Test

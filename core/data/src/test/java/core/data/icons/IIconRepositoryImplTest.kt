@@ -687,6 +687,19 @@ class IIconRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
+    fun `reads installed Icon packs from the system`() = databaseTest {
+        addIconPackActivity(packageName = ICON_PACK_PACKAGE_NAME, label = ICON_PACK_LABEL)
+        val repository: IIconRepositoryImpl = createRepository(state = ProfileSourceState())
+
+        val actualPacks: Set<IconPack> = repository.getInstalledIconPacks()
+
+        assertEquals(
+            setOf(IconPack.SystemIconPack, createCustomIconPack(name = ICON_PACK_LABEL, packageName = ICON_PACK_PACKAGE_NAME)),
+            actualPacks
+        )
+    }
+
+    @Test
     fun `re-emits an unchanged pack set only for a pack update`() = databaseTest {
         addIconPackActivity(packageName = ICON_PACK_PACKAGE_NAME, label = ICON_PACK_LABEL)
         val repository: IIconRepositoryImpl = createRepository(state = ProfileSourceState())

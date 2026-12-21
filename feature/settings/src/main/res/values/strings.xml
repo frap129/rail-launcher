@@ -2,6 +2,17 @@
 <resources>
     <string name="appearance">Appearance</string>
     <string name="appearance_summary">Customize Rail launchers appearance</string>
+    <string name="themes">Themes</string>
+    <string name="themes_summary">Save your look as a theme and switch between saved themes</string>
+    <string name="save_current_look">Save current look</string>
+    <string name="theme_action_failed">Could not finish this theme action. Try again.</string>
+    <string name="save_theme_title">Save theme</string>
+    <string name="my_themes">My themes</string>
+    <string name="no_themes">No themes yet</string>
+    <string name="theme_current">Current</string>
+    <string name="theme_current_description">%1$s, current</string>
+    <string name="theme_not_current_description">%1$s, not current</string>
+    <string name="theme_applied">%1$s applied</string>
     <string name="theme_mode">Theme mode</string>
     <string name="theme_mode_system">Follow the system</string>
     <string name="theme_mode_light">Always light</string>

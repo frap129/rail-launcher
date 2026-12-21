@@ -4,7 +4,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontListFontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.ResourceFont
+import core.data.appearance.BUNDLED_FONT_IDS
 import core.data.appearance.FontId
+import core.data.appearance.canDrawFont
+import core.data.appearance.isImportedFont
 import core.data.testing.TEST_IMPORTED_FONT
 import core.data.testing.TEST_IMPORTED_FONT_ID
 import core.ui.R
@@ -39,6 +42,13 @@ private val expectedAtkinsonHyperlegibleFontResources: Map<FontWeight, Int> = ma
 )
 
 class FontsTest {
+    @Test
+    fun `maps every Bundled font id to a resource and no other id`() {
+        val actualFontIds: Set<FontId> = bundledFonts.mapTo(mutableSetOf()) { font -> font.fontId }
+
+        assertEquals(BUNDLED_FONT_IDS, actualFontIds)
+    }
+
     @Test
     fun `maps every Bundled font's Font id to its own font family`() {
         val expectedFontResources: Map<FontId, Map<FontWeight, Int>> = mapOf(

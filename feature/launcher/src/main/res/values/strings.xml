@@ -38,7 +38,6 @@
     <string name="couldnt_open_search_row">Couldn\'t open the search result</string>
     <string name="header_removed">Header removed</string>
     <string name="header_replaced">Header replaced</string>
-    <string name="undo">Undo</string>
     <string name="favorites_empty_hint">Long-press any app to add it to Favorites</string>
     <string name="remove_from_suggestions">Remove from suggestions</string>
     <string name="stop_suggesting">Stop suggesting</string>

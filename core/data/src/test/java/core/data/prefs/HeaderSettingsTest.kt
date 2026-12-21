@@ -174,6 +174,42 @@ class HeaderSettingsTest {
     }
 
     @Test
+    fun `shows the date when leaving the Weekday style would hide every Header part`() {
+        val inputVisibilities: List<BatteryVisibility> = listOf(BatteryVisibility.NEVER, BatteryVisibility.CHARGING_OR_LOW)
+        inputVisibilities.forEach { inputVisibility: BatteryVisibility ->
+            val inputSettings: HeaderSettings = HeaderSettings(
+                clockVisible = false,
+                dateVisible = false,
+                clockStyle = ClockStyle.WEEKDAY,
+                timeTapTarget = HeaderTapSetting.OpenAgenda,
+                batteryVisibility = inputVisibility
+            )
+
+            val actualSettings: HeaderSettings = inputSettings.withClockStyle(style = ClockStyle.BOLD)
+
+            assertEquals(inputSettings.copy(clockStyle = ClockStyle.BOLD, dateVisible = true), actualSettings)
+        }
+    }
+
+    @Test
+    fun `changes only the clock style while another Header part stays visible`() {
+        val inputHiddenSettings: HeaderSettings = HeaderSettings(clockVisible = false, dateVisible = false)
+        val inputSettings: List<HeaderSettings> = listOf(
+            inputHiddenSettings.copy(clockVisible = true),
+            inputHiddenSettings.copy(dateVisible = true),
+            inputHiddenSettings.copy(batteryVisibility = BatteryVisibility.ALWAYS)
+        )
+
+        inputSettings.forEach { settings: HeaderSettings ->
+            assertEquals(settings.copy(clockStyle = ClockStyle.BOLD), settings.withClockStyle(style = ClockStyle.BOLD))
+        }
+        assertEquals(
+            inputHiddenSettings.copy(clockStyle = ClockStyle.WEEKDAY),
+            inputHiddenSettings.withClockStyle(style = ClockStyle.WEEKDAY)
+        )
+    }
+
+    @Test
     fun `clears only the Tap actions whose keys are removed`() {
         val inputSettings: HeaderSettings = HeaderSettings(
             timeTapTarget = HeaderTapSetting.Launchable(key = "rail://maps"),

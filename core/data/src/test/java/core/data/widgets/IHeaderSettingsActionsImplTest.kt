@@ -74,7 +74,11 @@ class IHeaderSettingsActionsImplTest {
 
         actions.setClockStyle(style = ClockStyle.STACKED)
 
-        assertEquals(ClockStyle.STACKED, actualTransform.captured(HeaderSettings()).clockStyle)
+        assertEquals(HeaderSettings(clockStyle = ClockStyle.STACKED), actualTransform.captured(HeaderSettings()))
+        assertEquals(
+            HeaderSettings(clockVisible = false, dateVisible = true, clockStyle = ClockStyle.STACKED),
+            actualTransform.captured(HeaderSettings(clockVisible = false, dateVisible = false, clockStyle = ClockStyle.WEEKDAY))
+        )
         coVerify(exactly = 1) { mockSettingsRepository.updateHeaderSettings(any()) }
     }
 

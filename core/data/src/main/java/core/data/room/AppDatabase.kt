@@ -35,12 +35,14 @@ import core.data.room.dao.SettingsDao
 import core.data.room.dao.ShortcutPlaceholderMarkDao
 import core.data.room.dao.StandaloneShortcutDao
 import core.data.room.dao.StoppedSuggestionDao
+import core.data.room.dao.ThemeDao
 import core.data.room.dao.WidgetAreaDao
 import core.data.room.dao.WidgetAreaSettingsDao
 import core.data.search.SearchHistoryRecord
 import core.data.search.StoppedSuggestionRecord
 import core.data.shortcuts.ShortcutPlaceholderMark
 import core.data.shortcuts.StandaloneShortcutRecord
+import core.data.themes.ThemeRecord
 import core.data.widgets.MediaPlayerSettings
 import core.data.widgets.PendingAppWidgetRecord
 import core.data.widgets.WidgetAreaSettingsRecord
@@ -48,7 +50,7 @@ import core.data.widgets.WidgetPlaceRecord
 import core.data.widgets.WidgetRecord
 
 /** The AppDatabase schema version this Rail build uses, which a Backup file's schema is checked against. */
-const val APP_DATABASE_SCHEMA_VERSION: Int = 53
+const val APP_DATABASE_SCHEMA_VERSION: Int = 54
 
 @Database(
     entities = [
@@ -74,7 +76,8 @@ const val APP_DATABASE_SCHEMA_VERSION: Int = 53
         ShortcutPlaceholderMark::class,
         SearchHistoryRecord::class,
         LaunchCountRecord::class,
-        StoppedSuggestionRecord::class
+        StoppedSuggestionRecord::class,
+        ThemeRecord::class
     ],
     version = APP_DATABASE_SCHEMA_VERSION
 )
@@ -100,6 +103,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun getSearchHistoryDao(): SearchHistoryDao
     abstract fun getLaunchCountDao(): LaunchCountDao
     abstract fun getStoppedSuggestionDao(): StoppedSuggestionDao
+    abstract fun getThemeDao(): ThemeDao
 
     companion object {
         const val DATABASE_NAME: String = "app-database"

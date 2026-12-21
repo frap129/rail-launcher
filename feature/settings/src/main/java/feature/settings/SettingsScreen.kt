@@ -40,7 +40,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -66,7 +65,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -85,6 +83,7 @@ import androidx.navigation.navArgument
 import coil3.compose.AsyncImage
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
+import compose.icons.fontawesomeicons.solid.Brush
 import compose.icons.fontawesomeicons.solid.Calendar
 import compose.icons.fontawesomeicons.solid.Certificate
 import compose.icons.fontawesomeicons.solid.Clock
@@ -128,6 +127,7 @@ import core.ui.composables.SettingsNavigationRow
 import core.ui.composables.SettingsSectionTitle
 import core.ui.composables.SettingsSegmentedRow
 import core.ui.composables.SettingsSnackbarHost
+import core.ui.composables.SettingsStatusRow
 import core.ui.composables.SettingsSwitchDependency
 import core.ui.composables.SettingsSwitchRow
 import core.ui.composables.SingleChoiceDialog
@@ -183,8 +183,6 @@ internal const val RESTORE_PROGRESS_TEST_TAG: String = "restore-progress"
 private val exclusionsHeaderStartPadding: Dp = 4.dp
 private val exclusionsHeaderPadding: Dp = 8.dp
 private val exclusionsAppIconSize: Dp = 40.dp
-private val backupStatusVerticalPadding: Dp = 8.dp
-private val backupProgressTopPadding: Dp = 8.dp
 
 private fun mediaSectionIndex(appWidgetCount: Int): Int = WIDGET_AREA_SECTION_ROWS +
     HEADER_SECTION_ROWS +
@@ -284,6 +282,7 @@ fun SettingsScreen(
                         val title = when (screen) {
                             SettingsScreen.Main -> stringResource(CoreUiR.string.settings)
                             SettingsScreen.Appearance -> stringResource(R.string.appearance)
+                            SettingsScreen.Themes -> stringResource(R.string.themes)
                             SettingsScreen.Widgets -> stringResource(R.string.widgets)
                             SettingsScreen.Popups -> stringResource(R.string.gestures_and_popups)
                             SettingsScreen.Search -> stringResource(CoreUiR.string.search)
@@ -319,6 +318,7 @@ fun SettingsScreen(
                         hidePrivateSpaceWhenLocked = uiState.hidePrivateSpaceWhenLocked,
                         isPrivateSpaceAvailable = uiState.isPrivateSpaceAvailable,
                         toAppearance = { navController.navigate(route = "$SETTINGS_ROUTE/${SettingsScreen.Appearance.key}") },
+                        toThemes = { navController.navigate(route = "$SETTINGS_ROUTE/${SettingsScreen.Themes.key}") },
                         toWidgets = { navController.navigate(route = "$SETTINGS_ROUTE/${SettingsScreen.Widgets.key}") },
                         toPopups = { navController.navigate(route = POPUPS_SETTINGS_ROUTE) },
                         toSearch = { navController.navigate(route = SEARCH_SETTINGS_ROUTE) },
@@ -400,6 +400,8 @@ fun SettingsScreen(
                         )
                     )
 
+                    SettingsScreen.Themes -> ThemesScreen()
+
                     SettingsScreen.Widgets -> SettingsWidgetsScreen(
                         section = section,
                         onAddWidget = { navController.startAddWidgetOnHome() }
@@ -430,6 +432,7 @@ fun SettingsMainScreen(
     hidePrivateSpaceWhenLocked: Boolean,
     isPrivateSpaceAvailable: Boolean,
     toAppearance: () -> Unit,
+    toThemes: () -> Unit,
     toWidgets: () -> Unit,
     toPopups: () -> Unit,
     toSearch: () -> Unit,
@@ -451,6 +454,14 @@ fun SettingsMainScreen(
                 summary = R.string.appearance_summary,
                 icon = FontAwesomeIcons.Solid.Palette,
                 onClick = toAppearance
+            )
+        }
+        item {
+            SettingsNavigationRow(
+                title = R.string.themes,
+                summary = R.string.themes_summary,
+                icon = FontAwesomeIcons.Solid.Brush,
+                onClick = toThemes
             )
         }
         item {
@@ -572,7 +583,7 @@ private fun SettingsAdvancedRows(
         )
         BackupStatusRow(state = backupState)
         if (isReadingBackupPreview) {
-            StatusRow(text = stringResource(R.string.backup_checking))
+            SettingsStatusRow(text = stringResource(R.string.backup_checking))
         }
         SettingsActionRow(
             title = stringResource(R.string.restore_backup),
@@ -614,7 +625,7 @@ private fun SettingsAdvancedRows(
 /** The progress, success or failure of the last Backup file write or share, announced to accessibility services as it changes. */
 @Composable
 private fun BackupStatusRow(state: BackupState) {
-    StatusRow(
+    SettingsStatusRow(
         text = when (state) {
             BackupState.Idle -> null
             BackupState.Running -> stringResource(R.string.backup_creating)
@@ -623,14 +634,14 @@ private fun BackupStatusRow(state: BackupState) {
             BackupState.ShareFailed -> stringResource(R.string.backup_share_failed)
         },
         isFailed = state == BackupState.Failed || state == BackupState.ShareFailed,
-        progress = if (state == BackupState.Running) StatusProgress(testTag = BACKUP_PROGRESS_TEST_TAG) else null
+        progressTestTag = if (state == BackupState.Running) BACKUP_PROGRESS_TEST_TAG else null
     )
 }
 
 /** The progress, success or failure of the last Restore, announced to accessibility services as it changes. */
 @Composable
 private fun RestoreStatusRow(state: BackupRestoreState) {
-    StatusRow(
+    SettingsStatusRow(
         text = when (state) {
             BackupRestoreState.Idle -> null
             BackupRestoreState.Running -> stringResource(R.string.restore_running)
@@ -639,39 +650,8 @@ private fun RestoreStatusRow(state: BackupRestoreState) {
             BackupRestoreState.Failed, BackupRestoreState.SwapFailed -> stringResource(R.string.restore_failed)
         },
         isFailed = state == BackupRestoreState.Failed || state == BackupRestoreState.SwapFailed,
-        progress = if (state == BackupRestoreState.Running) StatusProgress(testTag = RESTORE_PROGRESS_TEST_TAG) else null
+        progressTestTag = if (state == BackupRestoreState.Running) RESTORE_PROGRESS_TEST_TAG else null
     )
-}
-
-/** The progress a running status row shows, with the tag its progress bar is tested by. */
-private data class StatusProgress(val testTag: String)
-
-/** The announced status line and optional progress bar a Backup or Restore reports through. */
-@Composable
-private fun StatusRow(text: String?, isFailed: Boolean = false, progress: StatusProgress? = null) {
-    text ?: return
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = settingsContentPadding, vertical = backupStatusVerticalPadding)
-    ) {
-        Text(
-            text = text,
-            color = if (isFailed) MaterialTheme.colorScheme.error else Color.Unspecified,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { liveRegion = LiveRegionMode.Polite }
-        )
-        progress?.let { runningProgress: StatusProgress ->
-            LinearProgressIndicator(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = backupProgressTopPadding)
-                    .testTag(runningProgress.testTag)
-            )
-        }
-    }
 }
 
 /** The one confirming action a Backup preview dialog offers, or null when it offers only Cancel. */

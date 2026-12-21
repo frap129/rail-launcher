@@ -1,4 +1,4 @@
-package core.ui.popups
+package core.ui.composables
 
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -18,20 +18,21 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
-import core.data.folders.Folder
 import core.ui.R
-import core.ui.composables.RequestKeyboardFocus
-import core.ui.composables.toTextFieldValueAtEnd
 import core.util.MAX_LAUNCHABLE_NAME_LENGTH
 
-/** Asks for a Folder's name, prefilled, selected and trimmed to the Launchable name limit. */
+/**
+ * Asks for a name, prefilled and selected, capped at the Launchable name limit. While
+ * [isNameRequired] is set, the confirm action stays disabled until the field holds a non-blank name.
+ */
 @Composable
-fun FolderNameDialog(
-    initialName: String = Folder.DEFAULT_NAME,
-    title: String = stringResource(R.string.new_folder),
-    confirmLabel: String = stringResource(R.string.create),
-    onConfirm: (name: String) -> Unit,
-    onDismiss: () -> Unit
+fun NameDialog(
+    initialName: String = "",
+    title: String,
+    confirmLabel: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+    isNameRequired: Boolean = false
 ) {
     var name: TextFieldValue by remember(initialName) {
         mutableStateOf(
@@ -42,7 +43,8 @@ fun FolderNameDialog(
         )
     }
     val focusRequester: FocusRequester = remember { FocusRequester() }
-
+    val isConfirmEnabled: Boolean = !isNameRequired || name.text.isNotBlank()
+    val confirm: () -> Unit = { if (isConfirmEnabled) onConfirm(name.text) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -57,11 +59,11 @@ fun FolderNameDialog(
                 },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { onConfirm(name.text) })
+                keyboardActions = KeyboardActions(onDone = { confirm() })
             )
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(name.text) }) {
+            TextButton(onClick = confirm, enabled = isConfirmEnabled) {
                 Text(confirmLabel)
             }
         },

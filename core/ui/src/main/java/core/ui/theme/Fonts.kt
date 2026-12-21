@@ -5,7 +5,6 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import core.data.appearance.FontId
-import core.data.fonts.ImportedFont
 import core.data.fonts.isFontFile
 import core.ui.R
 import java.io.File
@@ -88,13 +87,6 @@ fun resolveAppearanceFontIds(fontId: FontId, decorativeFontId: FontId?, twoFontM
         else -> decorativeFontId ?: fontId
     }
 )
-
-/** Whether [fontId] names an Imported font: neither the system font nor a Bundled font. */
-fun isImportedFont(fontId: FontId): Boolean = fontId != FontId.SYSTEM && bundledFont(fontId) == null
-
-/** Whether Rail can draw [fontId]: the system font and every Bundled font can, and an Imported font while [importedFonts] lists it. */
-fun canDrawFont(fontId: FontId, importedFonts: List<ImportedFont>): Boolean =
-    !isImportedFont(fontId = fontId) || importedFonts.any { font -> font.fontId == fontId }
 
 /**
  * The font family for [fontId]: the system font, a Bundled font, or the Imported font stored at

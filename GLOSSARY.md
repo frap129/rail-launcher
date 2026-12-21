@@ -392,6 +392,26 @@ _Avoid_: Dynamic colour, Monet
 The Appearance settings action that restores the Theme mode, Accent colour, Text colour, Text size, Font, Two-font mode, Decorative font, Icon size, Hide status bar and Dim wallpaper to their defaults, while keeping the Icon pack, Icon shape, Reshape old icons, Icon style, Dot colour, Auto-fill, Custom icons, names, Imported fonts and every other setting on the Appearance screen.
 _Avoid_: Reset theme, restore look
 
+**Theme**:
+A named look the user saves on the Themes screen, stored in a Room table behind `IThemeRepository`. It owns the Appearance settings, the Icon pack by package name, Icon shape, Reshape old icons, Icon style, Dot colour, Auto-fill, the clock style and the Header layout options (Clock and Date visibility, time and date formats, Show AM/PM, Alignment, Size and Battery visibility), and never holds Tap actions, Favorites, Folders, widgets or Custom icons. Applying a Theme writes its snapshot in one transaction and can be undone from a Snackbar; an Icon pack that is not installed applies with the System pack, a Font that cannot be drawn applies with the system font, and a Material You Theme stores no fixed Accent colour, so it follows wallpaper changes.
+_Avoid_: Theme file, skin, preset
+
+**Theme snapshot**:
+The versioned JSON object a Theme stores and that `.rlt` files and ready-made themes reuse: every setting a Theme owns, with no fixed Accent colour for Material You. Reading a snapshot ignores unknown fields and gives missing fields their defaults: a missing `version` reads as version 1, and a newer version is read leniently the same way, so newer files import into older Rail; `.rlt` validation decides which versions it accepts.
+_Avoid_: Theme data, theme payload
+
+**Current theme**:
+The saved Theme whose snapshot, after its Icon pack and Font fallbacks resolve, matches the live look. My themes marks it Current and pins it first; no Theme is current when none matches.
+_Avoid_: Active theme, applied theme
+
+**My themes**:
+The Themes screen's list of the user's saved Themes, with the Current theme pinned first.
+_Avoid_: Saved themes list, theme library
+
+**Themes screen**:
+The Rail Settings screen holding Save current look, My themes, a message when a Theme action fails and the Undo Snackbar after applying a Theme.
+_Avoid_: Theme settings, Theme Studio (when meaning the editor)
+
 **Rotate Home**:
 The Appearance settings switch that lets Rail follow the system's rotation. When unset, it is off below a smallest screen width of 600dp and on at 600dp or more. On Android 16 and later at 600dp or more, Android always rotates large screens, so Rail shows the switch on and disabled with an explanation.
 

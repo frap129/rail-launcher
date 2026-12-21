@@ -13,8 +13,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
 /**
- * A MockK [IIconRepository] answering [inputIcon] for every icon request, and finding available
- * only the requested Custom icons among [availableCustomIcons].
+ * A MockK [IIconRepository] answering [inputIcon] for every icon request, finding available
+ * only the requested Custom icons among [availableCustomIcons], and reporting [installedIconPacks]
+ * for the installed Icon packs.
  */
 fun createIconRepositoryMock(
     inputIcon: Icon,
@@ -23,10 +24,12 @@ fun createIconRepositoryMock(
     packCategories: List<IconPackCategory> = emptyList(),
     suggestedIcons: Flow<List<Icon>> = flowOf(emptyList()),
     appIcons: Map<String, Icon>? = null,
-    autoFilledIcons: Map<String, Icon> = emptyMap()
+    autoFilledIcons: Map<String, Icon> = emptyMap(),
+    installedIconPacks: Set<IconPack> = setOf(IconPack.SystemIconPack)
 ): IIconRepository {
     val mockIconRepository: IIconRepository = mockk()
     every { mockIconRepository.iconPacks } returns iconPacks
+    coEvery { mockIconRepository.getInstalledIconPacks() } returns installedIconPacks
     coEvery { mockIconRepository.getIcon(any(), any(), any()) } returns inputIcon
     coEvery { mockIconRepository.getAppIcons(any(), any()) } answers {
         val requestedApps: List<App> = secondArg()
