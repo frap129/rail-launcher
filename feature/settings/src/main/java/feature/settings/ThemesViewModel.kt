@@ -3,7 +3,9 @@ package feature.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import core.data.fonts.IImportedFontStore
+import core.data.themes.IReadyMadeThemeRepository
 import core.data.themes.IThemeRepository
+import core.data.themes.ReadyMadeTheme
 import core.data.themes.Theme
 import core.data.themes.ThemeDuplicateNameFormatter
 import core.data.themes.ThemeSnapshot
@@ -23,13 +25,22 @@ import kotlinx.coroutines.withContext
 /** A Theme event carrying the look before the Theme was applied, so Undo can restore that look. */
 data class ThemeAppliedEvent(val themeName: String, val previousLook: ThemeSnapshot)
 
-/** Owns the Themes screen's saved Themes: saving, applying and undoing, renaming, duplicating and deleting. */
+/** A Theme editor request carrying the saved Theme [themeId] to open. */
+data class ThemeEditorRequestedEvent(val themeId: Long)
+
+/**
+ * Owns the Themes screen's saved and ready-made Themes: saving, applying and undoing, renaming,
+ * duplicating and deleting saved Themes, and duplicating and opening a ready-made Theme in the editor.
+ */
 class ThemesViewModel(
     private val themeRepository: IThemeRepository,
+    readyMadeThemeRepository: IReadyMadeThemeRepository,
     importedFontStore: IImportedFontStore,
     private val keptDraftStore: IKeptThemeDraftStore
 ) : ViewModel() {
     private val themeAppliedEventChannel: EventChannel<ThemeAppliedEvent> = EventChannel()
+    private val themeEditorRequestedChannel: EventChannel<ThemeEditorRequestedEvent> = EventChannel()
+    private var isEditingReadyMadeTheme: Boolean = false
     private val themeActionFailedStore: MutableStateFlow<Boolean> = MutableStateFlow(false)
 
     /** Whether the last Theme action failed, until the next action starts. */
@@ -41,8 +52,18 @@ class ThemesViewModel(
     /** Every Theme applied, for the screen's Undo Snackbar. */
     val themeAppliedEvents: Flow<ThemeAppliedEvent> = themeAppliedEventChannel.flow
 
+    /** Every editor request for a duplicated ready-made Theme, for the screen to open the Theme editor. */
+    val openThemeEditorEvents: Flow<ThemeEditorRequestedEvent> = themeEditorRequestedChannel.flow
+
     /** The saved Themes with the current one pinned first, or null until they load. */
     val themes: StateFlow<List<Theme>?> = themeRepository.themes.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(WHILE_SUBSCRIBED_TIMEOUT_MS),
+        initialValue = null
+    )
+
+    /** The bundled ready-made Themes, or null until they load. */
+    val readyMadeThemes: StateFlow<List<ReadyMadeTheme>?> = readyMadeThemeRepository.themes.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(WHILE_SUBSCRIBED_TIMEOUT_MS),
         initialValue = null
@@ -100,12 +121,42 @@ class ThemesViewModel(
         }
     }
 
-    /** Applies [theme] and announces it with the look before it for Undo. */
-    fun applyTheme(theme: Theme) {
+    /** Applies [snapshot] and announces it with [name] and the look before it for Undo. */
+    fun applyTheme(name: String, snapshot: ThemeSnapshot) {
         launchThemeAction(message = "Failed to apply a Theme") {
-            val previousLook: ThemeSnapshot = themeRepository.applyTheme(theme = theme)
-            themeAppliedEventChannel.send(event = ThemeAppliedEvent(themeName = theme.name, previousLook = previousLook))
+            val previousLook: ThemeSnapshot = themeRepository.applyTheme(snapshot = snapshot)
+            themeAppliedEventChannel.send(event = ThemeAppliedEvent(themeName = name, previousLook = previousLook))
         }
+    }
+
+    /**
+     * Saves a duplicate of the read-only [theme] named from [formatDuplicateName] and announces
+     * the new saved Theme's id so the screen opens the Theme editor on it. A second call before
+     * the screen handles the opened Theme is ignored, so a double tap saves one duplicate.
+     */
+    fun editReadyMadeTheme(theme: ReadyMadeTheme, name: String, formatDuplicateName: ThemeDuplicateNameFormatter) {
+        if (isEditingReadyMadeTheme) return
+        isEditingReadyMadeTheme = true
+        launchThemeAction(message = "Failed to duplicate a ready-made Theme") {
+            val newThemeId: Long = try {
+                checkNotNull(
+                    themeRepository.duplicateTheme(
+                        theme = theme,
+                        sourceName = name,
+                        formatDuplicateName = formatDuplicateName
+                    )
+                ) { "No name could be formed for the duplicate" }
+            } catch (exception: Exception) {
+                isEditingReadyMadeTheme = false
+                throw exception
+            }
+            themeEditorRequestedChannel.send(event = ThemeEditorRequestedEvent(themeId = newThemeId))
+        }
+    }
+
+    /** Clears the ready-made Theme edit latch once the screen has opened the new saved Theme. */
+    fun finishEditingReadyMadeTheme() {
+        isEditingReadyMadeTheme = false
     }
 
     /** Deletes the Kept Theme draft [draft]. */

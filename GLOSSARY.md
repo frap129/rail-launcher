@@ -393,15 +393,23 @@ The Appearance settings action that restores the Theme mode, Accent colour, Text
 _Avoid_: Reset theme, restore look
 
 **Theme**:
-A named look the user saves on the Themes screen, stored in a Room table behind `IThemeRepository`. It owns the Appearance settings, the Icon pack by package name, Icon shape, Reshape old icons, Icon style, Dot colour, Auto-fill, the clock style and the Header layout options (Clock and Date visibility, time and date formats, Show AM/PM, Alignment, Size and Battery visibility), and never holds Tap actions, Favorites, Folders, widgets or Custom icons. Applying a Theme writes its snapshot in one transaction and can be undone from a Snackbar; an Icon pack that is not installed applies with the System pack, a Font that cannot be drawn applies with the system font, and a Material You Theme stores no fixed Accent colour, so it follows wallpaper changes. Renaming a Theme changes only its name and refuses a blank name; Duplicate saves an independent copy of its snapshot under a name different from every saved Theme; deleting a Theme removes only that saved Theme and never changes the live look, even for the Current theme.
+A named look the user saves on the Themes screen, stored in a Room table behind `IThemeRepository`; a Ready-made theme is read-only and not a saved Theme. It owns the Appearance settings, the Icon pack by package name, Icon shape, Reshape old icons, Icon style, Dot colour, Auto-fill, the clock style and the Header layout options (Clock and Date visibility, time and date formats, Show AM/PM, Alignment, Size and Battery visibility), and never holds Tap actions, Favorites, Folders, widgets or Custom icons. Applying a Theme writes its snapshot in one transaction and can be undone from a Snackbar; an Icon pack that is not installed applies with the System pack, a Font that cannot be drawn applies with the system font, and a Material You Theme stores no fixed Accent colour, so it follows wallpaper changes. Renaming a Theme changes only its name and refuses a blank name; Duplicate saves an independent copy of its snapshot under a name different from every saved Theme; deleting a Theme removes only that saved Theme and never changes the live look, even for the Current theme.
 _Avoid_: Theme file, skin, preset
 
+**Ready-made theme**:
+A read-only Theme Rail ships in the app as a bundled manifest at `assets/ready_made_themes/<id>.json` in the shared Theme snapshot format, with its name in the string `ready_made_theme_<id>`; adding one needs only that manifest and name string. A bundled manifest is read strictly: version 1, the exact keys `ThemeSnapshot.toJson()` writes, valid enum values and values that round-trip unchanged, only bundled fonts or the system font and no Icon pack. A broken manifest is logged with Timber and skipped. Applying one applies its snapshot with the same Icon pack and Font fallbacks and Undo Snackbar as a saved Theme. Its actions offer only Edit, never Rename, Delete or Duplicate: Edit saves a duplicate in My themes under the same unique duplicate naming and opens the Theme editor on that new saved Theme, leaving the ready-made Theme unchanged.
+_Avoid_: Preset theme, built-in theme, theme pack
+
+**Ready-made themes**:
+The Themes screen's section listing the Ready-made themes under its own heading, separate from My themes. Tapping a ready-made Theme shows its Theme preview with Apply.
+_Avoid_: Theme gallery, theme store, presets
+
 **Theme snapshot**:
-The versioned JSON object a Theme stores and that `.rlt` files and ready-made themes reuse: every setting a Theme owns, with no fixed Accent colour for Material You. Reading a snapshot ignores unknown fields and gives missing fields their defaults: a missing `version` reads as version 1, and a newer version is read leniently the same way, so newer files import into older Rail; `.rlt` validation decides which versions it accepts.
+The versioned JSON object a Theme stores and that `.rlt` files and ready-made themes reuse: every setting a Theme owns, with no fixed Accent colour for Material You. Reading a snapshot ignores unknown fields and gives missing fields their defaults: a missing `version` reads as version 1, and a newer version is read leniently the same way, so newer files import into older Rail; `.rlt` validation decides which versions it accepts. Bundled ready-made manifests are checked strictly against the shape `toJson()` writes while stored Themes and `.rlt` files keep the lenient read.
 _Avoid_: Theme data, theme payload
 
 **Current theme**:
-The saved Theme whose snapshot, after its Icon pack and Font fallbacks resolve, matches the live look. My themes marks it Current and pins it first; no Theme is current when none matches.
+The saved or ready-made Theme whose snapshot, after its Icon pack and Font fallbacks resolve, matches the live look. My themes marks matching saved Themes Current and pins them first; Ready-made themes marks a matching ready-made Theme Current too; no Theme is current when none matches.
 _Avoid_: Active theme, applied theme
 
 **Theme preview**:
@@ -413,7 +421,7 @@ The Themes screen's list of the user's saved Themes, with the Current theme pinn
 _Avoid_: Saved themes list, theme library
 
 **Themes screen**:
-The Rail Settings screen holding Create theme, Save current look, the Kept Theme draft's Resume and Discard, My themes with its Theme preview, theme actions sheet, rename dialog, delete confirmation and a message when a Theme action fails, and the Undo Snackbar after applying a Theme. Each saved Theme's actions open the Theme editor, rename, duplicate or delete it.
+The Rail Settings screen holding Create theme, Save current look, the Kept Theme draft's Resume and Discard, My themes with its Theme preview, theme actions sheet, rename dialog, delete confirmation and a message when a Theme action fails, Ready-made themes with its Theme preview and Edit-only theme actions sheet, and the Undo Snackbar after applying a Theme. Each saved Theme's actions open the Theme editor, rename, duplicate or delete it, while a ready-made Theme's Edit saves a duplicate and opens the Theme editor on it.
 _Avoid_: Theme settings, Theme Studio (when meaning the editor)
 
 **Kept Theme draft**:
@@ -834,5 +842,5 @@ The state of a restored App Widget that was rebound but must still run its provi
 _Avoid_: Unconfigured, pending setup
 
 **Manifest**:
-The JSON entry that begins a Backup file, recording its format version, Rail version code, `AppDatabase` schema version, creation time and counts of Favorites, Folders and widgets.
+The JSON that describes what a Backup file or a Ready-made theme holds. A Backup file begins with its own, the zip entry `manifest.json`, recording its format version, Rail version code, `AppDatabase` schema version, creation time and counts of Favorites, Folders and widgets. A Ready-made theme's is the bundled asset holding only its Theme snapshot.
 _Avoid_: Metadata, index

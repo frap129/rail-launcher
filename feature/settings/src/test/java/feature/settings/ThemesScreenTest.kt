@@ -1,9 +1,15 @@
 package feature.settings
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.res.Configuration
+import android.content.res.Resources
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
@@ -43,9 +49,11 @@ import core.data.testing.MainDispatcherRule
 import core.data.testing.TEST_OTHER_THEME_NAME
 import core.data.testing.TEST_SDK
 import core.data.testing.TEST_THEME_NAME
+import core.data.testing.TimberLogRecorder
 import core.data.testing.createTheme
 import core.data.themes.FIRST_THEME_COPY_NUMBER
 import core.data.themes.IThemeRepository
+import core.data.themes.ReadyMadeTheme
 import core.data.themes.Theme
 import core.data.themes.ThemeDuplicateNameFormatter
 import core.data.themes.ThemeSnapshot
@@ -60,6 +68,7 @@ import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.just
+import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -69,8 +78,37 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+
+private class ReadyMadeThemesScreenSetup(
+    val context: Context,
+    val shippedId: String,
+    val shippedName: String,
+    val shippedTheme: ReadyMadeTheme,
+    val mockThemeRepository: IThemeRepository,
+    val viewModel: ThemesViewModel
+)
+
+private class NamedReadyMadeThemeResources(private val base: Resources, private val namedResourceId: Int, private val name: () -> String) :
+    Resources(base.assets, base.displayMetrics, base.configuration) {
+    override fun getIdentifier(name: String?, defType: String?, defPackage: String?): Int = base.getIdentifier(name, defType, defPackage)
+
+    override fun getString(id: Int): String = if (id == namedResourceId) name() else base.getString(id)
+
+    override fun getString(id: Int, vararg formatArgs: Any?): String = base.getString(id, *formatArgs)
+}
+
+private class NamedReadyMadeThemeContext(base: Context, namedResourceId: Int, name: () -> String) : ContextWrapper(base) {
+    private val namedResources: Resources = NamedReadyMadeThemeResources(
+        base = base.resources,
+        namedResourceId = namedResourceId,
+        name = name
+    )
+
+    override fun getResources(): Resources = namedResources
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -117,14 +155,24 @@ class ThemesScreenTest {
 
     @Test
     fun `opens the theme preview with an Apply action instead of applying on tap`() {
-        var actualApplied: Theme? = null
-        setContent(themes = listOf(inputTheme), onApplyTheme = { theme -> actualApplied = theme })
+        var actualAppliedName: String? = null
+        var actualAppliedSnapshot: ThemeSnapshot? = null
+        setContent(
+            themes = listOf(inputTheme),
+            onApplyTheme = { name: String, snapshot: ThemeSnapshot ->
+                actualAppliedName = name
+                actualAppliedSnapshot = snapshot
+            }
+        )
 
         clickThemeCard(inputTheme)
 
         composeRule.onNodeWithContentDescription(getString(CoreUiR.string.preview_of, TEST_THEME_NAME)).assertIsDisplayed()
         composeRule.onNodeWithText(getString(R.string.apply)).assertIsDisplayed().assertHasClickAction()
-        composeRule.runOnIdle { assertNull(actualApplied) }
+        composeRule.runOnIdle {
+            assertNull(actualAppliedName)
+            assertNull(actualAppliedSnapshot)
+        }
     }
 
     @Test
@@ -159,26 +207,36 @@ class ThemesScreenTest {
 
     @Test
     fun `applies the previewed theme when Apply is tapped`() {
-        var actualApplied: Theme? = null
-        setContent(themes = listOf(inputTheme, inputOtherTheme), onApplyTheme = { theme -> actualApplied = theme })
+        var actualAppliedName: String? = null
+        var actualAppliedSnapshot: ThemeSnapshot? = null
+        setContent(
+            themes = listOf(inputTheme, inputOtherTheme),
+            onApplyTheme = { name: String, snapshot: ThemeSnapshot ->
+                actualAppliedName = name
+                actualAppliedSnapshot = snapshot
+            }
+        )
 
         clickThemeCard(inputOtherTheme)
         composeRule.onNodeWithText(getString(R.string.apply)).performClick()
 
-        composeRule.runOnIdle { assertEquals(inputOtherTheme, actualApplied) }
+        composeRule.runOnIdle {
+            assertEquals(TEST_OTHER_THEME_NAME, actualAppliedName)
+            assertEquals(inputOtherTheme.snapshot, actualAppliedSnapshot)
+        }
         composeRule.onNodeWithContentDescription(getString(CoreUiR.string.preview_of, TEST_OTHER_THEME_NAME)).assertDoesNotExist()
     }
 
     @Test
     fun `leaving the preview without applying changes nothing`() {
-        var actualApplied: Theme? = null
-        setContent(themes = listOf(inputTheme), onApplyTheme = { theme -> actualApplied = theme })
+        var actualAppliedName: String? = null
+        setContent(themes = listOf(inputTheme), onApplyTheme = { name: String, _ -> actualAppliedName = name })
 
         clickThemeCard(inputTheme)
         composeRule.onNodeWithContentDescription(getString(CoreUiR.string.back)).performClick()
 
         composeRule.onNodeWithContentDescription(getString(CoreUiR.string.preview_of, TEST_THEME_NAME)).assertDoesNotExist()
-        composeRule.runOnIdle { assertNull(actualApplied) }
+        composeRule.runOnIdle { assertNull(actualAppliedName) }
     }
 
     @Test
@@ -194,10 +252,10 @@ class ThemesScreenTest {
         composeRule.onNodeWithContentDescription(getString(CoreUiR.string.back)).performClick()
         composeRule.waitForIdle()
 
-        coVerify(exactly = 0) { mockThemeRepository.applyTheme(any()) }
+        coVerify(exactly = 0) { mockThemeRepository.applyTheme(snapshot = any<ThemeSnapshot>()) }
         coVerify(exactly = 0) { mockThemeRepository.saveTheme(any()) }
         coVerify(exactly = 0) { mockThemeRepository.renameTheme(any(), any()) }
-        coVerify(exactly = 0) { mockThemeRepository.duplicateTheme(any(), any()) }
+        coVerify(exactly = 0) { mockThemeRepository.duplicateTheme(theme = any<Theme>(), formatDuplicateName = any()) }
         coVerify(exactly = 0) { mockThemeRepository.deleteTheme(any()) }
         coVerify(exactly = 0) { mockThemeRepository.undoApply(any()) }
     }
@@ -226,21 +284,13 @@ class ThemesScreenTest {
     fun `offers Undo after applying a theme and restores the look before on Undo`() {
         val inputPreviousLook: ThemeSnapshot = ThemeSnapshot(themeMode = ThemeMode.LIGHT)
         val mockThemeRepository: IThemeRepository = createThemeRepositoryMock(MutableStateFlow(listOf(inputTheme)))
-        coEvery { mockThemeRepository.applyTheme(theme = inputTheme) } returns inputPreviousLook
+        coEvery { mockThemeRepository.applyTheme(snapshot = inputTheme.snapshot) } returns inputPreviousLook
         coEvery { mockThemeRepository.undoApply(previousLook = inputPreviousLook) } just Runs
         val viewModel: ThemesViewModel = createThemesViewModel(themeRepository = mockThemeRepository)
         setThemesScreenContent(viewModel = viewModel)
         val expectedDescription: String = getString(R.string.theme_current_description, TEST_THEME_NAME)
-        composeRule.waitForContentDescription(description = expectedDescription)
 
-        composeRule.onNodeWithContentDescription(expectedDescription).performClick()
-        composeRule.onNodeWithText(getString(R.string.apply)).performClick()
-        composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MILLIS) {
-            composeRule.onAllNodesWithText(getString(R.string.theme_applied, TEST_THEME_NAME))
-                .fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithText(getString(CoreUiR.string.undo)).assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
+        applyThemeAndUndo(expectedDescription = expectedDescription, expectedThemeName = TEST_THEME_NAME)
 
         coVerify(exactly = 1) { mockThemeRepository.undoApply(previousLook = inputPreviousLook) }
     }
@@ -250,30 +300,18 @@ class ThemesScreenTest {
         val inputFirstPreviousLook: ThemeSnapshot = ThemeSnapshot(themeMode = ThemeMode.DARK)
         val inputSecondPreviousLook: ThemeSnapshot = ThemeSnapshot(themeMode = ThemeMode.LIGHT)
         val mockThemeRepository: IThemeRepository = createThemeRepositoryMock(MutableStateFlow(listOf(inputTheme, inputOtherTheme)))
-        coEvery { mockThemeRepository.applyTheme(theme = inputTheme) } returns inputFirstPreviousLook
-        coEvery { mockThemeRepository.applyTheme(theme = inputOtherTheme) } returns inputSecondPreviousLook
+        coEvery { mockThemeRepository.applyTheme(snapshot = inputTheme.snapshot) } returns inputFirstPreviousLook
+        coEvery { mockThemeRepository.applyTheme(snapshot = inputOtherTheme.snapshot) } returns inputSecondPreviousLook
         coEvery { mockThemeRepository.undoApply(any()) } just Runs
         val viewModel: ThemesViewModel = createThemesViewModel(themeRepository = mockThemeRepository)
         setThemesScreenContent(viewModel = viewModel)
         val currentDescription: String = getString(R.string.theme_current_description, TEST_THEME_NAME)
         val otherDescription: String = getString(R.string.theme_not_current_description, TEST_OTHER_THEME_NAME)
-        composeRule.waitForContentDescription(description = currentDescription)
 
-        composeRule.onNodeWithContentDescription(currentDescription).performClick()
-        composeRule.onNodeWithText(getString(R.string.apply)).performClick()
-        val firstMessage: String = getString(R.string.theme_applied, TEST_THEME_NAME)
-        composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MILLIS) {
-            composeRule.onAllNodesWithText(firstMessage).fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithContentDescription(otherDescription).performClick()
-        composeRule.onNodeWithText(getString(R.string.apply)).performClick()
-        val secondMessage: String = getString(R.string.theme_applied, TEST_OTHER_THEME_NAME)
-        composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MILLIS) {
-            composeRule.onAllNodesWithText(secondMessage).fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onAllNodesWithText(firstMessage).assertCountEquals(0)
-        composeRule.onNodeWithText(getString(CoreUiR.string.undo)).assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
+        applyThemeAndWaitForSnackbar(expectedDescription = currentDescription, expectedThemeName = TEST_THEME_NAME)
+        applyThemeAndWaitForSnackbar(expectedDescription = otherDescription, expectedThemeName = TEST_OTHER_THEME_NAME)
+        composeRule.onAllNodesWithText(getString(R.string.theme_applied, TEST_THEME_NAME)).assertCountEquals(0)
+        clickUndo()
 
         coVerify(exactly = 1) { mockThemeRepository.undoApply(previousLook = inputSecondPreviousLook) }
         coVerify(exactly = 0) { mockThemeRepository.undoApply(previousLook = inputFirstPreviousLook) }
@@ -314,6 +352,208 @@ class ThemesScreenTest {
         clickThemeAction(themeName = TEST_OTHER_THEME_NAME, actionLabel = getString(R.string.edit_theme))
 
         composeRule.runOnIdle { assertEquals(inputOtherTheme.id, actualEditedThemeId) }
+    }
+
+    @Test
+    fun `lists ready-made themes under their own heading separately from My themes`() {
+        val inputReadyMadeTheme: ReadyMadeTheme = createReadyMadeTheme(isCurrent = true)
+
+        setContent(
+            themes = emptyList(),
+            readyMadeThemes = mapOf(inputReadyMadeTheme to TEST_READY_MADE_THEME_NAME)
+        )
+
+        composeRule.onNodeWithText(getString(R.string.my_themes)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.no_themes)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.ready_made_themes)).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(getString(R.string.theme_current_description, TEST_READY_MADE_THEME_NAME))
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun `does not show the ready-made themes heading when no ready-made themes can be listed`() {
+        setContent(themes = emptyList(), readyMadeThemes = emptyMap())
+
+        composeRule.onNodeWithText(getString(R.string.ready_made_themes)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `opens the ready-made theme preview with Apply instead of applying on tap`() {
+        val inputReadyMadeTheme: ReadyMadeTheme = createReadyMadeTheme()
+        var actualAppliedName: String? = null
+        var actualAppliedSnapshot: ThemeSnapshot? = null
+        setContent(
+            themes = emptyList(),
+            readyMadeThemes = mapOf(inputReadyMadeTheme to TEST_READY_MADE_THEME_NAME),
+            onApplyTheme = { name: String, snapshot: ThemeSnapshot ->
+                actualAppliedName = name
+                actualAppliedSnapshot = snapshot
+            }
+        )
+
+        composeRule.onNodeWithContentDescription(getString(R.string.theme_not_current_description, TEST_READY_MADE_THEME_NAME))
+            .performClick()
+
+        composeRule.onNodeWithContentDescription(getString(CoreUiR.string.preview_of, TEST_READY_MADE_THEME_NAME)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.apply)).assertIsDisplayed().assertHasClickAction()
+        composeRule.runOnIdle {
+            assertNull(actualAppliedName)
+            assertNull(actualAppliedSnapshot)
+        }
+        composeRule.onNodeWithText(getString(R.string.apply)).performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(TEST_READY_MADE_THEME_NAME, actualAppliedName)
+            assertEquals(inputReadyMadeTheme.snapshot, actualAppliedSnapshot)
+        }
+        composeRule.onNodeWithContentDescription(getString(CoreUiR.string.preview_of, TEST_READY_MADE_THEME_NAME)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `offers only Edit in the ready-made theme actions`() {
+        val inputReadyMadeTheme: ReadyMadeTheme = createReadyMadeTheme()
+        var actualEditedTheme: ReadyMadeTheme? = null
+        var actualEditedName: String? = null
+        var actualFormatter: ThemeDuplicateNameFormatter? = null
+        setContent(
+            themes = emptyList(),
+            readyMadeThemes = mapOf(inputReadyMadeTheme to TEST_READY_MADE_THEME_NAME),
+            onEditReadyMadeTheme = { theme, name, formatter ->
+                actualEditedTheme = theme
+                actualEditedName = name
+                actualFormatter = formatter
+            }
+        )
+
+        composeRule.onNodeWithContentDescription(getString(R.string.theme_actions, TEST_READY_MADE_THEME_NAME)).performClick()
+
+        composeRule.onNodeWithText(TEST_READY_MADE_THEME_NAME).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.edit_theme)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.rename_theme)).assertDoesNotExist()
+        composeRule.onNodeWithText(getString(R.string.duplicate_theme)).assertDoesNotExist()
+        composeRule.onNodeWithText(getString(R.string.delete_theme)).assertDoesNotExist()
+        composeRule.onNodeWithText(getString(R.string.edit_theme)).performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(inputReadyMadeTheme, actualEditedTheme)
+            assertEquals(TEST_READY_MADE_THEME_NAME, actualEditedName)
+            assertEquals(
+                getString(R.string.theme_duplicate_name, TEST_READY_MADE_THEME_NAME),
+                actualFormatter?.invoke(TEST_READY_MADE_THEME_NAME, FIRST_THEME_COPY_NUMBER)
+            )
+        }
+    }
+
+    @Test
+    fun `offers Undo after applying a ready-made theme and restores the look before on Undo`() {
+        val inputSetup: ReadyMadeThemesScreenSetup = createReadyMadeThemesScreenSetup()
+        val inputPreviousLook: ThemeSnapshot = ThemeSnapshot(themeMode = ThemeMode.DARK)
+        coEvery {
+            inputSetup.mockThemeRepository.applyTheme(snapshot = inputSetup.shippedTheme.snapshot)
+        } returns inputPreviousLook
+        coEvery { inputSetup.mockThemeRepository.undoApply(previousLook = inputPreviousLook) } just Runs
+        setThemesScreenContent(viewModel = inputSetup.viewModel)
+        val expectedDescription: String = getString(R.string.theme_not_current_description, inputSetup.shippedName)
+
+        applyThemeAndUndo(expectedDescription = expectedDescription, expectedThemeName = inputSetup.shippedName)
+
+        coVerify(exactly = 1) { inputSetup.mockThemeRepository.undoApply(previousLook = inputPreviousLook) }
+    }
+
+    @Test
+    fun `opens the editor on the duplicated saved theme after editing a ready-made theme`() {
+        val inputSetup: ReadyMadeThemesScreenSetup = createReadyMadeThemesScreenSetup()
+        val inputDuplicateId: Long = 77L
+        coEvery {
+            inputSetup.mockThemeRepository.duplicateTheme(
+                theme = inputSetup.shippedTheme,
+                sourceName = inputSetup.shippedName,
+                formatDuplicateName = any()
+            )
+        } returns inputDuplicateId
+        var actualOpenedThemeId: Long? = null
+        setThemesScreenContent(viewModel = inputSetup.viewModel, onEditTheme = { themeId -> actualOpenedThemeId = themeId })
+        val actionsDescription: String = getString(R.string.theme_actions, inputSetup.shippedName)
+        composeRule.waitForContentDescription(description = actionsDescription)
+
+        composeRule.onNodeWithContentDescription(actionsDescription).performClick()
+        composeRule.onNodeWithText(getString(R.string.edit_theme)).performClick()
+        composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MILLIS) { actualOpenedThemeId != null }
+
+        composeRule.runOnIdle { assertEquals(inputDuplicateId, actualOpenedThemeId) }
+    }
+
+    @Test
+    fun `skips and logs a ready-made theme with no name string`() {
+        val inputSetup: ReadyMadeThemesScreenSetup = createReadyMadeThemesScreenSetup(
+            additionalReadyMadeThemes = listOf(createReadyMadeTheme(id = TEST_MISSING_READY_MADE_THEME_ID))
+        )
+        val logRecorder: TimberLogRecorder = TimberLogRecorder()
+
+        logRecorder.record {
+            setThemesScreenContent(viewModel = inputSetup.viewModel)
+            composeRule.waitForContentDescription(description = getString(R.string.theme_not_current_description, inputSetup.shippedName))
+        }
+
+        composeRule.onNodeWithContentDescription(getString(R.string.theme_not_current_description, inputSetup.shippedName))
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(getString(R.string.theme_actions, TEST_MISSING_READY_MADE_THEME_ID))
+            .assertDoesNotExist()
+        logRecorder.assertLogged(TEST_MISSING_READY_MADE_THEME_ID)
+    }
+
+    @Test
+    fun `resolves a ready-made theme name again when the configuration and context change`() {
+        val inputSetup: ReadyMadeThemesScreenSetup = createReadyMadeThemesScreenSetup()
+        val inputNameResourceId: Int = inputSetup.context.resources.getIdentifier(
+            READY_MADE_THEME_NAME_RESOURCE_PREFIX + inputSetup.shippedId,
+            "string",
+            inputSetup.context.packageName
+        )
+        var inputNextName: String = inputSetup.shippedName
+        val inputContextBefore: Context = NamedReadyMadeThemeContext(
+            base = inputSetup.context,
+            namedResourceId = inputNameResourceId,
+            name = { inputNextName }
+        )
+        val inputConfigurationBefore: Configuration = Configuration(inputSetup.context.resources.configuration).apply {
+            setLocale(Locale.US)
+        }
+        val inputConfigurationAfter: Configuration = Configuration(inputSetup.context.resources.configuration).apply {
+            setLocale(Locale.FRANCE)
+        }
+        val inputContextState = mutableStateOf(inputContextBefore)
+        val inputConfigurationState = mutableStateOf(inputConfigurationBefore)
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalContext provides inputContextState.value,
+                LocalConfiguration provides inputConfigurationState.value
+            ) {
+                ThemesScreen(onCreateTheme = {}, onEditTheme = {}, viewModel = inputSetup.viewModel)
+            }
+        }
+        val expectedInitialDescription: String = getString(R.string.theme_not_current_description, inputSetup.shippedName)
+        composeRule.waitForContentDescription(description = expectedInitialDescription)
+        composeRule.onNodeWithContentDescription(expectedInitialDescription).assertIsDisplayed()
+
+        composeRule.runOnIdle {
+            inputNextName = "Name after"
+            inputConfigurationState.value = inputConfigurationAfter
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription(getString(R.string.theme_not_current_description, "Name after"))
+            .assertIsDisplayed()
+
+        composeRule.runOnIdle {
+            inputContextState.value = NamedReadyMadeThemeContext(
+                base = inputSetup.context,
+                namedResourceId = inputNameResourceId,
+                name = { "Name from new context" }
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription(getString(R.string.theme_not_current_description, "Name from new context"))
+            .assertIsDisplayed()
     }
 
     @Test
@@ -476,6 +716,17 @@ class ThemesScreenTest {
     }
 
     @Test
+    fun `keeps a ready-made theme's preview open when the Activity is recreated`() {
+        setContent(themes = emptyList(), readyMadeThemes = mapOf(createReadyMadeTheme() to TEST_READY_MADE_THEME_NAME))
+        composeRule.onNodeWithContentDescription(getString(R.string.theme_not_current_description, TEST_READY_MADE_THEME_NAME))
+            .performClick()
+
+        restorationTester.emulateSavedInstanceStateRestore()
+
+        composeRule.onNodeWithContentDescription(getString(CoreUiR.string.preview_of, TEST_READY_MADE_THEME_NAME)).assertIsDisplayed()
+    }
+
+    @Test
     fun `closes a theme's dialog for good when the theme is gone`() {
         val inputThemesState: MutableState<List<Theme>> = mutableStateOf(listOf(inputTheme, inputOtherTheme))
         setContent(themes = emptyList(), inputThemesState = inputThemesState)
@@ -536,6 +787,50 @@ class ThemesScreenTest {
         composeRule.onNodeWithText(actionLabel).performClick()
     }
 
+    private fun createReadyMadeThemesScreenSetup(
+        additionalReadyMadeThemes: List<ReadyMadeTheme> = emptyList()
+    ): ReadyMadeThemesScreenSetup {
+        val inputContext: Context = RuntimeEnvironment.getApplication()
+        val inputShippedId: String = shippedReadyMadeThemeId(context = inputContext)
+        val inputShippedName: String = requireNotNull(readyMadeThemeName(context = inputContext, id = inputShippedId))
+        val inputShippedTheme: ReadyMadeTheme = createReadyMadeTheme(id = inputShippedId)
+        val mockThemeRepository: IThemeRepository = createThemeRepositoryMock()
+        val viewModel: ThemesViewModel = createThemesViewModel(
+            themeRepository = mockThemeRepository,
+            readyMadeThemeRepository = createReadyMadeThemeRepositoryMock(
+                MutableStateFlow(listOf(inputShippedTheme) + additionalReadyMadeThemes)
+            )
+        )
+        return ReadyMadeThemesScreenSetup(
+            context = inputContext,
+            shippedId = inputShippedId,
+            shippedName = inputShippedName,
+            shippedTheme = inputShippedTheme,
+            mockThemeRepository = mockThemeRepository,
+            viewModel = viewModel
+        )
+    }
+
+    private fun applyThemeAndUndo(expectedDescription: String, expectedThemeName: String) {
+        applyThemeAndWaitForSnackbar(expectedDescription = expectedDescription, expectedThemeName = expectedThemeName)
+        clickUndo()
+    }
+
+    private fun applyThemeAndWaitForSnackbar(expectedDescription: String, expectedThemeName: String) {
+        composeRule.waitForContentDescription(description = expectedDescription)
+        composeRule.onNodeWithContentDescription(expectedDescription).performClick()
+        composeRule.onNodeWithText(getString(R.string.apply)).performClick()
+        val appliedMessage: String = getString(R.string.theme_applied, expectedThemeName)
+        composeRule.waitUntil(timeoutMillis = UI_WAIT_TIMEOUT_MILLIS) {
+            composeRule.onAllNodesWithText(appliedMessage).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun clickUndo() {
+        composeRule.onNodeWithText(getString(CoreUiR.string.undo)).assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+    }
+
     private fun setThemesScreenContent(viewModel: ThemesViewModel, onEditTheme: (Long) -> Unit = { _ -> }) {
         composeRule.setContent {
             ThemesScreen(onCreateTheme = {}, onEditTheme = onEditTheme, viewModel = viewModel)
@@ -544,8 +839,10 @@ class ThemesScreenTest {
 
     private fun setContent(
         themes: List<Theme>,
+        readyMadeThemes: Map<ReadyMadeTheme, String> = emptyMap(),
         onSaveTheme: (String) -> Unit = {},
-        onApplyTheme: (Theme) -> Unit = {},
+        onApplyTheme: (String, ThemeSnapshot) -> Unit = { _, _ -> },
+        onEditReadyMadeTheme: (ReadyMadeTheme, String, ThemeDuplicateNameFormatter) -> Unit = { _, _, _ -> },
         onRenameTheme: (Theme, String) -> Unit = { _, _ -> },
         onDuplicateTheme: (Theme, ThemeDuplicateNameFormatter) -> Unit = { _, _ -> },
         onDeleteTheme: (Theme) -> Unit = {},
@@ -561,8 +858,10 @@ class ThemesScreenTest {
             CompositionLocalProvider(LocalLifecycleOwner provides (mockLifecycleOwner ?: LocalLifecycleOwner.current)) {
                 ThemesContent(
                     themes = inputThemesState.value,
+                    readyMadeThemes = readyMadeThemes,
                     onSaveTheme = onSaveTheme,
                     onApplyTheme = onApplyTheme,
+                    onEditReadyMadeTheme = onEditReadyMadeTheme,
                     onRenameTheme = onRenameTheme,
                     onDuplicateTheme = onDuplicateTheme,
                     onDeleteTheme = onDeleteTheme,

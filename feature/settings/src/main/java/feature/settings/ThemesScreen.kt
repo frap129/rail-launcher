@@ -1,6 +1,7 @@
 package feature.settings
 
 import android.content.Context
+import android.content.res.Configuration
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -43,8 +45,10 @@ import androidx.lifecycle.compose.dropUnlessResumed
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.EllipsisV
+import core.data.themes.ReadyMadeTheme
 import core.data.themes.Theme
 import core.data.themes.ThemeDuplicateNameFormatter
+import core.data.themes.ThemeSnapshot
 import core.ui.R as CoreUiR
 import core.ui.composables.SettingsActionRow
 import core.ui.composables.SettingsEmptyState
@@ -57,18 +61,30 @@ import core.ui.composables.settingsRowContainerColor
 import core.util.runLogged
 import kotlinx.coroutines.flow.collectLatest
 import org.koin.androidx.compose.koinViewModel
+import timber.log.Timber
 
+internal const val READY_MADE_THEME_NAME_RESOURCE_PREFIX: String = "ready_made_theme_"
 private val themeCardVerticalPadding: Dp = 8.dp
 private val themeCardContentPadding: Dp = 16.dp
 
-/** The Themes screen: Create theme, Save current look, My themes with each theme's actions and dialogs, and Undo after applying. */
+/**
+ * The Themes screen: Create theme, Save current look, My themes and Ready-made themes with their
+ * actions and dialogs, and Undo after applying.
+ */
 @Composable
 fun ThemesScreen(onCreateTheme: () -> Unit, onEditTheme: (Long) -> Unit, viewModel: ThemesViewModel = koinViewModel()) {
     val themes: List<Theme>? by viewModel.themes.collectAsState()
+    val readyMadeThemes: List<ReadyMadeTheme>? by viewModel.readyMadeThemes.collectAsState()
     val hasThemeActionFailed: Boolean by viewModel.hasThemeActionFailed.collectAsState()
     val keptDraft: ThemeEditorDraft? by viewModel.keptDraft.collectAsState()
     val snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
     val context: Context = LocalContext.current
+    val configuration: Configuration = LocalConfiguration.current
+    val namedReadyMadeThemes: Map<ReadyMadeTheme, String>? = remember(readyMadeThemes, configuration, context) {
+        readyMadeThemes?.mapNotNull { theme: ReadyMadeTheme ->
+            readyMadeThemeName(context = context, id = theme.id)?.let { name: String -> theme to name }
+        }?.toMap()
+    }
     LaunchedEffect(viewModel) {
         viewModel.themeAppliedEvents.collectLatest { event: ThemeAppliedEvent ->
             runLogged(message = "Failed to handle a Theme applied event") {
@@ -83,10 +99,23 @@ fun ThemesScreen(onCreateTheme: () -> Unit, onEditTheme: (Long) -> Unit, viewMod
             }
         }
     }
+    LaunchedEffect(viewModel) {
+        viewModel.openThemeEditorEvents.collectLatest { event: ThemeEditorRequestedEvent ->
+            try {
+                runLogged(message = "Failed to handle a Theme editor request") {
+                    onEditTheme(event.themeId)
+                }
+            } finally {
+                viewModel.finishEditingReadyMadeTheme()
+            }
+        }
+    }
     ThemesContent(
         themes = themes,
+        readyMadeThemes = namedReadyMadeThemes,
         onSaveTheme = viewModel::saveTheme,
         onApplyTheme = viewModel::applyTheme,
+        onEditReadyMadeTheme = viewModel::editReadyMadeTheme,
         onRenameTheme = viewModel::renameTheme,
         onDuplicateTheme = viewModel::duplicateTheme,
         onDeleteTheme = viewModel::deleteTheme,
@@ -99,12 +128,17 @@ fun ThemesScreen(onCreateTheme: () -> Unit, onEditTheme: (Long) -> Unit, viewMod
     )
 }
 
-/** The Themes content: Create theme, Save current look, My themes list, its actions dialogs and the Snackbar host. */
+/**
+ * The Themes content: Create theme, Save current look, My themes and Ready-made themes lists,
+ * their actions dialogs and the Snackbar host.
+ */
 @Composable
 internal fun ThemesContent(
     themes: List<Theme>?,
+    readyMadeThemes: Map<ReadyMadeTheme, String>?,
     onSaveTheme: (String) -> Unit,
-    onApplyTheme: (Theme) -> Unit,
+    onApplyTheme: (String, ThemeSnapshot) -> Unit,
+    onEditReadyMadeTheme: (ReadyMadeTheme, String, ThemeDuplicateNameFormatter) -> Unit,
     onRenameTheme: (Theme, String) -> Unit,
     onDuplicateTheme: (Theme, ThemeDuplicateNameFormatter) -> Unit,
     onDeleteTheme: (Theme) -> Unit,
@@ -156,7 +190,8 @@ internal fun ThemesContent(
                     } else {
                         items(items = themes, key = { theme -> theme.id }) { theme ->
                             ThemeCard(
-                                theme = theme,
+                                name = theme.name,
+                                isCurrent = theme.isCurrent,
                                 onShowPreview = {
                                     dialogKeyState.value = ThemeDialogKey(kind = ThemeDialogKind.PREVIEWING, savedThemeId = theme.id)
                                 },
@@ -167,6 +202,21 @@ internal fun ThemesContent(
                         }
                     }
                 }
+                if (!readyMadeThemes.isNullOrEmpty()) {
+                    item { SettingsSectionTitle(R.string.ready_made_themes) }
+                    items(items = readyMadeThemes.toList(), key = { (theme, _) -> theme.id }) { (theme, name) ->
+                        ThemeCard(
+                            name = name,
+                            isCurrent = theme.isCurrent,
+                            onShowPreview = {
+                                dialogKeyState.value = ThemeDialogKey(kind = ThemeDialogKind.PREVIEWING, readyMadeThemeId = theme.id)
+                            },
+                            onShowActions = {
+                                dialogKeyState.value = ThemeDialogKey(kind = ThemeDialogKind.ACTIONS, readyMadeThemeId = theme.id)
+                            }
+                        )
+                    }
+                }
             }
             SettingsSnackbarHost(hostState = snackbarHostState)
         }
@@ -174,8 +224,10 @@ internal fun ThemesContent(
     ThemeDialogs(
         dialogKeyState = dialogKeyState,
         themes = themes,
+        readyMadeThemes = readyMadeThemes,
         onSaveTheme = onSaveTheme,
         onApplyTheme = onApplyTheme,
+        onEditReadyMadeTheme = onEditReadyMadeTheme,
         onRenameTheme = onRenameTheme,
         onDuplicateTheme = onDuplicateTheme,
         onDeleteTheme = onDeleteTheme,
@@ -212,10 +264,10 @@ private fun KeptThemeDraftRow(title: String, onResume: () -> Unit, onDiscard: ()
 }
 
 @Composable
-private fun ThemeCard(theme: Theme, onShowPreview: () -> Unit, onShowActions: () -> Unit) {
+private fun ThemeCard(name: String, isCurrent: Boolean, onShowPreview: () -> Unit, onShowActions: () -> Unit) {
     val description: String = stringResource(
-        if (theme.isCurrent) R.string.theme_current_description else R.string.theme_not_current_description,
-        theme.name
+        if (isCurrent) R.string.theme_current_description else R.string.theme_not_current_description,
+        name
     )
     Row(
         modifier = Modifier
@@ -234,8 +286,8 @@ private fun ThemeCard(theme: Theme, onShowPreview: () -> Unit, onShowActions: ()
                 .semantics(mergeDescendants = true) { contentDescription = description }
         ) {
             Column(modifier = Modifier.padding(themeCardContentPadding).clearAndSetSemantics {}) {
-                Text(text = theme.name, style = MaterialTheme.typography.titleMedium)
-                if (theme.isCurrent) {
+                Text(text = name, style = MaterialTheme.typography.titleMedium)
+                if (isCurrent) {
                     Text(
                         text = stringResource(R.string.theme_current),
                         color = MaterialTheme.colorScheme.primary,
@@ -247,8 +299,21 @@ private fun ThemeCard(theme: Theme, onShowPreview: () -> Unit, onShowActions: ()
         IconButton(onClick = onShowActions) {
             Icon(
                 imageVector = FontAwesomeIcons.Solid.EllipsisV,
-                contentDescription = stringResource(R.string.theme_actions, theme.name)
+                contentDescription = stringResource(R.string.theme_actions, name)
             )
         }
     }
+}
+
+internal fun readyMadeThemeName(context: Context, id: String): String? {
+    val nameResourceId: Int = context.resources.getIdentifier(
+        READY_MADE_THEME_NAME_RESOURCE_PREFIX + id,
+        "string",
+        context.packageName
+    )
+    if (nameResourceId == 0) {
+        Timber.w("No name string for ready-made Theme %s", id)
+        return null
+    }
+    return context.getString(nameResourceId)
 }

@@ -27,8 +27,10 @@ import compose.icons.fontawesomeicons.solid.PencilAlt
 import compose.icons.fontawesomeicons.solid.SlidersH
 import compose.icons.fontawesomeicons.solid.TrashAlt
 import core.data.themes.FIRST_THEME_COPY_NUMBER
+import core.data.themes.ReadyMadeTheme
 import core.data.themes.Theme
 import core.data.themes.ThemeDuplicateNameFormatter
+import core.data.themes.ThemeSnapshot
 import core.ui.R as CoreUiR
 import core.ui.composables.DestructiveConfirmationDialog
 import core.ui.composables.FullScreenDialog
@@ -47,32 +49,48 @@ internal sealed interface ThemeDialogState {
 
     data object Saving : ThemeDialogState
 
-    data class Previewing(val theme: Theme) : ThemeDialogState
+    data class Previewing(val name: String, val snapshot: ThemeSnapshot) : ThemeDialogState
 
     data class Actions(val theme: Theme) : ThemeDialogState
 
     data class Renaming(val theme: Theme) : ThemeDialogState
 
     data class Deleting(val theme: Theme) : ThemeDialogState
+
+    data class ActionsReadyMade(val theme: ReadyMadeTheme, val name: String) : ThemeDialogState
 }
 
 /** The dialogs Themes opens on itself or on one Theme. */
 internal enum class ThemeDialogKind { SAVING, PREVIEWING, ACTIONS, RENAMING, DELETING }
 
-/** The open dialog and the id of its Theme, small enough to survive Activity recreation. */
-internal data class ThemeDialogKey(val kind: ThemeDialogKind, val savedThemeId: Long? = null) : Serializable {
-    /** The dialog on its Theme in [themes] as it is now, or [ThemeDialogState.Closed] when that Theme is not listed. */
-    fun resolve(themes: List<Theme>?): ThemeDialogState {
+/** The open dialog and the id of its saved or ready-made Theme, small enough to survive Activity recreation. */
+internal data class ThemeDialogKey(val kind: ThemeDialogKind, val savedThemeId: Long? = null, val readyMadeThemeId: String? = null) :
+    Serializable {
+    /** Whether this dialog's Theme cannot be looked up yet because its list is still loading. */
+    fun isLoading(themes: List<Theme>?, readyMadeThemes: Map<ReadyMadeTheme, String>?): Boolean =
+        (savedThemeId != null && themes == null) || (readyMadeThemeId != null && readyMadeThemes == null)
+
+    /** The dialog on its Theme as it is now, or [ThemeDialogState.Closed] when that Theme is not listed. */
+    fun resolve(themes: List<Theme>?, readyMadeThemes: Map<ReadyMadeTheme, String>?): ThemeDialogState {
         if (kind == ThemeDialogKind.SAVING) return ThemeDialogState.Saving
-        return themes?.firstOrNull { theme -> theme.id == savedThemeId }?.let(::resolveSaved) ?: ThemeDialogState.Closed
+        themes?.firstOrNull { theme -> theme.id == savedThemeId }?.let { theme: Theme -> return resolveSaved(theme = theme) }
+        return readyMadeThemes?.entries?.firstOrNull { (theme, _) -> theme.id == readyMadeThemeId }
+            ?.let { (theme, name) -> resolveReadyMade(theme = theme, name = name) }
+            ?: ThemeDialogState.Closed
     }
 
     private fun resolveSaved(theme: Theme): ThemeDialogState = when (kind) {
         ThemeDialogKind.SAVING -> ThemeDialogState.Saving
-        ThemeDialogKind.PREVIEWING -> ThemeDialogState.Previewing(theme = theme)
+        ThemeDialogKind.PREVIEWING -> ThemeDialogState.Previewing(name = theme.name, snapshot = theme.snapshot)
         ThemeDialogKind.ACTIONS -> ThemeDialogState.Actions(theme = theme)
         ThemeDialogKind.RENAMING -> ThemeDialogState.Renaming(theme = theme)
         ThemeDialogKind.DELETING -> ThemeDialogState.Deleting(theme = theme)
+    }
+
+    private fun resolveReadyMade(theme: ReadyMadeTheme, name: String): ThemeDialogState = when (kind) {
+        ThemeDialogKind.PREVIEWING -> ThemeDialogState.Previewing(name = name, snapshot = theme.snapshot)
+        ThemeDialogKind.ACTIONS -> ThemeDialogState.ActionsReadyMade(theme = theme, name = name)
+        else -> ThemeDialogState.Closed
     }
 }
 
@@ -81,8 +99,10 @@ internal data class ThemeDialogKey(val kind: ThemeDialogKind, val savedThemeId: 
 internal fun ThemeDialogs(
     dialogKeyState: MutableState<ThemeDialogKey?>,
     themes: List<Theme>?,
+    readyMadeThemes: Map<ReadyMadeTheme, String>?,
     onSaveTheme: (String) -> Unit,
-    onApplyTheme: (Theme) -> Unit,
+    onApplyTheme: (String, ThemeSnapshot) -> Unit,
+    onEditReadyMadeTheme: (ReadyMadeTheme, String, ThemeDuplicateNameFormatter) -> Unit,
     onRenameTheme: (Theme, String) -> Unit,
     onDuplicateTheme: (Theme, ThemeDuplicateNameFormatter) -> Unit,
     onDeleteTheme: (Theme) -> Unit,
@@ -95,8 +115,9 @@ internal fun ThemeDialogs(
         }
     }
     var dialogKey: ThemeDialogKey? by dialogKeyState
-    val dialogState: ThemeDialogState = dialogKey?.resolve(themes = themes) ?: ThemeDialogState.Closed
-    val isDialogThemeGone: Boolean = dialogKey != null && themes != null && dialogState == ThemeDialogState.Closed
+    val dialogState: ThemeDialogState = dialogKey?.resolve(themes = themes, readyMadeThemes = readyMadeThemes) ?: ThemeDialogState.Closed
+    val isDialogThemeGone: Boolean = dialogState == ThemeDialogState.Closed &&
+        dialogKey?.isLoading(themes = themes, readyMadeThemes = readyMadeThemes) == false
     if (isDialogThemeGone) {
         LaunchedEffect(Unit) { dialogKey = null }
     }
@@ -112,10 +133,11 @@ internal fun ThemeDialogs(
         )
 
         is ThemeDialogState.Previewing -> ThemePreviewDialog(
-            theme = currentDialog.theme,
+            name = currentDialog.name,
+            snapshot = currentDialog.snapshot,
             onApply = {
                 dialogKey = null
-                onApplyTheme(currentDialog.theme)
+                onApplyTheme(currentDialog.name, currentDialog.snapshot)
             },
             onDismiss = { dialogKey = null }
         )
@@ -153,6 +175,21 @@ internal fun ThemeDialogs(
             )
         )
 
+        is ThemeDialogState.ActionsReadyMade -> ThemeActionsSheet(
+            title = currentDialog.name,
+            onDismiss = { dialogKey = null },
+            actions = listOf(
+                ThemeAction(
+                    icon = FontAwesomeIcons.Solid.SlidersH,
+                    label = R.string.edit_theme,
+                    onClick = {
+                        dialogKey = null
+                        onEditReadyMadeTheme(currentDialog.theme, currentDialog.name, formatDuplicateName)
+                    }
+                )
+            )
+        )
+
         is ThemeDialogState.Renaming -> NameDialog(
             initialName = currentDialog.theme.name,
             title = stringResource(R.string.rename_theme),
@@ -179,16 +216,16 @@ internal fun ThemeDialogs(
 }
 
 @Composable
-private fun ThemePreviewDialog(theme: Theme, onApply: () -> Unit, onDismiss: () -> Unit) {
+private fun ThemePreviewDialog(name: String, snapshot: ThemeSnapshot, onApply: () -> Unit, onDismiss: () -> Unit) {
     FullScreenDialog(onDismissRequest = onDismiss, modifier = Modifier.safeDrawingPadding()) {
         SettingsDialogHeader(
-            title = theme.name,
+            title = name,
             onDismiss = onDismiss,
             modifier = Modifier.fillMaxWidth().padding(end = settingsContentPadding)
         )
         ThemePreview(
-            snapshot = theme.snapshot,
-            contentDescription = stringResource(CoreUiR.string.preview_of, theme.name),
+            snapshot = snapshot,
+            contentDescription = stringResource(CoreUiR.string.preview_of, name),
             modifier = Modifier.weight(1f).fillMaxWidth()
         )
         Button(

@@ -27,7 +27,6 @@ import core.data.testing.MainDispatcherRule
 import core.data.testing.TEST_SDK
 import core.data.testing.TEST_THEME_NAME
 import core.data.testing.createImportedFontStoreMock
-import core.data.testing.createInMemoryDatabase
 import core.data.testing.createThemeRepository
 import core.data.testing.seedThemeLook
 import core.data.themes.IThemeRepository
@@ -35,11 +34,9 @@ import core.data.themes.Theme
 import core.data.themes.ThemeSnapshot
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -47,7 +44,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 private val INPUT_LIVE_APPEARANCE: AppearanceSettings = AppearanceSettings(
@@ -164,22 +160,15 @@ class ThemeEditorPersistenceTest {
         assertEquals(1, database.getThemeDao().getAll().size)
     }
 
-    private fun editorDatabaseTest(testBody: suspend TestScope.(AppDatabase) -> Unit): TestResult = runTest {
-        val databaseDispatcher = StandardTestDispatcher(testScheduler)
-        val database: AppDatabase = createInMemoryDatabase(
-            context = RuntimeEnvironment.getApplication(),
-            queryContext = databaseDispatcher
-        )
-        try {
+    private fun editorDatabaseTest(testBody: suspend TestScope.(AppDatabase) -> Unit): TestResult = themeDatabaseTest(
+        seed = { database ->
             seedThemeLook(
                 database = database,
                 appearance = INPUT_LIVE_APPEARANCE,
                 settings = INPUT_LIVE_SETTINGS,
                 header = INPUT_LIVE_HEADER
             )
-            testBody(database)
-        } finally {
-            database.close()
-        }
-    }
+        },
+        testBody = testBody
+    )
 }

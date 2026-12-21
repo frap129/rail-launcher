@@ -21,6 +21,7 @@ import core.data.shortcuts.IShortcutPinCoordinator
 import core.data.shortcuts.IStandaloneShortcutPinSource
 import core.data.shortcuts.IStandaloneShortcutRepository
 import core.data.shortcuts.IStandaloneShortcutSource
+import core.data.themes.IReadyMadeThemeRepository
 import core.data.themes.IThemePreviewSource
 import core.data.themes.IThemeRepository
 import core.ui.IHomeIconsDrawn
@@ -79,6 +80,7 @@ class MainApplicationModulesTest {
         assertNotNull(koin.get<IShortcutPinCoordinator>())
         assertNotNull(koin.get<IStandaloneShortcutRepository>())
         assertNotNull(koin.get<IThemeRepository>())
+        assertNotNull(koin.get<IReadyMadeThemeRepository>())
         assertNotNull(koin.get<IThemePreviewSource>())
         assertNotNull(koin.get<IPopupRepository>())
         assertNotNull(koin.get<IStoredKeyClassifier>())

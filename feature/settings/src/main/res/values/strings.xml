@@ -17,6 +17,8 @@
     <string name="theme_editor_header_last_part_supporting_text">At least one Header part stays visible</string>
     <string name="my_themes">My themes</string>
     <string name="no_themes">No themes yet</string>
+    <string name="ready_made_themes">Ready-made themes</string>
+    <string name="ready_made_theme_placeholder">Placeholder</string>
     <string name="theme_current">Current</string>
     <string name="theme_current_description">%1$s, current</string>
     <string name="theme_not_current_description">%1$s, not current</string>

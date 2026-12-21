@@ -43,6 +43,7 @@ import core.data.testing.TEST_ACCENT_COLOR
 import core.data.testing.TEST_CORRUPT_FONT_BYTES
 import core.data.testing.TEST_CUSTOM_ICON_DRAWABLE_NAME
 import core.data.testing.TEST_CUSTOM_NAME
+import core.data.testing.TEST_DUPLICATE_THEME_SUFFIX
 import core.data.testing.TEST_FAVORITE_KEY
 import core.data.testing.TEST_FONT_BYTES
 import core.data.testing.TEST_FONT_MAX_BYTES
@@ -56,8 +57,8 @@ import core.data.testing.TimberLogRecorder
 import core.data.testing.createCustomIconPack
 import core.data.testing.createIconRepositoryMock
 import core.data.testing.createTestFontFile
-import core.data.testing.createTheme
 import core.data.testing.createThemeRepository
+import core.data.testing.formatDuplicateThemeName
 import core.data.testing.privateFontDirectory
 import core.data.testing.seedThemeLook
 import core.data.widgets.IWidgetSettingsRepository
@@ -91,8 +92,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 private const val INPUT_RENAMED_THEME_NAME: String = "Holiday"
-private const val INPUT_DUPLICATE_SUFFIX: String = " copy"
-private const val EXPECTED_DUPLICATE_THEME_NAME: String = "$TEST_THEME_NAME$INPUT_DUPLICATE_SUFFIX"
+private const val EXPECTED_DUPLICATE_THEME_NAME: String = "$TEST_THEME_NAME$TEST_DUPLICATE_THEME_SUFFIX"
 private const val EXPECTED_SECOND_DUPLICATE_THEME_NAME: String = "$EXPECTED_DUPLICATE_THEME_NAME 2"
 private const val EXPECTED_THIRD_DUPLICATE_THEME_NAME: String = "$EXPECTED_DUPLICATE_THEME_NAME 3"
 private const val MISSING_THEME_ID: Long = 999L
@@ -108,12 +108,6 @@ private val INPUT_CUSTOM_ICON: CustomIcon = CustomIcon.PackDrawable(
     packPackageName = TEST_ICON_PACK_PACKAGE,
     drawableName = TEST_CUSTOM_ICON_DRAWABLE_NAME
 )
-
-private fun formatDuplicateName(sourceName: String, copyNumber: Int): String = if (copyNumber == FIRST_THEME_COPY_NUMBER) {
-    sourceName + INPUT_DUPLICATE_SUFFIX
-} else {
-    "$sourceName$INPUT_DUPLICATE_SUFFIX $copyNumber"
-}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -186,7 +180,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         )
         val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
 
-        repository.applyTheme(theme = inputTheme)
+        repository.applyTheme(snapshot = inputTheme.snapshot)
 
         assertEquals(inputAppearance, database.getAppearanceSettingsDao().getRow())
         assertEquals(
@@ -247,7 +241,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         seedPackCustomIcon(key = TEST_FAVORITE_KEY, iconPack = TEST_ICON_PACK_PACKAGE, icon = INPUT_CUSTOM_ICON)
         val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
 
-        repository.applyTheme(theme = inputTheme)
+        repository.applyTheme(snapshot = inputTheme.snapshot)
 
         assertEquals(inputHeader.timeTapTarget, database.getHeaderSettingsDao().getRow()?.timeTapTarget)
         assertEquals(inputHeader.dateTapTarget, database.getHeaderSettingsDao().getRow()?.dateTapTarget)
@@ -309,7 +303,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
                 "BEGIN SELECT RAISE(ABORT, 'header write failed'); END"
         )
 
-        val actualFailure: Throwable? = runCatching { repository.applyTheme(theme = inputTheme) }.exceptionOrNull()
+        val actualFailure: Throwable? = runCatching { repository.applyTheme(snapshot = inputTheme.snapshot) }.exceptionOrNull()
 
         assertNotNull(actualFailure)
         assertEquals(inputPreviousAppearance, database.getAppearanceSettingsDao().getRow())
@@ -366,7 +360,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         }
         runCurrent()
 
-        repository.applyTheme(theme = inputTheme)
+        repository.applyTheme(snapshot = inputTheme.snapshot)
 
         assertEquals(
             Triple(expectedAppearance, expectedSettings, expectedHeader),
@@ -403,7 +397,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         )
         val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
 
-        val actualPreviousLook: ThemeSnapshot = repository.applyTheme(theme = inputTheme)
+        val actualPreviousLook: ThemeSnapshot = repository.applyTheme(snapshot = inputTheme.snapshot)
 
         assertEquals(inputSavedAppearance, database.getAppearanceSettingsDao().getRow())
         assertEquals(Settings(iconShape = IconShape.SQUIRCLE), database.getSettingsDao().getRow())
@@ -425,8 +419,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
     fun `undo restores a Header that hid every part exactly`() = databaseTest {
         seedThemeLook(database = database, header = INPUT_ALL_HIDDEN_HEADER)
         val repository: IThemeRepository = createRepository()
-        val inputTheme: Theme = createTheme(snapshot = ThemeSnapshot(clockStyle = ClockStyle.STACKED))
-        val inputPreviousLook: ThemeSnapshot = repository.applyTheme(theme = inputTheme)
+        val inputPreviousLook: ThemeSnapshot = repository.applyTheme(snapshot = ThemeSnapshot(clockStyle = ClockStyle.STACKED))
         assertEquals(ClockStyle.STACKED, database.getHeaderSettingsDao().getRow()?.clockStyle)
 
         repository.undoApply(previousLook = inputPreviousLook)
@@ -439,7 +432,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         seedThemeLook(database = database)
         val repository: IThemeRepository = createRepository()
 
-        repository.applyTheme(theme = createTheme(snapshot = ThemeSnapshot(clockVisible = false, dateVisible = false)))
+        repository.applyTheme(snapshot = ThemeSnapshot(clockVisible = false, dateVisible = false))
 
         val actualHeader: HeaderSettings = requireNotNull(database.getHeaderSettingsDao().getRow())
         assertFalse(actualHeader.clockVisible)
@@ -477,7 +470,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         coEvery { mockIconRepository.getInstalledIconPacks() } throws IllegalStateException("Cannot read packs")
         val repository: IThemeRepository = createRepository(mockIconRepository = mockIconRepository)
 
-        repository.applyTheme(theme = createTheme(snapshot = ThemeSnapshot(iconPack = TEST_ICON_PACK_PACKAGE)))
+        repository.applyTheme(snapshot = ThemeSnapshot(iconPack = TEST_ICON_PACK_PACKAGE))
 
         assertEquals(TEST_ICON_PACK_PACKAGE, database.getSettingsDao().getRow()?.iconPack)
     }
@@ -492,7 +485,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         seedThemeLook(database = database, settings = Settings(iconPack = TEST_ICON_PACK_PACKAGE))
         val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
 
-        repository.applyTheme(theme = inputTheme)
+        repository.applyTheme(snapshot = inputTheme.snapshot)
 
         assertNull(database.getSettingsDao().getRow()?.iconPack)
         assertTrue(repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }.isCurrent)
@@ -508,7 +501,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         seedThemeLook(database = database, settings = Settings())
         val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
 
-        repository.applyTheme(theme = inputTheme)
+        repository.applyTheme(snapshot = inputTheme.snapshot)
 
         assertEquals(TEST_ICON_PACK_PACKAGE, database.getSettingsDao().getRow()?.iconPack)
     }
@@ -528,7 +521,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         seedThemeLook(database = database, appearance = AppearanceSettings(fontId = FontId.FRAUNCES))
         val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
 
-        repository.applyTheme(theme = inputTheme)
+        repository.applyTheme(snapshot = inputTheme.snapshot)
 
         val actualAppearance: AppearanceSettings = requireNotNull(database.getAppearanceSettingsDao().getRow())
         assertEquals(FontId.SYSTEM, actualAppearance.fontId)
@@ -550,7 +543,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         seedThemeLook(database = database, appearance = AppearanceSettings(fontId = FontId.SYSTEM))
         val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
 
-        repository.applyTheme(theme = inputTheme)
+        repository.applyTheme(snapshot = inputTheme.snapshot)
 
         assertEquals(TEST_IMPORTED_FONT_ID, database.getAppearanceSettingsDao().getRow()?.fontId)
     }
@@ -569,7 +562,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         seedThemeLook(database = database, appearance = AppearanceSettings(fontId = FontId.FRAUNCES))
         val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
 
-        repository.applyTheme(theme = inputTheme)
+        repository.applyTheme(snapshot = inputTheme.snapshot)
 
         assertEquals(FontId.SYSTEM, database.getAppearanceSettingsDao().getRow()?.fontId)
     }
@@ -586,7 +579,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         seedThemeLook(database = database, settings = Settings())
         val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
 
-        repository.applyTheme(theme = inputTheme)
+        repository.applyTheme(snapshot = inputTheme.snapshot)
 
         assertEquals(TEST_ICON_PACK_PACKAGE, database.getSettingsDao().getRow()?.iconPack)
         assertTrue(repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }.isCurrent)
@@ -628,7 +621,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         seedThemeLook(database = database, appearance = AppearanceSettings().withAccentColor(TEST_ACCENT_COLOR))
         val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
 
-        repository.applyTheme(theme = inputTheme)
+        repository.applyTheme(snapshot = inputTheme.snapshot)
 
         val actualAppearance: AppearanceSettings = requireNotNull(database.getAppearanceSettingsDao().getRow())
         assertEquals(AccentColor.MaterialYou, actualAppearance.accentColor)
@@ -821,7 +814,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         seedThemeLook(database = database, appearance = inputLiveAppearance)
         val inputTheme: Theme = repository.themes.first().single()
 
-        repository.duplicateTheme(theme = inputTheme, formatDuplicateName = ::formatDuplicateName)
+        repository.duplicateTheme(theme = inputTheme, formatDuplicateName = ::formatDuplicateThemeName)
 
         val actualThemes: List<Theme> = repository.themes.first()
         assertEquals(
@@ -841,8 +834,8 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         repository.saveTheme(name = TEST_THEME_NAME)
         val inputTheme: Theme = repository.themes.first().single()
 
-        repository.duplicateTheme(theme = inputTheme, formatDuplicateName = ::formatDuplicateName)
-        repository.duplicateTheme(theme = inputTheme, formatDuplicateName = ::formatDuplicateName)
+        repository.duplicateTheme(theme = inputTheme, formatDuplicateName = ::formatDuplicateThemeName)
+        repository.duplicateTheme(theme = inputTheme, formatDuplicateName = ::formatDuplicateThemeName)
 
         assertEquals(
             listOf(TEST_THEME_NAME, EXPECTED_DUPLICATE_THEME_NAME, EXPECTED_SECOND_DUPLICATE_THEME_NAME),
@@ -859,7 +852,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         repository.saveTheme(name = EXPECTED_SECOND_DUPLICATE_THEME_NAME)
         val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
 
-        repository.duplicateTheme(theme = inputTheme, formatDuplicateName = ::formatDuplicateName)
+        repository.duplicateTheme(theme = inputTheme, formatDuplicateName = ::formatDuplicateThemeName)
 
         assertEquals(
             listOf(
@@ -875,9 +868,9 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
     @Test
     fun `shortens the source name to keep a duplicate within the name limit`() = databaseTest {
         val inputSourceName: String = "W".repeat(MAX_LAUNCHABLE_NAME_LENGTH)
-        val inputSecondCopySuffix: String = "$INPUT_DUPLICATE_SUFFIX 2"
+        val inputSecondCopySuffix: String = "$TEST_DUPLICATE_THEME_SUFFIX 2"
         val expectedCopyName: String =
-            "W".repeat(MAX_LAUNCHABLE_NAME_LENGTH - INPUT_DUPLICATE_SUFFIX.length) + INPUT_DUPLICATE_SUFFIX
+            "W".repeat(MAX_LAUNCHABLE_NAME_LENGTH - TEST_DUPLICATE_THEME_SUFFIX.length) + TEST_DUPLICATE_THEME_SUFFIX
         val expectedSecondCopyName: String =
             "W".repeat(MAX_LAUNCHABLE_NAME_LENGTH - inputSecondCopySuffix.length) + inputSecondCopySuffix
         seedThemeLook(database = database, settings = Settings(iconShape = IconShape.CIRCLE))
@@ -886,7 +879,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         repository.saveTheme(name = expectedCopyName)
         val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == inputSourceName }
 
-        repository.duplicateTheme(theme = inputTheme, formatDuplicateName = ::formatDuplicateName)
+        repository.duplicateTheme(theme = inputTheme, formatDuplicateName = ::formatDuplicateThemeName)
 
         val actualNames: List<String> = repository.themes.first().map { theme -> theme.name }
         assertEquals(listOf(inputSourceName, expectedCopyName, expectedSecondCopyName), actualNames)
@@ -895,16 +888,16 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `trims the shortened source name end when the cut lands after a space`() = databaseTest {
-        val inputPrefix: String = "L".repeat(MAX_LAUNCHABLE_NAME_LENGTH - INPUT_DUPLICATE_SUFFIX.length - 1)
+        val inputPrefix: String = "L".repeat(MAX_LAUNCHABLE_NAME_LENGTH - TEST_DUPLICATE_THEME_SUFFIX.length - 1)
         val inputSourceName: String =
             inputPrefix + " " + "L".repeat(MAX_LAUNCHABLE_NAME_LENGTH - inputPrefix.length - 1)
-        val expectedName: String = inputPrefix + INPUT_DUPLICATE_SUFFIX
+        val expectedName: String = inputPrefix + TEST_DUPLICATE_THEME_SUFFIX
         seedThemeLook(database = database, settings = Settings(iconShape = IconShape.CIRCLE))
         val repository: IThemeRepository = createRepository()
         repository.saveTheme(name = inputSourceName)
         val inputTheme: Theme = repository.themes.first().single()
 
-        repository.duplicateTheme(theme = inputTheme, formatDuplicateName = ::formatDuplicateName)
+        repository.duplicateTheme(theme = inputTheme, formatDuplicateName = ::formatDuplicateThemeName)
 
         val actualNames: List<String> = repository.themes.first().map { theme -> theme.name }
         assertTrue(expectedName in actualNames)
@@ -919,25 +912,25 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         database.getThemeDao().insert(record = ThemeRecord(name = inputSourceName, snapshot = ThemeSnapshot().toJson()))
         val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == inputSourceName }
 
-        repository.duplicateTheme(theme = inputTheme, formatDuplicateName = ::formatDuplicateName)
+        repository.duplicateTheme(theme = inputTheme, formatDuplicateName = ::formatDuplicateThemeName)
 
         val actualNames: List<String> = repository.themes.first().map { theme -> theme.name }
-        assertTrue("$inputSourceName$INPUT_DUPLICATE_SUFFIX" in actualNames)
+        assertTrue("$inputSourceName$TEST_DUPLICATE_THEME_SUFFIX" in actualNames)
     }
 
     @Test
     fun `does not split a surrogate pair when shortening a duplicate name`() = databaseTest {
         val inputEmoji: String = "\uD83D\uDE00"
-        val inputPrefix: String = "W".repeat(MAX_LAUNCHABLE_NAME_LENGTH - INPUT_DUPLICATE_SUFFIX.length - 1)
+        val inputPrefix: String = "W".repeat(MAX_LAUNCHABLE_NAME_LENGTH - TEST_DUPLICATE_THEME_SUFFIX.length - 1)
         val inputSourceName: String =
             inputPrefix + inputEmoji + "W".repeat(MAX_LAUNCHABLE_NAME_LENGTH - inputPrefix.length - inputEmoji.length)
-        val expectedName: String = inputPrefix + INPUT_DUPLICATE_SUFFIX
+        val expectedName: String = inputPrefix + TEST_DUPLICATE_THEME_SUFFIX
         seedThemeLook(database = database, settings = Settings(iconShape = IconShape.CIRCLE))
         val repository: IThemeRepository = createRepository()
         repository.saveTheme(name = inputSourceName)
         val inputTheme: Theme = repository.themes.first().single()
 
-        repository.duplicateTheme(theme = inputTheme, formatDuplicateName = ::formatDuplicateName)
+        repository.duplicateTheme(theme = inputTheme, formatDuplicateName = ::formatDuplicateThemeName)
 
         assertEquals(expectedName, repository.themes.first().single { theme -> theme.id != inputTheme.id }.name)
     }
@@ -948,7 +941,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         val repository: IThemeRepository = createRepository()
         repository.saveTheme(name = TEST_THEME_NAME)
         val inputTheme: Theme = repository.themes.first().single()
-        repository.duplicateTheme(theme = inputTheme, formatDuplicateName = ::formatDuplicateName)
+        repository.duplicateTheme(theme = inputTheme, formatDuplicateName = ::formatDuplicateThemeName)
         val inputDuplicate: Theme = repository.themes.first().single { theme -> theme.name == EXPECTED_DUPLICATE_THEME_NAME }
 
         repository.renameTheme(theme = inputTheme, name = INPUT_RENAMED_THEME_NAME)
@@ -973,7 +966,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         val logRecorder: TimberLogRecorder = TimberLogRecorder()
 
         logRecorder.recordSuspending {
-            repository.duplicateTheme(theme = inputMissingTheme, formatDuplicateName = ::formatDuplicateName)
+            repository.duplicateTheme(theme = inputMissingTheme, formatDuplicateName = ::formatDuplicateThemeName)
         }
 
         assertEquals(inputRecordsBefore, database.getThemeDao().getAll())
@@ -1239,6 +1232,53 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         assertEquals(inputAppearance, database.getAppearanceSettingsDao().getRow())
         assertEquals(inputSettings, database.getSettingsDao().getRow())
         assertEquals(inputHeader, database.getHeaderSettingsDao().getRow())
+    }
+
+    @Test
+    fun `duplicates a ready-made Theme into a saved Theme with a unique name and leaves the live look unchanged`() = databaseTest {
+        val inputLiveAppearance: AppearanceSettings = AppearanceSettings(themeMode = ThemeMode.DARK, textSize = TextSize(105))
+        val inputLiveSettings: Settings = Settings(iconShape = IconShape.CIRCLE, showRail = false)
+        val inputLiveHeader: HeaderSettings = HeaderSettings(
+            clockStyle = ClockStyle.BOLD,
+            timeTapTarget = HeaderTapSetting.SystemDefault,
+            dateTapTarget = HeaderTapSetting.SystemDefault
+        )
+        seedThemeLook(
+            database = database,
+            appearance = inputLiveAppearance,
+            settings = inputLiveSettings,
+            header = inputLiveHeader
+        )
+        val repository: IThemeRepository = createRepository()
+        repository.saveTheme(name = EXPECTED_DUPLICATE_THEME_NAME)
+        val inputReadyMade: ReadyMadeTheme = ReadyMadeTheme(
+            id = "sunset",
+            snapshot = ThemeSnapshot(
+                themeMode = ThemeMode.LIGHT,
+                textSize = TextSize(120),
+                iconShape = IconShape.SQUIRCLE,
+                clockStyle = ClockStyle.STACKED
+            ),
+            isCurrent = false
+        )
+
+        val actualDuplicateId: Long? = repository.duplicateTheme(
+            theme = inputReadyMade,
+            sourceName = TEST_THEME_NAME,
+            formatDuplicateName = ::formatDuplicateThemeName
+        )
+
+        assertNotNull(actualDuplicateId)
+        val actualThemes: List<Theme> = repository.themes.first()
+        assertEquals(
+            listOf(EXPECTED_DUPLICATE_THEME_NAME, EXPECTED_SECOND_DUPLICATE_THEME_NAME),
+            actualThemes.map { theme -> theme.name }
+        )
+        val actualDuplicate: Theme = actualThemes.single { theme -> theme.id == actualDuplicateId }
+        assertEquals(inputReadyMade.snapshot, actualDuplicate.snapshot)
+        assertEquals(inputLiveAppearance, database.getAppearanceSettingsDao().getRow())
+        assertEquals(inputLiveSettings, database.getSettingsDao().getRow())
+        assertEquals(inputLiveHeader, database.getHeaderSettingsDao().getRow())
     }
 
     private suspend fun createRepository(

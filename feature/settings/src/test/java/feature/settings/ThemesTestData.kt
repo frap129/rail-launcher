@@ -1,5 +1,6 @@
 package feature.settings
 
+import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -41,12 +42,16 @@ import core.data.testing.createCustomIconPack
 import core.data.testing.createIconRepositoryMock
 import core.data.testing.createImportedFontImporterMock
 import core.data.testing.createImportedFontStoreMock
+import core.data.testing.createInMemoryDatabase
 import core.data.testing.createTheme
+import core.data.themes.IReadyMadeThemeRepository
 import core.data.themes.IThemePreviewSource
 import core.data.themes.IThemeRepository
+import core.data.themes.ReadyMadeTheme
 import core.data.themes.Theme
 import core.data.themes.ThemePreviewContent
 import core.data.themes.ThemeSnapshot
+import core.data.themes.readyMadeThemeIds
 import core.data.time.IClockSource
 import core.ui.model.data.THEME_EDITOR_THEME_ID_ARGUMENT
 import core.ui.themes.FakeThemePreviewSource
@@ -58,14 +63,30 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.TestResult
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.koin.core.module.Module
 import org.koin.dsl.module
+import org.robolectric.RuntimeEnvironment
 
 /** The name a Theme editor test gives a new Theme. */
 const val TEST_NEW_THEME_NAME: String = "Studio"
+
+/** The id of the ready-made Theme the Themes screen tests show. */
+const val TEST_READY_MADE_THEME_ID: String = "sunset"
+
+/** The name of the ready-made Theme the Themes screen tests show. */
+const val TEST_READY_MADE_THEME_NAME: String = "Sunset"
+
+/** The ready-made Theme id with no shipped manifest or name string. */
+const val TEST_MISSING_READY_MADE_THEME_ID: String = "missing_ready_made_theme"
 
 /** The saved Theme id the Theme editor tests edit. */
 const val TEST_EDITOR_THEME_ID: Long = 7L
@@ -112,6 +133,16 @@ val TEST_EDITOR_SAVED_SNAPSHOT: ThemeSnapshot = ThemeSnapshot(
     batteryVisibility = BatteryVisibility.ALWAYS
 )
 
+/** The snapshot the ready-made Theme test fixture describes. */
+val TEST_READY_MADE_SNAPSHOT: ThemeSnapshot = TEST_EDITOR_SAVED_SNAPSHOT.copy(iconPack = null)
+
+/** A ready-made Theme for Themes screen and ViewModel tests. */
+fun createReadyMadeTheme(
+    id: String = TEST_READY_MADE_THEME_ID,
+    snapshot: ThemeSnapshot = TEST_READY_MADE_SNAPSHOT,
+    isCurrent: Boolean = false
+): ReadyMadeTheme = ReadyMadeTheme(id = id, snapshot = snapshot, isCurrent = isCurrent)
+
 /** The saved Theme Theme editor tests edit. */
 fun createEditedTheme(snapshot: ThemeSnapshot = TEST_EDITOR_SAVED_SNAPSHOT, isCurrent: Boolean = true): Theme =
     createTheme(id = TEST_EDITOR_THEME_ID, name = TEST_THEME_NAME, snapshot = snapshot, isCurrent = isCurrent)
@@ -137,23 +168,37 @@ inline fun <reified V : ViewModel> createViewModelStoreOf(viewModel: V): ViewMod
 fun createThemeEditorSavedStateHandle(themeId: Long = TEST_EDITOR_THEME_ID): SavedStateHandle =
     SavedStateHandle(mapOf(THEME_EDITOR_THEME_ID_ARGUMENT to themeId))
 
-/** A ThemesViewModel over [themeRepository], reading Imported fonts from [importedFontStore]. */
-fun createThemesViewModel(
-    themeRepository: IThemeRepository,
-    importedFontStore: IImportedFontStore = createImportedFontStoreMock(),
-    keptDraftStore: IKeptThemeDraftStore = IKeptThemeDraftStoreImpl()
-): ThemesViewModel = ThemesViewModel(
-    themeRepository = themeRepository,
-    importedFontStore = importedFontStore,
-    keptDraftStore = keptDraftStore
-)
-
 /** A MockK [IThemeRepository] exposing [themes]. */
 fun createThemeRepositoryMock(themes: Flow<List<Theme>> = MutableStateFlow(emptyList())): IThemeRepository {
     val mockThemeRepository: IThemeRepository = mockk()
     every { mockThemeRepository.themes } returns themes
     return mockThemeRepository
 }
+
+/** A MockK [IReadyMadeThemeRepository] exposing [themes]. */
+fun createReadyMadeThemeRepositoryMock(themes: Flow<List<ReadyMadeTheme>> = MutableStateFlow(emptyList())): IReadyMadeThemeRepository {
+    val mockReadyMadeThemeRepository: IReadyMadeThemeRepository = mockk()
+    every { mockReadyMadeThemeRepository.themes } returns themes
+    return mockReadyMadeThemeRepository
+}
+
+/** The id of the first shipped ready-made Theme manifest in [context]'s assets. */
+fun shippedReadyMadeThemeId(context: Context): String = requireNotNull(readyMadeThemeIds(assets = context.assets).firstOrNull()) {
+    "Expected at least one shipped ready-made Theme manifest"
+}
+
+/** A ThemesViewModel over [themeRepository], reading Imported fonts from [importedFontStore]. */
+fun createThemesViewModel(
+    themeRepository: IThemeRepository,
+    importedFontStore: IImportedFontStore = createImportedFontStoreMock(),
+    readyMadeThemeRepository: IReadyMadeThemeRepository = createReadyMadeThemeRepositoryMock(),
+    keptDraftStore: IKeptThemeDraftStore = IKeptThemeDraftStoreImpl()
+): ThemesViewModel = ThemesViewModel(
+    themeRepository = themeRepository,
+    readyMadeThemeRepository = readyMadeThemeRepository,
+    importedFontStore = importedFontStore,
+    keptDraftStore = keptDraftStore
+)
 
 /** A Theme editor repository mock whose current look and saved Themes tests control. */
 fun createThemeEditorRepositoryMock(
@@ -194,6 +239,29 @@ fun createThemePreviewKoinModule(onPreviewRequested: (ThemeSnapshot) -> Unit = {
     single<IImportedFontStore> { createImportedFontStoreMock() }
 }
 
+/** Runs [testBody] against a fresh in-memory AppDatabase on the test scheduler, after [seed]. */
+@OptIn(ExperimentalCoroutinesApi::class)
+fun themeDatabaseTest(seed: suspend (AppDatabase) -> Unit, testBody: suspend TestScope.(AppDatabase) -> Unit): TestResult = runTest {
+    val databaseDispatcher: TestDispatcher = StandardTestDispatcher(testScheduler)
+    val database: AppDatabase = createInMemoryDatabase(
+        context = RuntimeEnvironment.getApplication(),
+        queryContext = databaseDispatcher
+    )
+    try {
+        seed(database)
+        testBody(database)
+    } finally {
+        database.close()
+    }
+}
+
+/** Asserts the live look's rows hold exactly [appearance], [settings] and [header]. */
+suspend fun AppDatabase.assertLookRows(appearance: AppearanceSettings, settings: Settings, header: HeaderSettings) {
+    assertEquals(appearance, getAppearanceSettingsDao().getRow())
+    assertEquals(settings, getSettingsDao().getRow())
+    assertEquals(header, getHeaderSettingsDao().getRow())
+}
+
 /** A ThemeEditorViewModel over mocks that tests control. */
 fun createThemeEditorViewModel(
     mockThemeRepository: IThemeRepository = createThemeEditorRepositoryMock(),
@@ -214,10 +282,3 @@ fun createThemeEditorViewModel(
     formatter = formatter,
     savedStateHandle = savedStateHandle
 )
-
-/** Asserts the live look's rows hold exactly [appearance], [settings] and [header]. */
-suspend fun AppDatabase.assertLookRows(appearance: AppearanceSettings, settings: Settings, header: HeaderSettings) {
-    assertEquals(appearance, getAppearanceSettingsDao().getRow())
-    assertEquals(settings, getSettingsDao().getRow())
-    assertEquals(header, getHeaderSettingsDao().getRow())
-}
