@@ -1,4 +1,4 @@
-package core.ui.backup
+package core.ui.files
 
 import android.net.Uri
 import androidx.compose.runtime.CompositionLocalProvider
@@ -7,7 +7,7 @@ import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
-import core.data.backup.BackupShareRequest
+import core.data.files.FileShareRequest
 import core.data.testing.TEST_SDK
 import core.data.testing.TimberLogRecorder
 import core.ui.composables.LifecycleFixture
@@ -22,19 +22,19 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 private const val INPUT_CONTENT_URI: String = "content://media/external/downloads/1"
-private val INPUT_REQUEST: BackupShareRequest = BackupShareRequest(contentUri = Uri.parse(INPUT_CONTENT_URI))
+private val INPUT_REQUEST: FileShareRequest = FileShareRequest(contentUri = Uri.parse(INPUT_CONTENT_URI))
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [TEST_SDK])
-class ShareBackupRequestsTest {
+class ShareFileRequestsTest {
     @get:Rule
     val composeRule: ComposeContentTestRule = createComposeRule()
 
     @Test
     fun `does not deliver a request made while not resumed`() {
-        val inputRequests: MutableSharedFlow<BackupShareRequest> = MutableSharedFlow(extraBufferCapacity = 1)
+        val inputRequests: MutableSharedFlow<FileShareRequest> = MutableSharedFlow(extraBufferCapacity = 1)
         val inputLifecycle: LifecycleFixture = createLifecycleFixture(state = Lifecycle.State.CREATED)
-        val actualRequests: MutableList<BackupShareRequest> = mutableListOf()
+        val actualRequests: MutableList<FileShareRequest> = mutableListOf()
         setContent(
             requests = inputRequests,
             lifecycleOwner = inputLifecycle.owner,
@@ -54,9 +54,9 @@ class ShareBackupRequestsTest {
 
     @Test
     fun `shares a request made while resumed`() {
-        val inputRequests: MutableSharedFlow<BackupShareRequest> = MutableSharedFlow(extraBufferCapacity = 1)
+        val inputRequests: MutableSharedFlow<FileShareRequest> = MutableSharedFlow(extraBufferCapacity = 1)
         val inputLifecycle: LifecycleFixture = createLifecycleFixture(state = Lifecycle.State.RESUMED)
-        val actualRequests: MutableList<BackupShareRequest> = mutableListOf()
+        val actualRequests: MutableList<FileShareRequest> = mutableListOf()
         setContent(
             requests = inputRequests,
             lifecycleOwner = inputLifecycle.owner,
@@ -74,7 +74,7 @@ class ShareBackupRequestsTest {
 
     @Test
     fun `reports a share sheet that cannot open`() {
-        val inputRequests: MutableSharedFlow<BackupShareRequest> = MutableSharedFlow(extraBufferCapacity = 1)
+        val inputRequests: MutableSharedFlow<FileShareRequest> = MutableSharedFlow(extraBufferCapacity = 1)
         val inputLifecycle: LifecycleFixture = createLifecycleFixture(state = Lifecycle.State.RESUMED)
         var actualFailures: Int = 0
         setContent(
@@ -92,7 +92,7 @@ class ShareBackupRequestsTest {
 
     @Test
     fun `keeps listening after a share fails`() {
-        val inputRequests: MutableSharedFlow<BackupShareRequest> = MutableSharedFlow(extraBufferCapacity = 1)
+        val inputRequests: MutableSharedFlow<FileShareRequest> = MutableSharedFlow(extraBufferCapacity = 1)
         val inputLifecycle: LifecycleFixture = createLifecycleFixture(state = Lifecycle.State.RESUMED)
         val actualLogRecorder: TimberLogRecorder = TimberLogRecorder()
         var actualAttempts: Int = 0
@@ -121,14 +121,14 @@ class ShareBackupRequestsTest {
     }
 
     private fun setContent(
-        requests: MutableSharedFlow<BackupShareRequest>,
+        requests: MutableSharedFlow<FileShareRequest>,
         lifecycleOwner: LifecycleOwner,
-        onShare: (BackupShareRequest) -> Boolean,
+        onShare: (FileShareRequest) -> Boolean,
         onShareFailed: () -> Unit = {}
     ) {
         composeRule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
-                ShareBackupRequests(
+                ShareFileRequests(
                     requests = requests,
                     onShare = onShare,
                     onShareFailed = onShareFailed

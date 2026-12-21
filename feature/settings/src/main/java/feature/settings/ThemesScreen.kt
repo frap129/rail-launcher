@@ -48,6 +48,8 @@ import compose.icons.fontawesomeicons.solid.EllipsisV
 import core.data.themes.ReadyMadeTheme
 import core.data.themes.Theme
 import core.data.themes.ThemeDuplicateNameFormatter
+import core.data.themes.ThemeExportState
+import core.data.themes.ThemeFileFormat
 import core.data.themes.ThemeSnapshot
 import core.ui.R as CoreUiR
 import core.ui.composables.SettingsActionRow
@@ -58,6 +60,8 @@ import core.ui.composables.SettingsStatusRow
 import core.ui.composables.SheetRow
 import core.ui.composables.settingsContentPadding
 import core.ui.composables.settingsRowContainerColor
+import core.ui.files.ShareFileRequests
+import core.ui.files.shareFile
 import core.util.runLogged
 import kotlinx.coroutines.flow.collectLatest
 import org.koin.androidx.compose.koinViewModel
@@ -75,11 +79,17 @@ private val themeCardContentPadding: Dp = 16.dp
 fun ThemesScreen(onCreateTheme: () -> Unit, onEditTheme: (Long) -> Unit, viewModel: ThemesViewModel = koinViewModel()) {
     val themes: List<Theme>? by viewModel.themes.collectAsState()
     val readyMadeThemes: List<ReadyMadeTheme>? by viewModel.readyMadeThemes.collectAsState()
+    val themeExportState: ThemeExportState by viewModel.themeExportState.collectAsState()
     val hasThemeActionFailed: Boolean by viewModel.hasThemeActionFailed.collectAsState()
     val keptDraft: ThemeEditorDraft? by viewModel.keptDraft.collectAsState()
     val snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
     val context: Context = LocalContext.current
     val configuration: Configuration = LocalConfiguration.current
+    ShareFileRequests(
+        requests = viewModel.themeShareRequests,
+        onShare = { request -> context.shareFile(contentUri = request.contentUri, mimeType = ThemeFileFormat.MIME_TYPE) },
+        onShareFailed = viewModel::reportThemeShareFailure
+    )
     val namedReadyMadeThemes: Map<ReadyMadeTheme, String>? = remember(readyMadeThemes, configuration, context) {
         readyMadeThemes?.mapNotNull { theme: ReadyMadeTheme ->
             readyMadeThemeName(context = context, id = theme.id)?.let { name: String -> theme to name }
@@ -119,6 +129,9 @@ fun ThemesScreen(onCreateTheme: () -> Unit, onEditTheme: (Long) -> Unit, viewMod
         onRenameTheme = viewModel::renameTheme,
         onDuplicateTheme = viewModel::duplicateTheme,
         onDeleteTheme = viewModel::deleteTheme,
+        onSaveThemeToFile = viewModel::saveThemeToFile,
+        onShareTheme = viewModel::shareTheme,
+        exportState = themeExportState,
         hasThemeActionFailed = hasThemeActionFailed,
         keptDraft = keptDraft,
         onDiscardKeptDraft = viewModel::discardKeptDraft,
@@ -142,6 +155,9 @@ internal fun ThemesContent(
     onRenameTheme: (Theme, String) -> Unit,
     onDuplicateTheme: (Theme, ThemeDuplicateNameFormatter) -> Unit,
     onDeleteTheme: (Theme) -> Unit,
+    onSaveThemeToFile: (Theme) -> Unit,
+    onShareTheme: (Theme) -> Unit,
+    exportState: ThemeExportState,
     hasThemeActionFailed: Boolean,
     keptDraft: ThemeEditorDraft?,
     onDiscardKeptDraft: (ThemeEditorDraft) -> Unit,
@@ -152,6 +168,7 @@ internal fun ThemesContent(
     val context: Context = LocalContext.current
     val dialogKeyState: MutableState<ThemeDialogKey?> = rememberSaveable { mutableStateOf(null) }
     Column(modifier = Modifier.fillMaxSize()) {
+        ThemeExportStatusRow(state = exportState)
         SettingsStatusRow(text = if (hasThemeActionFailed) stringResource(R.string.theme_action_failed) else null, isFailed = true)
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -231,6 +248,8 @@ internal fun ThemesContent(
         onRenameTheme = onRenameTheme,
         onDuplicateTheme = onDuplicateTheme,
         onDeleteTheme = onDeleteTheme,
+        onSaveThemeToFile = onSaveThemeToFile,
+        onShareTheme = onShareTheme,
         onEditTheme = onEditTheme
     )
 }

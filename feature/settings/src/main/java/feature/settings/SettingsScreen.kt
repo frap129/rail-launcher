@@ -101,8 +101,6 @@ import core.data.widgets.WidgetAreaSettings
 import core.data.widgets.WidgetSpacing
 import core.ui.R as CoreUiR
 import core.ui.backup.ReceiveBackupOpenRequestEffect
-import core.ui.backup.ShareBackupRequests
-import core.ui.backup.shareBackup
 import core.ui.composables.CalendarPermissionResumeRefresh
 import core.ui.composables.FullScreenDialog
 import core.ui.composables.NotificationAccessRow
@@ -128,6 +126,8 @@ import core.ui.composables.dialogListMaxHeight
 import core.ui.composables.rememberPermissionRequestState
 import core.ui.composables.settingsContentPadding
 import core.ui.composables.sheetContainerColor
+import core.ui.files.ShareFileRequests
+import core.ui.files.shareFile
 import core.ui.model.data.Destination
 import core.ui.model.data.LAUNCHER_ROUTE
 import core.ui.model.data.ONBOARDING_ROUTE
@@ -264,9 +264,9 @@ fun SettingsScreen(
     }
     val section: String? = backStackEntry.arguments?.getString(SECTION_ARGUMENT)
 
-    ShareBackupRequests(
+    ShareFileRequests(
         requests = viewModel.backupShareRequests,
-        onShare = { request -> context.shareBackup(contentUri = request.contentUri) },
+        onShare = { request -> context.shareFile(contentUri = request.contentUri, mimeType = BackupFileFormat.MIME_TYPE) },
         onShareFailed = viewModel::reportShareFailure
     )
 
@@ -602,7 +602,7 @@ private fun BackupStatusRow(state: BackupState) {
         text = when (state) {
             BackupState.Idle -> null
             BackupState.Running -> stringResource(R.string.backup_creating)
-            is BackupState.Written -> stringResource(R.string.backup_saved, state.displayName)
+            is BackupState.Written -> stringResource(R.string.saved_to_downloads, state.displayName)
             BackupState.Failed -> stringResource(R.string.backup_failed)
             BackupState.ShareFailed -> stringResource(R.string.backup_share_failed)
         },

@@ -16,9 +16,9 @@ import core.data.backup.BackupFileFormat
 import core.data.backup.BackupPreviewResult
 import core.data.backup.BackupRejection
 import core.data.backup.BackupRestoreState
-import core.data.backup.BackupShareRequest
 import core.data.backup.BackupState
 import core.data.backup.IBackupRepository
+import core.data.files.FileShareRequest
 import core.data.fonts.FontImportResult
 import core.data.fonts.IImportedFontStore
 import core.data.fonts.ImportedFont
@@ -1482,14 +1482,14 @@ class SettingsViewModelTest {
 
     @Test
     fun `exposes the repository's share requests`() = runTest {
-        val actualRequests: MutableSharedFlow<BackupShareRequest> = MutableSharedFlow()
+        val actualRequests: MutableSharedFlow<FileShareRequest> = MutableSharedFlow()
         val viewModel: SettingsViewModel = createSettingsViewModel(
             mockBackupRepository = createBackupRepositoryMock(shareRequests = actualRequests)
         )
 
         viewModel.backupShareRequests.test {
-            actualRequests.emit(BackupShareRequest(contentUri = TEST_BACKUP_URI))
-            assertEquals(BackupShareRequest(contentUri = TEST_BACKUP_URI), awaitItem())
+            actualRequests.emit(FileShareRequest(contentUri = TEST_BACKUP_URI))
+            assertEquals(FileShareRequest(contentUri = TEST_BACKUP_URI), awaitItem())
         }
     }
 

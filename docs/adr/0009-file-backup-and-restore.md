@@ -20,7 +20,8 @@ layout, manifest, compatibility rules and swap need one record.
 
 **Creating a Backup file.** Settings > Advanced has a Create backup row. Rail
 writes the Backup file to Downloads through `MediaStore.Downloads`, with no storage
-permission, named `rail-backup-yyyy-MM-dd-HHmmss.rlb` in the device's time zone.
+permission, named `rail-backup-yyyy-MM-dd-HHmmss.rlb` in the device's time zone
+when the file is written.
 The Downloads entry stays `IS_PENDING` while Rail writes it and is deleted if
 writing fails, so a failed backup leaves no partial file. The write runs on
 Rail's application scope, so closing Settings does not cancel it, and the

@@ -2,8 +2,6 @@ package core.data.backup
 
 import android.content.ContentResolver
 import android.content.Context
-import android.content.ContextWrapper
-import android.database.MatrixCursor
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.os.Environment
@@ -12,6 +10,8 @@ import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import app.cash.turbine.test
 import core.data.favorites.FavoriteRecord
+import core.data.files.FileShareRequest
+import core.data.files.IDownloadsFileWriterImpl
 import core.data.folders.FolderRecord
 import core.data.fonts.FONT_TEMP_FILE_SUFFIX
 import core.data.fonts.ImportedFontFileName
@@ -32,6 +32,7 @@ import core.data.shortcuts.StandaloneShortcutRecord
 import core.data.testing.InMemoryDatabaseTest
 import core.data.testing.TEST_BACKUP_PREVIEW
 import core.data.testing.TEST_CUSTOM_NAME
+import core.data.testing.TEST_DOWNLOADS_URI
 import core.data.testing.TEST_FAVORITE_KEY
 import core.data.testing.TEST_FONT_FILE_NAME
 import core.data.testing.TEST_ICON_FILE_NAME
@@ -40,8 +41,13 @@ import core.data.testing.TimberLogRecorder
 import core.data.testing.createAppDatabaseFromSchema
 import core.data.testing.createClockReading
 import core.data.testing.createClockSourceMock
+import core.data.testing.createDownloadsContext
 import core.data.testing.createVersionedDatabase
 import core.data.testing.privateFontDirectory
+import core.data.testing.recordDownloadNamesAcrossZones
+import core.data.testing.stubDownloadsEntry
+import core.data.testing.stubStoredDisplayName
+import core.data.testing.unzipEntries
 import core.data.testing.writeAssetFile
 import core.data.testing.writeFile
 import core.data.time.IClockSource
@@ -65,7 +71,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.Random
 import java.util.zip.ZipEntry
-import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -79,7 +84,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.robolectric.RuntimeEnvironment
 
 private const val INPUT_FOLDER_ID: Long = 1L
 private const val INPUT_FAVORITE_POSITION: Int = 0
@@ -117,6 +121,7 @@ private const val INPUT_OLDEST_RELEASE_SCHEMA_VERSION: Int = 24
 
 /** The schema whose per-Icon-pack Custom icon table replaced the pack icon on the customization row. */
 private const val INPUT_PER_PACK_CUSTOM_ICON_SCHEMA_VERSION: Int = 52
+private val EXPECTED_ZONE_BACKUP_NAMES: List<String> = listOf("rail-backup-2026-12-04-084712.rlb", "rail-backup-2026-12-05-014712.rlb")
 private const val INPUT_REQUESTED_FILE_NAME: String = "rail-backup-2026-12-04-164712" + BackupFileFormat.FILE_EXTENSION
 private const val INPUT_STORED_FILE_NAME: String = "rail-backup-2026-12-04-164712 (1)" + BackupFileFormat.FILE_EXTENSION
 private const val TEST_SNAPSHOT_FILE_NAME: String = "test-backup-snapshot.db"
@@ -157,11 +162,8 @@ private val INPUT_TOO_OLD_SCHEMA_VERSION: Int = INPUT_OLDEST_RESTORABLE_SCHEMA_V
 @OptIn(ExperimentalCoroutinesApi::class)
 class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     private val mockContentResolver: ContentResolver = mockk(relaxed = true)
-    private val context: Context = object : ContextWrapper(RuntimeEnvironment.getApplication()) {
-        override fun getContentResolver(): ContentResolver = mockContentResolver
-    }
+    private val context: Context = createDownloadsContext(contentResolver = mockContentResolver)
     private val output: ByteArrayOutputStream = ByteArrayOutputStream()
-    private val inputDownloadUri: Uri = Uri.parse("content://media/external/downloads/1")
     private val inputBackupUri: Uri = Uri.parse("content://rail.test/backup")
 
     @Test
@@ -188,7 +190,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         val repository: IBackupRepositoryImpl = exportBackup(storedDisplayName = INPUT_STORED_FILE_NAME)
 
         assertEquals(BackupState.Written(displayName = INPUT_STORED_FILE_NAME), repository.state.value)
-        val actualEntries: Map<String, ByteArray> = unzip(bytes = output.toByteArray())
+        val actualEntries: Map<String, ByteArray> = unzipEntries(bytes = output.toByteArray())
         assertEquals(
             setOf(
                 BackupFileFormat.MANIFEST_ENTRY,
@@ -227,7 +229,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         }
         verify {
             mockContentResolver.update(
-                inputDownloadUri,
+                TEST_DOWNLOADS_URI,
                 match { values ->
                     values.getAsInteger(MediaStore.Downloads.IS_PENDING) == 0
                 },
@@ -239,8 +241,8 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `ignores a second backup request while one is running`() = databaseTest {
-        stubDownloadsEntry()
-        stubStoredDisplayName(name = INPUT_REQUESTED_FILE_NAME)
+        mockContentResolver.stubDownloadsEntry(output = output)
+        mockContentResolver.stubStoredDisplayName(name = INPUT_REQUESTED_FILE_NAME)
         val repository: IBackupRepositoryImpl = createRepository()
 
         repository.createBackup()
@@ -254,16 +256,16 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `reports a failure and removes the Downloads entry when the Backup file cannot be written`() = databaseTest {
-        stubDownloadsEntry()
-        every { mockContentResolver.openOutputStream(inputDownloadUri) } throws IOException("No space left")
-        every { mockContentResolver.delete(inputDownloadUri, null, null) } throws IOException("Delete failed")
+        mockContentResolver.stubDownloadsEntry(output = output)
+        every { mockContentResolver.openOutputStream(TEST_DOWNLOADS_URI) } throws IOException("No space left")
+        every { mockContentResolver.delete(TEST_DOWNLOADS_URI, null, null) } throws IOException("Delete failed")
         val repository: IBackupRepositoryImpl = createRepository()
 
         repository.createBackup()
         finishPendingWork()
 
         assertEquals(BackupState.Failed, repository.state.value)
-        verify { mockContentResolver.delete(inputDownloadUri, null, null) }
+        verify { mockContentResolver.delete(TEST_DOWNLOADS_URI, null, null) }
     }
 
     @Test
@@ -296,7 +298,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         repository.shareRequests.test {
             repository.shareBackup()
             finishPendingWork()
-            assertEquals(BackupShareRequest(contentUri = inputDownloadUri), awaitItem())
+            assertEquals(FileShareRequest(contentUri = TEST_DOWNLOADS_URI), awaitItem())
         }
         assertEquals(BackupState.Written(displayName = INPUT_STORED_FILE_NAME), repository.state.value)
     }
@@ -328,7 +330,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         val repository: IBackupRepositoryImpl = assertNoShareRequest(
             storedDisplayName = INPUT_REQUESTED_FILE_NAME,
             prepare = {
-                every { mockContentResolver.openOutputStream(inputDownloadUri) } throws IOException("No space left")
+                every { mockContentResolver.openOutputStream(TEST_DOWNLOADS_URI) } throws IOException("No space left")
             }
         ) { shareBackup() }
 
@@ -1005,8 +1007,8 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     fun `refuses to create or restore but still previews once a swap closed the database`() = databaseTest {
         val liveDatabase: AppDatabase = openLiveDatabase()
         liveDatabase.getFavoriteDao().add(TEST_FAVORITE_KEY)
-        stubDownloadsEntry()
-        stubStoredDisplayName(name = INPUT_REQUESTED_FILE_NAME)
+        mockContentResolver.stubDownloadsEntry(output = output)
+        mockContentResolver.stubStoredDisplayName(name = INPUT_REQUESTED_FILE_NAME)
         val repository: IBackupRepositoryImpl = createRepository(
             database = liveDatabase,
             restoreSwapper = createSwapper(database = liveDatabase)
@@ -1168,16 +1170,17 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         restoreFailingSwap(canRollBack = false)
     }
 
-    private fun stubDownloadsEntry() {
-        every { mockContentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, any()) } returns inputDownloadUri
-        every { mockContentResolver.openOutputStream(inputDownloadUri) } returns output
-        every { mockContentResolver.update(inputDownloadUri, any(), any(), any()) } returns 1
-    }
+    @Test
+    fun `names each Backup file in the time zone the phone has when it is written`() = databaseTest {
+        mockContentResolver.stubDownloadsEntry(output = output)
+        val repository: IBackupRepositoryImpl = createRepository(timeZone = ZoneId::systemDefault)
 
-    private fun stubStoredDisplayName(name: String) {
-        every { mockContentResolver.query(inputDownloadUri, any(), any(), any(), any()) } returns MatrixCursor(
-            arrayOf(MediaStore.Downloads.DISPLAY_NAME)
-        ).apply { addRow(arrayOf(name)) }
+        val actualNames: List<String> = mockContentResolver.recordDownloadNamesAcrossZones {
+            repository.createBackup()
+            finishPendingWork()
+        }
+
+        assertEquals(EXPECTED_ZONE_BACKUP_NAMES, actualNames)
     }
 
     private fun stubBackupFile(bytes: ByteArray) {
@@ -1217,17 +1220,17 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
 
     /** A repository whose Downloads entry is stubbed for [storedDisplayName], prepared by [prepare]. */
     private fun TestScope.prepareBackup(storedDisplayName: String, prepare: () -> Unit = {}): IBackupRepositoryImpl {
-        stubDownloadsEntry()
-        stubStoredDisplayName(name = storedDisplayName)
+        mockContentResolver.stubDownloadsEntry(output = output)
+        mockContentResolver.stubStoredDisplayName(name = storedDisplayName)
         prepare()
         return createRepository()
     }
 
-    /** Writes a Backup file through [stubDownloadsEntry] under [storedDisplayName] and returns the repository that wrote it. */
+    /** Writes a Backup file through the Downloads entry under [storedDisplayName] and returns the repository that wrote it. */
     private fun TestScope.exportBackup(storedDisplayName: String): IBackupRepositoryImpl =
         writeBackup(storedDisplayName = storedDisplayName) { createBackup() }
 
-    /** Writes a Backup file through [stubDownloadsEntry] under [storedDisplayName] by [write], after [prepare]. */
+    /** Writes a Backup file through the Downloads entry under [storedDisplayName] by [write], after [prepare]. */
     private fun TestScope.writeBackup(
         storedDisplayName: String,
         prepare: () -> Unit = {},
@@ -1865,6 +1868,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     private fun TestScope.createRepository(
+        timeZone: () -> ZoneId = { ZoneId.of("UTC") },
         database: AppDatabase = this@IBackupRepositoryImplTest.database,
         clockSource: IClockSource = createClockSourceMock(reading = createClockReading(instant = INPUT_CREATED_AT)),
         maxEntrySizeBytes: Long = BackupFileFormat.MAX_ENTRY_SIZE_BYTES,
@@ -1885,8 +1889,8 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             database = database,
             railVersionCode = INPUT_RAIL_VERSION_CODE
         ),
+        downloadsFileWriter = IDownloadsFileWriterImpl(context = context, timeZone = timeZone),
         scope = backgroundScope,
-        dateTimeZone = ZoneId.of("UTC"),
         dispatcher = databaseDispatcher
     )
 
@@ -1909,15 +1913,5 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         buildList {
             while (cursor.moveToNext()) add(cursor.getString(0))
         }
-    }
-
-    private fun unzip(bytes: ByteArray): Map<String, ByteArray> = ZipInputStream(bytes.inputStream()).use { zip ->
-        val entries: MutableMap<String, ByteArray> = mutableMapOf()
-        while (true) {
-            val entry: ZipEntry = zip.nextEntry ?: break
-            entries[entry.name] = if (entry.isDirectory) ByteArray(0) else zip.readBytes()
-            zip.closeEntry()
-        }
-        entries
     }
 }

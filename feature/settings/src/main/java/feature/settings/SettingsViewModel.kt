@@ -17,9 +17,9 @@ import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
 import core.data.backup.BackupPreviewResult
 import core.data.backup.BackupRestoreState
-import core.data.backup.BackupShareRequest
 import core.data.backup.BackupState
 import core.data.backup.IBackupRepository
+import core.data.files.FileShareRequest
 import core.data.fonts.IImportedFontImporter
 import core.data.fonts.IImportedFontStore
 import core.data.fonts.ImportedFont
@@ -223,7 +223,7 @@ class SettingsViewModel(
     val backupState: StateFlow<BackupState> = backupRepository.state
 
     /** The Backup files Advanced must show in the system share sheet. */
-    val backupShareRequests: Flow<BackupShareRequest> = backupRepository.shareRequests
+    val backupShareRequests: Flow<FileShareRequest> = backupRepository.shareRequests
 
     /** Whether a Backup file is being restored, and why the last Restore was refused or failed. */
     val restoreState: StateFlow<BackupRestoreState> = backupRepository.restoreState

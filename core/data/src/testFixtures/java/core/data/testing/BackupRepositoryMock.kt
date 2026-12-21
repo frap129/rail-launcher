@@ -5,9 +5,9 @@ import core.data.backup.BackupFileFormat
 import core.data.backup.BackupPreview
 import core.data.backup.BackupPreviewResult
 import core.data.backup.BackupRestoreState
-import core.data.backup.BackupShareRequest
 import core.data.backup.BackupState
 import core.data.backup.IBackupRepository
+import core.data.files.FileShareRequest
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -33,7 +33,7 @@ val TEST_BACKUP_PREVIEW: BackupPreview = BackupPreview(
 fun createBackupRepositoryMock(
     state: MutableStateFlow<BackupState> = MutableStateFlow(BackupState.Idle),
     restoreState: MutableStateFlow<BackupRestoreState> = MutableStateFlow(BackupRestoreState.Idle),
-    shareRequests: Flow<BackupShareRequest> = emptyFlow(),
+    shareRequests: Flow<FileShareRequest> = emptyFlow(),
     previewResult: BackupPreviewResult = BackupPreviewResult.Ready(preview = TEST_BACKUP_PREVIEW)
 ): IBackupRepository {
     val mockBackupRepository: IBackupRepository = mockk()

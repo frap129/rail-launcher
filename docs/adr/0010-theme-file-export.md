@@ -1,0 +1,147 @@
+# 10. Theme files (.rlt)
+
+- Status: Accepted
+- Date: 2026-12-21
+- Ticket: RL-24
+
+## Context
+
+A saved Theme is reusable only inside the Rail install that stores it. A user who
+wants to share a look with another person or keep a copy before changing phones
+needs a portable file, and the recipient needs to know what the file carries and
+what Rail intentionally leaves out. The Themes epic (RL-8) defines `.rlt` files
+as a zip with a versioned manifest and an `assets/` folder, limited to 20 MB.
+
+Creating and sharing a `.rlt` file has the same Downloads and share-sheet
+behaviour as creating and sharing a Backup file (ADR 0009), so that behaviour is
+shared rather than copied. The file is the interface between the export here and
+future import and wallpaper support, so its layout, limits and compatibility
+rules need one record.
+
+## Decision
+
+**Creating and sharing a Theme file.** A saved Theme's actions sheet has Save to
+file and Share rows; Ready-made themes keep Edit only. Both export the saved
+Theme's stored snapshot, never the live look. Rail writes the Theme file to
+Downloads through `MediaStore.Downloads`, with no storage permission, named
+`rail-theme-yyyy-MM-dd-HHmmss.rlt` in the device's time zone when the file is
+written. The fixed name
+carries no Theme name, so unsafe characters in a name can never reach the path
+and the name does not leak into Downloads. The entry stays `IS_PENDING` while
+Rail writes it, is deleted if writing fails, and is marked complete only after
+the whole file is written, so a failed export leaves no partial file. The write
+runs on Rail's application scope, so leaving Themes does not cancel it, and one
+export runs at a time so a double tap never starts two. Share writes the same
+file and opens the system share sheet only while Themes is resumed; a request
+arriving when it is not is dropped. A share sheet that does not open reports a
+share failure. The status row names the saved file, reports a failed save or
+share, and names any fonts that were left out. It sits above the scrolling
+Themes list, so it stays visible and announced wherever the list is scrolled
+without covering list content or colliding with the Undo Snackbar.
+
+**Theme file layout.** A `.rlt` file is a zip holding, in order:
+
+- `manifest.json`, written first.
+- `assets/`, always present even when empty.
+- `assets/fonts/`, always present even when empty.
+- `assets/fonts/<fontId>`, one entry for each included Imported font.
+
+No other entries are written. Every entry has the same fixed local timestamp
+(`1980-02-01T00:00:00`, converted through the device's default time zone) and
+no comment. The date is safely after the zip DOS floor, so `java.util.zip`
+stores the same DOS date and time bytes in every time zone without an
+extended-timestamp extra field, and zip metadata carries no export time or
+other personal metadata. The file uses `application/zip` as its MIME type
+because Android registers no MIME type for `.rlt`, following ADR 0009's
+reasoning for `.rlb`; the Downloads entry keeps the `.rlt` extension in its
+display name, which is what the share sheet's receiver reads.
+
+**Manifest.** `manifest.json` records:
+
+- `format_version`, `1` for this layout.
+- `created_at`, an ISO-8601 instant for the export.
+- `name`, the saved Theme's name.
+- `theme`, the Theme snapshot JSON object written by `ThemeSnapshot.toJson()`.
+- `fonts`, the included font references, each `{ "id", "entry" }` where `entry`
+  is the font's `assets/fonts/<fontId>` path.
+- `omitted_fonts`, the left-out fonts, each `{ "id", "name" }` where `name` is
+  the font's display name, so a recipient can be told what the file lacks.
+
+An abbreviated sample Manifest (the `theme` object is the full
+`ThemeSnapshot.toJson()` object) is:
+
+```json
+{
+  "format_version": 1,
+  "created_at": "2026-12-21T10:15:30Z",
+  "name": "Work",
+  "theme": { "version": 1, "theme_mode": "DEFAULT", "font_id": "font-id.ttf" },
+  "fonts": [
+    { "id": "font-id.ttf", "entry": "assets/fonts/font-id.ttf" }
+  ],
+  "omitted_fonts": []
+}
+```
+
+The snapshot inside `theme` keeps its own `version` and lenient read from
+`parseThemeSnapshot`; `format_version` versions the file layout and Manifest.
+`format_version` changes only when an older Rail could not read the file.
+Importers ignore unknown fields and give missing fields their defaults, so a
+newer file's optional additions do not need a version bump: import validation
+(RL-25) and an optional wallpaper asset and manifest reference (RL-27) can be
+added as new optional fields under the same version 1, and this change does not
+implement or scaffold either.
+
+**Fonts and the 20 MB limit.** The file includes exactly the Imported fonts the
+snapshot uses. The primary font is used when it is an Imported font. The
+decorative font is used only while Two-font mode is on, because applying the
+snapshot does not draw it while Two-font mode is off; a decorative font stored
+with the mode off is therefore not included and not listed as omitted. Bundled
+and system fonts are never included. A font used in both slots is stored once.
+Fonts are considered in a deterministic priority order, primary then decorative,
+and each is included if the finished file still fits. A font whose file is
+missing or unreadable is left out without failing the export, is named in
+`omitted_fonts`, and is reported to the user in the same status row as fonts
+left out for size, so nothing is dropped silently.
+
+The 20 MB limit applies to the finished zip file. Font entries are stored
+uncompressed, so an incompressible font can never expand past its own size.
+Preparation chooses the fonts from their file sizes and the exact stored-entry
+overhead of the Manifest, directories and font entries without holding any file
+in memory; a font whose file alone exceeds the limit is not read. Preparation
+reads each readable used font once to record its size and checksum. If even
+the file without fonts exceeds the limit, preparation returns no plan and the
+export fails before any Downloads entry is created. Writing then streams the
+Manifest, directories and each chosen font once into the Downloads output
+through a stream that refuses any byte past the limit; a chosen font whose
+size or checksum no longer matches the plan makes the write fail and the
+pending Downloads entry is deleted. A failure to finish or close the output
+also fails the export and deletes the pending entry. No written `.rlt` file
+can exceed 20 MB. Fonts that would push the file past the limit are left out in
+the deterministic order above, named in `omitted_fonts`, and shown to the user
+by display name.
+
+**No personal data.** The file is built only from the saved Theme's snapshot,
+its name and the used Imported fonts. It never reads or includes the live look,
+Favorites, Custom icons, Tap actions, Folders, widgets or any database copy.
+Logs name neither the Theme name nor any path or URI.
+
+**Shared export and sharing code.** The pending Downloads entry, deletion on
+failure, timestamped name, application-scoped single-operation write and share
+request delivery are shared with Backup files through one Downloads writer and
+one export runner. Zip entry writing, the resumed share-sheet composable, the
+share intent and the announced Settings status row are shared too. Backup file
+behaviour and its tests are unchanged.
+
+## Consequences
+
+- A saved Theme can be saved to Downloads or sent through the share sheet as a
+  `.rlt` file, with the Imported fonts the Theme uses when they fit.
+- A `.rlt` file is self-describing: its Manifest names its Theme, its snapshot
+  settings, the font entries it carries and the fonts left out.
+- No `.rlt` file Rail writes exceeds 20 MB, and no failed export leaves a partial
+  Downloads entry.
+- Import validation and wallpaper support can extend the version 1 layout with
+  optional fields and entries without breaking existing files.
+- Ready-made themes stay read-only and are exported only after being edited into
+  a saved Theme.

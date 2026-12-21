@@ -1,6 +1,7 @@
 package core.data.backup
 
 import android.net.Uri
+import core.data.files.FileShareRequest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -10,7 +11,7 @@ interface IBackupRepository {
     val state: StateFlow<BackupState>
 
     /** Requests to show a written Backup file in the system share sheet, delivered only while the UI collects. */
-    val shareRequests: Flow<BackupShareRequest>
+    val shareRequests: Flow<FileShareRequest>
 
     /** Whether a Backup file is being restored, and the last rejection or failure. */
     val restoreState: StateFlow<BackupRestoreState>
@@ -30,9 +31,6 @@ interface IBackupRepository {
     /** Replaces Rail's setup with the Backup file [uri] and restarts Rail, or leaves it untouched and reports why. */
     fun restoreBackup(uri: Uri)
 }
-
-/** A Backup file Rail wrote for the user to send to another app. */
-data class BackupShareRequest(val contentUri: Uri)
 
 /** What the Backup repository last did. */
 sealed interface BackupState {

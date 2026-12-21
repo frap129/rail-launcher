@@ -31,6 +31,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -48,6 +49,7 @@ import core.data.prefs.TimeFormat
 import core.data.testing.MainDispatcherRule
 import core.data.testing.TEST_OTHER_THEME_NAME
 import core.data.testing.TEST_SDK
+import core.data.testing.TEST_THEME_FILE_NAME
 import core.data.testing.TEST_THEME_NAME
 import core.data.testing.TimberLogRecorder
 import core.data.testing.createTheme
@@ -56,6 +58,7 @@ import core.data.themes.IThemeRepository
 import core.data.themes.ReadyMadeTheme
 import core.data.themes.Theme
 import core.data.themes.ThemeDuplicateNameFormatter
+import core.data.themes.ThemeExportState
 import core.data.themes.ThemeSnapshot
 import core.ui.R as CoreUiR
 import core.ui.composables.LifecycleFixture
@@ -429,6 +432,8 @@ class ThemesScreenTest {
 
         composeRule.onNodeWithText(TEST_READY_MADE_THEME_NAME).assertIsDisplayed()
         composeRule.onNodeWithText(getString(R.string.edit_theme)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.save_theme_to_file)).assertDoesNotExist()
+        composeRule.onNodeWithText(getString(R.string.share_theme)).assertDoesNotExist()
         composeRule.onNodeWithText(getString(R.string.rename_theme)).assertDoesNotExist()
         composeRule.onNodeWithText(getString(R.string.duplicate_theme)).assertDoesNotExist()
         composeRule.onNodeWithText(getString(R.string.delete_theme)).assertDoesNotExist()
@@ -627,6 +632,119 @@ class ThemesScreenTest {
         composeRule.onNode(hasText(deleteLabel) and hasAnyAncestor(isDialog())).performClick()
 
         composeRule.runOnIdle { assertEquals(inputOtherTheme, actualDeleted) }
+    }
+
+    @Test
+    fun `offers Save to file and Share on a saved theme and reports the chosen theme`() {
+        var actualSaved: Theme? = null
+        var actualShared: Theme? = null
+        setContent(
+            themes = listOf(inputTheme, inputOtherTheme),
+            onSaveThemeToFile = { theme -> actualSaved = theme },
+            onShareTheme = { theme -> actualShared = theme }
+        )
+
+        clickThemeAction(themeName = TEST_OTHER_THEME_NAME, actionLabel = getString(R.string.save_theme_to_file))
+        composeRule.runOnIdle { assertEquals(inputOtherTheme, actualSaved) }
+        clickThemeAction(themeName = TEST_OTHER_THEME_NAME, actionLabel = getString(R.string.share_theme))
+        composeRule.runOnIdle { assertEquals(inputOtherTheme, actualShared) }
+    }
+
+    @Test
+    fun `shows and announces progress while a theme file is being saved`() {
+        setContent(themes = emptyList(), exportState = ThemeExportState.Running)
+
+        composeRule.onNodeWithText(getString(R.string.theme_export_saving)).assertIsDisplayed().assertPoliteLiveRegion()
+        composeRule.onNodeWithTag(THEME_EXPORT_PROGRESS_TEST_TAG).assertExists()
+    }
+
+    @Test
+    fun `shows the saved theme file name when a theme file is written`() {
+        setContent(
+            themes = emptyList(),
+            exportState = ThemeExportState.Written(
+                displayName = TEST_THEME_FILE_NAME,
+                leftOutFontNames = emptyList()
+            )
+        )
+
+        composeRule.onNodeWithText(
+            getString(R.string.saved_to_downloads, TEST_THEME_FILE_NAME)
+        ).assertIsDisplayed().assertPoliteLiveRegion()
+        composeRule.onNodeWithTag(THEME_EXPORT_PROGRESS_TEST_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `tells the user which fonts were left out when a theme file is written`() {
+        setContent(
+            themes = emptyList(),
+            exportState = ThemeExportState.Written(
+                displayName = TEST_THEME_FILE_NAME,
+                leftOutFontNames = listOf("Test Font", "Other Font")
+            )
+        )
+
+        composeRule.onNodeWithText(
+            getString(R.string.theme_export_saved_with_left_out, TEST_THEME_FILE_NAME, "Test Font, Other Font")
+        ).assertIsDisplayed().assertPoliteLiveRegion()
+    }
+
+    @Test
+    fun `shows a clear message when a theme file cannot be saved`() {
+        setContent(themes = emptyList(), exportState = ThemeExportState.Failed)
+
+        composeRule.onNodeWithText(getString(R.string.theme_export_failed)).assertIsDisplayed().assertPoliteLiveRegion()
+        composeRule.onNodeWithTag(THEME_EXPORT_PROGRESS_TEST_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `shows a clear message when a theme file cannot be shared`() {
+        setContent(
+            themes = emptyList(),
+            exportState = ThemeExportState.ShareFailed(leftOutFontNames = emptyList())
+        )
+
+        composeRule.onNodeWithText(getString(R.string.theme_export_share_failed)).assertIsDisplayed().assertPoliteLiveRegion()
+    }
+
+    @Test
+    fun `tells the user which fonts were left out when a theme file cannot be shared`() {
+        setContent(
+            themes = emptyList(),
+            exportState = ThemeExportState.ShareFailed(leftOutFontNames = listOf("Test Font"))
+        )
+
+        composeRule.onNodeWithText(
+            getString(R.string.theme_export_share_failed_with_left_out, "Test Font")
+        ).assertIsDisplayed().assertPoliteLiveRegion()
+    }
+
+    @Test
+    fun `shows the export failure while scrolled to the last theme`() {
+        val inputThemes: List<Theme> = createThemesForScrolling()
+        setContent(themes = inputThemes, exportState = ThemeExportState.Failed)
+
+        scrollToLastTheme()
+
+        composeRule.onNodeWithText(getString(R.string.theme_export_failed)).assertIsDisplayed().assertPoliteLiveRegion()
+    }
+
+    @Test
+    fun `tells the user which fonts were left out while scrolled to the last theme`() {
+        val inputThemes: List<Theme> = createThemesForScrolling()
+        setContent(
+            themes = inputThemes,
+            exportState = ThemeExportState.Written(
+                displayName = TEST_THEME_FILE_NAME,
+                leftOutFontNames = listOf("Test Font", "Other Font")
+            )
+        )
+
+        scrollToLastTheme()
+
+        composeRule.onNodeWithText(
+            getString(R.string.theme_export_saved_with_left_out, TEST_THEME_FILE_NAME, "Test Font, Other Font")
+        ).assertIsDisplayed().assertPoliteLiveRegion()
     }
 
     @Test
@@ -846,6 +964,9 @@ class ThemesScreenTest {
         onRenameTheme: (Theme, String) -> Unit = { _, _ -> },
         onDuplicateTheme: (Theme, ThemeDuplicateNameFormatter) -> Unit = { _, _ -> },
         onDeleteTheme: (Theme) -> Unit = {},
+        onSaveThemeToFile: (Theme) -> Unit = {},
+        onShareTheme: (Theme) -> Unit = {},
+        exportState: ThemeExportState = ThemeExportState.Idle,
         hasThemeActionFailed: Boolean = false,
         keptDraft: ThemeEditorDraft? = null,
         onDiscardKeptDraft: (ThemeEditorDraft) -> Unit = {},
@@ -865,6 +986,9 @@ class ThemesScreenTest {
                     onRenameTheme = onRenameTheme,
                     onDuplicateTheme = onDuplicateTheme,
                     onDeleteTheme = onDeleteTheme,
+                    onSaveThemeToFile = onSaveThemeToFile,
+                    onShareTheme = onShareTheme,
+                    exportState = exportState,
                     hasThemeActionFailed = hasThemeActionFailed,
                     keptDraft = keptDraft,
                     onDiscardKeptDraft = onDiscardKeptDraft,
