@@ -5,7 +5,6 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Color
-import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -33,6 +32,7 @@ import core.ui.layout.HomeEditState
 import core.ui.model.data.Destination
 import core.ui.model.data.KeyboardHelpEntry
 import core.ui.model.data.LauncherInputState
+import core.ui.model.data.OpenedFileRequest
 import core.ui.model.data.resolveKeyboardHelpEntryLabel
 import core.ui.widgets.AppWidgetResults
 import core.util.ConflatedEventChannel
@@ -68,13 +68,13 @@ class MainActivity : TemplateActivity() {
      */
     private val launcherSignals: LauncherSignals = LauncherSignals()
 
-    private val backupOpenRequests: ConflatedEventChannel<Uri> = ConflatedEventChannel()
+    private val openedFileRequests: ConflatedEventChannel<OpenedFileRequest> = ConflatedEventChannel()
 
     private val homePressState: HomePressState = HomePressState()
 
     private val launcherIntentHandler: LauncherIntentHandler = LauncherIntentHandler(
         onSignal = launcherSignals::signal,
-        onBackupOpen = backupOpenRequests::send,
+        onOpenFile = openedFileRequests::send,
         homePressState = homePressState
     )
 
@@ -133,7 +133,8 @@ class MainActivity : TemplateActivity() {
                 homeRoute = launcherDestination.route,
                 onboardingRoute = onboardingDestination.route,
                 launcherSignals = launcherSignals.events,
-                backupOpenRequests = backupOpenRequests.flow,
+                openedFileRequests = openedFileRequests.flow,
+                onOpenedFileHandled = launcherIntentHandler::onFileOpenHandled,
                 wallpaperColorHints = wallpaperColorHints,
                 onDestinationChanged = ::onDestinationChanged
             )

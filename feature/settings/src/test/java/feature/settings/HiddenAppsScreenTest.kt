@@ -9,10 +9,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
-import androidx.navigation.NavHostController
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.rememberNavController
 import core.data.apps.model.App
 import core.data.launchables.model.Launchable
 import core.data.testing.APP_NAME
@@ -104,25 +100,12 @@ class HiddenAppsScreenTest {
     @Test
     fun `opens the Hidden apps destination from the main Settings row`() {
         val inputViewModel: SettingsViewModel = createSettingsViewModel()
-        composeRule.setContent {
-            val navController: NavHostController = rememberNavController()
-            NavHost(
-                navController = navController,
-                startDestination = "$SETTINGS_ROUTE/${SettingsScreen.Main.key}"
-            ) {
-                composable(
-                    route = settingsDestination.route,
-                    arguments = settingsDestination.arguments
-                ) { backStackEntry ->
-                    SettingsScreen(
-                        navController = navController,
-                        backStackEntry = backStackEntry,
-                        viewModel = inputViewModel,
-                        railProcess = mockRailProcess
-                    )
-                }
-            }
-        }
+        composeRule.setSettingsScreenContent(
+            startDestination = "$SETTINGS_ROUTE/${SettingsScreen.Main.key}",
+            viewModel = inputViewModel,
+            railProcess = mockRailProcess,
+            onNavControllerCreated = {}
+        )
 
         composeRule.showSettingsLabel(getString(R.string.hidden_apps)).performClick()
 

@@ -26,11 +26,13 @@ fun ContentResolver.stubDownloadsEntry(uri: Uri = TEST_DOWNLOADS_URI, output: Ou
     every { update(uri, any(), any(), any()) } returns 1
 }
 
-/** Stubs [this] content resolver to report [name] as the stored display name of [uri]. */
+/** Stubs [this] content resolver to report [name] as the display name of [uri]. */
 fun ContentResolver.stubStoredDisplayName(uri: Uri = TEST_DOWNLOADS_URI, name: String) {
-    every { query(uri, any(), any(), any(), any()) } returns MatrixCursor(
-        arrayOf(MediaStore.Downloads.DISPLAY_NAME)
-    ).apply { addRow(arrayOf(name)) }
+    val createCursor: () -> MatrixCursor = {
+        MatrixCursor(arrayOf(MediaStore.Downloads.DISPLAY_NAME)).apply { addRow(arrayOf(name)) }
+    }
+    every { query(uri, any(), any(), any(), any()) } answers { createCursor() }
+    every { query(uri, any(), any(), any(), any(), any()) } answers { createCursor() }
 }
 
 /** Runs [export] in Los Angeles, then in Tokyo, and returns the name each Downloads entry was requested with. */

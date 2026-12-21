@@ -44,6 +44,7 @@ import core.data.search.IStoppedSuggestionRepository
 import core.ui.model.data.POPUPS_SETTINGS_KEY
 import core.ui.model.data.SEARCH_SETTINGS_KEY
 import core.ui.model.data.SETTINGS_MAIN_KEY
+import core.ui.model.data.THEMES_SETTINGS_KEY
 import core.ui.search.SearchContactsUiEvent
 import core.ui.search.SearchContactsUiEvents
 import core.ui.settings.FontImportFailure
@@ -69,7 +70,7 @@ private val defaultSettings: Settings = Settings()
 enum class SettingsScreen(val key: String) {
     Main(SETTINGS_MAIN_KEY),
     Appearance("appearance"),
-    Themes("themes"),
+    Themes(THEMES_SETTINGS_KEY),
     Widgets("widgets"),
     Popups(POPUPS_SETTINGS_KEY),
     Search(SEARCH_SETTINGS_KEY),

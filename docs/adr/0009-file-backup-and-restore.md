@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-04
-- Ticket: rail-quf.2, rail-quf.3, rail-quf.5, rail-quf.8, rail-quf.12, rail-quf.15, rail-quf.24, rail-quf.26
+- Ticket: rail-quf.2, rail-quf.3, rail-quf.5, rail-quf.8, rail-quf.12, rail-quf.15, rail-quf.24, rail-quf.26, RL-26
 
 ## Context
 
@@ -181,15 +181,18 @@ confirming the preview replaces the current setup:
 
 **Opening a Backup file.** A Backup file opened from a file manager or another
 app opens the same Backup preview. The system hands the file to Rail's normal
-Home activity, `MainActivity`, which accepts `ACTION_VIEW` content URIs: when
-Rail is already running, `singleTask` delivers the file through `onNewIntent`
-instead of starting another task, so no trampoline activity is needed. Android
-registers no MIME type for `.rlb`, so the filter matches `application/zip` (the
-type Create backup writes), `application/octet-stream` (the generic type a
-provider may report) and, for a provider that reports no type, a content path
-ending in `.rlb` (matched by `pathSuffix`); `file://` URIs are not accepted. A
-content URI can therefore arrive for a file that is not a Backup file, and
-validation refuses it with the same messages as a file picked from Advanced.
+Home activity, `MainActivity`, which accepts `ACTION_VIEW` content URIs and
+`ACTION_SEND` content URIs in `EXTRA_STREAM`: when Rail is already running,
+`singleTask` delivers the file through `onNewIntent` instead of starting
+another task, so no trampoline activity is needed. Android registers no MIME
+type for `.rlb`, so the filters match `application/zip` (the type Create backup
+writes), `application/octet-stream` (the generic type a provider may report)
+and, for a provider that reports no type on a view, a content path ending in
+`.rlb` (matched by `pathSuffix`); `file://` URIs are not accepted. Rail telling
+a Backup file from a Theme file another App opens or shares is recorded in ADR
+0010; a shared `.rlb` opens this Backup preview too. A content URI can
+therefore arrive for a file that is not a Backup file, and validation refuses
+it with the same messages as a file picked from Advanced.
 
 Rail reads the URI with the read grant the sending app attaches to the
 activity's intent and does not persist it. The opened file is handed to the

@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.dropUnlessResumed
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
@@ -68,8 +69,10 @@ import core.ui.composables.SettingsStatusRow
 import core.ui.composables.SheetRow
 import core.ui.composables.settingsContentPadding
 import core.ui.composables.settingsRowContainerColor
+import core.ui.files.ReceiveOpenRequestEffect
 import core.ui.files.ShareFileRequests
 import core.ui.files.shareFile
+import core.ui.model.data.createThemeImportOpenRequest
 import core.util.runLogged
 import kotlinx.coroutines.flow.collectLatest
 import org.koin.androidx.compose.koinViewModel
@@ -84,7 +87,12 @@ private val themeCardContentPadding: Dp = 16.dp
  * actions and dialogs, and Undo after applying.
  */
 @Composable
-fun ThemesScreen(onCreateTheme: () -> Unit, onEditTheme: (Long) -> Unit, viewModel: ThemesViewModel = koinViewModel()) {
+fun ThemesScreen(
+    onCreateTheme: () -> Unit,
+    onEditTheme: (Long) -> Unit,
+    savedStateHandle: SavedStateHandle,
+    viewModel: ThemesViewModel = koinViewModel()
+) {
     val themes: List<Theme>? by viewModel.themes.collectAsState()
     val readyMadeThemes: List<ReadyMadeTheme>? by viewModel.readyMadeThemes.collectAsState()
     val themeExportState: ThemeExportState by viewModel.themeExportState.collectAsState()
@@ -100,6 +108,11 @@ fun ThemesScreen(onCreateTheme: () -> Unit, onEditTheme: (Long) -> Unit, viewMod
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             uri?.let(viewModel::previewThemeImport)
         }
+    ReceiveOpenRequestEffect(
+        request = remember(savedStateHandle) { createThemeImportOpenRequest(savedStateHandle = savedStateHandle) },
+        failureMessage = "Could not open the Theme import preview",
+        onRequest = viewModel::previewThemeImport
+    )
     ShareFileRequests(
         requests = viewModel.themeShareRequests,
         onShare = { request -> context.shareFile(contentUri = request.contentUri, mimeType = ThemeFileFormat.MIME_TYPE) },

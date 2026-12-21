@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.Configuration
 import android.content.res.Resources
+import android.net.Uri
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -44,6 +45,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -84,6 +86,7 @@ import core.ui.R as CoreUiR
 import core.ui.composables.LifecycleFixture
 import core.ui.composables.createLifecycleFixture
 import core.ui.composables.getString
+import core.ui.model.data.THEME_IMPORT_OPEN_REQUEST_KEY
 import core.ui.testing.ActivityResultRegistryContent
 import core.ui.testing.BOUNDS_TOLERANCE_DP
 import core.ui.testing.KoinRule
@@ -563,13 +566,18 @@ class ThemesScreenTest {
         }
         val inputContextState = mutableStateOf(inputContextBefore)
         val inputConfigurationState = mutableStateOf(inputConfigurationBefore)
+        val inputSavedStateHandle: SavedStateHandle = SavedStateHandle()
         val mockActivityResultRegistry: RecordingActivityResultRegistry = RecordingActivityResultRegistry()
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalContext provides inputContextState.value,
                 LocalConfiguration provides inputConfigurationState.value
             ) {
-                TestThemesScreen(viewModel = inputSetup.viewModel, mockActivityResultRegistry = mockActivityResultRegistry)
+                TestThemesScreen(
+                    viewModel = inputSetup.viewModel,
+                    inputSavedStateHandle = inputSavedStateHandle,
+                    mockActivityResultRegistry = mockActivityResultRegistry
+                )
             }
         }
         val expectedInitialDescription: String = getString(R.string.theme_not_current_description, inputSetup.shippedName)
@@ -910,13 +918,18 @@ class ThemesScreenTest {
         }
         val mockActivityResultRegistry: RecordingActivityResultRegistry = RecordingActivityResultRegistry()
         val compositionGeneration: MutableState<Int> = mutableStateOf(0)
+        val inputSavedStateHandle: SavedStateHandle = SavedStateHandle()
         composeRule.setContent {
             key(compositionGeneration.value) {
                 val viewModel: ThemesViewModel = ViewModelProvider(
                     mockViewModelStoreOwner,
                     mockViewModelFactory
                 )[ThemesViewModel::class.java]
-                TestThemesScreen(viewModel = viewModel, mockActivityResultRegistry = mockActivityResultRegistry)
+                TestThemesScreen(
+                    viewModel = viewModel,
+                    mockActivityResultRegistry = mockActivityResultRegistry,
+                    inputSavedStateHandle = inputSavedStateHandle
+                )
             }
         }
         openImportPreview(mockRegistry = mockActivityResultRegistry, themeName = TEST_THEME_NAME)
@@ -996,6 +1009,27 @@ class ThemesScreenTest {
         composeRule.onNodeWithText(getString(R.string.theme_import_rejected_made_by_newer_rail))
             .assertIsDisplayed()
             .assertPoliteLiveRegion()
+    }
+
+    @Test
+    fun `opens the Theme import preview for a Theme file received from another App`() {
+        val mockThemeImportRepository: IThemeImportRepository = createThemeImportRepositoryMock()
+        val viewModel: ThemesViewModel = createThemesViewModel(
+            themeRepository = createThemeRepositoryMock(),
+            themeImportRepository = mockThemeImportRepository
+        )
+        val inputSavedStateHandle: SavedStateHandle = SavedStateHandle(
+            mapOf(THEME_IMPORT_OPEN_REQUEST_KEY to TEST_THEME_URI)
+        )
+        setThemesScreenContent(viewModel = viewModel, inputSavedStateHandle = inputSavedStateHandle)
+
+        composeRule.waitForContentDescription(description = getString(CoreUiR.string.preview_of, TEST_THEME_NAME))
+
+        composeRule.onNodeWithContentDescription(getString(CoreUiR.string.preview_of, TEST_THEME_NAME)).assertIsDisplayed()
+        composeRule.runOnIdle {
+            assertNull(inputSavedStateHandle.get<Uri>(THEME_IMPORT_OPEN_REQUEST_KEY))
+            coVerify(exactly = 1) { mockThemeImportRepository.previewTheme(uri = TEST_THEME_URI) }
+        }
     }
 
     @Test
@@ -1239,6 +1273,38 @@ class ThemesScreenTest {
     }
 
     @Test
+    fun `offers Undo of an import only after the next file's preview is dismissed`() {
+        val inputPreviousLook: ThemeSnapshot = ThemeSnapshot(themeMode = ThemeMode.LIGHT)
+        val inputCommitGate: CompletableDeferred<ThemeImportCommitResult> = CompletableDeferred()
+        val mockThemeRepository: IThemeRepository = createThemeRepositoryMock()
+        coEvery { mockThemeRepository.undoApply(any()) } just Runs
+        val mockThemeImportRepository: IThemeImportRepository = createThemeImportRepositoryMock()
+        coEvery { mockThemeImportRepository.importPreviewedTheme(apply = true) } coAnswers { inputCommitGate.await() }
+        val viewModel: ThemesViewModel = createThemesViewModel(
+            themeRepository = mockThemeRepository,
+            themeImportRepository = mockThemeImportRepository
+        )
+        setThemesScreenContent(viewModel = viewModel)
+        composeRule.runOnIdle {
+            viewModel.previewThemeImport(uri = TEST_THEME_URI)
+            viewModel.addThemeImport(apply = true)
+            viewModel.previewThemeImport(uri = TEST_THEME_URI)
+            inputCommitGate.complete(
+                ThemeImportCommitResult.Imported(themeName = TEST_THEME_NAME, previousLook = inputPreviousLook)
+            )
+        }
+        composeRule.waitForContentDescription(description = getString(CoreUiR.string.preview_of, TEST_THEME_NAME))
+
+        composeRule.mainClock.advanceTimeBy(LONGER_THAN_SNACKBAR_MILLIS)
+        composeRule.onNodeWithText(getString(CoreUiR.string.undo)).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(getString(CoreUiR.string.back)).performClick()
+
+        clickUndo()
+        coVerify(exactly = 1) { mockThemeRepository.undoApply(previousLook = inputPreviousLook) }
+        composeRule.runOnIdle { assertNull(viewModel.themeAppliedState.value) }
+    }
+
+    @Test
     fun `keeps a showing Undo while a Theme file is read and rejected`() {
         val inputPreviewGate: CompletableDeferred<ThemeImportPreviewResult> = CompletableDeferred()
         val viewModel: ThemesViewModel = createApplyingThemesViewModel(
@@ -1336,6 +1402,7 @@ class ThemesScreenTest {
                     ThemesScreen(
                         onCreateTheme = {},
                         onEditTheme = {},
+                        savedStateHandle = SavedStateHandle(),
                         viewModel = viewModel
                     )
                 }
@@ -1426,21 +1493,33 @@ class ThemesScreenTest {
     private fun setThemesScreenContent(
         viewModel: ThemesViewModel,
         onEditTheme: (Long) -> Unit = { _ -> },
-        mockActivityResultRegistry: RecordingActivityResultRegistry? = null
+        mockActivityResultRegistry: RecordingActivityResultRegistry? = null,
+        inputSavedStateHandle: SavedStateHandle = SavedStateHandle()
     ) {
         composeRule.setContent {
-            TestThemesScreen(viewModel = viewModel, onEditTheme = onEditTheme, mockActivityResultRegistry = mockActivityResultRegistry)
+            TestThemesScreen(
+                viewModel = viewModel,
+                onEditTheme = onEditTheme,
+                mockActivityResultRegistry = mockActivityResultRegistry,
+                inputSavedStateHandle = inputSavedStateHandle
+            )
         }
     }
 
     @Composable
     private fun TestThemesScreen(
         viewModel: ThemesViewModel,
+        inputSavedStateHandle: SavedStateHandle,
         onEditTheme: (Long) -> Unit = {},
         mockActivityResultRegistry: RecordingActivityResultRegistry? = null
     ) {
         ActivityResultRegistryContent(registry = mockActivityResultRegistry) {
-            ThemesScreen(onCreateTheme = {}, onEditTheme = onEditTheme, viewModel = viewModel)
+            ThemesScreen(
+                onCreateTheme = {},
+                onEditTheme = onEditTheme,
+                savedStateHandle = inputSavedStateHandle,
+                viewModel = viewModel
+            )
         }
     }
 

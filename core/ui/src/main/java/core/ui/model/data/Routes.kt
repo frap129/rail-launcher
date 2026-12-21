@@ -15,6 +15,22 @@ const val SETTINGS_MAIN_KEY: String = "main"
 /** The Rail Settings main screen. */
 const val SETTINGS_MAIN_ROUTE: String = "$SETTINGS_ROUTE/$SETTINGS_MAIN_KEY"
 
+/** The route argument naming the Settings screen under [SETTINGS_ROUTE]. */
+const val SETTINGS_SCREEN_ARGUMENT: String = "screen"
+
+/** The route argument naming the Settings section under [SETTINGS_ROUTE]. */
+const val SETTINGS_SECTION_ARGUMENT: String = "section"
+
+/** The Settings destination route with its screen and optional section arguments. */
+const val SETTINGS_ROUTE_PATTERN: String =
+    "$SETTINGS_ROUTE/{$SETTINGS_SCREEN_ARGUMENT}?$SETTINGS_SECTION_ARGUMENT={$SETTINGS_SECTION_ARGUMENT}"
+
+/** The Themes screen key under [SETTINGS_ROUTE]. */
+const val THEMES_SETTINGS_KEY: String = "themes"
+
+/** The Themes screen. */
+const val THEMES_SETTINGS_ROUTE: String = "$SETTINGS_ROUTE/$THEMES_SETTINGS_KEY"
+
 /** The Widgets settings screen. */
 const val WIDGETS_SETTINGS_ROUTE: String = "$SETTINGS_ROUTE/widgets"
 

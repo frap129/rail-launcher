@@ -25,7 +25,6 @@ import java.nio.ByteOrder
 import java.util.zip.ZipEntry
 import timber.log.Timber
 
-private const val MAX_MANIFEST_SIZE_BYTES: Long = 1024L * 1024L
 private const val SQLITE_HEADER_SIZE: Int = 100
 internal const val SQLITE_PAGE_SIZE_OFFSET: Int = 16
 internal const val SQLITE_CHANGE_COUNTER_OFFSET: Int = 24

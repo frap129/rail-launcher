@@ -100,7 +100,6 @@ import core.data.widgets.WidgetAreaHeightLimit
 import core.data.widgets.WidgetAreaSettings
 import core.data.widgets.WidgetSpacing
 import core.ui.R as CoreUiR
-import core.ui.backup.ReceiveBackupOpenRequestEffect
 import core.ui.composables.CalendarPermissionResumeRefresh
 import core.ui.composables.FullScreenDialog
 import core.ui.composables.NotificationAccessRow
@@ -126,6 +125,7 @@ import core.ui.composables.dialogListMaxHeight
 import core.ui.composables.rememberPermissionRequestState
 import core.ui.composables.settingsContentPadding
 import core.ui.composables.sheetContainerColor
+import core.ui.files.ReceiveOpenRequestEffect
 import core.ui.files.ShareFileRequests
 import core.ui.files.shareFile
 import core.ui.model.data.Destination
@@ -134,7 +134,12 @@ import core.ui.model.data.ONBOARDING_ROUTE
 import core.ui.model.data.POPUPS_SETTINGS_ROUTE
 import core.ui.model.data.SEARCH_SETTINGS_ROUTE
 import core.ui.model.data.SETTINGS_ROUTE
+import core.ui.model.data.SETTINGS_ROUTE_PATTERN
+import core.ui.model.data.SETTINGS_SCREEN_ARGUMENT
+import core.ui.model.data.SETTINGS_SECTION_ARGUMENT
+import core.ui.model.data.THEMES_SETTINGS_ROUTE
 import core.ui.model.data.THEME_EDITOR_ROUTE
+import core.ui.model.data.createBackupOpenRequest
 import core.ui.model.data.createHomeAddWidgetRequest
 import core.ui.model.data.themeEditorRoute
 import core.ui.settings.HeaderFormatRows
@@ -166,8 +171,6 @@ import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
-private const val SCREEN_ARGUMENT = "screen"
-private const val SECTION_ARGUMENT = "section"
 private const val MEDIA_SECTION = "media"
 private const val WIDGET_AREA_SECTION_ROWS = 5
 private const val HEADER_SECTION_ROWS = 5
@@ -190,21 +193,21 @@ private fun mediaSectionIndex(appWidgetCount: Int): Int = WIDGET_AREA_SECTION_RO
 
 @SuppressLint("RestrictedApi")
 val settingsDestination = Destination(
-    route = "$SETTINGS_ROUTE/{$SCREEN_ARGUMENT}?$SECTION_ARGUMENT={$SECTION_ARGUMENT}",
+    route = SETTINGS_ROUTE_PATTERN,
     content = { navController, backStackEntry ->
         SettingsScreen(navController, backStackEntry)
     },
     arguments = listOf(
-        navArgument(SCREEN_ARGUMENT) {
+        navArgument(SETTINGS_SCREEN_ARGUMENT) {
             defaultValue = SettingsScreen.Main.key
         },
-        navArgument(SECTION_ARGUMENT) {
+        navArgument(SETTINGS_SECTION_ARGUMENT) {
             nullable = true
             defaultValue = null
         }
     ),
     deepLinks = listOf(
-        NavDeepLink("rail-launcher://$SETTINGS_ROUTE/{$SCREEN_ARGUMENT}")
+        NavDeepLink("rail-launcher://$SETTINGS_ROUTE/{$SETTINGS_SCREEN_ARGUMENT}")
     ),
     enterTransition = { fadeIn(animationSpec = tween(durationMillis = 150)) },
     exitTransition = { fadeOut(animationSpec = tween(durationMillis = 100, delayMillis = 100)) }
@@ -252,17 +255,20 @@ fun SettingsScreen(
     val restoreBackupPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         uri?.let { picked -> viewModel.previewBackup(uri = picked) }
     }
-    ReceiveBackupOpenRequestEffect(
-        savedStateHandle = backStackEntry.savedStateHandle,
-        onPreviewBackup = viewModel::previewBackup
+    ReceiveOpenRequestEffect(
+        request = remember(backStackEntry.savedStateHandle) {
+            createBackupOpenRequest(savedStateHandle = backStackEntry.savedStateHandle)
+        },
+        failureMessage = "Could not open the Backup preview",
+        onRequest = viewModel::previewBackup
     )
     val hasStoppedSuggestions: Boolean by viewModel.hasStoppedSuggestions.collectAsState()
     val context: Context = LocalContext.current
     val theme = MaterialTheme.colorScheme
     val screen: SettingsScreen = remember {
-        SettingsScreen.entries.find { it.key == backStackEntry.arguments?.getString(SCREEN_ARGUMENT) } ?: SettingsScreen.Main
+        SettingsScreen.entries.find { it.key == backStackEntry.arguments?.getString(SETTINGS_SCREEN_ARGUMENT) } ?: SettingsScreen.Main
     }
-    val section: String? = backStackEntry.arguments?.getString(SECTION_ARGUMENT)
+    val section: String? = backStackEntry.arguments?.getString(SETTINGS_SECTION_ARGUMENT)
 
     ShareFileRequests(
         requests = viewModel.backupShareRequests,
@@ -302,7 +308,7 @@ fun SettingsScreen(
                         hidePrivateSpaceWhenLocked = uiState.hidePrivateSpaceWhenLocked,
                         isPrivateSpaceAvailable = uiState.isPrivateSpaceAvailable,
                         toAppearance = { navController.navigate(route = "$SETTINGS_ROUTE/${SettingsScreen.Appearance.key}") },
-                        toThemes = { navController.navigate(route = "$SETTINGS_ROUTE/${SettingsScreen.Themes.key}") },
+                        toThemes = { navController.navigate(route = THEMES_SETTINGS_ROUTE) },
                         toWidgets = { navController.navigate(route = "$SETTINGS_ROUTE/${SettingsScreen.Widgets.key}") },
                         toPopups = { navController.navigate(route = POPUPS_SETTINGS_ROUTE) },
                         toSearch = { navController.navigate(route = SEARCH_SETTINGS_ROUTE) },
@@ -372,7 +378,8 @@ fun SettingsScreen(
 
                     SettingsScreen.Themes -> ThemesScreen(
                         onCreateTheme = { navController.navigate(THEME_EDITOR_ROUTE) },
-                        onEditTheme = { themeId -> navController.navigate(themeEditorRoute(themeId = themeId)) }
+                        onEditTheme = { themeId -> navController.navigate(themeEditorRoute(themeId = themeId)) },
+                        savedStateHandle = backStackEntry.savedStateHandle
                     )
 
                     SettingsScreen.Widgets -> SettingsWidgetsScreen(

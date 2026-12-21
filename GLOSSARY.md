@@ -413,7 +413,7 @@ The timestamped `.rlt` file a saved Theme is exported, shared or imported as: a 
 _Avoid_: Theme archive, `.rlt` backup
 
 **Theme import**:
-The Themes action that picks a `.rlt` file with the system document picker and opens its Theme import preview before storing anything; importing stores the Theme in My themes and its contained fonts as Imported fonts, naming a missing Icon pack and missing fonts in the preview. See ADR 0010.
+The Themes action that picks a `.rlt` file with the system document picker, or a `.rlt` another App opens or shares with Rail, and opens its Theme import preview before storing anything; importing stores the Theme in My themes and its contained fonts as Imported fonts, naming a missing Icon pack and missing fonts in the preview. See ADR 0010.
 _Avoid_: Theme restore, theme upload, theme install
 
 **Theme import preview**:
@@ -826,7 +826,7 @@ The timestamped `.rlb` file a user creates from Rail Settings > Advanced: a Mani
 _Avoid_: Export, backup archive
 
 **Backup preview**:
-What Rail shows after the user picks a Backup file or opens one from another app, and before anything is restored: the Manifest's creation time, Rail version code and counts of Favorites, Folders and widgets, with a warning that restoring replaces the current setup.
+What Rail shows after the user picks a Backup file or another app opens or shares one with Rail, and before anything is restored: the Manifest's creation time, Rail version code and counts of Favorites, Folders and widgets, with a warning that restoring replaces the current setup.
 _Avoid_: Restore details, backup info
 
 **Share backup**:

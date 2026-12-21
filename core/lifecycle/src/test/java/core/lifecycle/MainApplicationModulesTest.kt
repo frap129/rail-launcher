@@ -5,6 +5,7 @@ import core.data.accessibility.ILockScreenSource
 import core.data.cleanup.IStaleKeyCleanup
 import core.data.cleanup.IStoredKeyClassifier
 import core.data.files.IDownloadsFileWriter
+import core.data.files.IOpenedFileKindResolver
 import core.data.fonts.IImportedFontImporter
 import core.data.fonts.IImportedFontStore
 import core.data.icons.IIconImageImporter
@@ -89,6 +90,7 @@ class MainApplicationModulesTest {
         assertNotNull(koin.get<IThemeFileWriter>())
         assertNotNull(koin.get<IThemeExportRepository>())
         assertNotNull(koin.get<IThemeImportRepository>())
+        assertNotNull(koin.get<IOpenedFileKindResolver>())
         assertNotNull(koin.get<IDownloadsFileWriter>())
         assertNotNull(koin.get<IPopupRepository>())
         assertNotNull(koin.get<IStoredKeyClassifier>())

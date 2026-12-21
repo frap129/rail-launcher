@@ -560,8 +560,9 @@ class ThemesViewModelTest {
     }
 
     @Test
-    fun `ignores a picked Theme file while an import runs`() = runTest {
+    fun `previews a Theme file that arrives while an import runs once the import finishes`() = runTest {
         val deferredCommit: CompletableDeferred<ThemeImportCommitResult> = CompletableDeferred()
+        val inputPendingUri: Uri = Uri.parse("content://rail.test/second.rlt")
         val mockThemeImportRepository: IThemeImportRepository = createThemeImportRepositoryMock()
         coEvery { mockThemeImportRepository.importPreviewedTheme(apply = false) } coAnswers { deferredCommit.await() }
         val viewModel: ThemesViewModel = createThemesViewModel(
@@ -571,13 +572,32 @@ class ThemesViewModelTest {
         viewModel.previewThemeImport(uri = TEST_THEME_URI)
         viewModel.addThemeImport(apply = false)
 
-        viewModel.previewThemeImport(uri = TEST_THEME_URI)
+        viewModel.previewThemeImport(uri = inputPendingUri)
 
         assertEquals(ThemeImportState.Importing(preview = TEST_THEME_IMPORT_PREVIEW), viewModel.themeImportState.value)
         coVerify(exactly = 1) { mockThemeImportRepository.previewTheme(TEST_THEME_URI) }
+        coVerify(exactly = 0) { mockThemeImportRepository.previewTheme(inputPendingUri) }
         deferredCommit.complete(ThemeImportCommitResult.Imported(themeName = TEST_THEME_NAME, previousLook = null))
         advanceUntilIdle()
-        assertEquals(ThemeImportState.Added(themeName = TEST_THEME_NAME), viewModel.themeImportState.value)
+        assertEquals(ThemeImportState.Previewing(preview = TEST_THEME_IMPORT_PREVIEW), viewModel.themeImportState.value)
+        coVerify(exactly = 1) { mockThemeImportRepository.previewTheme(inputPendingUri) }
+    }
+
+    @Test
+    fun `replaces an open Theme import preview when another file arrives`() = runTest {
+        val inputOtherUri: Uri = Uri.parse("content://rail.test/other.rlt")
+        val mockThemeImportRepository: IThemeImportRepository = createThemeImportRepositoryMock()
+        val viewModel: ThemesViewModel = createThemesViewModel(
+            themeRepository = createThemeRepositoryMock(),
+            themeImportRepository = mockThemeImportRepository
+        )
+        viewModel.previewThemeImport(uri = TEST_THEME_URI)
+
+        viewModel.previewThemeImport(uri = inputOtherUri)
+
+        assertEquals(ThemeImportState.Previewing(preview = TEST_THEME_IMPORT_PREVIEW), viewModel.themeImportState.value)
+        coVerify(exactly = 1) { mockThemeImportRepository.previewTheme(TEST_THEME_URI) }
+        coVerify(exactly = 1) { mockThemeImportRepository.previewTheme(inputOtherUri) }
     }
 
     @Test

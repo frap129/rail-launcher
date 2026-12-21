@@ -18,6 +18,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.lifecycle.SavedStateHandle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.NavHostController
@@ -26,6 +27,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import core.data.appearance.TextColor
+import core.data.files.IOpenedFileKindResolver
+import core.data.files.OpenedFileKind
 import core.data.icons.IHomeIconCache
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.Settings
@@ -37,14 +40,24 @@ import core.ui.model.data.Destination
 import core.ui.model.data.LauncherInputState
 import core.ui.model.data.LauncherSignal
 import core.ui.model.data.LauncherSignalRequest
+import core.ui.model.data.OneShotValueRequest
+import core.ui.model.data.OpenedFileRequest
+import core.ui.model.data.SETTINGS_MAIN_KEY
 import core.ui.model.data.SETTINGS_MAIN_ROUTE
+import core.ui.model.data.SETTINGS_ROUTE_PATTERN
+import core.ui.model.data.SETTINGS_SCREEN_ARGUMENT
+import core.ui.model.data.THEMES_SETTINGS_KEY
+import core.ui.model.data.THEMES_SETTINGS_ROUTE
+import core.ui.model.data.THEME_EDITOR_ROUTE_PATTERN
 import core.ui.model.data.createBackupOpenRequest
+import core.ui.model.data.createThemeImportOpenRequest
 import core.ui.model.data.narrowSearchToHome
 import core.ui.theme.AppTheme
 import core.ui.theme.LocalResolvedAppearance
 import core.ui.theme.isDarkSurface
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.koin.androidx.compose.KoinAndroidContext
@@ -90,7 +103,8 @@ fun App(
     homeRoute: String,
     onboardingRoute: String,
     launcherSignals: Flow<LauncherSignal>,
-    backupOpenRequests: Flow<Uri>,
+    openedFileRequests: Flow<OpenedFileRequest>,
+    onOpenedFileHandled: (OpenedFileRequest) -> Unit,
     wallpaperColorHints: Int?,
     onDestinationChanged: (route: String?, isWallpaperBacked: Boolean, isSurfaceDark: Boolean, textColor: TextColor) -> Unit
 ) {
@@ -137,7 +151,8 @@ fun App(
                     preferencesRepository = preferencesRepository,
                     latestBackStackEntry = latestBackStackEntry,
                     launcherSignals = launcherSignals,
-                    backupOpenRequests = backupOpenRequests
+                    openedFileRequests = openedFileRequests,
+                    onOpenedFileHandled = onOpenedFileHandled
                 )
             }
         }
@@ -155,9 +170,11 @@ private fun AppNavHost(
     preferencesRepository: IPreferencesRepository,
     latestBackStackEntry: State<NavBackStackEntry?>,
     launcherSignals: Flow<LauncherSignal>,
-    backupOpenRequests: Flow<Uri>
+    openedFileRequests: Flow<OpenedFileRequest>,
+    onOpenedFileHandled: (OpenedFileRequest) -> Unit
 ) {
     val homeIconCache: IHomeIconCache = koinInject()
+    val openedFileKindResolver: IOpenedFileKindResolver = koinInject()
     val launcherInputState: LauncherInputState = koinInject()
     CompositionLocalProvider(
         LocalHomeIconCache provides homeIconCache,
@@ -190,9 +207,11 @@ private fun AppNavHost(
                 latestBackStackEntry = latestBackStackEntry,
                 launcherSignals = launcherSignals
             )
-            SendBackupOpenRequestEffect(
+            SendOpenedFileRequestEffect(
                 navController = navController,
-                backupOpenRequests = backupOpenRequests
+                openedFileRequests = openedFileRequests,
+                openedFileKindResolver = openedFileKindResolver,
+                onFileOpenHandled = onOpenedFileHandled
             )
         }
     }
@@ -203,27 +222,86 @@ internal fun shouldKeepOnboarding(currentRoute: String?, onboardingRoute: String
     currentRoute == onboardingRoute && isOnboardingCompleted != true
 
 /**
- * Shows the Backup preview for each Backup file another app opened, in Settings. The file is read
- * with the read grant the sending app attached to the activity's intent, so the preview starts while
- * that grant lasts and only the URI travels through the one-shot Settings request.
+ * Shows the Backup preview or Theme import preview for each file another app opened or shared. The
+ * file is read with the read grant the sending app attached to the activity's intent, so the preview
+ * starts while that grant lasts and only the URI travels through the one-shot request. Provider reads
+ * run off the main thread; an unresolved viewed file keeps the Backup preview and an unresolved
+ * shared file goes to the Theme import preview, which reports that it is not a Rail theme. Each
+ * opened preview reports its request handled, so recreation opens it only once.
  */
 @Composable
-internal fun SendBackupOpenRequestEffect(navController: NavHostController, backupOpenRequests: Flow<Uri>) {
-    LaunchedEffect(navController, backupOpenRequests) {
-        backupOpenRequests.collect { backupUri: Uri ->
-            runContained(message = "Could not open the Backup preview in Settings") {
-                showDestination(navController = navController, route = SETTINGS_MAIN_ROUTE)
-                val settingsEntry: NavBackStackEntry? = navController.currentBackStackEntry
-                if (settingsEntry == null) {
-                    Timber.w("Could not open the Backup preview because Settings did not open")
-                } else {
-                    createBackupOpenRequest(savedStateHandle = settingsEntry.savedStateHandle)
-                        .request(value = backupUri)
+internal fun SendOpenedFileRequestEffect(
+    navController: NavHostController,
+    openedFileRequests: Flow<OpenedFileRequest>,
+    openedFileKindResolver: IOpenedFileKindResolver,
+    onFileOpenHandled: (OpenedFileRequest) -> Unit
+) {
+    LaunchedEffect(navController, openedFileRequests, openedFileKindResolver) {
+        openedFileRequests.collectLatest { request: OpenedFileRequest ->
+            runContained(message = "Could not open the file from another app") {
+                val resolvedKind: OpenedFileKind? = openedFileKindResolver.resolveKind(uri = request.uri)
+                val opened: Boolean = when (resolvedKind ?: request.fallbackKind()) {
+                    OpenedFileKind.BACKUP -> openBackupPreview(navController = navController, backupUri = request.uri)
+                    OpenedFileKind.THEME -> openThemeImportPreview(navController = navController, themeUri = request.uri)
                 }
+                if (opened) onFileOpenHandled(request)
             }
         }
     }
 }
+
+private fun OpenedFileRequest.fallbackKind(): OpenedFileKind = if (isShared) OpenedFileKind.THEME else OpenedFileKind.BACKUP
+
+/** Opens the Backup preview, above a Theme editor on the back stack so Back returns to its unsaved draft. */
+private fun openBackupPreview(navController: NavHostController, backupUri: Uri): Boolean {
+    if (navController.hasThemeEditorOnBackStack()) {
+        navController.pushSettingsScreen(route = SETTINGS_MAIN_ROUTE, screenKey = SETTINGS_MAIN_KEY)
+    } else {
+        showDestination(navController = navController, route = SETTINGS_MAIN_ROUTE)
+    }
+    return requestPreview(
+        entry = navController.currentBackStackEntry,
+        uri = backupUri,
+        warningMessage = "Could not open the Backup preview because Settings did not open",
+        createRequest = ::createBackupOpenRequest
+    )
+}
+
+private fun openThemeImportPreview(navController: NavHostController, themeUri: Uri): Boolean {
+    navController.pushSettingsScreen(route = THEMES_SETTINGS_ROUTE, screenKey = THEMES_SETTINGS_KEY)
+    return requestPreview(
+        entry = navController.currentBackStackEntry?.takeIf { entry: NavBackStackEntry ->
+            entry.isSettingsScreen(screenKey = THEMES_SETTINGS_KEY)
+        },
+        uri = themeUri,
+        warningMessage = "Could not open the Theme import preview because Themes did not open",
+        createRequest = ::createThemeImportOpenRequest
+    )
+}
+
+private fun requestPreview(
+    entry: NavBackStackEntry?,
+    uri: Uri,
+    warningMessage: String,
+    createRequest: (SavedStateHandle) -> OneShotValueRequest<Uri>
+): Boolean {
+    if (entry == null) {
+        Timber.w(warningMessage)
+        return false
+    }
+    createRequest(entry.savedStateHandle).request(value = uri)
+    return true
+}
+
+/** Navigates to [route] above the current entry, unless that entry already shows its [screenKey]. */
+private fun NavHostController.pushSettingsScreen(route: String, screenKey: String) {
+    if (currentBackStackEntry?.isSettingsScreen(screenKey = screenKey) != true) navigate(route = route)
+}
+
+private fun NavHostController.hasThemeEditorOnBackStack(): Boolean = runCatching { getBackStackEntry(THEME_EDITOR_ROUTE_PATTERN) }.isSuccess
+
+private fun NavBackStackEntry.isSettingsScreen(screenKey: String): Boolean = destination.route == SETTINGS_ROUTE_PATTERN &&
+    arguments?.getString(SETTINGS_SCREEN_ARGUMENT) == screenKey
 
 @Composable
 internal fun LauncherSignalEffect(
