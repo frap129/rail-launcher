@@ -103,6 +103,20 @@ class IThemePreviewSourceImplTest {
     }
 
     @Test
+    fun `keeps a preview font available while its file is not stored`() = runTest {
+        val inputSnapshot: ThemeSnapshot = ThemeSnapshot(fontId = TEST_IMPORTED_FONT_ID)
+        val inputPreviewFontFile: File = createTestFontFile(directory = RuntimeEnvironment.getApplication().cacheDir)
+        val source: IThemePreviewSource = createSource()
+
+        val actualSnapshot: ThemeSnapshot = source.previewContent(
+            snapshot = inputSnapshot,
+            previewFontFiles = mapOf(TEST_IMPORTED_FONT_ID to inputPreviewFontFile)
+        ).snapshot
+
+        assertEquals(TEST_IMPORTED_FONT_ID, actualSnapshot.fontId)
+    }
+
+    @Test
     fun `shows up to four personal Apps as sample Launchables by name`() = runTest {
         val inputApps: List<App> = SAMPLE_APP_NAMES.mapIndexed { index, name ->
             createApp(name = name, packageName = "$SAMPLE_PACKAGE_PREFIX.$index")
@@ -459,9 +473,13 @@ class IThemePreviewSourceImplTest {
         }
     }
 
-    private suspend fun IThemePreviewSource.previewContent(snapshot: ThemeSnapshot, accentColorArgb: Int = 0): ThemePreviewContent {
+    private suspend fun IThemePreviewSource.previewContent(
+        snapshot: ThemeSnapshot,
+        accentColorArgb: Int = 0,
+        previewFontFiles: Map<FontId, File> = emptyMap()
+    ): ThemePreviewContent {
         var content: ThemePreviewContent? = null
-        preview(snapshot = snapshot, accentColorArgb = accentColorArgb).test {
+        preview(snapshot = snapshot, accentColorArgb = accentColorArgb, previewFontFiles = previewFontFiles).test {
             content = awaitItem()
             cancelAndIgnoreRemainingEvents()
         }

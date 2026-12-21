@@ -1,5 +1,7 @@
 package feature.settings
 
+import android.net.Uri
+import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
 import core.data.appearance.TextSize
 import core.data.appearance.ThemeMode
@@ -9,18 +11,24 @@ import core.data.testing.MainDispatcherRule
 import core.data.testing.TEST_OTHER_THEME_NAME
 import core.data.testing.TEST_SDK
 import core.data.testing.TEST_THEME_FILE_NAME
+import core.data.testing.TEST_THEME_IMPORT_PREVIEW
 import core.data.testing.TEST_THEME_NAME
 import core.data.testing.TEST_THEME_URI
 import core.data.testing.createImportedFontStoreMock
 import core.data.testing.createTheme
 import core.data.testing.createThemeExportRepositoryMock
+import core.data.testing.createThemeImportRepositoryMock
 import core.data.testing.formatDuplicateThemeName
 import core.data.themes.IThemeExportRepository
+import core.data.themes.IThemeImportRepository
 import core.data.themes.IThemeRepository
 import core.data.themes.ReadyMadeTheme
 import core.data.themes.Theme
 import core.data.themes.ThemeDuplicateNameFormatter
 import core.data.themes.ThemeExportState
+import core.data.themes.ThemeImportCommitResult
+import core.data.themes.ThemeImportPreviewResult
+import core.data.themes.ThemeImportRejection
 import core.data.themes.ThemeSnapshot
 import io.mockk.Runs
 import io.mockk.coEvery
@@ -30,15 +38,26 @@ import io.mockk.verify
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -107,14 +126,70 @@ class ThemesViewModelTest {
         coEvery { mockThemeRepository.applyTheme(snapshot = inputSnapshot) } returns inputPreviousLook
         val viewModel: ThemesViewModel = createThemesViewModel(themeRepository = mockThemeRepository)
 
-        viewModel.themeAppliedEvents.test {
-            viewModel.applyTheme(name = inputName, snapshot = inputSnapshot)
-            assertEquals(
-                ThemeAppliedEvent(themeName = inputName, previousLook = inputPreviousLook),
-                awaitItem()
-            )
-        }
+        viewModel.applyTheme(name = inputName, snapshot = inputSnapshot)
+        advanceUntilIdle()
+        assertEquals(
+            ThemeAppliedEvent(
+                themeName = inputName,
+                previousLook = inputPreviousLook,
+                id = 1L
+            ),
+            viewModel.themeAppliedState.value
+        )
         coVerify(exactly = 1) { mockThemeRepository.applyTheme(snapshot = inputSnapshot) }
+    }
+
+    @Test
+    fun `clearing an earlier applied theme does not clear a newer apply`() = runTest {
+        val mockThemeRepository: IThemeRepository = createThemeRepositoryMock()
+        coEvery { mockThemeRepository.applyTheme(any()) } returns ThemeSnapshot()
+        val viewModel: ThemesViewModel = createThemesViewModel(themeRepository = mockThemeRepository)
+        viewModel.applyTheme(name = TEST_THEME_NAME, snapshot = ThemeSnapshot())
+        advanceUntilIdle()
+        val actualFirst: ThemeAppliedEvent = requireNotNull(viewModel.themeAppliedState.value)
+        viewModel.applyTheme(name = TEST_THEME_NAME, snapshot = ThemeSnapshot())
+        advanceUntilIdle()
+        val actualSecond: ThemeAppliedEvent = requireNotNull(viewModel.themeAppliedState.value)
+        assertNotEquals(actualFirst, actualSecond)
+        viewModel.clearThemeApplied(event = actualFirst)
+        assertEquals(actualSecond, viewModel.themeAppliedState.value)
+        viewModel.clearThemeApplied(event = actualSecond)
+        assertNull(viewModel.themeAppliedState.value)
+    }
+
+    @Test
+    fun `applying the same theme twice emits a new applied event`() = runTest {
+        val mockThemeRepository: IThemeRepository = createThemeRepositoryMock()
+        coEvery { mockThemeRepository.applyTheme(any()) } returns ThemeSnapshot()
+        val viewModel: ThemesViewModel = createThemesViewModel(themeRepository = mockThemeRepository)
+        val actualEvents: MutableList<ThemeAppliedEvent> = mutableListOf()
+        val actualJob: Job = launch(start = CoroutineStart.UNDISPATCHED) {
+            viewModel.themeAppliedState.filterNotNull().collect { event: ThemeAppliedEvent -> actualEvents += event }
+        }
+        viewModel.applyTheme(name = TEST_THEME_NAME, snapshot = ThemeSnapshot())
+        advanceUntilIdle()
+        viewModel.applyTheme(name = TEST_THEME_NAME, snapshot = ThemeSnapshot())
+        advanceUntilIdle()
+        actualJob.cancel()
+        assertEquals(2, actualEvents.size)
+    }
+
+    @Test
+    fun `keeps the applied theme until cleared so a recreated screen still offers Undo`() = runTest {
+        val inputPreviousLook: ThemeSnapshot = ThemeSnapshot(themeMode = ThemeMode.LIGHT)
+        val mockThemeRepository: IThemeRepository = createThemeRepositoryMock()
+        coEvery { mockThemeRepository.applyTheme(snapshot = any()) } returns inputPreviousLook
+        val viewModel: ThemesViewModel = createThemesViewModel(themeRepository = mockThemeRepository)
+        viewModel.applyTheme(name = TEST_THEME_NAME, snapshot = ThemeSnapshot())
+        advanceUntilIdle()
+        val actualEvent: ThemeAppliedEvent = ThemeAppliedEvent(
+            themeName = TEST_THEME_NAME,
+            previousLook = inputPreviousLook,
+            id = 1L
+        )
+        assertEquals(actualEvent, viewModel.themeAppliedState.value)
+        viewModel.clearThemeApplied(event = actualEvent)
+        assertNull(viewModel.themeAppliedState.value)
     }
 
     @Test
@@ -343,6 +418,183 @@ class ThemesViewModelTest {
     }
 
     @Test
+    fun `previews a picked Theme file and shows it while the read runs`() = runTest {
+        val deferredResult: CompletableDeferred<ThemeImportPreviewResult> = CompletableDeferred()
+        val mockThemeImportRepository: IThemeImportRepository = createThemeImportRepositoryMock()
+        coEvery { mockThemeImportRepository.previewTheme(TEST_THEME_URI) } coAnswers { deferredResult.await() }
+        val viewModel: ThemesViewModel = createThemesViewModel(
+            themeRepository = createThemeRepositoryMock(),
+            themeImportRepository = mockThemeImportRepository
+        )
+
+        viewModel.previewThemeImport(uri = TEST_THEME_URI)
+        assertEquals(ThemeImportState.Reading, viewModel.themeImportState.value)
+        deferredResult.complete(ThemeImportPreviewResult.Ready(preview = TEST_THEME_IMPORT_PREVIEW))
+        advanceUntilIdle()
+
+        assertEquals(ThemeImportState.Previewing(preview = TEST_THEME_IMPORT_PREVIEW), viewModel.themeImportState.value)
+        coVerify(exactly = 1) { mockThemeImportRepository.previewTheme(TEST_THEME_URI) }
+    }
+
+    @Test
+    fun `reports why a picked Theme file was rejected`() = runTest {
+        val mockThemeImportRepository: IThemeImportRepository = createThemeImportRepositoryMock(
+            previewResult = ThemeImportPreviewResult.Rejected(rejection = ThemeImportRejection.MADE_BY_NEWER_RAIL)
+        )
+        val viewModel: ThemesViewModel = createThemesViewModel(
+            themeRepository = createThemeRepositoryMock(),
+            themeImportRepository = mockThemeImportRepository
+        )
+
+        viewModel.previewThemeImport(uri = TEST_THEME_URI)
+
+        assertEquals(ThemeImportState.Rejected(rejection = ThemeImportRejection.MADE_BY_NEWER_RAIL), viewModel.themeImportState.value)
+    }
+
+    @Test
+    fun `reports an unreadable Theme file when reading throws`() = runTest {
+        val mockThemeImportRepository: IThemeImportRepository = createThemeImportRepositoryMock()
+        coEvery { mockThemeImportRepository.previewTheme(any()) } throws IOException("Could not read")
+        val viewModel: ThemesViewModel = createThemesViewModel(
+            themeRepository = createThemeRepositoryMock(),
+            themeImportRepository = mockThemeImportRepository
+        )
+
+        viewModel.previewThemeImport(uri = TEST_THEME_URI)
+
+        assertEquals(ThemeImportState.Rejected(rejection = ThemeImportRejection.READ_FAILED), viewModel.themeImportState.value)
+    }
+
+    @Test
+    fun `adds the previewed Theme to My themes without applying it`() = runTest {
+        val mockThemeImportRepository: IThemeImportRepository = createThemeImportRepositoryMock(
+            commitResult = ThemeImportCommitResult.Imported(themeName = TEST_THEME_NAME, previousLook = null)
+        )
+        val viewModel: ThemesViewModel = createThemesViewModel(
+            themeRepository = createThemeRepositoryMock(),
+            themeImportRepository = mockThemeImportRepository
+        )
+        viewModel.previewThemeImport(uri = TEST_THEME_URI)
+
+        viewModel.addThemeImport(apply = false)
+
+        assertEquals(ThemeImportState.Added(themeName = TEST_THEME_NAME), viewModel.themeImportState.value)
+        coVerify(exactly = 1) { mockThemeImportRepository.importPreviewedTheme(apply = false) }
+    }
+
+    @Test
+    fun `adds and applies the previewed Theme and announces Undo with the previous look`() = runTest {
+        val inputPreviousLook: ThemeSnapshot = ThemeSnapshot(themeMode = ThemeMode.LIGHT)
+        val mockThemeImportRepository: IThemeImportRepository = createThemeImportRepositoryMock(
+            commitResult = ThemeImportCommitResult.Imported(themeName = TEST_THEME_NAME, previousLook = inputPreviousLook)
+        )
+        val viewModel: ThemesViewModel = createThemesViewModel(
+            themeRepository = createThemeRepositoryMock(),
+            themeImportRepository = mockThemeImportRepository
+        )
+        viewModel.previewThemeImport(uri = TEST_THEME_URI)
+        viewModel.addThemeImport(apply = true)
+        advanceUntilIdle()
+        assertEquals(
+            ThemeAppliedEvent(
+                themeName = TEST_THEME_NAME,
+                previousLook = inputPreviousLook,
+                id = 1L
+            ),
+            viewModel.themeAppliedState.value
+        )
+        assertEquals(ThemeImportState.Added(themeName = TEST_THEME_NAME), viewModel.themeImportState.value)
+        coVerify(exactly = 1) { mockThemeImportRepository.importPreviewedTheme(apply = true) }
+    }
+
+    @Test
+    fun `reports a Theme import that failed`() = runTest {
+        val mockThemeImportRepository: IThemeImportRepository = createThemeImportRepositoryMock(
+            commitResult = ThemeImportCommitResult.Failed
+        )
+        val viewModel: ThemesViewModel = createThemesViewModel(
+            themeRepository = createThemeRepositoryMock(),
+            themeImportRepository = mockThemeImportRepository
+        )
+        viewModel.previewThemeImport(uri = TEST_THEME_URI)
+
+        viewModel.addThemeImport(apply = false)
+
+        assertEquals(ThemeImportState.Failed, viewModel.themeImportState.value)
+    }
+
+    @Test
+    fun `ignores a second quick Add tap while the Theme is still importing`() = runTest {
+        val deferredCommit: CompletableDeferred<ThemeImportCommitResult> = CompletableDeferred()
+        val mockThemeImportRepository: IThemeImportRepository = createThemeImportRepositoryMock()
+        coEvery { mockThemeImportRepository.importPreviewedTheme(apply = false) } coAnswers { deferredCommit.await() }
+        val viewModel: ThemesViewModel = createThemesViewModel(
+            themeRepository = createThemeRepositoryMock(),
+            themeImportRepository = mockThemeImportRepository
+        )
+        viewModel.previewThemeImport(uri = TEST_THEME_URI)
+
+        viewModel.addThemeImport(apply = false)
+        viewModel.addThemeImport(apply = false)
+
+        assertEquals(ThemeImportState.Importing(preview = TEST_THEME_IMPORT_PREVIEW), viewModel.themeImportState.value)
+        coVerify(exactly = 1) { mockThemeImportRepository.importPreviewedTheme(apply = false) }
+        deferredCommit.complete(ThemeImportCommitResult.Imported(themeName = TEST_THEME_NAME, previousLook = null))
+        advanceUntilIdle()
+        assertEquals(ThemeImportState.Added(themeName = TEST_THEME_NAME), viewModel.themeImportState.value)
+    }
+
+    @Test
+    fun `dismissing the import preview discards its staged files`() = runTest {
+        val mockThemeImportRepository: IThemeImportRepository = createThemeImportRepositoryMock()
+        val viewModel: ThemesViewModel = createThemesViewModel(
+            themeRepository = createThemeRepositoryMock(),
+            themeImportRepository = mockThemeImportRepository
+        )
+        viewModel.previewThemeImport(uri = TEST_THEME_URI)
+
+        viewModel.dismissThemeImportPreview()
+
+        assertEquals(ThemeImportState.Idle, viewModel.themeImportState.value)
+        verify(exactly = 1) { mockThemeImportRepository.discardPreviewedTheme() }
+    }
+
+    @Test
+    fun `ignores a picked Theme file while an import runs`() = runTest {
+        val deferredCommit: CompletableDeferred<ThemeImportCommitResult> = CompletableDeferred()
+        val mockThemeImportRepository: IThemeImportRepository = createThemeImportRepositoryMock()
+        coEvery { mockThemeImportRepository.importPreviewedTheme(apply = false) } coAnswers { deferredCommit.await() }
+        val viewModel: ThemesViewModel = createThemesViewModel(
+            themeRepository = createThemeRepositoryMock(),
+            themeImportRepository = mockThemeImportRepository
+        )
+        viewModel.previewThemeImport(uri = TEST_THEME_URI)
+        viewModel.addThemeImport(apply = false)
+
+        viewModel.previewThemeImport(uri = TEST_THEME_URI)
+
+        assertEquals(ThemeImportState.Importing(preview = TEST_THEME_IMPORT_PREVIEW), viewModel.themeImportState.value)
+        coVerify(exactly = 1) { mockThemeImportRepository.previewTheme(TEST_THEME_URI) }
+        deferredCommit.complete(ThemeImportCommitResult.Imported(themeName = TEST_THEME_NAME, previousLook = null))
+        advanceUntilIdle()
+        assertEquals(ThemeImportState.Added(themeName = TEST_THEME_NAME), viewModel.themeImportState.value)
+    }
+
+    @Test
+    fun `leaving the Themes screen discards the import preview`() = runTest {
+        val mockThemeImportRepository: IThemeImportRepository = createThemeImportRepositoryMock()
+        val viewModel: ThemesViewModel = createThemesViewModel(
+            themeRepository = createThemeRepositoryMock(),
+            themeImportRepository = mockThemeImportRepository
+        )
+        val store: ViewModelStore = createViewModelStoreOf(viewModel)
+
+        store.clear()
+
+        verify(exactly = 1) { mockThemeImportRepository.discardPreviewedTheme() }
+    }
+
+    @Test
     fun `reports each failed theme action until the next action starts`() = runTest {
         val inputTheme: Theme = createTheme()
         val inputFailure: IOException = IOException("No space")
@@ -432,6 +684,40 @@ class ThemesViewModelTest {
         createViewModelStoreOf(editorViewModel).clear()
 
         assertEquals(inputOtherDraft, keptDraftStore.keptDraft.value)
+    }
+
+    @Test
+    fun `dismissing a preview requested as an import finishes still cancels its read`() = runTest {
+        // A queued Main dispatcher lets the unconfined collector request the preview before the import job ends.
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val inputNextUri: Uri = Uri.parse("content://rail.test/next.rlt")
+        var isActualReadCancelled: Boolean = false
+        val mockThemeImportRepository: IThemeImportRepository = createThemeImportRepositoryMock()
+        coEvery { mockThemeImportRepository.previewTheme(inputNextUri) } coAnswers {
+            try {
+                awaitCancellation()
+            } finally {
+                isActualReadCancelled = true
+            }
+        }
+        val viewModel: ThemesViewModel = createThemesViewModel(
+            themeRepository = createThemeRepositoryMock(),
+            themeImportRepository = mockThemeImportRepository
+        )
+        backgroundScope.launch(Dispatchers.Unconfined) {
+            viewModel.themeImportState.first { state: ThemeImportState -> state is ThemeImportState.Added }
+            viewModel.previewThemeImport(uri = inputNextUri)
+        }
+        viewModel.previewThemeImport(uri = TEST_THEME_URI)
+        advanceUntilIdle()
+        viewModel.addThemeImport(apply = false)
+        advanceUntilIdle()
+        assertEquals(ThemeImportState.Reading, viewModel.themeImportState.value)
+
+        viewModel.dismissThemeImportPreview()
+        advanceUntilIdle()
+
+        assertTrue(isActualReadCancelled)
     }
 
     private fun createReadyMadeEditTestSetup(): ReadyMadeEditTestSetup {

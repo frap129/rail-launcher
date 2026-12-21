@@ -90,8 +90,13 @@ fun ThemeSnapshot.toJson(): String {
  * validation. The Header layout is normalized so it cannot hide every part, and null is returned
  * when [json] is not a JSON object.
  */
-fun parseThemeSnapshot(json: String): ThemeSnapshot? = runCatching {
-    val data: JSONObject = JSONObject(json)
+fun parseThemeSnapshot(json: String): ThemeSnapshot? {
+    val data: JSONObject = runCatching { JSONObject(json) }.getOrNull() ?: return null
+    return parseThemeSnapshot(data = data)
+}
+
+/** Reads a snapshot from the parsed JSON [data], sharing [parseThemeSnapshot]'s lenient rules. */
+internal fun parseThemeSnapshot(data: JSONObject): ThemeSnapshot? = runCatching {
     ThemeSnapshot(
         themeMode = data.enumOrDefault(key = KEY_THEME_MODE, default = ThemeMode.DEFAULT),
         accentColor = data.optionalString(key = KEY_ACCENT_COLOR)?.let(::parseAccentColorHex) ?: AccentColor.MaterialYou,

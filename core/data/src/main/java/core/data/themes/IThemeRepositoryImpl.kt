@@ -65,6 +65,24 @@ class IThemeRepositoryImpl(
         insertTheme(name = resolvedName, snapshot = snapshot)
     }
 
+    override suspend fun importTheme(name: String, snapshot: ThemeSnapshot, apply: Boolean): ThemeImportSaveResult {
+        val resolvedName: String = normalizedThemeName(name = name) ?: return ThemeImportSaveResult.BlankName
+        val validSnapshot: ThemeSnapshot = snapshot.withValidHeaderLayout()
+        val resolvedSnapshot: ThemeSnapshot = if (apply) {
+            resolveThemeSnapshot(snapshot = validSnapshot, iconRepository = iconRepository, importedFontStore = importedFontStore)
+        } else {
+            validSnapshot
+        }
+        return themeDao.inTransaction {
+            insertTheme(name = resolvedName, snapshot = validSnapshot)
+            if (apply) {
+                ThemeImportSaveResult.Applied(previousLook = applySnapshot(snapshot = resolvedSnapshot))
+            } else {
+                ThemeImportSaveResult.NotApplied
+            }
+        }
+    }
+
     override suspend fun updateTheme(themeId: Long, snapshot: ThemeSnapshot): Boolean = themeDao.inTransaction {
         if (themeDao.getById(id = themeId) == null) {
             Timber.w("Could not find the Theme %d to update", themeId)
@@ -121,10 +139,15 @@ class IThemeRepositoryImpl(
             importedFontStore = importedFontStore
         )
         return themeDao.inTransaction {
-            val previousLook: ThemeSnapshot = themeDao.readLiveSnapshot()
-            writeSnapshot(snapshot = resolvedSnapshot)
-            previousLook
+            applySnapshot(snapshot = resolvedSnapshot)
         }
+    }
+
+    /** Writes [snapshot] to the live rows and returns the look it replaced; call inside a transaction. */
+    private suspend fun applySnapshot(snapshot: ThemeSnapshot): ThemeSnapshot {
+        val previousLook: ThemeSnapshot = themeDao.readLiveSnapshot()
+        writeSnapshot(snapshot = snapshot)
+        return previousLook
     }
 
     override suspend fun undoApply(previousLook: ThemeSnapshot) {

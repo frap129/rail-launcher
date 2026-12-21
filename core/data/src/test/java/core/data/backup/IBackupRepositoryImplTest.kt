@@ -12,8 +12,9 @@ import app.cash.turbine.test
 import core.data.favorites.FavoriteRecord
 import core.data.files.FileShareRequest
 import core.data.files.IDownloadsFileWriterImpl
+import core.data.files.PRIVATE_FILE_TEMP_SUFFIX
+import core.data.files.ZipFormat
 import core.data.folders.FolderRecord
-import core.data.fonts.FONT_TEMP_FILE_SUFFIX
 import core.data.fonts.ImportedFontFileName
 import core.data.icons.model.CustomIcon
 import core.data.popups.PopupHiddenShortcut
@@ -38,16 +39,22 @@ import core.data.testing.TEST_FONT_FILE_NAME
 import core.data.testing.TEST_ICON_FILE_NAME
 import core.data.testing.TEST_ICON_PACK_PACKAGE
 import core.data.testing.TimberLogRecorder
+import core.data.testing.centralDirectoryOffset
 import core.data.testing.createAppDatabaseFromSchema
 import core.data.testing.createClockReading
 import core.data.testing.createClockSourceMock
 import core.data.testing.createDownloadsContext
 import core.data.testing.createVersionedDatabase
+import core.data.testing.createZip
 import core.data.testing.privateFontDirectory
 import core.data.testing.recordDownloadNamesAcrossZones
 import core.data.testing.stubDownloadsEntry
 import core.data.testing.stubStoredDisplayName
 import core.data.testing.unzipEntries
+import core.data.testing.withCorruptedEntryData
+import core.data.testing.withDeclaredEntryCount
+import core.data.testing.withDeclaredEntrySize
+import core.data.testing.withRenamedEntry
 import core.data.testing.writeAssetFile
 import core.data.testing.writeFile
 import core.data.time.IClockSource
@@ -70,8 +77,6 @@ import java.nio.ByteOrder
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Random
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -90,7 +95,7 @@ private const val INPUT_FAVORITE_POSITION: Int = 0
 private const val INPUT_POPUP_SHORTCUT_POSITION: Int = INPUT_FAVORITE_POSITION + 1
 private const val INPUT_WIDGET_PLACE_POSITION: Int = 0
 private const val INPUT_WIDGET_PAGE_POSITION: Int = 0
-private const val INPUT_FONT_TEMP_FILE_NAME: String = TEST_FONT_FILE_NAME + FONT_TEMP_FILE_SUFFIX
+private const val INPUT_FONT_TEMP_FILE_NAME: String = TEST_FONT_FILE_NAME + PRIVATE_FILE_TEMP_SUFFIX
 private const val INPUT_ICON_CONTENT: String = "icon"
 private const val INPUT_FONT_CONTENT: String = "font"
 private const val INPUT_STALE_ICON_CONTENT: String = "stale icon"
@@ -134,9 +139,6 @@ private const val INPUT_HIGHLY_COMPRESSED_ENTRY_SIZE: Int = 64 * 1024
 private const val INPUT_DATABASE_PAGE_SIZE: Int = 4096
 private const val INPUT_DATABASE_CHANGE_COUNTER: Int = 1
 private const val INPUT_MALFORMED_MANIFEST: String = """{"format_version":1}"""
-private const val END_OF_CENTRAL_DIRECTORY_TOTAL_ENTRIES_FIELD: Int = 10
-private const val CENTRAL_DIRECTORY_OFFSET_FIELD: Int = 16
-private const val CENTRAL_DIRECTORY_UNCOMPRESSED_SIZE_FIELD: Int = 24
 private val INPUT_RAIL_VERSION_CODE: Long = TEST_BACKUP_PREVIEW.railVersionCode
 private val INPUT_CREATED_AT: Instant = TEST_BACKUP_PREVIEW.createdAt
 private val INPUT_SETTINGS: Settings = Settings(showRail = false)
@@ -193,7 +195,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         val actualEntries: Map<String, ByteArray> = unzipEntries(bytes = output.toByteArray())
         assertEquals(
             setOf(
-                BackupFileFormat.MANIFEST_ENTRY,
+                ZipFormat.MANIFEST_ENTRY,
                 BackupFileFormat.DATABASE_ENTRY,
                 BackupAssetDirectory.ICONS.entryPrefix,
                 BackupAssetDirectory.ICONS.entryPrefix + TEST_ICON_FILE_NAME,
@@ -203,7 +205,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             actualEntries.keys
         )
         assertFalse(actualEntries.keys.any { entry -> entry.contains(LastKnownAppDatabase.DATABASE_NAME) })
-        val actualManifest: JSONObject = JSONObject(String(actualEntries.getValue(BackupFileFormat.MANIFEST_ENTRY), Charsets.UTF_8))
+        val actualManifest: JSONObject = JSONObject(String(actualEntries.getValue(ZipFormat.MANIFEST_ENTRY), Charsets.UTF_8))
         assertEquals(BackupManifest.CURRENT_FORMAT_VERSION, actualManifest.getInt(BackupManifest.KEY_FORMAT_VERSION))
         assertEquals(INPUT_RAIL_VERSION_CODE, actualManifest.getLong(BackupManifest.KEY_RAIL_VERSION_CODE))
         assertEquals(expectedSchemaVersion, actualManifest.getInt(BackupManifest.KEY_DATABASE_SCHEMA_VERSION))
@@ -419,7 +421,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     fun `rejects a Backup file without a valid central directory`() = databaseTest {
         val complete: ByteArray = createBackupFile()
         val inputCorrupted: ByteArray = complete.copyOf()
-        inputCorrupted[inputCorrupted.size - END_OF_CENTRAL_DIRECTORY_SIZE] = 0
+        inputCorrupted[inputCorrupted.size - ZipFormat.END_OF_CENTRAL_DIRECTORY_SIZE] = 0
         assertRejected(bytes = inputCorrupted, expectedRejection = BackupRejection.TRUNCATED)
     }
 
@@ -565,7 +567,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     @Test
     fun `rejects a Backup file whose Manifest holds less than it declares`() = databaseTest {
         assertRejected(
-            bytes = createBackupFile().withDeclaredEntrySize(entryName = BackupFileFormat.MANIFEST_ENTRY, declaredSize = 4096),
+            bytes = createBackupFile().withDeclaredEntrySize(entryName = ZipFormat.MANIFEST_ENTRY, declaredSize = 4096),
             expectedRejection = BackupRejection.TRUNCATED
         )
     }
@@ -585,12 +587,45 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     @Test
     fun `rejects a Backup file whose bytes cannot be read`() = databaseTest {
         val reader: IBackupFileReader = createBackupFileReader()
+        val logRecorder: TimberLogRecorder = TimberLogRecorder()
+        lateinit var actualBeforeAnyByte: BackupFileRead
+        lateinit var actualAfterSomeBytes: BackupFileRead
 
-        val actualBeforeAnyByte: BackupFileRead = reader.read(input = failingInputStream(successfulReads = 0), extractor = null)
-        val actualAfterSomeBytes: BackupFileRead = reader.read(input = failingInputStream(successfulReads = 1), extractor = null)
+        logRecorder.record {
+            actualBeforeAnyByte = reader.read(input = failingInputStream(successfulReads = 0), extractor = null)
+            actualAfterSomeBytes = reader.read(input = failingInputStream(successfulReads = 1), extractor = null)
+        }
 
         assertEquals(BackupFileRead.Rejected(rejection = BackupRejection.NOT_A_BACKUP), actualBeforeAnyByte)
         assertEquals(BackupFileRead.Rejected(rejection = BackupRejection.TRUNCATED), actualAfterSomeBytes)
+        logRecorder.assertLogged("Could not spool the Backup file")
+        logRecorder.assertLogged("Read failed")
+    }
+
+    @Test
+    fun `logs a Backup file that cannot be opened with its exception`() = databaseTest {
+        val reader: IBackupFileReader = createBackupFileReader()
+        val logRecorder: TimberLogRecorder = TimberLogRecorder()
+        val brokenCentralDirectory: ByteArray = createBackupFile().also { bytes ->
+            bytes[bytes.centralDirectoryOffset()] = 0
+        }
+
+        logRecorder.record { reader.read(input = ByteArrayInputStream(brokenCentralDirectory), extractor = null) }
+
+        logRecorder.assertLogged("Could not open the Backup file")
+        logRecorder.assertLogged("ZipException")
+    }
+
+    @Test
+    fun `propagates a read failure while reading the database header`() = databaseTest {
+        val inputFile: ByteArray = createBackupFile().withCorruptedEntryData(entryName = BackupFileFormat.DATABASE_ENTRY)
+        val mockExtractor: BackupEntryExtractor = BackupEntryExtractor { ByteArrayOutputStream() }
+
+        val actualException: Throwable? = runCatching {
+            createBackupFileReader().read(input = ByteArrayInputStream(inputFile), extractor = mockExtractor)
+        }.exceptionOrNull()
+
+        assertTrue(actualException is IOException)
     }
 
     @Test
@@ -626,7 +661,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         val actualRead: BackupFileRead = createBackupFileReader().read(input = input, extractor = null)
 
         assertEquals(BackupFileRead.Rejected(rejection = BackupRejection.NOT_A_BACKUP), actualRead)
-        assertEquals(ZIP_SIGNATURE_SIZE, totalRead)
+        assertEquals(ZipFormat.SIGNATURE_SIZE, totalRead)
     }
 
     @Test
@@ -1183,6 +1218,8 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         assertEquals(EXPECTED_ZONE_BACKUP_NAMES, actualNames)
     }
 
+    /** This zip with the first stored byte of [entryName]'s local data corrupted. */
+
     private fun stubBackupFile(bytes: ByteArray) {
         every { mockContentResolver.openInputStream(inputBackupUri) } answers { ByteArrayInputStream(bytes) }
     }
@@ -1723,7 +1760,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         extraEntries: List<Pair<String, ByteArray>> = emptyList()
     ): ByteArray = createZip(
         entries = buildList {
-            manifest?.let { content -> add(BackupFileFormat.MANIFEST_ENTRY to content.toByteArray(Charsets.UTF_8)) }
+            manifest?.let { content -> add(ZipFormat.MANIFEST_ENTRY to content.toByteArray(Charsets.UTF_8)) }
             add(BackupFileFormat.DATABASE_ENTRY to databaseContent)
             if (includeAssetDirectories) {
                 add(BackupAssetDirectory.ICONS.entryPrefix to ByteArray(0))
@@ -1733,60 +1770,10 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         }
     )
 
-    private fun createZip(entries: List<Pair<String, ByteArray>>): ByteArray {
-        val zipOutput: ByteArrayOutputStream = ByteArrayOutputStream()
-        ZipOutputStream(zipOutput).use { zip ->
-            entries.forEach { (name, content) ->
-                zip.putNextEntry(ZipEntry(name))
-                zip.write(content)
-                zip.closeEntry()
-            }
-        }
-        return zipOutput.toByteArray()
-    }
-
     /** A Backup file cut exactly where its central directory starts, after its last entry. */
     private fun createBackupFileCutAtCentralDirectory(): ByteArray = createBackupFile().let { complete ->
         complete.copyOf(complete.centralDirectoryOffset())
     }
-
-    /** The offset of this zip's central directory, as its end-of-central-directory record stores it. */
-    private fun ByteArray.centralDirectoryOffset(): Int = ByteBuffer.wrap(this)
-        .order(ByteOrder.LITTLE_ENDIAN)
-        .getInt(size - END_OF_CENTRAL_DIRECTORY_SIZE + CENTRAL_DIRECTORY_OFFSET_FIELD)
-
-    /** This Backup file with its end record's total entry count replaced by [entryCount]. */
-    private fun ByteArray.withDeclaredEntryCount(entryCount: Int): ByteArray {
-        val patched: ByteArray = copyOf()
-        ByteBuffer.wrap(patched)
-            .order(ByteOrder.LITTLE_ENDIAN)
-            .putShort(patched.size - END_OF_CENTRAL_DIRECTORY_SIZE + END_OF_CENTRAL_DIRECTORY_TOTAL_ENTRIES_FIELD, entryCount.toShort())
-        return patched
-    }
-
-    /** This Backup file with [entryName]'s central-directory declared size replaced by [declaredSize]. */
-    private fun ByteArray.withDeclaredEntrySize(entryName: String, declaredSize: Int): ByteArray {
-        val patched: ByteArray = copyOf()
-        ByteBuffer.wrap(patched)
-            .order(ByteOrder.LITTLE_ENDIAN)
-            .putInt(centralDirectoryRecordOffset(entryName) + CENTRAL_DIRECTORY_UNCOMPRESSED_SIZE_FIELD, declaredSize)
-        return patched
-    }
-
-    /** This Backup file with [entryName]'s central-directory record renamed to [newName], which must be as long. */
-    private fun ByteArray.withRenamedEntry(entryName: String, newName: String): ByteArray {
-        require(entryName.length == newName.length)
-        val renamed: ByteArray = copyOf()
-        newName.toByteArray(Charsets.UTF_8).copyInto(
-            renamed,
-            destinationOffset = centralDirectoryRecordOffset(entryName) + CENTRAL_DIRECTORY_ENTRY_HEADER_SIZE
-        )
-        return renamed
-    }
-
-    /** The offset of [entryName]'s central-directory record in this Backup file. */
-    private fun ByteArray.centralDirectoryRecordOffset(entryName: String): Int =
-        toString(Charsets.ISO_8859_1).indexOf(entryName, startIndex = centralDirectoryOffset()) - CENTRAL_DIRECTORY_ENTRY_HEADER_SIZE
 
     /** A Backup file reader over the test database with [limits], as the repository builds one. */
     private fun createBackupFileReader(

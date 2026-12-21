@@ -163,6 +163,8 @@ import core.data.themes.IThemeExportRepository
 import core.data.themes.IThemeExportRepositoryImpl
 import core.data.themes.IThemeFileWriter
 import core.data.themes.IThemeFileWriterImpl
+import core.data.themes.IThemeImportRepository
+import core.data.themes.IThemeImportRepositoryImpl
 import core.data.themes.IThemePreviewSource
 import core.data.themes.IThemePreviewSourceImpl
 import core.data.themes.IThemeRepository
@@ -532,6 +534,15 @@ class MainApplication :
                 scope = get(named(APP_SCOPE_QUALIFIER))
             )
         }
+        single<IThemeImportRepository> {
+            IThemeImportRepositoryImpl(
+                context = androidContext(),
+                themeRepository = get(),
+                importedFontStore = get(),
+                iconRepository = get(),
+                scope = get(named(APP_SCOPE_QUALIFIER))
+            )
+        }
         single<IShortcutPickerSource> { IShortcutPickerSourceImpl(shortcutSource = get(), launchableRepository = get()) }
         single<IShortcutSearchSource> { IShortcutSearchSourceImpl(shortcutPickerSource = get(), popupRepository = get()) }
         single<IContactSearchSource> {
@@ -838,6 +849,7 @@ class MainApplication :
                 readyMadeThemeRepository = get(),
                 importedFontStore = get(),
                 themeExportRepository = get(),
+                themeImportRepository = get(),
                 keptDraftStore = get()
             )
         }

@@ -3,6 +3,7 @@ package core.data.backup
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import core.data.favorites.FavoriteRecord
+import core.data.files.ZipFormat
 import core.data.files.writeDirectory
 import core.data.files.writeEntry
 import core.data.folders.FolderRecord
@@ -28,7 +29,7 @@ class IBackupFileWriterImpl(private val context: Context, private val database: 
             database.openHelper.writableDatabase.execSQL("VACUUM INTO ?", arrayOf<Any>(snapshot.absolutePath))
             ZipOutputStream(BufferedOutputStream(output)).use { zip ->
                 zip.writeEntry(
-                    name = BackupFileFormat.MANIFEST_ENTRY,
+                    name = ZipFormat.MANIFEST_ENTRY,
                     content = createManifest(createdAt = createdAt, snapshot = snapshot).toJson().toByteArray(Charsets.UTF_8)
                 )
                 zip.putNextEntry(ZipEntry(BackupFileFormat.DATABASE_ENTRY))

@@ -1,5 +1,6 @@
 package core.data.themes
 
+import core.data.appearance.FontId
 import core.data.apps.HomeApps
 import core.data.apps.IAppRepository
 import core.data.apps.model.App
@@ -15,6 +16,7 @@ import core.data.launchables.model.LaunchableAppearance
 import core.data.launchables.railSettingsLaunchable
 import core.data.launchables.readAppPackIcons
 import core.data.launchables.resolveAppIcon
+import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -32,25 +34,27 @@ class IThemePreviewSourceImpl(
     private val iconRepository: IIconRepository,
     private val importedFontStore: IImportedFontStore
 ) : IThemePreviewSource {
-    override fun preview(snapshot: ThemeSnapshot, accentColorArgb: Int): Flow<ThemePreviewContent> = combine(
-        appRepository.homeApps.filterNotNull().map { homeApps: HomeApps -> homeApps.apps },
-        themeLookChanges()
-    ) { apps: List<App>, _: Unit -> apps }
-        .mapLatest { apps: List<App> ->
-            val resolvedSnapshot: ThemeSnapshot = resolveThemeSnapshot(
-                snapshot = snapshot,
-                iconRepository = iconRepository,
-                importedFontStore = importedFontStore
-            )
-            ThemePreviewContent(
-                snapshot = resolvedSnapshot,
-                launchables = iconRepository.themePreviewLaunchables(
-                    apps = apps,
-                    snapshot = resolvedSnapshot,
-                    accentColorArgb = accentColorArgb
+    override fun preview(snapshot: ThemeSnapshot, accentColorArgb: Int, previewFontFiles: Map<FontId, File>): Flow<ThemePreviewContent> =
+        combine(
+            appRepository.homeApps.filterNotNull().map { homeApps: HomeApps -> homeApps.apps },
+            themeLookChanges()
+        ) { apps: List<App>, _: Unit -> apps }
+            .mapLatest { apps: List<App> ->
+                val resolvedSnapshot: ThemeSnapshot = resolveThemeSnapshot(
+                    snapshot = snapshot,
+                    iconRepository = iconRepository,
+                    importedFontStore = importedFontStore,
+                    additionalImportedFontIds = previewFontFiles.keys
                 )
-            )
-        }
+                ThemePreviewContent(
+                    snapshot = resolvedSnapshot,
+                    launchables = iconRepository.themePreviewLaunchables(
+                        apps = apps,
+                        snapshot = resolvedSnapshot,
+                        accentColorArgb = accentColorArgb
+                    )
+                )
+            }
 
     /** Emits once both look sources have a value and on every Icon pack or Imported font change. */
     private fun themeLookChanges(): Flow<Unit> = combine(

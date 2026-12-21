@@ -1,7 +1,13 @@
 package feature.settings
 
+import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
+import android.net.Uri
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.ManagedActivityResultLauncher
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +28,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
@@ -50,6 +57,7 @@ import core.data.themes.Theme
 import core.data.themes.ThemeDuplicateNameFormatter
 import core.data.themes.ThemeExportState
 import core.data.themes.ThemeFileFormat
+import core.data.themes.ThemeImportPreview
 import core.data.themes.ThemeSnapshot
 import core.ui.R as CoreUiR
 import core.ui.composables.SettingsActionRow
@@ -68,7 +76,7 @@ import org.koin.androidx.compose.koinViewModel
 import timber.log.Timber
 
 internal const val READY_MADE_THEME_NAME_RESOURCE_PREFIX: String = "ready_made_theme_"
-private val themeCardVerticalPadding: Dp = 8.dp
+internal val themeCardVerticalPadding: Dp = 8.dp
 private val themeCardContentPadding: Dp = 16.dp
 
 /**
@@ -80,11 +88,18 @@ fun ThemesScreen(onCreateTheme: () -> Unit, onEditTheme: (Long) -> Unit, viewMod
     val themes: List<Theme>? by viewModel.themes.collectAsState()
     val readyMadeThemes: List<ReadyMadeTheme>? by viewModel.readyMadeThemes.collectAsState()
     val themeExportState: ThemeExportState by viewModel.themeExportState.collectAsState()
+    val themeImportState: ThemeImportState by viewModel.themeImportState.collectAsState()
+    val themeAppliedState: ThemeAppliedEvent? by viewModel.themeAppliedState.collectAsState()
     val hasThemeActionFailed: Boolean by viewModel.hasThemeActionFailed.collectAsState()
     val keptDraft: ThemeEditorDraft? by viewModel.keptDraft.collectAsState()
     val snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
+    val activity: Activity? = LocalActivity.current
     val context: Context = LocalContext.current
     val configuration: Configuration = LocalConfiguration.current
+    val themeImportPicker: ManagedActivityResultLauncher<Array<String>, Uri?> =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            uri?.let(viewModel::previewThemeImport)
+        }
     ShareFileRequests(
         requests = viewModel.themeShareRequests,
         onShare = { request -> context.shareFile(contentUri = request.contentUri, mimeType = ThemeFileFormat.MIME_TYPE) },
@@ -95,17 +110,28 @@ fun ThemesScreen(onCreateTheme: () -> Unit, onEditTheme: (Long) -> Unit, viewMod
             readyMadeThemeName(context = context, id = theme.id)?.let { name: String -> theme to name }
         }?.toMap()
     }
-    LaunchedEffect(viewModel) {
-        viewModel.themeAppliedEvents.collectLatest { event: ThemeAppliedEvent ->
-            runLogged(message = "Failed to handle a Theme applied event") {
-                val result: SnackbarResult = snackbarHostState.showSnackbar(
-                    message = context.getString(R.string.theme_applied, event.themeName),
-                    actionLabel = context.getString(CoreUiR.string.undo),
-                    duration = SnackbarDuration.Short
-                )
-                if (result == SnackbarResult.ActionPerformed) {
-                    viewModel.undoApply(previousLook = event.previousLook)
-                }
+    val isImportPreviewShown: Boolean = themeImportState.shownPreview != null
+    // An import preview cancels a showing Undo Snackbar without clearing its event, so Undo returns once the preview is gone.
+    LaunchedEffect(viewModel, themeAppliedState, isImportPreviewShown) {
+        val event: ThemeAppliedEvent = themeAppliedState ?: return@LaunchedEffect
+        if (isImportPreviewShown) return@LaunchedEffect
+        runLogged(message = "Failed to handle a Theme applied event") {
+            val result: SnackbarResult = snackbarHostState.showSnackbar(
+                message = context.getString(R.string.theme_applied, event.themeName),
+                actionLabel = context.getString(CoreUiR.string.undo),
+                duration = SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                viewModel.undoApply(previousLook = event.previousLook)
+            }
+        }
+        viewModel.clearThemeApplied(event = event)
+    }
+    DisposableEffect(viewModel) {
+        onDispose {
+            val isUndoWaiting: Boolean = viewModel.themeImportState.value.shownPreview != null
+            if (activity?.isChangingConfigurations != true && !isUndoWaiting) {
+                viewModel.themeAppliedState.value?.let(viewModel::clearThemeApplied)
             }
         }
     }
@@ -132,9 +158,14 @@ fun ThemesScreen(onCreateTheme: () -> Unit, onEditTheme: (Long) -> Unit, viewMod
         onSaveThemeToFile = viewModel::saveThemeToFile,
         onShareTheme = viewModel::shareTheme,
         exportState = themeExportState,
+        themeImportState = themeImportState,
         hasThemeActionFailed = hasThemeActionFailed,
         keptDraft = keptDraft,
         onDiscardKeptDraft = viewModel::discardKeptDraft,
+        onImportTheme = { themeImportPicker.launch(ThemeFileFormat.MIME_TYPES.toTypedArray()) },
+        onDismissThemeImport = viewModel::dismissThemeImportPreview,
+        onAddThemeImport = { viewModel.addThemeImport(apply = false) },
+        onAddAndApplyThemeImport = { viewModel.addThemeImport(apply = true) },
         onCreateTheme = onCreateTheme,
         onEditTheme = onEditTheme,
         snackbarHostState = snackbarHostState
@@ -142,8 +173,8 @@ fun ThemesScreen(onCreateTheme: () -> Unit, onEditTheme: (Long) -> Unit, viewMod
 }
 
 /**
- * The Themes content: Create theme, Save current look, My themes and Ready-made themes lists,
- * their actions dialogs and the Snackbar host.
+ * The Themes content: Create theme, Save current look, Import theme, My themes and Ready-made
+ * themes lists, their actions dialogs, the imports preview and the Snackbar host.
  */
 @Composable
 internal fun ThemesContent(
@@ -158,17 +189,24 @@ internal fun ThemesContent(
     onSaveThemeToFile: (Theme) -> Unit,
     onShareTheme: (Theme) -> Unit,
     exportState: ThemeExportState,
+    themeImportState: ThemeImportState,
     hasThemeActionFailed: Boolean,
     keptDraft: ThemeEditorDraft?,
     onDiscardKeptDraft: (ThemeEditorDraft) -> Unit,
+    onImportTheme: () -> Unit,
+    onDismissThemeImport: () -> Unit,
+    onAddThemeImport: () -> Unit,
+    onAddAndApplyThemeImport: () -> Unit,
     onCreateTheme: () -> Unit,
     onEditTheme: (Long) -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     val context: Context = LocalContext.current
     val dialogKeyState: MutableState<ThemeDialogKey?> = rememberSaveable { mutableStateOf(null) }
+    val themeImportPreview: ThemeImportPreview? = themeImportState.shownPreview
     Column(modifier = Modifier.fillMaxSize()) {
         ThemeExportStatusRow(state = exportState)
+        ThemeImportStatusRow(state = themeImportState)
         SettingsStatusRow(text = if (hasThemeActionFailed) stringResource(R.string.theme_action_failed) else null, isFailed = true)
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -234,6 +272,13 @@ internal fun ThemesContent(
                         )
                     }
                 }
+                item {
+                    SettingsActionRow(
+                        title = stringResource(R.string.import_theme),
+                        supportingText = stringResource(R.string.import_theme_summary),
+                        onClick = onImportTheme
+                    )
+                }
             }
             SettingsSnackbarHost(hostState = snackbarHostState)
         }
@@ -252,6 +297,15 @@ internal fun ThemesContent(
         onShareTheme = onShareTheme,
         onEditTheme = onEditTheme
     )
+    if (themeImportPreview != null) {
+        ThemeImportPreviewDialog(
+            preview = themeImportPreview,
+            isImporting = themeImportState is ThemeImportState.Importing,
+            onAddToMyThemes = onAddThemeImport,
+            onAddAndApply = onAddAndApplyThemeImport,
+            onDismiss = onDismissThemeImport
+        )
+    }
 }
 
 /** The Kept Theme draft's title, or null while the saved Theme it edits is not in [themes]. */

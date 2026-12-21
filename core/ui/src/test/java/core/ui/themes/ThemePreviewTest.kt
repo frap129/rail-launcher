@@ -75,6 +75,7 @@ import core.ui.theme.LocalResolvedAppearance
 import core.ui.theme.ResolvedAppearance
 import core.ui.theme.resolveLaunchableIconMetrics
 import core.ui.widgets.HeaderFormatter
+import java.io.File
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
@@ -360,7 +361,11 @@ class ThemePreviewTest {
         )
         var actualAccentColorArgb: Int? = null
         val mockPreviewSource: IThemePreviewSource = object : IThemePreviewSource {
-            override fun preview(snapshot: ThemeSnapshot, accentColorArgb: Int): Flow<ThemePreviewContent> {
+            override fun preview(
+                snapshot: ThemeSnapshot,
+                accentColorArgb: Int,
+                previewFontFiles: Map<FontId, File>
+            ): Flow<ThemePreviewContent> {
                 actualAccentColorArgb = accentColorArgb
                 return flowOf(ThemePreviewContent(snapshot = snapshot, launchables = listOf(inputSampleApp)))
             }
@@ -456,7 +461,11 @@ class ThemePreviewTest {
     @Test
     fun `describes the preview while it loads as one element`() {
         val mockLoadingPreviewSource: IThemePreviewSource = object : IThemePreviewSource {
-            override fun preview(snapshot: ThemeSnapshot, accentColorArgb: Int): Flow<ThemePreviewContent> = emptyFlow()
+            override fun preview(
+                snapshot: ThemeSnapshot,
+                accentColorArgb: Int,
+                previewFontFiles: Map<FontId, File>
+            ): Flow<ThemePreviewContent> = emptyFlow()
         }
         composeRule.setContent {
             TestThemePreview(snapshot = ThemeSnapshot(), previewSource = mockLoadingPreviewSource)

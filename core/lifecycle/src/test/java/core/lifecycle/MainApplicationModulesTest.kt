@@ -25,6 +25,7 @@ import core.data.shortcuts.IStandaloneShortcutSource
 import core.data.themes.IReadyMadeThemeRepository
 import core.data.themes.IThemeExportRepository
 import core.data.themes.IThemeFileWriter
+import core.data.themes.IThemeImportRepository
 import core.data.themes.IThemePreviewSource
 import core.data.themes.IThemeRepository
 import core.ui.IHomeIconsDrawn
@@ -87,6 +88,7 @@ class MainApplicationModulesTest {
         assertNotNull(koin.get<IThemePreviewSource>())
         assertNotNull(koin.get<IThemeFileWriter>())
         assertNotNull(koin.get<IThemeExportRepository>())
+        assertNotNull(koin.get<IThemeImportRepository>())
         assertNotNull(koin.get<IDownloadsFileWriter>())
         assertNotNull(koin.get<IPopupRepository>())
         assertNotNull(koin.get<IStoredKeyClassifier>())

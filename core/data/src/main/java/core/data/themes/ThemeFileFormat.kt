@@ -1,6 +1,8 @@
 package core.data.themes
 
 import core.data.appearance.FontId
+import core.data.files.ZIP_DOCUMENT_MIME_TYPES
+import core.data.files.ZIP_MIME_TYPE
 import java.time.LocalDate
 import java.time.Month
 import java.time.ZoneId
@@ -11,15 +13,38 @@ object ThemeFileFormat {
     const val FILE_EXTENSION: String = ".rlt"
 
     /** The MIME type Rail writes a Theme file with. */
-    const val MIME_TYPE: String = "application/zip"
+    const val MIME_TYPE: String = ZIP_MIME_TYPE
 
-    /** The largest Theme file Rail writes, in bytes. */
+    /**
+     * The MIME types the document picker offers. Android registers no `.rlt` MIME type, so a
+     * provider may report one as [MIME_TYPE] or as the generic octet-stream.
+     */
+    val MIME_TYPES: List<String> = ZIP_DOCUMENT_MIME_TYPES
+
+    /** The largest Theme file Rail writes or reads, in bytes. */
     const val MAX_FILE_SIZE_BYTES: Long = 20L * 1024L * 1024L
+
+    /** The most entries Rail reads from a Theme file. */
+    internal const val MAX_ENTRY_COUNT: Int = 64
+
+    /** The most uncompressed bytes one Theme file entry may hold. */
+    internal const val MAX_ENTRY_SIZE_BYTES: Long = MAX_FILE_SIZE_BYTES
+
+    /** The most uncompressed bytes Rail reads from a Theme file's entries. */
+    internal const val MAX_TOTAL_SIZE_BYTES: Long = 64L * 1024L * 1024L
+
+    /** The longest Font id a Theme file may name. */
+    internal const val MAX_FONT_ID_LENGTH: Int = 255
+
+    /** The longest Icon pack package name a Theme file may name. */
+    internal const val MAX_ICON_PACK_LENGTH: Int = 255
+
+    /** The most fonts each of the Manifest's font lists may name, as many as a Theme file may hold entries. */
+    internal const val MAX_LISTED_FONT_COUNT: Int = MAX_ENTRY_COUNT
 
     /** Bump when the Theme file layout or its Manifest changes in a way an older Rail cannot read. */
     internal const val CURRENT_FORMAT_VERSION: Int = 1
 
-    internal const val MANIFEST_ENTRY: String = "manifest.json"
     internal const val ASSETS_ENTRY: String = "assets/"
     internal const val FONTS_ENTRY: String = "assets/fonts/"
 

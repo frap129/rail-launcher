@@ -25,12 +25,13 @@ private fun FontId.resolvedFont(availableImportedFontIds: Set<FontId>): FontId =
 internal suspend fun resolveThemeSnapshot(
     snapshot: ThemeSnapshot,
     iconRepository: IIconRepository,
-    importedFontStore: IImportedFontStore
+    importedFontStore: IImportedFontStore,
+    additionalImportedFontIds: Set<FontId> = emptySet()
 ): ThemeSnapshot {
     val installedIconPackPackages: Set<String>? = iconRepository.readInstalledIconPackPackages()
     val availableImportedFontIds: Set<FontId> = importedFontStore.availableImportedFontIds(
         fontIds = listOfNotNull(snapshot.fontId, snapshot.decorativeFontId)
-    )
+    ) + additionalImportedFontIds
     return snapshot.resolved(
         installedIconPackPackages = installedIconPackPackages,
         availableImportedFontIds = availableImportedFontIds

@@ -1,6 +1,7 @@
 package core.data.themes
 
 import core.data.appearance.FontId
+import core.data.files.ZipFormat
 import core.data.files.fileCrc32
 import core.data.files.writeStoredDirectoryEntry
 import core.data.files.writeStoredEntry
@@ -12,10 +13,6 @@ import java.io.OutputStream
 import java.time.Instant
 import java.util.zip.ZipOutputStream
 import timber.log.Timber
-
-private const val LOCAL_FILE_HEADER_SIZE_BYTES: Long = 30L
-private const val CENTRAL_DIRECTORY_HEADER_SIZE_BYTES: Long = 46L
-private const val END_OF_CENTRAL_DIRECTORY_SIZE_BYTES: Long = 22L
 
 /** Plans and writes `.rlt` Theme files, leaving out fonts that are missing, unreadable or do not fit. */
 class IThemeFileWriterImpl(private val maxFileSizeBytes: Long = ThemeFileFormat.MAX_FILE_SIZE_BYTES) : IThemeFileWriter {
@@ -35,7 +32,7 @@ class IThemeFileWriterImpl(private val maxFileSizeBytes: Long = ThemeFileFormat.
         val entryTime: Long = ThemeFileFormat.fixedZipEntryTimeMillis()
         val limitedOutput: LimitedOutputStream = LimitedOutputStream(output = output, limit = maxFileSizeBytes)
         ZipOutputStream(limitedOutput).use { zip ->
-            zip.writeStoredEntry(name = ThemeFileFormat.MANIFEST_ENTRY, content = plan.manifestBytes, time = entryTime)
+            zip.writeStoredEntry(name = ZipFormat.MANIFEST_ENTRY, content = plan.manifestBytes, time = entryTime)
             zip.writeStoredDirectoryEntry(name = ThemeFileFormat.ASSETS_ENTRY, time = entryTime)
             zip.writeStoredDirectoryEntry(name = ThemeFileFormat.FONTS_ENTRY, time = entryTime)
             plan.fonts.forEach { font -> writeFontEntry(zip = zip, font = font, time = entryTime) }
@@ -111,8 +108,8 @@ class IThemeFileWriterImpl(private val maxFileSizeBytes: Long = ThemeFileFormat.
     }
 
     private fun fileSize(manifestBytes: ByteArray, fonts: List<ThemeFileFont>): Long {
-        var size: Long = END_OF_CENTRAL_DIRECTORY_SIZE_BYTES
-        size += storedEntrySize(name = ThemeFileFormat.MANIFEST_ENTRY, contentSize = manifestBytes.size.toLong())
+        var size: Long = ZipFormat.END_OF_CENTRAL_DIRECTORY_SIZE.toLong()
+        size += storedEntrySize(name = ZipFormat.MANIFEST_ENTRY, contentSize = manifestBytes.size.toLong())
         size += storedEntrySize(name = ThemeFileFormat.ASSETS_ENTRY, contentSize = 0L)
         size += storedEntrySize(name = ThemeFileFormat.FONTS_ENTRY, contentSize = 0L)
         fonts.forEach { font ->
@@ -122,7 +119,7 @@ class IThemeFileWriterImpl(private val maxFileSizeBytes: Long = ThemeFileFormat.
     }
 
     private fun storedEntrySize(name: String, contentSize: Long): Long =
-        LOCAL_FILE_HEADER_SIZE_BYTES + CENTRAL_DIRECTORY_HEADER_SIZE_BYTES +
+        ZipFormat.LOCAL_FILE_HEADER_SIZE.toLong() + ZipFormat.CENTRAL_DIRECTORY_ENTRY_HEADER_SIZE.toLong() +
             2L * name.toByteArray(Charsets.UTF_8).size + contentSize
 
     private data class ThemeFileContext(

@@ -11,6 +11,9 @@ internal fun ThemeSnapshot.usedImportedFontIds(): List<FontId> = buildList {
     if (decorative != null && decorative != fontId) add(decorative)
 }
 
-/** The display name of the Imported font [fontId], falling back to its stored id when the file name carries none. */
-internal fun importedFontDisplayName(fontId: FontId): String =
-    ImportedFontFileName.displayName(fileName = fontId.value).ifEmpty { fontId.value }
+/** The stored base name of the Imported font [fontId], sanitized from its file name or empty when it has none. */
+internal fun importedFontBaseName(fontId: FontId): String =
+    ImportedFontFileName.sanitize(baseName = ImportedFontFileName.displayName(fileName = fontId.value))
+
+/** The display name of the Imported font [fontId], falling back to its stored id when its base name is empty. */
+internal fun importedFontDisplayName(fontId: FontId): String = importedFontBaseName(fontId = fontId).ifEmpty { fontId.value }
