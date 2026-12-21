@@ -233,7 +233,7 @@
     <string name="backup_preview_title">Backup preview</string>
     <string name="backup_preview_created">Created %1$s</string>
     <string name="backup_preview_rail_version">Rail version %1$d</string>
-    <string name="backup_preview_counts">%1$s · %2$s · %3$s</string>
+    <string name="backup_preview_counts">%1$s · %2$s · %3$s · %4$s</string>
     <string name="backup_preview_warning">Restoring replaces your current setup.</string>
     <plurals name="backup_preview_favorites">
         <item quantity="one">%1$d Favorite</item>
@@ -247,6 +247,10 @@
         <item quantity="one">%1$d widget</item>
         <item quantity="other">%1$d widgets</item>
     </plurals>
+    <plurals name="backup_preview_themes">
+        <item quantity="one">%1$d Theme</item>
+        <item quantity="other">%1$d Themes</item>
+    </plurals>
     <string name="backup_rejected_title">Cannot restore this file</string>
     <string name="backup_rejected_not_a_backup">This file is not a Rail backup.</string>
     <string name="backup_rejected_malformed_manifest">This backup is damaged: its Manifest is missing or unreadable.</string>
@@ -256,6 +260,7 @@
     <string name="backup_rejected_entry_too_large">This backup contains a file that is too large.</string>
     <string name="backup_rejected_too_large">This backup is too large to restore.</string>
     <string name="backup_rejected_truncated">This backup is incomplete or damaged.</string>
+    <string name="backup_rejected_unloadable_wallpaper">This backup contains a Theme wallpaper that could not be read.</string>
     <string name="default_launcher_prompt">Default launcher prompt</string>
     <string name="default_launcher_prompt_summary">Ask to make Rail the default Home app</string>
     <string name="replay_onboarding">Replay onboarding</string>

@@ -1,8 +1,8 @@
 package core.data.backup
 
 import android.content.Context
-import core.data.files.PrivateAssetDirectory
 import core.data.room.AppDatabase
+import core.data.wallpapers.deleteThemeWallpaperDrafts
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -15,6 +15,8 @@ internal const val STAGING_DATABASE_NAME: String = "${AppDatabase.DATABASE_NAME}
 internal const val RESTORE_JOURNAL_FILE_NAME: String = "rail-restore.journal"
 private const val RESTORE_JOURNAL_FORMAT_VERSION: Int = 1
 private const val RESTORE_JOURNAL_PHASE_PREPARED: String = "prepared"
+private const val RESTORE_JOURNAL_PHASE_ROLLING_BACK: String = "rolling-back"
+private const val RESTORE_JOURNAL_PHASE_LINE: Int = 1
 
 /** The fixed files a Restore stages and swaps, shared by the swapper and startup recovery. */
 internal object BackupRestoreFiles {
@@ -33,15 +35,21 @@ internal object BackupRestoreFiles {
 }
 
 /** Records that all Restore staging is complete, before the swap moves anything live. */
-internal fun writeRestoreJournal(context: Context) {
+internal fun writeRestoreJournal(context: Context) = writeRestoreJournalPhase(context = context, phase = RESTORE_JOURNAL_PHASE_PREPARED)
+
+private fun writeRestoreJournalPhase(context: Context, phase: String) {
     val journal: File = BackupRestoreFiles.journalFile(context)
     journal.parentFile?.mkdirs()
-    val content: String = "$RESTORE_JOURNAL_FORMAT_VERSION\n$RESTORE_JOURNAL_PHASE_PREPARED\n"
+    val content: String = "$RESTORE_JOURNAL_FORMAT_VERSION\n$phase\n"
     FileOutputStream(journal).use { output ->
         output.write(content.toByteArray(Charsets.UTF_8))
         output.fd.sync()
     }
 }
+
+/** Whether the Restore [journal] records a rollback; a journal without a phase never does. */
+private fun isRollingBack(journal: File): Boolean =
+    journal.readLines().getOrNull(RESTORE_JOURNAL_PHASE_LINE) == RESTORE_JOURNAL_PHASE_ROLLING_BACK
 
 /** Removes the Restore journal once nothing is left to recover. */
 internal fun deleteRestoreJournal(context: Context) {
@@ -53,9 +61,10 @@ internal fun deleteRestoreJournal(context: Context) {
  * Recovers a Restore that process death interrupted. Called before the live AppDatabase opens.
  *
  * The aside database's presence is the commit point: while it exists the swap never committed, so
- * the old database, icons and fonts are put back. Once it is gone the database is committed, so a
- * staged database still there means nothing was swapped, and otherwise the new icons and fonts
- * stay and only the old aside copies are removed.
+ * the old database, icons, fonts and wallpapers are put back. Once it is gone, a journal in its
+ * rolling-back phase means a rollback finished and a staged database still there means nothing was
+ * swapped, so only the staged setup is removed. Otherwise the swap committed, so the new database,
+ * icons, fonts and wallpapers stay and only the old aside copies and Theme editor drafts are removed.
  */
 fun recoverInterruptedBackupRestore(context: Context) {
     val journal: File = BackupRestoreFiles.journalFile(context)
@@ -63,7 +72,10 @@ fun recoverInterruptedBackupRestore(context: Context) {
     try {
         when {
             BackupRestoreFiles.asideDatabaseFile(context).exists() -> rollBackInterruptedRestore(context = context)
-            BackupRestoreFiles.stagingDatabaseFile(context).exists() -> deleteStagedSetup(context = context)
+
+            isRollingBack(journal = journal) || BackupRestoreFiles.stagingDatabaseFile(context).exists() ->
+                deleteStagedSetup(context = context)
+
             else -> finishInterruptedRestore(context = context)
         }
         deleteRestoreJournal(context = context)
@@ -72,7 +84,7 @@ fun recoverInterruptedBackupRestore(context: Context) {
     }
 }
 
-/** Puts the old icons, fonts and database back and drops the staged setup, because the swap never committed. */
+/** Puts the old icons, fonts, wallpapers and database back and drops the staged setup, because the swap never committed. */
 private fun rollBackInterruptedRestore(context: Context) {
     BackupAssetDirectory.entries.forEach { asset ->
         restoreAsideDirectory(live = asset.liveDirectory(context), aside = asset.asideDirectory(context))
@@ -81,18 +93,11 @@ private fun rollBackInterruptedRestore(context: Context) {
     deleteStagedSetup(context = context)
 }
 
-/** Keeps the new database and icons and fonts the commit already made live, and removes the old aside copies. */
+/** Keeps the new database, icons, fonts and wallpapers the commit already made live, and removes the old aside copies and drafts. */
 private fun finishInterruptedRestore(context: Context) {
     deleteAsideDirectories(context = context)
     BackupRestoreFiles.stagingRoot(context).deleteRecursively()
-    deleteThemeWallpapersAfterRestore(context = context)
-}
-
-/** Removes Theme wallpaper files once a Restore cleared every restored Theme's wallpaper reference. */
-internal fun deleteThemeWallpapersAfterRestore(context: Context) {
-    val directory: File = PrivateAssetDirectory.WALLPAPERS.liveDirectory(context)
-    runCatching { directory.deleteRecursively() }
-        .onFailure { exception: Throwable -> Timber.w(exception, "Could not remove the Theme wallpapers after a Restore") }
+    deleteThemeWallpaperDrafts(context = context)
 }
 
 /** Removes every asset directory's aside copy, failing if one remains. */
@@ -129,11 +134,16 @@ internal fun deleteStaging(databaseFile: File, stagingRoot: File) {
     (sidecarFailure ?: databaseFailure)?.let { failure -> throw failure }
 }
 
-/** Puts the old database back from its aside copy, if the swap moved it aside. */
+/**
+ * Puts the old database back from its aside copy, if the swap moved it aside. The journal records
+ * the rollback first, because once the aside is gone recovery would otherwise read it as committed.
+ */
 internal fun restoreAsideDatabase(context: Context) {
     val liveDatabase: File = BackupRestoreFiles.liveDatabaseFile(context)
     val asideDatabase: File = BackupRestoreFiles.asideDatabaseFile(context)
     if (!asideDatabase.exists()) return
+    runCatching { writeRestoreJournalPhase(context = context, phase = RESTORE_JOURNAL_PHASE_ROLLING_BACK) }
+        .onFailure { exception: Throwable -> Timber.w(exception, "Could not record the Restore rollback") }
     deleteDatabaseSidecars(databaseFile = liveDatabase)
     if (liveDatabase.exists() && !liveDatabase.delete()) throw IOException("Could not remove the restored database")
     moveFile(source = asideDatabase, target = liveDatabase)

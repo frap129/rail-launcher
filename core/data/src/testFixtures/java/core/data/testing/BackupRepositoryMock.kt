@@ -22,7 +22,7 @@ const val TEST_BACKUP_FILE_NAME: String = "rail-backup-test.rlb"
 val TEST_BACKUP_PREVIEW: BackupPreview = BackupPreview(
     createdAt = Instant.parse("2026-12-04T16:47:12Z"),
     railVersionCode = 42L,
-    counts = BackupCounts(favorites = 3, folders = 1, widgets = 2)
+    counts = BackupCounts(favorites = 3, folders = 1, widgets = 2, themes = 4)
 )
 
 /**

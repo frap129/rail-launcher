@@ -58,7 +58,6 @@ private const val SHORT_TIMEOUT_MILLIS: Long = 50L
 private const val DEFAULT_TEST_TIMEOUT_MILLIS: Long = 2_000L
 private const val TEST_READER_THREAD_NAME: String = "opened-file-kind-reader"
 private const val THEME_MANIFEST_JSON: String = """{"format_version":1,"name":"Work","theme":{"version":1}}"""
-private const val BACKUP_MANIFEST_JSON: String = """{"format_version":1,"rail_version_code":42,"database_schema_version":1}"""
 private const val GENERIC_DISPLAY_NAME: String = "document"
 private const val UNRELATED_MANIFEST_JSON: String = """{"format_version":1}"""
 private const val PRIVATE_DISPLAY_NAME: String = "private-theme-name"
@@ -140,7 +139,23 @@ class IOpenedFileKindResolverImplTest {
 
     @Test
     fun `an opaque URI with no display name resolves the Manifest's Backup file`() = runTest {
-        stubStream(uri = TEST_OPAQUE_CONTENT_URI, bytes = createRailZip(manifestJson = BACKUP_MANIFEST_JSON))
+        stubStream(
+            uri = TEST_OPAQUE_CONTENT_URI,
+            bytes = createRailZip(manifestJson = createBackupManifestJson(formatVersion = 1, databaseSchemaVersion = 1))
+        )
+        val resolver: IOpenedFileKindResolver = createResolver()
+
+        val actualKind: OpenedFileKind? = resolver.resolveKind(uri = TEST_OPAQUE_CONTENT_URI)
+
+        assertEquals(OpenedFileKind.BACKUP, actualKind)
+    }
+
+    @Test
+    fun `an opaque URI with no display name resolves a version 2 Backup Manifest`() = runTest {
+        stubStream(
+            uri = TEST_OPAQUE_CONTENT_URI,
+            bytes = createRailZip(manifestJson = createBackupManifestJson(formatVersion = 2, databaseSchemaVersion = 55, themesCount = 2))
+        )
         val resolver: IOpenedFileKindResolver = createResolver()
 
         val actualKind: OpenedFileKind? = resolver.resolveKind(uri = TEST_OPAQUE_CONTENT_URI)
@@ -403,6 +418,11 @@ class IOpenedFileKindResolverImplTest {
 
     private fun stubStream(uri: Uri, bytes: ByteArray) {
         every { mockContentResolver.openInputStream(uri) } returns ByteArrayInputStream(bytes)
+    }
+
+    private fun createBackupManifestJson(formatVersion: Int, databaseSchemaVersion: Int, themesCount: Int? = null): String {
+        val themesKey: String = if (themesCount == null) "" else ""","themes_count":$themesCount"""
+        return """{"format_version":$formatVersion,"rail_version_code":42,"database_schema_version":$databaseSchemaVersion$themesKey}"""
     }
 
     private fun createRailZip(manifestJson: String): ByteArray = createZip(

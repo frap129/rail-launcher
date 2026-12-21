@@ -5,11 +5,14 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import core.data.files.PRIVATE_FILE_TEMP_SUFFIX
+import core.data.files.copyToLimited
+import core.data.icons.isSafeFileName
 import core.data.images.decodeImageAtTargetSize
 import core.data.images.exifOrientationMatrix
 import core.data.images.isExifOrientationTransposed
 import core.data.images.readExifOrientation
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.util.UUID
@@ -53,6 +56,13 @@ enum class WallpaperImportFailure {
     NOT_AN_IMAGE,
     READ_FAILED,
     SAVE_FAILED
+}
+
+/** Copies the stored wallpaper [source] into [target], returning the bytes copied or null once it exceeds [WALLPAPER_STORED_MAX_BYTES]. */
+internal fun copyStoredWallpaper(source: File, target: File): Long? = source.inputStream().use { input: FileInputStream ->
+    target.outputStream().use { output: FileOutputStream ->
+        input.copyToLimited(output = output, limit = WALLPAPER_STORED_MAX_BYTES)
+    }
 }
 
 /** A new generated wallpaper file name. */
@@ -159,6 +169,14 @@ private fun encodeAndRecycleWallpaper(bitmap: Bitmap, target: File): WallpaperIm
 } finally {
     bitmap.recycle()
 }
+
+/** Whether [name] is a single safe wallpaper file name with no path or control character. */
+internal fun isSafeThemeWallpaperFileName(name: String): Boolean =
+    isSafeFileName(name = name) && name.none { character: Char -> character.isISOControl() }
+
+/** Whether [name] is a safe stored wallpaper file name that is not a temporary file. */
+internal fun isStoredWallpaperFileName(name: String): Boolean =
+    isSafeThemeWallpaperFileName(name = name) && !name.endsWith(PRIVATE_FILE_TEMP_SUFFIX)
 
 /** Whether [file] is a complete stored wallpaper Rail can read and apply. */
 internal fun isUsableWallpaperFile(file: File): Boolean {

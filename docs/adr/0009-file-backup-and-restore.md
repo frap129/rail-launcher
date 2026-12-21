@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-04
-- Ticket: rail-quf.2, rail-quf.3, rail-quf.5, rail-quf.8, rail-quf.12, rail-quf.15, rail-quf.24, rail-quf.26, RL-26
+- Ticket: rail-quf.2, rail-quf.3, rail-quf.5, rail-quf.8, rail-quf.12, rail-quf.15, rail-quf.24, rail-quf.26, RL-26, RL-28
 
 ## Context
 
@@ -43,19 +43,51 @@ same status row as a failed Create backup.
 - `icons/`, Rail's private Gallery Custom icon files.
 - `fonts/`, Rail's private Imported font files, without the `.tmp` copies of
   imports still in progress.
+- `icons/theme-wallpapers/`, the saved Themes' referenced wallpapers, without
+  temporary files. The archive nests them under `icons/` so a format 1 Rail,
+  which accepts only `icons/` and `fonts/` asset entries, still reaches the
+  format version check and refuses a version 2 Backup file as made by a newer
+  Rail instead of as not a Backup file. Rail itself keeps the files in its
+  separate private `theme-wallpapers` directory.
 
-The `icons/` and `fonts/` entries are always present, even when empty. The
-Last-known App list database is never included, because it is derived,
-rebuildable data excluded by ADR 0005. Saved themes join the Backup file when the
-Themes epic (rail-krg) adds them, and the wallpaper becomes an opt-in entry in
-rail-quf.9; neither changes this format version until it does.
+The `icons/`, `fonts/` and `icons/theme-wallpapers/` directory entries are
+always present, even when empty. The Last-known App list database is never
+included, because it is derived, rebuildable data excluded by ADR 0005. Saved
+Themes and their wallpapers joined the Backup file in format version 2 (RL-28,
+part of the Themes epic RL-8); the device's current wallpaper remains an
+opt-in entry in RL-11 and is never part of this format.
 
-**Manifest.** `manifest.json` records `format_version` (1 for this layout),
+Only the wallpapers the database copy's Theme rows reference are carried. An
+unreferenced file in the live wallpaper directory, a temporary file, and a
+referenced file that is missing, damaged or has an unsafe name are not written;
+when a referenced file is left out, the snapshot's Theme row clears its
+wallpaper reference and the skip is logged with a generic warning, so the
+database copy and the copied files agree. Any other failure copying a
+referenced wallpaper, such as full storage, fails the Backup file and leaves
+no Downloads entry; a source that disappears during the copy because its Theme
+was edited or deleted counts as missing. The write takes the `VACUUM INTO`
+snapshot first, stages and checks the snapshot's referenced wallpapers in a
+private temporary directory before streaming them into the zip, and never
+holds a wallpaper in memory. A Theme edited or deleted while the Backup file is
+being written therefore leaves the database copy and the copied files
+agreeing: the snapshot keeps the Theme's earlier state with its staged file,
+or clears a reference whose file was deleted before it could be staged.
+
+**Manifest.** `manifest.json` records `format_version` (2 for this layout),
 `rail_version_code`, `database_schema_version`, `created_at` as an ISO-8601
-instant, and the counts of Favorites, Folders and widgets. Rail reads the
-schema version and counts from the `VACUUM INTO` snapshot, so they always
-describe the database copy rather than a live one that changed mid-export.
-The format version changes only when an older Rail could not read the Backup file;
+instant, and the counts of Favorites, Folders, widgets and saved Themes. Rail
+reads the schema version and counts from the `VACUUM INTO` snapshot, so they
+always describe the database copy rather than a live one that changed
+mid-export. Format version 1 is still accepted: it has no `themes_count`, which
+reads as zero, and no wallpaper directory, which is not a rejection. A format
+version 2 Manifest missing `themes_count`, like any other missing or negative
+count, is a malformed Manifest, and a version 2 file missing the wallpaper
+directory is truncated, matching the other required asset directories. Required
+directories are matched by the directory each entry belongs to, using the most
+specific entry prefix, so a wallpaper entry under `icons/` never stands in for
+the `icons/` directory. A newer format or database schema version is refused as
+made by a newer Rail. The
+format version changes only when an older Rail could not read the Backup file;
 the schema version lets restore migrate the database copy with Room's own
 migrations.
 
@@ -85,7 +117,23 @@ confirming the preview replaces the current setup:
   and a `VACUUM INTO` snapshot of the current schema (about 53:1 compressed
   when empty) stays inside that bound. Each new table adds a mostly empty page
   and raises that ratio; the empty-setup export test fails when a schema change
-  crosses the bound, which must then be raised.
+  crosses the bound, which must then be raised. The newer-format and per-format
+  entry checks run before wallpaper name, size and content checks, so a newer
+  format still reports made by a newer Rail even with a larger wallpaper, and
+  any wallpaper entry in a format 1 file reports not a Backup file. In format
+  version 2, each wallpaper entry present, including a `.tmp` entry the writer
+  never emits and extraction leaves out, must be a direct, safe single-segment
+  file name under the wallpaper directory, no larger than Rail's stored
+  wallpaper limit (8 MB); the Zip limits validate its size and compression
+  ratio like the other assets, and a missing wallpaper entry is never accepted
+  as one whose file is present. Each wallpaper entry is also streamed once
+  through a private temporary file and checked with Rail's complete-JPEG check
+  (`isUsableWallpaperFile`) before either preview or Restore accepts it, so a
+  non-JPEG, truncated or oversized image is refused without loading it into
+  memory. Preview therefore validates wallpaper content too without extracting
+  the Backup file. Overlapping preview and Restore reads serialize only this
+  wallpaper validation step, without holding the lock while a picked file
+  spools, so one read cannot delete another read's validation file.
 - The database copy and the assets are staged in app-private temporary files.
   The staged database is opened with Room using `APP_DATABASE_MIGRATIONS` and
   no destructive fallback, so Room migrates it to the current version or the
@@ -94,7 +142,18 @@ confirming the preview replaces the current setup:
 - The staged database then drops every App Widget id and the pending App Widget
   ids, because ids from the backup host are invalid here; Widget places keep
   their provider, Profile and size for the rebind flow to use. It marks
-  onboarding completed so a Restore never returns to onboarding.
+  onboarding completed so a Restore never returns to onboarding. It also checks
+  every restored Theme row's wallpaper reference against the staged wallpaper
+  directory: a name carrying a path, a temporary name, or a name whose file is
+  not in the Backup file clears that Theme's wallpaper reference. Restore
+  clears all such references through one DAO call in one transaction, chunked
+  below SQLite's bound-variable limit. Restore does
+  not reject the Backup file for such a reference, as a missing Custom icon or
+  Imported font does not reject it, but no restored Theme is left pointing at a
+  missing file, and checking a reference never reads or deletes a path outside
+  the staged wallpaper directory. A format version 1 file has no wallpaper
+  files, so any Theme rows from a development build that carry references lose
+  them here.
 - After the restart, startup reconciliation rebinds every restored App Widget
   that has no id. It allocates an id, reserves it in `pending_app_widgets`
   (ADR 0001) until it is stored on the row, and binds it when its provider is
@@ -122,35 +181,56 @@ confirming the preview replaces the current setup:
 - Only then does the swap run. Rail writes a journal in its no-backup storage
   recording that the swap is prepared. The live database is closed first, before
   anything is moved: a running database user then cannot read the old database
-  against the new icons and fonts, and an icon or font import cannot write into
-  a directory that was just moved aside. Room 2.8.5's close rejects new DAO work
-  and a DAO call after it fails instead of reopening the database file
-  (recorded by a unit test), so a database user that runs late cannot reopen
-  the old database or leave a WAL file behind. Rail then removes the live
-  database's sidecars, moves the live database aside into no-backup storage,
-  and renames the staged database into its place. Only after that are the live
-  icons and fonts directories moved aside and the staged ones moved in. A live
-  icons or fonts directory that does not exist is recorded with a marker file
-  beside its aside path instead, so a rollback leaves it absent rather than
-  keeping the Backup file's directory. Deleting the aside database is the commit
-  point; the icons and fonts asides and markers are then removed and the journal
-  last.
+  against the new icons, fonts and wallpapers, and an icon, font or wallpaper
+  import cannot write into a directory that was just moved aside. Room 2.8.5's
+  close rejects new DAO work and a DAO call after it fails instead of reopening
+  the database file (recorded by a unit test), so a database user that runs
+  late cannot reopen the old database or leave a WAL file behind. Rail holds
+  the Theme wallpaper store's restore lock across the directory swap, so an
+  operation already writing or pruning a wallpaper finishes before anything
+  moves and later ones wait. Rail then removes the live database's sidecars,
+  moves the live database aside into no-backup storage, and renames the staged
+  database into its place. Only after that are the live icons, fonts and
+  wallpapers directories moved aside and the staged ones moved in, in that
+  order. A live asset directory that does not exist is recorded with a marker
+  file beside its aside path instead, so a rollback leaves it absent rather
+  than keeping the Backup file's directory. Deleting the aside database is the
+  commit point; the asides and markers are then removed and the journal last.
+  Once the commit point is reached, the swap releases the wallpaper store's
+  restore lock as committed, marking that store discarded so it never writes or
+  deletes a restored file again, and removes every Theme editor wallpaper draft
+  from the draft cache; nothing left in memory or in that cache can touch a
+  restored wallpaper before Rail restarts. A format version 1 Backup file
+  stages an empty wallpaper directory, so restoring one over a setup with
+  wallpapers replaces the old wallpaper directory with that empty one.
 - Startup recovery runs before the live database first opens. While the aside
   database still exists the commit never happened, so recovery restores the
-  aside icons and fonts, removing a directory its marker records as absent,
-  puts the aside database back and deletes the staged setup. Once the
-  aside database is gone but the staged database still exists, nothing was
+  aside icons, fonts and wallpapers, removing a directory its marker records as
+  absent, puts the aside database back and deletes the staged setup. Every
+  rollback, at startup or after a failed swap, first records a rolling-back phase
+  in the journal and then puts the aside database back. Once the aside database
+  is gone, a journal in that phase means the rollback finished, so recovery only
+  deletes the staged setup and keeps the live assets and the Theme editor
+  drafts. A failure to record the phase is logged and does not stop the rollback.
+  Without that phase, a staged database that still exists means nothing was
   swapped, so recovery deletes the staged setup. Once both are gone the commit
-  happened, so recovery keeps the new database and assets and deletes the
-  asides. It then removes the journal.
+  happened, so recovery keeps the new database and assets, deletes the asides
+  and removes the Theme editor drafts (recovery runs before any store exists,
+  so only the drafts remain to clear). It then removes the journal. A journal
+  written by a format 1 Rail names no directories and has no wallpaper aside:
+  rolling it back leaves the live wallpaper directory it never moved, and
+  finishing it keeps the live wallpaper directory it left rather than deleting
+  it.
 - A failure before the swap starts (while the database copy is staged and
   migrated) reports Failed without restarting, so the live setup stays
   untouched. A failure once the live database is closed reports SwapFailed. A
-  failed swap puts the icons and fonts back from their aside directories,
-  removing the ones the old setup never had, and then the database from its
-  aside copy, in that order, so an interrupted rollback still has the aside
-  database recovery can retry. A successful Restore reports Restored, and the
-  screen announces it.
+  failed swap puts the icons, fonts and wallpapers back from their aside
+  directories, removing the ones the old setup never had, and then the database
+  from its aside copy, in that order, so an interrupted rollback still has the
+  aside database recovery can retry. A failed swap releases the wallpaper
+  store's restore lock as not committed, so the store keeps working and Theme
+  editor drafts remain with the restored old setup. A successful Restore
+  reports Restored, and the screen announces it.
   Settings only displays the Restore state; an application-scoped
   `IRestoreRestarter` in `core:lifecycle` restarts Rail through the existing
   Restart Rail path at most once per Restore, after a bounded wait for Restored
@@ -230,7 +310,14 @@ fonts exclusion continues to protect Auto Backup's per-app quota.
   removes it with Remove shortcut or Remove from Pop-up, which clears its mark.
   One whose Profile is gone is removed by stale-key cleanup.
 - The swap is crash-safe: the journal and startup recovery leave the database,
-  icons and fonts all from the old setup or all from the Backup file.
+  icons, fonts and wallpapers all from the old setup or all from the Backup
+  file.
+- Saved Themes survive a Backup file and Restore with their wallpapers and
+  Imported fonts; a Restore replaces the Themes and wallpapers that were there.
+  Format version 1 Backup files still restore, with a saved-Themes count of zero
+  and any dangling Theme wallpaper references cleared, and an older Rail refuses
+  a format version 2 file with the newer-Rail message because its entry names
+  stay inside the prefixes that Rail already knows.
 - Android Auto Backup remains the automatic path, and ADR 0005's Last-known App
   list exclusion applies to both paths. ADR 0007's Imported-font exclusion
   still applies only to Android backup.

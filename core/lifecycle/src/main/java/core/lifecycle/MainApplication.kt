@@ -385,7 +385,8 @@ class MainApplication :
         single<IRestoreSetupSwapper> {
             IRestoreSetupSwapperImpl(
                 context = androidContext(),
-                database = database
+                database = database,
+                themeWallpaperStore = get()
             )
         }
         single<IBackupFileReader> {

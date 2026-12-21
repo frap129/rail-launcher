@@ -13,7 +13,9 @@ sealed interface WallpaperImportResult {
 
 /**
  * Stores Theme wallpaper images in Rail's private files: normalized JPEG files under `filesDir`
- * for saved Themes and cache draft files for the editor until it saves or discards them.
+ * for saved Themes and cache draft files for the editor until it saves or discards them. After a
+ * Restore commits, a store released as committed is discarded: it returns nothing and writes or
+ * deletes nothing, and the draft cache is removed.
  */
 interface IThemeWallpaperStore {
     /**
@@ -46,6 +48,19 @@ interface IThemeWallpaperStore {
 
     /** Deletes every stored wallpaper file whose name is not in [keepFileNames]. */
     suspend fun pruneStored(keepFileNames: Set<String>)
+
+    /**
+     * Blocks the suspending wallpaper operations and returns once the ones in progress finish, so
+     * a Restore can replace the stored wallpaper directory without a stale operation touching it.
+     * [file] and [deleteDraft] do not wait.
+     */
+    suspend fun acquireRestoreLock()
+
+    /**
+     * Releases [acquireRestoreLock]. When [committed] is true, this store is discarded and removes
+     * every Theme editor draft from the draft cache.
+     */
+    fun releaseRestoreLock(committed: Boolean)
 }
 
 /** Deletes [wallpaper]'s file when it is an unsaved draft, leaving a stored wallpaper alone. */

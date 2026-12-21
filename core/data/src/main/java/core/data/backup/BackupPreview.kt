@@ -36,5 +36,8 @@ enum class BackupRejection {
     TOO_LARGE,
 
     /** The Backup file ends before its entries do. */
-    TRUNCATED
+    TRUNCATED,
+
+    /** A Theme wallpaper the Backup file carries is not a complete JPEG within Rail's stored limits. */
+    UNLOADABLE_WALLPAPER
 }

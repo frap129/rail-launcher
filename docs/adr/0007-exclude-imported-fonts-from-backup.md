@@ -32,13 +32,15 @@ and wallpaper file reference.
 
 - Android backup and device transfer never carry Imported fonts, so they cannot
   exhaust the per-app quota or make a backup fail.
-- After a restore, the stored Font id points at a missing file. Rail falls back
-  to the system font, shows the message that the chosen font could not be
-  loaded, and the user imports the font again and selects it.
-- After a restore, a saved Theme's wallpaper file is missing. The Theme preview
-  says its wallpaper could not be loaded, applying it shows the missing or
-  damaged wallpaper message without asking for a target, exporting leaves it
-  out and reports it, and the Theme remains usable without its wallpaper.
+- After an Android backup restore, the stored Font id points at a missing file.
+  Rail falls back to the system font, shows the message that the chosen font
+  could not be loaded, and the user imports the font again and selects it.
+- After an Android backup restore, a saved Theme's wallpaper file is missing (a
+  Backup file from ADR 0009 carries each saved Theme's referenced wallpapers).
+  The Theme preview says its wallpaper could not be loaded, applying it shows
+  the missing or damaged wallpaper message without asking for a target,
+  exporting leaves it out and reports it, and the Theme remains usable without
+  its wallpaper.
 - Imported font files are lost when the app is uninstalled or its data is
   cleared, unlike Bundled fonts, which ship in `core:ui`.
 - Rail still backs up the database and Rail's other private files under ADR

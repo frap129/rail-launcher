@@ -701,7 +701,8 @@ private fun backupCountsLabel(preview: BackupPreview): String = stringResource(
     R.string.backup_preview_counts,
     pluralStringResource(R.plurals.backup_preview_favorites, preview.counts.favorites, preview.counts.favorites),
     pluralStringResource(R.plurals.backup_preview_folders, preview.counts.folders, preview.counts.folders),
-    pluralStringResource(R.plurals.backup_preview_widgets, preview.counts.widgets, preview.counts.widgets)
+    pluralStringResource(R.plurals.backup_preview_widgets, preview.counts.widgets, preview.counts.widgets),
+    pluralStringResource(R.plurals.backup_preview_themes, preview.counts.themes, preview.counts.themes)
 )
 
 /** The Backup file's creation time in the device's locale and time zone. */
@@ -724,6 +725,7 @@ private fun BackupRejection.messageResource(): Int = when (this) {
     BackupRejection.ENTRY_TOO_LARGE -> R.string.backup_rejected_entry_too_large
     BackupRejection.TOO_LARGE -> R.string.backup_rejected_too_large
     BackupRejection.TRUNCATED -> R.string.backup_rejected_truncated
+    BackupRejection.UNLOADABLE_WALLPAPER -> R.string.backup_rejected_unloadable_wallpaper
 }
 
 @Composable
