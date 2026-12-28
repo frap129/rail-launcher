@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.media.ExifInterface
 import core.data.testing.TEST_SDK
 import core.data.testing.createTruncatedJpeg
@@ -183,6 +184,90 @@ class WallpaperImageTest {
         assertEquals(WallpaperImportFailure.NOT_AN_IMAGE, actualFailure)
         assertFalse(inputTarget.exists())
         assertFalse(isUsableWallpaperFile(file = inputSource))
+    }
+
+    @Test
+    fun `crops a wider image to its full height with the screen shape`() {
+        val actualCrop: Rect = calculateWallpaperCropHint(
+            imageWidth = 1200,
+            imageHeight = 1600,
+            screenWidth = 1080,
+            screenHeight = 2400
+        )
+
+        assertEquals(Rect(240, 0, 960, 1600), actualCrop)
+    }
+
+    @Test
+    fun `crops a narrower image to its full width with the screen shape`() {
+        val actualCrop: Rect = calculateWallpaperCropHint(
+            imageWidth = 720,
+            imageHeight = 2000,
+            screenWidth = 1080,
+            screenHeight = 2400
+        )
+
+        assertEquals(Rect(0, 200, 720, 1800), actualCrop)
+    }
+
+    @Test
+    fun `keeps a same-shaped image whole`() {
+        val actualCrop: Rect = calculateWallpaperCropHint(
+            imageWidth = 540,
+            imageHeight = 1200,
+            screenWidth = 1080,
+            screenHeight = 2400
+        )
+
+        assertEquals(Rect(0, 0, 540, 1200), actualCrop)
+    }
+
+    @Test
+    fun `crops a very wide image to a non-empty centred strip`() {
+        val actualCrop: Rect = calculateWallpaperCropHint(
+            imageWidth = 2560,
+            imageHeight = 1200,
+            screenWidth = 1080,
+            screenHeight = 2400
+        )
+
+        assertEquals(Rect(1010, 0, 1550, 1200), actualCrop)
+    }
+
+    @Test
+    fun `crops a very tall image to a non-empty centred strip`() {
+        val actualCrop: Rect = calculateWallpaperCropHint(
+            imageWidth = 100,
+            imageHeight = 10_000,
+            screenWidth = 1080,
+            screenHeight = 2400
+        )
+
+        assertEquals(Rect(0, 4889, 100, 5111), actualCrop)
+    }
+
+    @Test
+    fun `keeps a single-pixel image crop non-empty`() {
+        val actualCrop: Rect = calculateWallpaperCropHint(
+            imageWidth = 1,
+            imageHeight = 1,
+            screenWidth = 1080,
+            screenHeight = 2400
+        )
+
+        assertEquals(Rect(0, 0, 1, 1), actualCrop)
+    }
+
+    @Test
+    fun `rounds an odd-pixel crop to the nearest pixel`() {
+        val actualCrop: Rect = calculateWallpaperCropHint(
+            imageWidth = 101,
+            imageHeight = 101,
+            screenWidth = 37,
+            screenHeight = 50
+        )
+
+        assertEquals(Rect(13, 0, 88, 101), actualCrop)
     }
 
     /** Asserts a source with [orientation] is stored at [width] x [height] with [corners] from top left to bottom right. */

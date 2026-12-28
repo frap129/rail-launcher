@@ -20,10 +20,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import core.data.appearance.FontId
 import core.data.appearance.resolveAccentColorArgb
 import core.data.battery.BatteryStatus
@@ -139,10 +146,11 @@ fun ThemePreview(
                 ProvideLauncherTextColor(isDimmed = hasWallpaper) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         if (readyWallpaper != null) {
+                            val windowSize: IntSize = LocalWindowInfo.current.containerSize
                             Image(
                                 bitmap = readyWallpaper.bitmap,
                                 contentDescription = null,
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier.wallpaperSize(windowSize = windowSize),
                                 contentScale = ContentScale.Crop
                             )
                             WallpaperScrim(alpha = resolvedSnapshot.dimLevel.fraction)
@@ -184,6 +192,20 @@ fun ThemePreview(
                 }
             }
         }
+    }
+}
+
+/** Sizes the wallpaper to the full window, growing to fill a preview box larger than the window. */
+private fun Modifier.wallpaperSize(windowSize: IntSize): Modifier = layout { measurable, constraints ->
+    val boxWidth: Int = if (constraints.hasBoundedWidth) constraints.maxWidth else 0
+    val boxHeight: Int = if (constraints.hasBoundedHeight) constraints.maxHeight else 0
+    val width: Int = maxOf(windowSize.width, boxWidth)
+    val height: Int = maxOf(windowSize.height, boxHeight)
+    val placeable: Placeable = measurable.measure(Constraints.fixed(width = width, height = height))
+    val visibleWidth: Int = constraints.constrainWidth(width)
+    val visibleHeight: Int = constraints.constrainHeight(height)
+    layout(width = visibleWidth, height = visibleHeight) {
+        placeable.place(x = (visibleWidth - width) / 2, y = 0)
     }
 }
 

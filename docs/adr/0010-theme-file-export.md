@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-21
-- Ticket: RL-24, RL-25, RL-26, RL-27, RL-31
+- Ticket: RL-24, RL-25, RL-26, RL-27, RL-31, RL-32
 
 ## Context
 
@@ -169,6 +169,22 @@ separately. Rail cannot read the device's current wallpaper, so a Theme
 snapshot never records a wallpaper and Current matching compares only the
 settings; Undo restores the settings only and the Snackbar tells the user the
 wallpaper stays.
+
+Applying a Theme wallpaper passes the system a visible crop hint: the largest
+rectangle of the stored image with the screen's aspect ratio, centred in the
+image, never empty and sized from the default display's natural-orientation
+mode, so a phone briefly held in landscape still gets a portrait crop. The
+same hint is passed for Home and the lock screen when applied to Both. Rail
+sets no offset, so the system keeps only that crop and a rotated Home shows
+part of it. In a full-screen window in the display's natural orientation, the
+Theme preview draws the wallpaper centre-cropped to the full window size,
+top-aligned and clipped by its shorter box, so it is centred on the same part
+as Home; a box larger than the window is still filled, and the Dim scrim
+covers only the visible box. One hint suits only one orientation, so in
+another orientation or in split screen the preview, which follows the current
+window's shape, and Home can show different parts. Android itself enlarges
+every wallpaper around its centre (1.1 times on Android 16), which no public
+API reports, so Home trims slightly more of each edge than the preview.
 
 Export includes the saved Theme's wallpaper when its stored file is a complete
 JPEG and the finished file fits; otherwise it is left out and reported in
