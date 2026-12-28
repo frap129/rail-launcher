@@ -73,6 +73,7 @@ import core.ui.R
 import core.ui.testing.BOUNDS_TOLERANCE_DP
 import core.ui.testing.KoinRule
 import core.ui.testing.UI_WAIT_TIMEOUT_MILLIS
+import core.ui.testing.assertTextColor
 import core.ui.testing.createResolvedAppearance
 import core.ui.testing.createThrowingAppearanceSettingsRepository
 import core.ui.testing.hasPixelMatching
@@ -489,8 +490,7 @@ class ThemePreviewTest {
                 actualCorner.green in 0.4f..0.6f &&
                 actualCorner.blue in 0.4f..0.6f
         )
-        val actualStyle: TextStyle? = sampleLabelNode().fetchSemanticsNode().textStyle()
-        assertEquals(Color.Black, actualStyle?.color)
+        sampleLabelNode().assertTextColor(expectedColor = Color.Black)
     }
 
     @Test
@@ -514,8 +514,7 @@ class ThemePreviewTest {
         val previewNode: SemanticsNodeInteraction = composeRule.onNodeWithContentDescription(TEST_PREVIEW_DESCRIPTION)
         val actualCorner: Color = previewNode.captureToImage().toPixelMap().let { pixels: PixelMap -> pixels[pixels.width - 2, 2] }
         assertTrue(actualCorner.red > LIGHT_PIXEL_MIN_CHANNEL)
-        val actualStyle: TextStyle? = sampleLabelNode().fetchSemanticsNode().textStyle()
-        assertEquals(Color.White, actualStyle?.color)
+        sampleLabelNode().assertTextColor(expectedColor = Color.White)
     }
 
     @Test
@@ -536,9 +535,7 @@ class ThemePreviewTest {
             launchables = listOf(inputSampleApp)
         )
 
-        val actualStyle: TextStyle? = sampleLabelNode().fetchSemanticsNode().textStyle()
-
-        assertEquals(Color.Black, actualStyle?.color)
+        sampleLabelNode().assertTextColor(expectedColor = Color.Black)
     }
 
     @Test
@@ -559,9 +556,7 @@ class ThemePreviewTest {
             launchables = listOf(inputSampleApp)
         )
 
-        val actualStyle: TextStyle? = sampleLabelNode().fetchSemanticsNode().textStyle()
-
-        assertEquals(Color.White, actualStyle?.color)
+        sampleLabelNode().assertTextColor(expectedColor = Color.White)
     }
 
     @Test
@@ -572,7 +567,7 @@ class ThemePreviewTest {
         setDynamicPreview(snapshotState = inputSnapshotState)
         waitForText(TIME_12_HOUR_TEXT)
         val actualStatusBarTime: SemanticsNodeInteraction = composeRule.onNodeWithText(TIME_12_HOUR_TEXT, useUnmergedTree = true)
-        assertEquals(Color.White, actualStatusBarTime.fetchSemanticsNode().textStyle()?.color)
+        actualStatusBarTime.assertTextColor(expectedColor = Color.White)
         assertTrue(textBounds(TIME_12_HOUR_TEXT).bottom <= textBounds(inputSampleApp.name).top)
         composeRule.onAllNodesWithText(TIME_12_HOUR_TEXT).assertCountEquals(0)
 

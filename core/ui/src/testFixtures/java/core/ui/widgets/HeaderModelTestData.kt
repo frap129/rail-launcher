@@ -14,6 +14,7 @@ fun createHeaderModel(
     tapTarget: HeaderTapTarget = HeaderTapTarget.None,
     clickLabel: Int? = null,
     date: HeaderLineModel? = null,
+    battery: BatteryModel? = null,
     style: ClockStyle = ClockStyle.CLASSIC,
     alignment: HeaderAlignment = HeaderAlignment.START,
     size: HeaderSize = HeaderSize.DEFAULT
@@ -30,7 +31,7 @@ fun createHeaderModel(
         clickLabel = clickLabel
     ),
     date = date,
-    battery = null,
+    battery = battery,
     events = emptyList(),
     style = style,
     alignment = alignment,

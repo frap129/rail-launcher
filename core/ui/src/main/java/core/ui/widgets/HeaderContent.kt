@@ -227,6 +227,16 @@ private fun ClockStylePreview(preview: HeaderModel, isSelected: Boolean) {
 }
 
 @Composable
+private fun HeaderSeparator(style: TextStyle, modifier: Modifier = Modifier) {
+    Text(
+        text = COMPACT_SEPARATOR,
+        modifier = modifier.clearAndSetSemantics {},
+        color = launcherTextColor(),
+        style = style
+    )
+}
+
+@Composable
 private fun HeaderSecondaryLine(line: HeaderLineModel?, battery: BatteryModel?, presentation: HeaderLinePresentation) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -237,11 +247,7 @@ private fun HeaderSecondaryLine(line: HeaderLineModel?, battery: BatteryModel?, 
             HeaderTapTargetText(line = date, presentation = presentation, fillWidth = false)
         }
         if (line != null && battery != null) {
-            Text(
-                text = COMPACT_SEPARATOR,
-                modifier = Modifier.clearAndSetSemantics {},
-                style = presentation.style
-            )
+            HeaderSeparator(style = presentation.style)
         }
         battery?.let { model ->
             HeaderBattery(model = model, presentation = presentation, fillWidth = false)
@@ -360,9 +366,8 @@ private fun HeaderCompactContent(
             model.date?.let { date ->
                 Row(verticalAlignment = Alignment.Bottom) {
                     if (timeText != null) {
-                        Text(
-                            text = COMPACT_SEPARATOR,
-                            modifier = Modifier.padding(end = previewSpacing).clearAndSetSemantics {},
+                        HeaderSeparator(
+                            modifier = Modifier.padding(end = previewSpacing),
                             style = datePresentation.style
                         )
                     }
@@ -372,9 +377,8 @@ private fun HeaderCompactContent(
             model.battery?.let { battery ->
                 Row(verticalAlignment = Alignment.Bottom) {
                     if (timeText != null || model.date != null) {
-                        Text(
-                            text = COMPACT_SEPARATOR,
-                            modifier = Modifier.padding(end = previewSpacing).clearAndSetSemantics {},
+                        HeaderSeparator(
+                            modifier = Modifier.padding(end = previewSpacing),
                             style = datePresentation.style
                         )
                     }
