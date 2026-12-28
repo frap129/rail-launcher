@@ -100,7 +100,6 @@ class IBackupRepositoryImpl(
     private fun backupFileSpec(createdAt: Instant): DownloadsFileSpec = DownloadsFileSpec(
         fileNamePrefix = BACKUP_FILE_NAME_PREFIX,
         fileExtension = BackupFileFormat.FILE_EXTENSION,
-        mimeType = BackupFileFormat.MIME_TYPE,
         createdAt = createdAt
     )
 

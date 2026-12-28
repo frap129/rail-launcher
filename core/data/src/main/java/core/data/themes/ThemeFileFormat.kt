@@ -13,12 +13,12 @@ object ThemeFileFormat {
     /** The file extension Rail writes a Theme file with. */
     const val FILE_EXTENSION: String = ".rlt"
 
-    /** The MIME type Rail writes a Theme file with. */
+    /** The MIME type Rail shares a Theme file with. */
     const val MIME_TYPE: String = ZIP_MIME_TYPE
 
     /**
      * The MIME types the document picker offers. Android registers no `.rlt` MIME type, so a
-     * provider may report one as [MIME_TYPE] or as the generic octet-stream.
+     * provider may report one as [MIME_TYPE] or as the generic `application/octet-stream`.
      */
     val MIME_TYPES: List<String> = ZIP_DOCUMENT_MIME_TYPES
 

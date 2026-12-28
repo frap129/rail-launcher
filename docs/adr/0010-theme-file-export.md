@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-21
-- Ticket: RL-24, RL-25, RL-26, RL-27
+- Ticket: RL-24, RL-25, RL-26, RL-27, RL-31
 
 ## Context
 
@@ -52,10 +52,13 @@ No other entries are written. Every entry has the same fixed local timestamp
 no comment. The date is safely after the zip DOS floor, so `java.util.zip`
 stores the same DOS date and time bytes in every time zone without an
 extended-timestamp extra field, and zip metadata carries no export time or
-other personal metadata. The file uses `application/zip` as its MIME type
-because Android registers no MIME type for `.rlt`, following ADR 0009's
-reasoning for `.rlb`; the Downloads entry keeps the `.rlt` extension in its
-display name, which is what the share sheet's receiver reads.
+other personal metadata. Sharing sends the file with the `application/zip`
+MIME type, because apps such as Bluetooth accept zips but not the generic type.
+The Downloads entry uses `application/octet-stream` because Android registers
+no MIME type for `.rlt` and MediaStore appends `.zip` when its extension does
+not match `application/zip`, as ADR 0009 does for `.rlb`; the entry keeps the
+`.rlt` extension in its display name, which is what the share sheet's receiver
+reads.
 
 **Manifest.** `manifest.json` records:
 

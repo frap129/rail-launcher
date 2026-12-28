@@ -18,6 +18,9 @@ private const val LOCAL_FILE_HEADER_NAME_LENGTH_FIELD: Int = 26
 private const val LOCAL_FILE_HEADER_EXTRA_LENGTH_FIELD: Int = 28
 private val LOCAL_FILE_HEADER_SIGNATURE: ByteArray = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
 
+/** The MIME type tests expect a Downloads entry for an exported Backup or Theme file to use, as a literal. */
+const val EXPECTED_DOWNLOADS_ENTRY_MIME_TYPE: String = "application/octet-stream"
+
 /** The entries of [bytes], in zip order, with each entry's unwritten bytes. */
 fun unzipEntries(bytes: ByteArray): Map<String, ByteArray> = ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
     val entries: MutableMap<String, ByteArray> = linkedMapOf()

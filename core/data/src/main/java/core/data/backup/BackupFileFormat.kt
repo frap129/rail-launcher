@@ -9,12 +9,12 @@ object BackupFileFormat {
     /** The file extension Rail writes a Backup file with. */
     const val FILE_EXTENSION: String = ".rlb"
 
-    /** The MIME type Rail writes a Backup file with. */
+    /** The MIME type Rail shares a Backup file with. */
     const val MIME_TYPE: String = ZIP_MIME_TYPE
 
     /**
      * The MIME types the document picker offers. Android registers no `.rlb` MIME type, so a provider
-     * may report one as [MIME_TYPE] or as the generic octet-stream.
+     * may report one as [MIME_TYPE] or as the generic `application/octet-stream`.
      */
     val MIME_TYPES: List<String> = ZIP_DOCUMENT_MIME_TYPES
 

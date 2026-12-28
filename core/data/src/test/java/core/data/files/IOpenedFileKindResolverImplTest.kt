@@ -59,6 +59,8 @@ private const val DEFAULT_TEST_TIMEOUT_MILLIS: Long = 2_000L
 private const val TEST_READER_THREAD_NAME: String = "opened-file-kind-reader"
 private const val THEME_MANIFEST_JSON: String = """{"format_version":1,"name":"Work","theme":{"version":1}}"""
 private const val GENERIC_DISPLAY_NAME: String = "document"
+private const val LEGACY_THEME_FILE_NAME: String = "rail-theme-2026-12-28-111816.rlt.zip"
+private const val LEGACY_BACKUP_FILE_NAME: String = "rail-backup-2026-12-28-113127.rlb.zip"
 private const val UNRELATED_MANIFEST_JSON: String = """{"format_version":1}"""
 private const val PRIVATE_DISPLAY_NAME: String = "private-theme-name"
 private const val PRIVATE_URI_PATH: String = "private-document"
@@ -124,6 +126,31 @@ class IOpenedFileKindResolverImplTest {
 
         assertEquals(OpenedFileKind.BACKUP, actualKind)
         verify(exactly = 0) { mockContentResolver.openInputStream(any()) }
+    }
+
+    @Test
+    fun `an opaque URI whose provider name ends in the old Theme zip suffix resolves as a Theme file`() = runTest {
+        mockContentResolver.stubStoredDisplayName(uri = TEST_OPAQUE_CONTENT_URI, name = LEGACY_THEME_FILE_NAME)
+        stubStream(uri = TEST_OPAQUE_CONTENT_URI, bytes = createRailZip(manifestJson = THEME_MANIFEST_JSON))
+        val resolver: IOpenedFileKindResolver = createResolver()
+
+        val actualKind: OpenedFileKind? = resolver.resolveKind(uri = TEST_OPAQUE_CONTENT_URI)
+
+        assertEquals(OpenedFileKind.THEME, actualKind)
+    }
+
+    @Test
+    fun `an opaque URI whose provider name ends in the old Backup zip suffix resolves as a Backup file`() = runTest {
+        mockContentResolver.stubStoredDisplayName(uri = TEST_OPAQUE_CONTENT_URI, name = LEGACY_BACKUP_FILE_NAME)
+        stubStream(
+            uri = TEST_OPAQUE_CONTENT_URI,
+            bytes = createRailZip(manifestJson = createBackupManifestJson(formatVersion = 1, databaseSchemaVersion = 1))
+        )
+        val resolver: IOpenedFileKindResolver = createResolver()
+
+        val actualKind: OpenedFileKind? = resolver.resolveKind(uri = TEST_OPAQUE_CONTENT_URI)
+
+        assertEquals(OpenedFileKind.BACKUP, actualKind)
     }
 
     @Test

@@ -10,6 +10,7 @@ import core.data.appearance.FontId
 import core.data.files.FileShareRequest
 import core.data.files.IDownloadsFileWriterImpl
 import core.data.fonts.IImportedFontStore
+import core.data.testing.EXPECTED_DOWNLOADS_ENTRY_MIME_TYPE
 import core.data.testing.FontDirectoryRule
 import core.data.testing.TEST_CORRUPT_FONT_BYTES
 import core.data.testing.TEST_DOWNLOADS_URI
@@ -72,7 +73,6 @@ import org.robolectric.annotation.GraphicsMode
 private val EXPECTED_ZONE_FILE_NAMES: List<String> = listOf("rail-theme-2026-12-21-021530.rlt", "rail-theme-2026-12-21-191530.rlt")
 private const val EXPECTED_REQUESTED_FILE_NAME: String = "rail-theme-2026-12-21-101530.rlt"
 private const val EXPECTED_STORED_FILE_NAME: String = "rail-theme-2026-12-21-101530 (1).rlt"
-private const val EXPECTED_MIME_TYPE: String = "application/zip"
 private const val EXPECTED_FONT_LIMIT_MARGIN_BYTES: Long = 400L
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -114,7 +114,7 @@ class IThemeExportRepositoryImplTest {
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                 match { values ->
                     values.getAsString(MediaStore.Downloads.DISPLAY_NAME) == EXPECTED_REQUESTED_FILE_NAME &&
-                        values.getAsString(MediaStore.Downloads.MIME_TYPE) == EXPECTED_MIME_TYPE &&
+                        values.getAsString(MediaStore.Downloads.MIME_TYPE) == EXPECTED_DOWNLOADS_ENTRY_MIME_TYPE &&
                         values.getAsString(MediaStore.Downloads.RELATIVE_PATH) == Environment.DIRECTORY_DOWNLOADS &&
                         values.getAsInteger(MediaStore.Downloads.IS_PENDING) == 1
                 }

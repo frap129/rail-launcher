@@ -108,7 +108,6 @@ class IThemeExportRepositoryImpl(
     private fun themeFileSpec(createdAt: Instant): DownloadsFileSpec = DownloadsFileSpec(
         fileNamePrefix = THEME_FILE_NAME_PREFIX,
         fileExtension = ThemeFileFormat.FILE_EXTENSION,
-        mimeType = ThemeFileFormat.MIME_TYPE,
         createdAt = createdAt
     )
 }
