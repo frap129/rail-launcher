@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-04
-- Ticket: rail-quf.2, rail-quf.3, rail-quf.5, rail-quf.8, rail-quf.12, rail-quf.15, rail-quf.24, rail-quf.26, RL-26, RL-28
+- Ticket: rail-quf.2, rail-quf.3, rail-quf.5, rail-quf.8, rail-quf.12, rail-quf.15, rail-quf.24, rail-quf.26, RL-26, RL-28, RL-31
 
 ## Context
 
@@ -20,8 +20,10 @@ layout, manifest, compatibility rules and swap need one record.
 
 **Creating a Backup file.** Settings > Advanced has a Create backup row. Rail
 writes the Backup file to Downloads through `MediaStore.Downloads`, with no storage
-permission, named `rail-backup-yyyy-MM-dd-HHmmss.rlb` in the device's time zone
-when the file is written.
+permission, using the `application/octet-stream` MIME type because MediaStore
+appends `.zip` to a display name whose extension does not match `application/zip`,
+and named `rail-backup-yyyy-MM-dd-HHmmss.rlb` in the device's time zone when the
+file is written.
 The Downloads entry stays `IS_PENDING` while Rail writes it and is deleted if
 writing fails, so a failed backup leaves no partial file. The write runs on
 Rail's application scope, so closing Settings does not cancel it, and the
@@ -29,11 +31,12 @@ result names the file Downloads stored after resolving any name collision.
 
 **Sharing a Backup file.** Settings > Advanced also has a Share backup row. It
 writes the same Backup file as Create backup and opens the system share sheet for
-the Downloads entry, granting the chosen app read access to the entry's content
-URI. Rail opens the sheet only while Settings is resumed; a request that
-arrives when it is not is dropped and logged, so a share never opens later for
-an earlier tap. A share sheet that does not open shows a share failure in the
-same status row as a failed Create backup.
+the Downloads entry with the `application/zip` MIME type, because apps such as
+Bluetooth accept zips but not the generic type, granting the chosen app read
+access to the entry's content URI. Rail opens the sheet only while Settings is
+resumed; a request that arrives when it is not is dropped and logged, so a share
+never opens later for an earlier tap. A share sheet that does not open shows a
+share failure in the same status row as a failed Create backup.
 
 **Backup file layout.** A Backup file is a zip holding:
 
@@ -265,8 +268,8 @@ Home activity, `MainActivity`, which accepts `ACTION_VIEW` content URIs and
 `ACTION_SEND` content URIs in `EXTRA_STREAM`: when Rail is already running,
 `singleTask` delivers the file through `onNewIntent` instead of starting
 another task, so no trampoline activity is needed. Android registers no MIME
-type for `.rlb`, so the filters match `application/zip` (the type Create backup
-writes), `application/octet-stream` (the generic type a provider may report)
+type for `.rlb`, so the filters match `application/octet-stream` (the type Create
+backup writes), `application/zip` (the type Share backup sends and other zips)
 and, for a provider that reports no type on a view, a content path ending in
 `.rlb` (matched by `pathSuffix`); `file://` URIs are not accepted. Rail telling
 a Backup file from a Theme file another App opens or shares is recorded in ADR

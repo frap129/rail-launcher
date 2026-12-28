@@ -413,7 +413,7 @@ The versioned JSON object a Theme stores and that `.rlt` files and ready-made th
 _Avoid_: Theme data, theme payload
 
 **Theme file**:
-The timestamped `.rlt` file a saved Theme is exported, shared or imported as: a zip whose first entry is `manifest.json` (format version, creation time, the Theme's name, its Theme snapshot JSON, its `assets/fonts/` references and its optional `wallpaper` reference) followed by `assets/`, `assets/fonts/`, its Imported font entries and its optional Theme wallpaper entry. Files it leaves out are named in the Manifest. It holds no Favorites, Custom icons, Tap actions, Folders, widgets or live look, uses the `application/zip` MIME type and a fixed `rail-theme-yyyy-MM-dd-HHmmss.rlt` Downloads name. See ADR 0010.
+The timestamped `.rlt` file a saved Theme is exported, shared or imported as: a zip whose first entry is `manifest.json` (format version, creation time, the Theme's name, its Theme snapshot JSON, its `assets/fonts/` references and its optional `wallpaper` reference) followed by `assets/`, `assets/fonts/`, its Imported font entries and its optional Theme wallpaper entry. Files it leaves out are named in the Manifest. It holds no Favorites, Custom icons, Tap actions, Folders, widgets or live look, is shared with the `application/zip` MIME type, and its Downloads entry uses the `application/octet-stream` MIME type and a fixed `rail-theme-yyyy-MM-dd-HHmmss.rlt` name. See ADR 0010.
 _Avoid_: Theme archive, `.rlt` backup
 
 **Theme import**:

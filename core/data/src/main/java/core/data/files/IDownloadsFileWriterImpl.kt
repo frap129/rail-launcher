@@ -23,7 +23,7 @@ class IDownloadsFileWriterImpl(private val context: Context, private val timeZon
     IDownloadsFileWriter {
     override fun write(spec: DownloadsFileSpec, writeContent: (OutputStream) -> Unit): ExportedFile? {
         val requestedName: String = downloadsFileName(spec = spec)
-        val uri: Uri = insertPendingEntry(requestedName = requestedName, mimeType = spec.mimeType) ?: return null
+        val uri: Uri = insertPendingEntry(requestedName = requestedName) ?: return null
         return try {
             writeCompletedEntry(
                 uri = uri,
@@ -41,8 +41,8 @@ class IDownloadsFileWriterImpl(private val context: Context, private val timeZon
     }
 
     /** Inserts the pending Downloads entry for [requestedName], or returns null when one cannot be created. */
-    private fun insertPendingEntry(requestedName: String, mimeType: String): Uri? = try {
-        context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, pendingDownloadValues(requestedName, mimeType))
+    private fun insertPendingEntry(requestedName: String): Uri? = try {
+        context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, pendingDownloadValues(requestedName))
     } catch (exception: Exception) {
         Timber.e(exception, "Could not create the exported file's Downloads entry")
         null
@@ -84,9 +84,9 @@ class IDownloadsFileWriterImpl(private val context: Context, private val timeZon
         }
     }
 
-    private fun pendingDownloadValues(displayName: String, mimeType: String): ContentValues = ContentValues().apply {
+    private fun pendingDownloadValues(displayName: String): ContentValues = ContentValues().apply {
         put(MediaStore.Downloads.DISPLAY_NAME, displayName)
-        put(MediaStore.Downloads.MIME_TYPE, mimeType)
+        put(MediaStore.Downloads.MIME_TYPE, DOWNLOADS_ENTRY_MIME_TYPE)
         put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
         put(MediaStore.Downloads.IS_PENDING, 1)
     }

@@ -32,6 +32,7 @@ import core.data.room.BooleanColumnDefault
 import core.data.room.LastKnownAppDatabase
 import core.data.room.buildAppDatabase
 import core.data.shortcuts.StandaloneShortcutRecord
+import core.data.testing.EXPECTED_DOWNLOADS_ENTRY_MIME_TYPE
 import core.data.testing.InMemoryDatabaseTest
 import core.data.testing.TEST_BACKUP_PREVIEW
 import core.data.testing.TEST_CUSTOM_NAME
@@ -290,6 +291,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                 match { values ->
                     values.getAsString(MediaStore.Downloads.DISPLAY_NAME) == INPUT_REQUESTED_FILE_NAME &&
+                        values.getAsString(MediaStore.Downloads.MIME_TYPE) == EXPECTED_DOWNLOADS_ENTRY_MIME_TYPE &&
                         values.getAsString(MediaStore.Downloads.RELATIVE_PATH) == Environment.DIRECTORY_DOWNLOADS &&
                         values.getAsInteger(MediaStore.Downloads.IS_PENDING) == 1
                 }
