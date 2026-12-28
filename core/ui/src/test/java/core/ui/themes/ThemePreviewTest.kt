@@ -2,7 +2,9 @@ package core.ui.themes
 
 import android.app.WallpaperColors
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
+import android.graphics.Paint
 import android.provider.Settings
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -19,6 +21,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -45,6 +49,7 @@ import androidx.compose.ui.text.font.FontListFontFamily
 import androidx.compose.ui.text.font.ResourceFont
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
@@ -76,18 +81,24 @@ import core.ui.testing.UI_WAIT_TIMEOUT_MILLIS
 import core.ui.testing.assertTextColor
 import core.ui.testing.createResolvedAppearance
 import core.ui.testing.createThrowingAppearanceSettingsRepository
+import core.ui.testing.hasPixelCloseTo
 import core.ui.testing.hasPixelMatching
+import core.ui.testing.isCloseTo
 import core.ui.testing.textStyle
 import core.ui.theme.LocalResolvedAppearance
 import core.ui.theme.ResolvedAppearance
 import core.ui.theme.resolveLaunchableIconMetrics
 import core.ui.widgets.HeaderFormatter
+import io.mockk.every
+import io.mockk.mockk
 import java.io.File
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -467,10 +478,7 @@ class ThemePreviewTest {
 
     @Test
     fun `draws the wallpaper behind the mock Home with its Dim level applied`() {
-        val inputWallpaper: ThemeWallpaperPreview = ThemeWallpaperPreview.Ready(
-            bitmap = createBitmap(color = AndroidColor.WHITE).asImageBitmap(),
-            wallpaperColorHints = null
-        )
+        val inputWallpaper: ThemeWallpaperPreview = createWallpaperPreview(bitmap = createBitmap(color = AndroidColor.WHITE))
         val inputSnapshot: ThemeSnapshot = ThemeSnapshot(
             textColor = TextColor.BLACK,
             dimLevel = DimLevel(50),
@@ -494,17 +502,61 @@ class ThemePreviewTest {
     }
 
     @Test
+    fun `shows only the window-shaped crop in a preview box shorter than the screen`() {
+        val inputWindowSize: IntSize = previewWindowSize()
+        val inputWallpaper: Bitmap = createBandedWallpaper(
+            width = inputWindowSize.width * 2,
+            height = inputWindowSize.height
+        )
+
+        setWallpaperPreview(
+            wallpaperPreview = createWallpaperPreview(bitmap = inputWallpaper),
+            windowSize = inputWindowSize,
+            modifier = Modifier.size(width = SHORT_PREVIEW_WIDTH, height = SHORT_PREVIEW_HEIGHT)
+        )
+
+        val previewNode: SemanticsNodeInteraction = composeRule.onNodeWithContentDescription(TEST_PREVIEW_DESCRIPTION)
+        assertTrue(previewNode.hasPixelCloseTo(color = Color.Green))
+        assertFalse(previewNode.hasPixelCloseTo(color = Color.Red))
+        assertFalse(previewNode.hasPixelCloseTo(color = Color.Blue))
+    }
+
+    @Test
+    fun `keeps the wallpaper horizontally centred in a preview box narrower than the window`() {
+        val inputWindowSize: IntSize = previewWindowSize()
+        val inputWallpaper: Bitmap = createBandedWallpaper(width = inputWindowSize.width, height = inputWindowSize.height)
+
+        setWallpaperPreview(
+            wallpaperPreview = createWallpaperPreview(bitmap = inputWallpaper),
+            windowSize = inputWindowSize,
+            modifier = Modifier.size(width = SHORT_PREVIEW_WIDTH / 2, height = SHORT_PREVIEW_HEIGHT)
+        )
+
+        val previewNode: SemanticsNodeInteraction = composeRule.onNodeWithContentDescription(TEST_PREVIEW_DESCRIPTION)
+        assertTrue(previewNode.hasPixelCloseTo(color = Color.Green))
+        assertFalse(previewNode.hasPixelCloseTo(color = Color.Red))
+        assertFalse(previewNode.hasPixelCloseTo(color = Color.Blue))
+    }
+
+    @Test
+    fun `fills a preview box larger than the window with the wallpaper`() {
+        setWallpaperPreview(
+            wallpaperPreview = createWallpaperPreview(bitmap = createBitmap(color = AndroidColor.RED)),
+            windowSize = IntSize(width = 100, height = 100)
+        )
+
+        val previewNode: SemanticsNodeInteraction = composeRule.onNodeWithContentDescription(TEST_PREVIEW_DESCRIPTION)
+        val actualCorner: Color = previewNode.captureToImage().toPixelMap().let { pixels: PixelMap ->
+            pixels[pixels.width - 2, pixels.height - 2]
+        }
+
+        assertTrue(actualCorner.isCloseTo(other = Color.Red))
+    }
+
+    @Test
     fun `leaves the wallpaper undimmed at no Dim level and uses White Text colour`() {
-        val inputWallpaper: ThemeWallpaperPreview = ThemeWallpaperPreview.Ready(
-            bitmap = createBitmap(color = AndroidColor.WHITE).asImageBitmap(),
-            wallpaperColorHints = null
-        )
-        val inputSnapshot: ThemeSnapshot = ThemeSnapshot(
-            textColor = TextColor.WHITE,
-            dimLevel = DimLevel(0),
-            clockVisible = false,
-            dateVisible = false
-        )
+        val inputWallpaper: ThemeWallpaperPreview = createWallpaperPreview(bitmap = createBitmap(color = AndroidColor.WHITE))
+        val inputSnapshot: ThemeSnapshot = createUndimmedWallpaperSnapshot()
         setPreview(
             snapshot = inputSnapshot,
             wallpaperPreview = inputWallpaper,
@@ -519,8 +571,8 @@ class ThemePreviewTest {
 
     @Test
     fun `uses black Automatic Text colour over a light wallpaper`() {
-        val inputWallpaper: ThemeWallpaperPreview = ThemeWallpaperPreview.Ready(
-            bitmap = createBitmap(color = AndroidColor.WHITE).asImageBitmap(),
+        val inputWallpaper: ThemeWallpaperPreview = createWallpaperPreview(
+            bitmap = createBitmap(color = AndroidColor.WHITE),
             wallpaperColorHints = WallpaperColors.HINT_SUPPORTS_DARK_TEXT
         )
         val inputSnapshot: ThemeSnapshot = ThemeSnapshot(
@@ -540,8 +592,8 @@ class ThemePreviewTest {
 
     @Test
     fun `uses white Automatic Text colour over a dark wallpaper`() {
-        val inputWallpaper: ThemeWallpaperPreview = ThemeWallpaperPreview.Ready(
-            bitmap = createBitmap(color = AndroidColor.BLACK).asImageBitmap(),
+        val inputWallpaper: ThemeWallpaperPreview = createWallpaperPreview(
+            bitmap = createBitmap(color = AndroidColor.BLACK),
             wallpaperColorHints = WallpaperColors.HINT_SUPPORTS_DARK_THEME
         )
         val inputSnapshot: ThemeSnapshot = ThemeSnapshot(
@@ -664,6 +716,55 @@ class ThemePreviewTest {
             )
         }
         waitForPreview()
+    }
+
+    private fun createUndimmedWallpaperSnapshot(): ThemeSnapshot = ThemeSnapshot(
+        textColor = TextColor.WHITE,
+        dimLevel = DimLevel(0),
+        clockVisible = false,
+        dateVisible = false
+    )
+
+    private fun createWallpaperPreview(bitmap: Bitmap, wallpaperColorHints: Int? = null): ThemeWallpaperPreview =
+        ThemeWallpaperPreview.Ready(bitmap = bitmap.asImageBitmap(), wallpaperColorHints = wallpaperColorHints)
+
+    private fun setWallpaperPreview(
+        wallpaperPreview: ThemeWallpaperPreview,
+        windowSize: IntSize,
+        modifier: Modifier = Modifier.fillMaxSize()
+    ) {
+        val inputSnapshot: ThemeSnapshot = createUndimmedWallpaperSnapshot()
+        val mockWindowInfo: WindowInfo = mockk { every { containerSize } returns windowSize }
+        val mockPreviewSource: IThemePreviewSource = FakeThemePreviewSource {
+            ThemePreviewContent(snapshot = inputSnapshot, launchables = emptyList())
+        }
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowInfo provides mockWindowInfo) {
+                TestThemePreview(
+                    snapshot = inputSnapshot,
+                    previewSource = mockPreviewSource,
+                    modifier = modifier,
+                    wallpaperPreview = wallpaperPreview
+                )
+            }
+        }
+        waitForPreview()
+    }
+
+    private fun previewWindowSize(): IntSize {
+        val inputDensity: Float = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+        val inputWindowWidth: Int = (SHORT_PREVIEW_WIDTH.value * inputDensity).roundToInt()
+        return IntSize(width = inputWindowWidth, height = inputWindowWidth * 2)
+    }
+
+    private fun createBandedWallpaper(width: Int, height: Int): Bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+        val canvas: Canvas = Canvas(this)
+        canvas.drawColor(AndroidColor.RED)
+        val paint: Paint = Paint()
+        paint.color = AndroidColor.GREEN
+        canvas.drawRect(width / 8f, 0f, width * 7f / 8f, height / 2f, paint)
+        paint.color = AndroidColor.BLUE
+        canvas.drawRect(width / 8f, height / 2f, width * 7f / 8f, height.toFloat(), paint)
     }
 
     private fun createBitmap(color: Int): Bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply {

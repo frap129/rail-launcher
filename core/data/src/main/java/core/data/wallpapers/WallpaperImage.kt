@@ -3,6 +3,7 @@ package core.data.wallpapers
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.graphics.Rect
 import android.media.ExifInterface
 import core.data.files.PRIVATE_FILE_TEMP_SUFFIX
 import core.data.files.copyToLimited
@@ -99,6 +100,37 @@ private fun decodedPixels(width: Int, height: Int, sampleSize: Int): Long =
     (width / sampleSize).coerceAtLeast(1).toLong() * (height / sampleSize).coerceAtLeast(1).toLong()
 
 /**
+ * The largest rectangle of a [imageWidth] x [imageHeight] image with the [screenWidth] x
+ * [screenHeight] screen's aspect ratio, centred in the image and at least one pixel wide and tall.
+ */
+internal fun calculateWallpaperCropHint(imageWidth: Int, imageHeight: Int, screenWidth: Int, screenHeight: Int): Rect {
+    val imageAspectComparedToScreen: Int =
+        (imageWidth.toLong() * screenHeight).compareTo(screenWidth.toLong() * imageHeight)
+    return when {
+        imageAspectComparedToScreen > 0 -> {
+            val cropWidth: Int = roundProportion(value = imageHeight, numerator = screenWidth, denominator = screenHeight)
+                .coerceAtLeast(1L)
+                .toInt()
+            val left: Int = (imageWidth - cropWidth) / 2
+            Rect(left, 0, left + cropWidth, imageHeight)
+        }
+
+        imageAspectComparedToScreen < 0 -> {
+            val cropHeight: Int = roundProportion(value = imageWidth, numerator = screenHeight, denominator = screenWidth)
+                .coerceAtLeast(1L)
+                .toInt()
+            val top: Int = (imageHeight - cropHeight) / 2
+            Rect(0, top, imageWidth, top + cropHeight)
+        }
+
+        else -> Rect(0, 0, imageWidth, imageHeight)
+    }
+}
+
+private fun roundProportion(value: Int, numerator: Int, denominator: Int): Long =
+    (value.toLong() * numerator * 2 + denominator) / (2L * denominator)
+
+/**
  * Decodes [source] within Rail's byte, dimension and pixel bounds, applies its EXIF orientation
  * and scales it in one step to [WALLPAPER_MAX_DIMENSION_PX], then re-encodes a fresh JPEG at
  * [target], dropping all source metadata. [requireJpeg] accepts only JPEG sources. Returns null
@@ -187,7 +219,7 @@ internal fun isUsableWallpaperFile(file: File): Boolean {
     return checkWallpaperImage(file = file) == null
 }
 
-private fun readImageBounds(file: File): BitmapFactory.Options? {
+internal fun readImageBounds(file: File): BitmapFactory.Options? {
     val bounds: BitmapFactory.Options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     val decoded: Boolean = try {
         BitmapFactory.decodeFile(file.absolutePath, bounds)
