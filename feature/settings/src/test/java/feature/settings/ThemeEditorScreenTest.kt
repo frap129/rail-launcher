@@ -3,7 +3,12 @@ package feature.settings
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.StringRes
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
@@ -65,7 +70,9 @@ import core.ui.testing.ActivityResultRegistryContent
 import core.ui.testing.KoinRule
 import core.ui.testing.RecordingActivityResultRegistry
 import core.ui.testing.UI_WAIT_TIMEOUT_MILLIS
+import core.ui.testing.assertTextColor
 import core.ui.testing.createResolvedAppearance
+import core.ui.testing.hasPixelCloseTo
 import core.ui.theme.LocalResolvedAppearance
 import io.mockk.Runs
 import io.mockk.coEvery
@@ -710,6 +717,25 @@ class ThemeEditorScreenTest {
     }
 
     @Test
+    fun `draws the editor title, labels and Back arrow in the dark colour scheme's content colour`() {
+        val inputColorScheme: ColorScheme = darkColorScheme()
+        val expectedContentColor: Color = inputColorScheme.onSurface
+        val viewModel: ThemeEditorViewModel = createThemeEditorViewModel()
+        setEditorContent(
+            viewModel = viewModel,
+            title = getString(R.string.create_theme),
+            colorScheme = inputColorScheme
+        )
+        composeRule.onNodeWithText(getString(R.string.create_theme)).assertTextColor(expectedColor = expectedContentColor)
+        showEditorLabel(CoreUiR.string.text_colour).assertTextColor(expectedColor = expectedContentColor)
+        showEditorLabel(CoreUiR.string.text_size).assertTextColor(expectedColor = expectedContentColor)
+        showEditorLabel(CoreUiR.string.dim_wallpaper).assertTextColor(expectedColor = expectedContentColor)
+        assertTrue(
+            composeRule.onNodeWithContentDescription(getString(CoreUiR.string.back)).hasPixelCloseTo(color = expectedContentColor)
+        )
+    }
+
+    @Test
     fun `shows the general save failure message when the wallpaper did not cause it`() {
         val mockThemeRepository: IThemeRepository = createThemeEditorRepositoryMock()
         coEvery { mockThemeRepository.saveTheme(any(), any(), any()) } throws IOException("No space")
@@ -732,19 +758,22 @@ class ThemeEditorScreenTest {
         onClose: () -> Unit = {},
         fontScale: Float = 1f,
         mockActivityResultRegistry: RecordingActivityResultRegistry? = null,
-        wallpaperStore: IThemeWallpaperStore? = null
+        wallpaperStore: IThemeWallpaperStore? = null,
+        colorScheme: ColorScheme = lightColorScheme()
     ) {
         currentViewModel = viewModel
         composeRule.setContent {
             ActivityResultRegistryContent(registry = mockActivityResultRegistry) {
                 CompositionLocalProvider(
-                    LocalResolvedAppearance provides createResolvedAppearance(),
+                    LocalResolvedAppearance provides createResolvedAppearance(colorScheme = colorScheme),
                     LocalDensity provides Density(density = 1f, fontScale = fontScale)
                 ) {
-                    if (wallpaperStore == null) {
-                        ThemeEditorScreen(onClose = onClose, viewModel = viewModel)
-                    } else {
-                        ThemeEditorScreen(onClose = onClose, viewModel = viewModel, wallpaperStore = wallpaperStore)
+                    MaterialTheme(colorScheme = colorScheme) {
+                        if (wallpaperStore == null) {
+                            ThemeEditorScreen(onClose = onClose, viewModel = viewModel)
+                        } else {
+                            ThemeEditorScreen(onClose = onClose, viewModel = viewModel, wallpaperStore = wallpaperStore)
+                        }
                     }
                 }
             }
