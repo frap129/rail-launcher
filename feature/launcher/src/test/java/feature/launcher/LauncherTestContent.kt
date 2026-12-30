@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -57,6 +58,7 @@ import core.ui.testing.createResolvedAppearance
 import core.ui.testing.createTestAppList
 import core.ui.theme.LocalResolvedAppearance
 import core.ui.widgets.MediaPlayerUiState
+import core.ui.widgets.ResizeState
 import core.ui.widgets.WidgetAreaActions
 import core.ui.widgets.WidgetAreaLayout
 import core.ui.widgets.WidgetAreaState
@@ -134,22 +136,30 @@ fun ComposeContentTestRule.setLauncherContent(
     onOpenFloatingButtonSettings: () -> Unit = {},
     isResizing: Boolean = false,
     isEditingWidgets: Boolean = false,
-    homeEditMode: HomeEditMode = HomeEditMode.None,
+    homeEditMode: () -> HomeEditMode = { HomeEditMode.None },
     showRail: Boolean = false,
     wallpaperScrimAlpha: Float = 0f,
-    widgetAreaLayout: WidgetAreaLayout = WidgetAreaLayout.Uncapped,
+    widgetAreaLayout: () -> WidgetAreaLayout = { WidgetAreaLayout.Uncapped },
+    mediaPlayer: () -> MediaPlayerUiState = { MediaPlayerUiState.Hidden },
     isArmed: Boolean = true,
     scrubEdges: ScrubEdges = ScrubEdges.BOTH,
     homeHeightState: HomeHeightState = HomeHeightState()
 ) {
-    val mockWidgetAreaViewModel: WidgetAreaViewModel = createWidgetAreaViewModelMock(
-        createTestWidgetAreaUi(
-            state = WidgetAreaState(isLoaded = true, layout = widgetAreaLayout, listState = LazyListState())
-        )
-    )
     val mockHomeIconsDrawn: IHomeIconsDrawn = mockk(relaxed = true)
     setContent {
         ProvideLauncherTestAppearance(wallpaperScrimAlpha = wallpaperScrimAlpha) {
+            val layout: WidgetAreaLayout = widgetAreaLayout()
+            val currentMediaPlayer: MediaPlayerUiState = mediaPlayer()
+            val mediaPlayerState: MutableStateFlow<MediaPlayerUiState> = remember { MutableStateFlow(currentMediaPlayer) }
+            SideEffect { mediaPlayerState.value = currentMediaPlayer }
+            val mockWidgetAreaViewModel: WidgetAreaViewModel = remember(layout, mediaPlayerState) {
+                createWidgetAreaViewModelMock(
+                    createTestWidgetAreaUi(
+                        state = WidgetAreaState(isLoaded = true, layout = layout, listState = LazyListState())
+                    ),
+                    mediaPlayerState = mediaPlayerState
+                )
+            }
             Box(modifier = Modifier.fillMaxSize().background(rowTestBackgroundColor)) {
                 val railBounds: RailBounds = remember { RailBounds() }
                 LauncherContent(
@@ -176,7 +186,7 @@ fun ComposeContentTestRule.setLauncherContent(
                     homeIconsDrawn = mockHomeIconsDrawn,
                     isResizing = isResizing,
                     isEditingWidgets = isEditingWidgets,
-                    homeEditMode = homeEditMode,
+                    homeEditMode = homeEditMode(),
                     isDoubleTapToSleepArmed = isArmed
                 )
                 if (showRail) {
@@ -289,6 +299,7 @@ fun createHomeState(
     nowMillis: Long = 0L,
     folderSummaryLines: Map<String, String> = emptyMap(),
     floatingButton: FloatingButtonUi? = null,
+    isFloatingButtonOn: Boolean = floatingButton != null,
     floatingButtonSwipeUp: FloatingButtonUi? = null,
     floatingButtonCorner: FloatingButtonCorner? = null,
     floatingButtonVerticalOffsetDp: Int = 0
@@ -299,6 +310,7 @@ fun createHomeState(
     suggestions = suggestions,
     isSwipeUpEnabled = false,
     isSwipeDownEnabled = false,
+    isFloatingButtonOn = isFloatingButtonOn,
     isEditingFavorites = isEditingFavorites,
     isDefaultLauncherPromptShown = isDefaultLauncherPromptShown,
     notifications = NotificationPreviews(
@@ -360,11 +372,12 @@ fun createSearchState(
 fun createTestWidgetAreaUi(
     state: WidgetAreaState = WidgetAreaState(isLoaded = true, layout = WidgetAreaLayout.Uncapped, listState = LazyListState()),
     mediaPlayer: MediaPlayerUiState = MediaPlayerUiState.Hidden,
+    resize: ResizeState? = null,
     actions: WidgetAreaActions = widgetAreaActions(),
     scrollToPlaceId: Long? = null
 ): WidgetAreaUi = WidgetAreaUi(
     state = state,
-    resize = null,
+    resize = resize,
     editDraft = null,
     mediaPlayer = mediaPlayer,
     scrollToPlaceId = scrollToPlaceId,
@@ -398,6 +411,8 @@ fun LauncherHomeTestContent(
     defaultLauncherPromptActions: DefaultLauncherPromptActions = createDefaultLauncherPromptActions(),
     layout: WidgetAreaLayout = WidgetAreaLayout.Uncapped,
     widgetAreaState: WidgetAreaState = WidgetAreaState(isLoaded = true, layout = layout, listState = LazyListState()),
+    mediaPlayer: MediaPlayerUiState = MediaPlayerUiState.Hidden,
+    resize: ResizeState? = null,
     widgetAreaActions: WidgetAreaActions = widgetAreaActions(),
     scrollToPlaceId: Long? = null,
     onScrolledToPlace: () -> Unit = {},
@@ -417,9 +432,19 @@ fun LauncherHomeTestContent(
     onFloatingButtonAgenda: () -> Unit = {},
     hapticFeedback: HapticFeedback? = null
 ) {
-    val widgetArea: WidgetAreaUi = remember(layout, widgetAreaState, widgetAreaActions, scrollToPlaceId, onScrolledToPlace) {
+    val widgetArea: WidgetAreaUi = remember(
+        layout,
+        widgetAreaState,
+        mediaPlayer,
+        resize,
+        widgetAreaActions,
+        scrollToPlaceId,
+        onScrolledToPlace
+    ) {
         createTestWidgetAreaUi(
             state = widgetAreaState,
+            mediaPlayer = mediaPlayer,
+            resize = resize,
             scrollToPlaceId = scrollToPlaceId,
             actions = widgetAreaActions.copy(onScrolledToPlace = onScrolledToPlace)
         )

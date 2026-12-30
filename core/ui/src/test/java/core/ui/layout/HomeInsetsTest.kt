@@ -73,17 +73,17 @@ class HomeInsetsTest {
     }
 
     @Test
-    fun `adds the Floating button's vertical offset to Home's bottom padding while it shows`() {
-        assertEquals(32.dp, homeBottomPadding(floatingButtonShown = false, verticalOffsetDp = 40, contentHeightDp = 800))
-        assertEquals(104.dp, homeBottomPadding(floatingButtonShown = true, verticalOffsetDp = 0, contentHeightDp = 800))
-        assertEquals(144.dp, homeBottomPadding(floatingButtonShown = true, verticalOffsetDp = 40, contentHeightDp = 800))
+    fun `adds the Floating button's vertical offset to Home's bottom padding while it is on`() {
+        assertEquals(32.dp, homeBottomPadding(isFloatingButtonOn = false, verticalOffsetDp = 40, contentHeightDp = 800))
+        assertEquals(104.dp, homeBottomPadding(isFloatingButtonOn = true, verticalOffsetDp = 0, contentHeightDp = 800))
+        assertEquals(144.dp, homeBottomPadding(isFloatingButtonOn = true, verticalOffsetDp = 40, contentHeightDp = 800))
     }
 
     @Test
     fun `leaves a touch target of Home content visible when the Floating button's padding is too tall`() {
-        assertEquals(42.dp, homeBottomPadding(floatingButtonShown = true, verticalOffsetDp = 0, contentHeightDp = 90))
-        assertEquals(72.dp, homeBottomPadding(floatingButtonShown = true, verticalOffsetDp = 0, contentHeightDp = 120))
-        assertEquals(42.dp, homeBottomPadding(floatingButtonShown = true, verticalOffsetDp = 40, contentHeightDp = 90))
+        assertEquals(42.dp, homeBottomPadding(isFloatingButtonOn = true, verticalOffsetDp = 0, contentHeightDp = 90))
+        assertEquals(72.dp, homeBottomPadding(isFloatingButtonOn = true, verticalOffsetDp = 0, contentHeightDp = 120))
+        assertEquals(42.dp, homeBottomPadding(isFloatingButtonOn = true, verticalOffsetDp = 40, contentHeightDp = 90))
     }
 
     @Test

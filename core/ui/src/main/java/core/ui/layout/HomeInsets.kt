@@ -81,11 +81,13 @@ fun clampFloatingButtonOffsetDp(offsetDp: Int, contentHeightDp: Int): Int =
     offsetDp.coerceIn(0, floatingButtonMaxOffsetDp(contentHeightDp = contentHeightDp))
 
 /**
- * The bottom padding Home's lists use: [homeEdgePadding] while hidden, else the default padding
- * plus [verticalOffsetDp], capped to leave [minTouchTargetSize] of [contentHeightDp] visible.
+ * The bottom padding Home's lists use: [homeEdgePadding] while the Floating button is off or its
+ * settings are not loaded, else the default padding plus [verticalOffsetDp], capped to leave
+ * [minTouchTargetSize] of [contentHeightDp] visible. Home keeps the button's padding while it is
+ * on, including while its action resolves or another surface covers Home.
  */
-fun homeBottomPadding(floatingButtonShown: Boolean, verticalOffsetDp: Int, contentHeightDp: Int): Dp {
-    if (!floatingButtonShown) {
+fun homeBottomPadding(isFloatingButtonOn: Boolean, verticalOffsetDp: Int, contentHeightDp: Int): Dp {
+    if (!isFloatingButtonOn) {
         return homeEdgePadding
     }
     val requestedPadding: Dp = floatingButtonContentBottomPadding + verticalOffsetDp.dp

@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -85,6 +86,7 @@ import core.ui.layout.FloatingButtonContentHeight
 import core.ui.layout.HomeEditMode
 import core.ui.layout.HomeHeightState
 import core.ui.layout.HomeReorder
+import core.ui.layout.HomeScrollHoldEffect
 import core.ui.layout.clampFloatingButtonOffsetDp
 import core.ui.layout.dragHandlePlacement
 import core.ui.layout.favoritesContentPadding
@@ -203,8 +205,15 @@ fun LauncherHome(
         isEditingWidgets = isEditingWidgets,
         onResizeOutsideTap = onResizeOutsideTap
     )
-    val shownFloatingButton: FloatingButtonUi? = home.floatingButton?.takeIf {
-        isHomeVisible && !home.isEditingFavorites && !isResizing && !isEditingWidgets && homeEditMode == HomeEditMode.None
+    val isEditingSurface: Boolean = home.isEditingFavorites || isResizing || isEditingWidgets || homeEditMode != HomeEditMode.None
+    val shownFloatingButton: FloatingButtonUi? = home.floatingButton?.takeIf { isHomeVisible && !isEditingSurface }
+    key(layout) {
+        HomeScrollHoldEffect(
+            listState = home.lazyListState,
+            isFloatingButtonOn = home.isFloatingButtonOn,
+            isEditingSurface = isEditingSurface,
+            isResizing = isResizing
+        )
     }
     BoxWithConstraints(
         modifier = modifier
@@ -390,7 +399,7 @@ private fun BoxScope.HomeFloatingButtonLayout(
         contentHeightDp = contentHeightDp
     )
     val contentBottomPadding: Dp = homeBottomPadding(
-        floatingButtonShown = shownFloatingButton != null,
+        isFloatingButtonOn = home.isFloatingButtonOn,
         verticalOffsetDp = floatingButtonOffsetDp,
         contentHeightDp = contentHeightDp
     )

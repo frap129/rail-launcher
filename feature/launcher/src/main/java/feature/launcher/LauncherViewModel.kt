@@ -145,6 +145,11 @@ sealed class LauncherUiState {
         val suggestions: List<Launchable>,
         val isSwipeUpEnabled: Boolean,
         val isSwipeDownEnabled: Boolean,
+        /**
+         * Whether the Floating button is on in its settings, including while its action resolves
+         * or another surface covers Home; [floatingButton] still decides what Home draws.
+         */
+        val isFloatingButtonOn: Boolean,
         val isEditingFavorites: Boolean = false,
         val isDefaultLauncherPromptShown: Boolean = false,
         /** Home's Notification previews, delivered replies and the clock their ages are read at. */
@@ -457,6 +462,7 @@ private fun toLauncherUiState(
             suggestions = if (isEditingFavorites || !settings.suggestOftenUsedApps) emptyList() else contentInputs.home.suggestions,
             isSwipeUpEnabled = settings.openSearchOnSwipeUp,
             isSwipeDownEnabled = settings.expandNotificationsOnSwipeDown,
+            isFloatingButtonOn = contentInputs.floatingButtonResolution.settings.enabled,
             isEditingFavorites = isEditingFavorites,
             isDefaultLauncherPromptShown = contentInputs.home.isDefaultLauncherPromptShown,
             notifications = contentInputs.notifications,

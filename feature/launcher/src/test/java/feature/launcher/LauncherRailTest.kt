@@ -1229,7 +1229,8 @@ class LauncherRailTest {
             isFavoritesLoaded = true,
             suggestions = emptyList(),
             isSwipeUpEnabled = false,
-            isSwipeDownEnabled = false
+            isSwipeDownEnabled = false,
+            isFloatingButtonOn = false
         )
         val WHEEL_GROUPS: List<LaunchableGroup.Listed> = createAppListGroups(
             locale = Locale.US,

@@ -6489,7 +6489,26 @@ class LauncherViewModelTest {
         val viewModel: LauncherViewModel = createViewModel()
 
         viewModel.uiState.test {
-            assertNull(expectHome().floatingButton)
+            val actualHome: LauncherUiState.Home = expectHome()
+            assertFalse(actualHome.isFloatingButtonOn)
+            assertNull(actualHome.floatingButton)
+        }
+    }
+
+    @Test
+    fun `keeps the Floating button on while its enabled target is still loading`() = runTest {
+        val inputApp: App = createApp(name = "Maps", packageName = "com.example.maps")
+        inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = LaunchableReadiness.Loading)
+        val viewModel: LauncherViewModel = createViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                createEnabledFloatingButtonSettings(key = inputApp.key)
+            )
+        )
+
+        viewModel.uiState.test {
+            val actualHome: LauncherUiState.Home = expectHome()
+            assertTrue(actualHome.isFloatingButtonOn)
+            assertNull(actualHome.floatingButton)
         }
     }
 
@@ -7267,10 +7286,10 @@ class LauncherViewModelTest {
         composeRule.setLauncherContent(
             viewModel = viewModel,
             showRail = true,
-            widgetAreaLayout = widgetAreaLayout,
+            widgetAreaLayout = { widgetAreaLayout },
             isArmed = viewModel.doubleTapToSleepState.value.isArmed,
             scrubEdges = settings.scrubEdges,
-            homeEditMode = viewModel.homeEditMode.value
+            homeEditMode = { viewModel.homeEditMode.value }
         )
         composeRule.onNodeWithTag(tag).performTouchInput(doubleTap)
         composeRule.waitForIdle()
