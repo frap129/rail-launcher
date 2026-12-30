@@ -4,6 +4,8 @@ import app.cash.turbine.test
 import core.data.icons.model.Icon
 import core.data.launchables.LaunchableReadiness
 import core.data.launchables.LaunchableState
+import core.data.prefs.IPreferencesRepository
+import core.data.prefs.Settings
 import core.data.profiles.ProfileKind
 import core.data.profiles.toProfileToken
 import core.data.room.dao.ShortcutPlaceholderMarkDao
@@ -14,6 +16,7 @@ import core.data.shortcuts.ShortcutResolution
 import core.data.testing.FIRST_SHORTCUT_ID
 import core.data.testing.PERSONAL_USER_ID
 import core.data.testing.PRIVATE_USER_ID
+import core.data.testing.ShortcutAppearanceCase
 import core.data.testing.TEST_CUSTOM_ICON_DRAWABLE_NAME
 import core.data.testing.TEST_ICON_PACK_PACKAGE
 import core.data.testing.TEST_SDK
@@ -21,11 +24,16 @@ import core.data.testing.createApp
 import core.data.testing.createLaunchableRepositoryMock
 import core.data.testing.createLaunchableState
 import core.data.testing.createLoadedLaunchableState
+import core.data.testing.createPlainIconAppearancePreferencesRepositoryMock
+import core.data.testing.createPreferencesRepositoryMock
 import core.data.testing.createProfileInfo
 import core.data.testing.createShortcut
+import core.data.testing.createShortcutIcon
 import core.data.testing.createShortcutPlaceholderMarkDaoMock
 import core.data.testing.createShortcutSourceMock
+import core.data.testing.createStoredKeyClassifier
 import core.data.testing.createUserHandle
+import core.data.testing.shortcutAppearanceCases
 import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -78,6 +86,40 @@ class IStoredKeyClassifierImplTest {
             inputState.value = createLoadedLaunchableState(launchables = listOf(createApp(packageName = APP_PACKAGE_NAME)))
 
             assertEquals(StoredKeyState.Unresolved, awaitItem()?.get(inputShortcutKey.format()))
+            verify(exactly = 1) { mockShortcutSource.resolve(any()) }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `resolves a stored Shortcut in the current Icon appearance and updates live without requerying`() = runTest {
+        val inputShortcutKey = ShortcutKey(packageName = APP_PACKAGE_NAME, id = FIRST_SHORTCUT_ID, profile = inputProfile)
+        val inputShortcut = createShortcut(packageName = APP_PACKAGE_NAME, profile = inputProfile)
+        val inputShortcutIcon: Icon = createShortcutIcon(
+            packageName = APP_PACKAGE_NAME,
+            shortcutId = FIRST_SHORTCUT_ID,
+            profile = inputProfile
+        )
+        val inputCases: List<ShortcutAppearanceCase> = shortcutAppearanceCases(baseIcon = inputShortcutIcon)
+        val inputSettings: MutableStateFlow<Settings> = MutableStateFlow(inputCases.first().settings)
+        val mockShortcutSource: IShortcutSource = createShortcutSourceMock(
+            resolution = MutableStateFlow(ShortcutResolution(shortcuts = mapOf(inputShortcutKey to inputShortcut)))
+        )
+        val classifier: IStoredKeyClassifier = createClassifier(
+            state = MutableStateFlow(createLoadedLaunchableState(launchables = emptyList())),
+            shortcutSource = mockShortcutSource,
+            preferencesRepository = createPreferencesRepositoryMock(settingsFlow = inputSettings)
+        )
+        classifier.observe(flowOf(setOf(inputShortcutKey.format()))).test {
+            for ((index: Int, inputCase: ShortcutAppearanceCase) in inputCases.withIndex()) {
+                if (index > 0) {
+                    inputSettings.value = inputCase.settings
+                }
+                assertEquals(
+                    StoredKeyState.Present(launchable = inputShortcut.copy(icon = inputCase.expectedIcon)),
+                    awaitItem()?.get(inputShortcutKey.format())
+                )
+            }
             verify(exactly = 1) { mockShortcutSource.resolve(any()) }
             cancelAndIgnoreRemainingEvents()
         }
@@ -264,10 +306,12 @@ class IStoredKeyClassifierImplTest {
         state: MutableStateFlow<LaunchableState>,
         resolution: MutableStateFlow<ShortcutResolution> = MutableStateFlow(ShortcutResolution()),
         shortcutSource: IShortcutSource = createShortcutSourceMock(resolution = resolution),
-        shortcutPlaceholderMarkDao: ShortcutPlaceholderMarkDao = createShortcutPlaceholderMarkDaoMock()
-    ): IStoredKeyClassifier = IStoredKeyClassifierImpl(
+        shortcutPlaceholderMarkDao: ShortcutPlaceholderMarkDao = createShortcutPlaceholderMarkDaoMock(),
+        preferencesRepository: IPreferencesRepository = createPlainIconAppearancePreferencesRepositoryMock()
+    ): IStoredKeyClassifier = createStoredKeyClassifier(
         launchableRepository = createLaunchableRepositoryMock(state),
         shortcutSource = shortcutSource,
-        shortcutPlaceholderMarkDao = shortcutPlaceholderMarkDao
+        shortcutPlaceholderMarkDao = shortcutPlaceholderMarkDao,
+        preferencesRepository = preferencesRepository
     )
 }

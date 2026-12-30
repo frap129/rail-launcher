@@ -491,7 +491,8 @@ class MainApplication :
             IStoredKeyClassifierImpl(
                 launchableRepository = get(),
                 shortcutSource = get(),
-                shortcutPlaceholderMarkDao = get()
+                shortcutPlaceholderMarkDao = get(),
+                preferencesRepository = get()
             )
         }
         single<IFloatingButtonTargetResolver> {

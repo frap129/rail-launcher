@@ -4,6 +4,7 @@ import core.data.cleanup.PopupOwnerCleanupRow
 import core.data.cleanup.popupItemCleanupRow
 import core.data.launchables.ILaunchableRepository
 import core.data.popups.IPopupRepositoryImpl
+import core.data.prefs.IPreferencesRepository
 import core.data.profiles.IPrivateSpaceStatus
 import core.data.room.dao.PopupDao
 import core.data.room.dao.ShortcutPlaceholderMarkDao
@@ -31,12 +32,14 @@ fun createPopupRepository(
         shortcutSource = shortcutSource,
         pinSources = listOf(IPopupShortcutPinSourceImpl(popupDao = popupDao))
     ),
-    shortcutPlaceholderMarkDao: ShortcutPlaceholderMarkDao = createShortcutPlaceholderMarkDaoMock()
+    shortcutPlaceholderMarkDao: ShortcutPlaceholderMarkDao = createShortcutPlaceholderMarkDaoMock(),
+    preferencesRepository: IPreferencesRepository = createPlainIconAppearancePreferencesRepositoryMock()
 ): IPopupRepositoryImpl {
     val storedKeyClassifier = createStoredKeyClassifier(
         launchableRepository = launchableRepository,
         shortcutSource = shortcutSource,
-        shortcutPlaceholderMarkDao = shortcutPlaceholderMarkDao
+        shortcutPlaceholderMarkDao = shortcutPlaceholderMarkDao,
+        preferencesRepository = preferencesRepository
     )
     val popupRepository: IPopupRepositoryImpl = IPopupRepositoryImpl(
         popupDao = popupDao,

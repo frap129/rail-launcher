@@ -38,9 +38,9 @@ import core.data.testing.createPrivateApp
 import core.data.testing.createProfileInfo
 import core.data.testing.createRailLaunchable
 import core.data.testing.createShortcut
-import core.data.testing.createShortcutPlaceholderMarkDaoMock
 import core.data.testing.createShortcutSourceMock
 import core.data.testing.createStaleKeyCleanup
+import core.data.testing.createStoredKeyClassifier
 import core.data.testing.createUserHandle
 import core.data.testing.finishPendingWork
 import core.data.testing.staleKeyCleanupOutcome
@@ -465,12 +465,11 @@ class IStaleKeyCleanupImplTest : InMemoryDatabaseTest() {
         val inputStale: Launchable = createRailLaunchable(name = "Stale")
         val inputKeys: MutableStateFlow<Set<String>> = MutableStateFlow(setOf(inputPresent.key))
         val mockShortcutSource: IShortcutSource = createShortcutSourceMock()
-        val classifier: IStoredKeyClassifier = IStoredKeyClassifierImpl(
+        val classifier: IStoredKeyClassifier = createStoredKeyClassifier(
             launchableRepository = createLaunchableRepositoryMock(
                 MutableStateFlow(createLoadedLaunchableState(launchables = listOf(inputPresent)))
             ),
-            shortcutSource = mockShortcutSource,
-            shortcutPlaceholderMarkDao = createShortcutPlaceholderMarkDaoMock()
+            shortcutSource = mockShortcutSource
         )
         val mockRow: RecordingRow = RecordingRow(keys = inputKeys)
         IStaleKeyCleanupImpl(classifier = classifier, scope = backgroundScope).register(mockRow)
@@ -504,12 +503,10 @@ class IStaleKeyCleanupImplTest : InMemoryDatabaseTest() {
     fun `keeps a row stored under a key that resolves by activity swap`() = runTest {
         val inputOriginalApp: App = createApp(packageName = "com.example.app")
         val inputRemainingApp: App = inputOriginalApp.afterActivityAliasSwap()
-        val mockClassifier: IStoredKeyClassifier = IStoredKeyClassifierImpl(
+        val mockClassifier: IStoredKeyClassifier = createStoredKeyClassifier(
             launchableRepository = createLaunchableRepositoryMock(
                 MutableStateFlow(createLoadedLaunchableState(launchables = listOf(inputRemainingApp)))
-            ),
-            shortcutSource = createShortcutSourceMock(),
-            shortcutPlaceholderMarkDao = createShortcutPlaceholderMarkDaoMock()
+            )
         )
         val mockRow: RecordingRow = RecordingRow(keys = MutableStateFlow(setOf(inputOriginalApp.key)))
         IStaleKeyCleanupImpl(classifier = mockClassifier, scope = backgroundScope).register(mockRow)
@@ -526,12 +523,11 @@ class IStaleKeyCleanupImplTest : InMemoryDatabaseTest() {
             profile = createUserHandle(userId = PERSONAL_USER_ID)
         )
         val mockResolution: MutableStateFlow<ShortcutResolution> = MutableStateFlow(ShortcutResolution())
-        val classifier: IStoredKeyClassifier = IStoredKeyClassifierImpl(
+        val classifier: IStoredKeyClassifier = createStoredKeyClassifier(
             launchableRepository = createLaunchableRepositoryMock(
                 MutableStateFlow(createLoadedLaunchableState(launchables = listOf(createApp(packageName = "com.example.app"))))
             ),
-            shortcutSource = createShortcutSourceMock(resolution = mockResolution),
-            shortcutPlaceholderMarkDao = createShortcutPlaceholderMarkDaoMock()
+            shortcutSource = createShortcutSourceMock(resolution = mockResolution)
         )
         val mockRow: RecordingRow = RecordingRow(keys = MutableStateFlow(setOf(inputKey.format())))
         backgroundScope.launch { classifier.observe(mockRow.keys).collect() }

@@ -6,6 +6,7 @@ import core.data.apps.model.App
 import core.data.cleanup.IStoredKeyClassifier
 import core.data.cleanup.StoredKeyState
 import core.data.folders.Folder
+import core.data.icons.model.Icon
 import core.data.launchables.LaunchableReadiness
 import core.data.launchables.LaunchableState
 import core.data.launchables.model.Launchable
@@ -14,16 +15,20 @@ import core.data.shortcuts.IShortcutSource
 import core.data.shortcuts.ShortcutKey
 import core.data.shortcuts.ShortcutLaunchable
 import core.data.shortcuts.ShortcutResolution
+import core.data.testing.ShortcutAppearanceCase
 import core.data.testing.TEST_SDK
 import core.data.testing.createApp
 import core.data.testing.createEnabledFloatingButtonSettings
 import core.data.testing.createFloatingButtonTargetResolver
 import core.data.testing.createLaunchableRepositoryMock
 import core.data.testing.createLoadedLaunchableState
+import core.data.testing.createPreferencesRepositoryMock
 import core.data.testing.createPrivateApp
 import core.data.testing.createShortcut
+import core.data.testing.createShortcutIcon
 import core.data.testing.createShortcutPlaceholderMarkDaoMock
 import core.data.testing.createShortcutSourceMock
+import core.data.testing.shortcutAppearanceCases
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -87,6 +92,45 @@ class IFloatingButtonTargetResolverImplTest {
                 ),
                 awaitResolvedResolution()
             )
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `updates a Shortcut Tap action icon live with the Icon appearance without Loading`() = runTest {
+        val inputShortcutIcon: Icon = createShortcutIcon(
+            packageName = inputShortcut.packageName,
+            shortcutId = inputShortcut.shortcutId,
+            profile = inputShortcut.profile
+        )
+        val inputCases: List<ShortcutAppearanceCase> = shortcutAppearanceCases(baseIcon = inputShortcutIcon)
+        val inputSettingsFlow: MutableStateFlow<Settings> = MutableStateFlow(inputCases.first().settings)
+        val mockShortcutSource: IShortcutSource = createShortcutSourceMock(
+            resolution = MutableStateFlow(ShortcutResolution(shortcuts = mapOf(inputShortcutKey to inputShortcut)))
+        )
+        val resolver: IFloatingButtonTargetResolver = createFloatingButtonTargetResolver(
+            launchableRepository = createLaunchableRepositoryMock(launchables = listOf(inputApp)),
+            shortcutSource = mockShortcutSource,
+            preferencesRepository = createPreferencesRepositoryMock(settingsFlow = inputSettingsFlow)
+        )
+        val inputSettings: FloatingButtonSettings = createEnabledFloatingButtonSettings(key = inputShortcut.key)
+        resolver.observe(flowOf(inputSettings)).test {
+            for ((index: Int, inputCase: ShortcutAppearanceCase) in inputCases.withIndex()) {
+                val expectedResolution: FloatingButtonResolution = FloatingButtonResolution(
+                    settings = inputSettings,
+                    tapTarget = FloatingButtonTarget.LaunchableTarget(
+                        launchable = inputShortcut.copy(icon = inputCase.expectedIcon)
+                    ),
+                    swipeUpTarget = FloatingButtonTarget.NotLaunchable
+                )
+                if (index == 0) {
+                    assertEquals(expectedResolution, awaitResolvedResolution())
+                } else {
+                    inputSettingsFlow.value = inputCase.settings
+                    assertEquals(expectedResolution, awaitItem())
+                }
+            }
+            verify(exactly = 1) { mockShortcutSource.resolve(any()) }
             cancelAndIgnoreRemainingEvents()
         }
     }

@@ -11,10 +11,13 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.os.UserHandle
+import app.cash.turbine.TurbineTestContext
 import app.cash.turbine.test
 import core.data.appearance.AccentColorPalette
 import core.data.apps.model.App
 import core.data.apps.model.AppProfile
+import core.data.cleanup.IStoredKeyClassifier
+import core.data.cleanup.StoredKeyState
 import core.data.homerole.IHomeRoleSource
 import core.data.icons.model.DotColor
 import core.data.icons.model.Icon
@@ -29,17 +32,22 @@ import core.data.testing.FakeHomeRoleSource
 import core.data.testing.PERSONAL_USER_ID
 import core.data.testing.SECOND_PACKAGE_NAME
 import core.data.testing.SECOND_SHORTCUT_ID
+import core.data.testing.ShortcutAppearanceCase
 import core.data.testing.TEST_MATERIAL_YOU_ACCENT_COLOR_ARGB
 import core.data.testing.TEST_SDK
 import core.data.testing.THIRD_PACKAGE_NAME
 import core.data.testing.TimberLogRecorder
 import core.data.testing.WORK_USER_ID
+import core.data.testing.createLaunchableRepositoryMock
 import core.data.testing.createPreferencesRepositoryMock
 import core.data.testing.createPrivateApp
 import core.data.testing.createProfileInfo
 import core.data.testing.createProfileSourceMock
 import core.data.testing.createSettings
+import core.data.testing.createShortcutIcon
+import core.data.testing.createStoredKeyClassifier
 import core.data.testing.createUserHandle
+import core.data.testing.shortcutAppearanceCases
 import io.mockk.CapturingSlot
 import io.mockk.Runs
 import io.mockk.every
@@ -52,6 +60,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -100,7 +109,11 @@ class IShortcutSourceImplTest {
         val inputSource: IShortcutSourceImpl = createPublishingSource(
             preferencesRepository = createPreferencesRepositoryMock(settingsFlow = inputSettings)
         )
-        val inputShortcutIcon: Icon = Icon.ShortcutIcon(packageName = FIRST_PACKAGE_NAME, shortcutId = FIRST_SHORTCUT_ID, profile = profile)
+        val inputShortcutIcon: Icon = createShortcutIcon(
+            packageName = FIRST_PACKAGE_NAME,
+            shortcutId = FIRST_SHORTCUT_ID,
+            profile = profile
+        )
 
         inputSource.shortcuts(app = firstApp).test {
             // Act & Assert
@@ -112,6 +125,79 @@ class IShortcutSourceImplTest {
             inputSettings.value = createSettings(iconShape = IconShape.SQUARE, reshapeOldIcons = true)
             assertEquals(Icon.ReshapedIcon(icon = inputShortcutIcon, shape = IconShape.SQUARE), awaitItem().singleShortcutIcon())
             cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `a classified Shortcut updates its icon live without querying the platform again`() = runTest {
+        val inputShortcutIcon: Icon = createShortcutIcon(
+            packageName = FIRST_PACKAGE_NAME,
+            shortcutId = FIRST_SHORTCUT_ID,
+            profile = profile
+        )
+        val inputCases: List<ShortcutAppearanceCase> = shortcutAppearanceCases(baseIcon = inputShortcutIcon)
+        val inputSettings: MutableStateFlow<Settings> = MutableStateFlow(inputCases.first().settings)
+        val mockPreferencesRepository: IPreferencesRepository = createPreferencesRepositoryMock(settingsFlow = inputSettings)
+        val mockLauncherApps: LauncherApps = createPublishingLauncherApps()
+        val inputSource: IShortcutSourceImpl = createPublishingSource(
+            preferencesRepository = mockPreferencesRepository,
+            mockLauncherApps = mockLauncherApps
+        )
+        val inputKey: ShortcutKey = ShortcutKey(
+            packageName = FIRST_PACKAGE_NAME,
+            id = FIRST_SHORTCUT_ID,
+            profile = profile
+        )
+        val classifier: IStoredKeyClassifier = createStoredKeyClassifier(
+            launchableRepository = createLaunchableRepositoryMock(launchables = emptyList()),
+            shortcutSource = inputSource,
+            preferencesRepository = mockPreferencesRepository
+        )
+        classifier.observe(flowOf(setOf(inputKey.format()))).test {
+            for ((index: Int, inputCase: ShortcutAppearanceCase) in inputCases.withIndex()) {
+                if (index > 0) {
+                    inputSettings.value = inputCase.settings
+                }
+                val actualShortcut: ShortcutLaunchable = awaitPresentShortcut(key = inputKey)
+                assertEquals(inputCase.expectedIcon, actualShortcut.icon)
+            }
+            verify(exactly = 1) { mockLauncherApps.getShortcuts(any(), profile) }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `a classified Shortcut matches the Shortcut picker's icon under each non-default Icon appearance`() = runTest {
+        val inputShortcutIcon: Icon = createShortcutIcon(
+            packageName = FIRST_PACKAGE_NAME,
+            shortcutId = FIRST_SHORTCUT_ID,
+            profile = profile
+        )
+        val inputCases: List<ShortcutAppearanceCase> = shortcutAppearanceCases(baseIcon = inputShortcutIcon)
+        val inputSettings: MutableStateFlow<Settings> = MutableStateFlow(inputCases.first().settings)
+        val mockPreferencesRepository: IPreferencesRepository = createPreferencesRepositoryMock(settingsFlow = inputSettings)
+        val inputSource: IShortcutSourceImpl = createPublishingSource(preferencesRepository = mockPreferencesRepository)
+        val inputKey: ShortcutKey = ShortcutKey(
+            packageName = FIRST_PACKAGE_NAME,
+            id = FIRST_SHORTCUT_ID,
+            profile = profile
+        )
+        val classifier: IStoredKeyClassifier = createStoredKeyClassifier(
+            launchableRepository = createLaunchableRepositoryMock(launchables = emptyList()),
+            shortcutSource = inputSource,
+            preferencesRepository = mockPreferencesRepository
+        )
+        for (inputCase in inputCases) {
+            inputSettings.value = inputCase.settings
+            val pickerShortcut: ShortcutLaunchable =
+                (inputSource.shortcuts(app = firstApp).first() as ShortcutsResult.Available).shortcuts.single()
+            val actualStates: Map<String, StoredKeyState> = requireNotNull(
+                classifier.observe(flowOf(setOf(inputKey.format()))).first()
+            )
+            val actualShortcut: ShortcutLaunchable = actualStates.presentShortcut(key = inputKey)
+            assertEquals(inputCase.expectedIcon, pickerShortcut.icon)
+            assertEquals(inputCase.expectedIcon, actualShortcut.icon)
+            assertEquals(StoredKeyState.Present(launchable = pickerShortcut), actualStates[inputKey.format()])
         }
     }
 
@@ -128,7 +214,11 @@ class IShortcutSourceImplTest {
                 accentColorArgbFlow = inputAccentColorArgb
             )
         )
-        val inputShortcutIcon: Icon = Icon.ShortcutIcon(packageName = FIRST_PACKAGE_NAME, shortcutId = FIRST_SHORTCUT_ID, profile = profile)
+        val inputShortcutIcon: Icon = createShortcutIcon(
+            packageName = FIRST_PACKAGE_NAME,
+            shortcutId = FIRST_SHORTCUT_ID,
+            profile = profile
+        )
 
         inputSource.shortcuts(app = firstApp).test {
             // Act & Assert: dominant colour first, then the Accent colour mode, then a new Accent colour.
@@ -168,7 +258,11 @@ class IShortcutSourceImplTest {
 
             // Assert
             assertEquals(
-                Icon.ShortcutIcon(packageName = context.packageName, shortcutId = FIRST_SHORTCUT_ID, profile = profile),
+                createShortcutIcon(
+                    packageName = context.packageName,
+                    shortcutId = FIRST_SHORTCUT_ID,
+                    profile = profile
+                ),
                 actualResolution.shortcuts.getValue(inputKey).icon
             )
             expectNoEvents()
@@ -521,7 +615,16 @@ class IShortcutSourceImplTest {
     }
 
     /** A source over a [LauncherApps] in which [FIRST_PACKAGE_NAME] publishes one dynamic Shortcut, [FIRST_SHORTCUT_ID]. */
-    private fun createPublishingSource(preferencesRepository: IPreferencesRepository): IShortcutSourceImpl {
+    private fun createPublishingSource(
+        preferencesRepository: IPreferencesRepository,
+        mockLauncherApps: LauncherApps = createPublishingLauncherApps()
+    ): IShortcutSourceImpl {
+        useLauncherApps(mockLauncherApps = mockLauncherApps)
+        return createShortcutSource(preferencesRepository = preferencesRepository)
+    }
+
+    /** A [LauncherApps] in which [FIRST_PACKAGE_NAME] publishes one dynamic Shortcut, [FIRST_SHORTCUT_ID]. */
+    private fun createPublishingLauncherApps(): LauncherApps {
         val mockActivity: LauncherActivityInfo = mockk()
         every { mockActivity.componentName } returns ComponentName(FIRST_PACKAGE_NAME, FIRST_PACKAGE_NAME)
         val mockShortcut: ShortcutInfo = mockk(relaxed = true)
@@ -532,8 +635,17 @@ class IShortcutSourceImplTest {
         every { mockLauncherApps.hasShortcutHostPermission() } returns true
         every { mockLauncherApps.getActivityList(FIRST_PACKAGE_NAME, profile) } returns listOf(mockActivity)
         every { mockLauncherApps.getShortcuts(any(), profile) } returns listOf(mockShortcut)
-        useLauncherApps(mockLauncherApps = mockLauncherApps)
-        return createShortcutSource(preferencesRepository = preferencesRepository)
+        return mockLauncherApps
+    }
+
+    /** The present Shortcut [key] classifies to in the latest state. */
+    private suspend fun TurbineTestContext<Map<String, StoredKeyState>?>.awaitPresentShortcut(key: ShortcutKey): ShortcutLaunchable =
+        awaitItem().presentShortcut(key = key)
+
+    /** The present Shortcut [key] this state classifies to. */
+    private fun Map<String, StoredKeyState>?.presentShortcut(key: ShortcutKey): ShortcutLaunchable {
+        val actualState: StoredKeyState? = this?.get(key.format())
+        return (actualState as? StoredKeyState.Present)?.launchable as? ShortcutLaunchable ?: error("Expected a present Shortcut")
     }
 
     /** The icon of the one Shortcut this result holds. */

@@ -13,6 +13,8 @@ import core.data.launchables.LaunchableState
 import core.data.launchables.model.Launchable
 import core.data.launchables.model.LaunchableGroup
 import core.data.launchables.model.RailLaunchable
+import core.data.prefs.IPreferencesRepository
+import core.data.prefs.Settings
 import core.data.profiles.ProfileInfo
 import core.data.profiles.ProfileKind
 import core.data.profiles.ProfileToken
@@ -30,6 +32,7 @@ import core.data.testing.InMemoryDatabaseTest
 import core.data.testing.PRIVATE_PACKAGE_NAME
 import core.data.testing.PRIVATE_USER_ID
 import core.data.testing.SECOND_SHORTCUT_ID
+import core.data.testing.ShortcutAppearanceCase
 import core.data.testing.TEST_CUSTOM_ICON_DRAWABLE_NAME
 import core.data.testing.TEST_ICON_PACK_PACKAGE
 import core.data.testing.TimberLogRecorder
@@ -41,14 +44,17 @@ import core.data.testing.createLaunchableRepositoryMock
 import core.data.testing.createLaunchableState
 import core.data.testing.createLoadedLaunchableState
 import core.data.testing.createPopupRepository
+import core.data.testing.createPreferencesRepositoryMock
 import core.data.testing.createPrivateApp
 import core.data.testing.createProfileInfo
 import core.data.testing.createRailLaunchable
 import core.data.testing.createShortcut as createTestShortcut
+import core.data.testing.createShortcutIcon
 import core.data.testing.createShortcutPinCoordinatorMock
 import core.data.testing.createShortcutSourceMock
 import core.data.testing.createWidgetAreaRepositoryMock
 import core.data.testing.packageLevelKey
+import core.data.testing.shortcutAppearanceCases
 import core.data.widgets.AppWidgetId
 import core.data.widgets.IAppWidgetHostSource
 import core.data.widgets.IWidgetAreaRepository
@@ -698,6 +704,51 @@ class IPopupRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
+    fun `resolves a stored Shortcut item in the current Icon appearance and updates live`() = databaseTest {
+        val owner: App = createApp()
+        val shortcutKey: ShortcutKey = ShortcutKey(packageName = APP_PACKAGE_NAME, id = FIRST_SHORTCUT_ID, profile = profile)
+        val shortcut: ShortcutLaunchable = createShortcut(id = FIRST_SHORTCUT_ID)
+        val shortcutIcon: Icon = createShortcutIcon(
+            packageName = APP_PACKAGE_NAME,
+            shortcutId = FIRST_SHORTCUT_ID,
+            profile = profile
+        )
+        val inputCases: List<ShortcutAppearanceCase> = shortcutAppearanceCases(baseIcon = shortcutIcon)
+        val inputSettings: MutableStateFlow<Settings> = MutableStateFlow(inputCases.first().settings)
+        val mockShortcutSource: IShortcutSource = createShortcutSourceMock(
+            resolution = MutableStateFlow(ShortcutResolution(shortcuts = mapOf(shortcutKey to shortcut)))
+        )
+        val popupDao: PopupDao = database.getPopupDao()
+        popupDao.insertItems(listOf(PopupItemRecord(ownerKey = owner.key, itemKey = shortcutKey.format(), position = 0)))
+        val repository: IPopupRepositoryImpl = createRepository(
+            popupDao = popupDao,
+            mockLaunchableRepository = createLaunchableRepositoryMock(launchables = listOf(owner), label = "O"),
+            mockShortcutSource = mockShortcutSource,
+            mockPreferencesRepository = createPreferencesRepositoryMock(settingsFlow = inputSettings)
+        )
+        finishPendingWork()
+        clearMocks(mockShortcutSource, answers = false)
+        repository.items(owner.key).test {
+            for ((index: Int, inputCase: ShortcutAppearanceCase) in inputCases.withIndex()) {
+                if (index > 0) {
+                    inputSettings.value = inputCase.settings
+                }
+                assertEquals(
+                    listOf(
+                        PopupItem.Shortcut(
+                            launchable = shortcut.copy(icon = inputCase.expectedIcon),
+                            isEnabled = true
+                        )
+                    ),
+                    awaitItem()
+                )
+            }
+            verify(exactly = 0) { mockShortcutSource.resolve(any()) }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `returns a stored Shortcut item with the icon resolved for its Launchable`() = databaseTest {
         val owner: App = createApp()
         val shortcutKey: ShortcutKey = ShortcutKey(packageName = APP_PACKAGE_NAME, id = FIRST_SHORTCUT_ID, profile = profile)
@@ -1253,7 +1304,8 @@ class IPopupRepositoryImplTest : InMemoryDatabaseTest() {
         mockWidgetAreaRepository: IWidgetAreaRepository = createWidgetAreaRepositoryMock(),
         mockAppWidgetHost: IAppWidgetHostSource = createAppWidgetHostMock(),
         mockShortcutPinCoordinator: IShortcutPinCoordinator = createShortcutPinCoordinatorMock(),
-        shortcutPlaceholderMarkDao: ShortcutPlaceholderMarkDao = database.getShortcutPlaceholderMarkDao()
+        shortcutPlaceholderMarkDao: ShortcutPlaceholderMarkDao = database.getShortcutPlaceholderMarkDao(),
+        mockPreferencesRepository: IPreferencesRepository = createPreferencesRepositoryMock()
     ): IPopupRepositoryImpl = createPopupRepository(
         popupDao = popupDao,
         launchableRepository = mockLaunchableRepository,
@@ -1262,7 +1314,8 @@ class IPopupRepositoryImplTest : InMemoryDatabaseTest() {
         widgetAreaRepository = mockWidgetAreaRepository,
         appWidgetHost = mockAppWidgetHost,
         shortcutPinCoordinator = mockShortcutPinCoordinator,
-        shortcutPlaceholderMarkDao = shortcutPlaceholderMarkDao
+        shortcutPlaceholderMarkDao = shortcutPlaceholderMarkDao,
+        preferencesRepository = mockPreferencesRepository
     )
 }
 

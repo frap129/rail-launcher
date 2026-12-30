@@ -1,6 +1,7 @@
 package core.data.testing
 
 import core.data.icons.model.DotColor
+import core.data.icons.model.IconAppearance
 import core.data.icons.model.IconShape
 import core.data.icons.model.IconStyle
 import core.data.prefs.IPreferencesRepository
@@ -8,6 +9,7 @@ import core.data.prefs.LaunchableCustomization
 import core.data.prefs.LaunchableCustomizations
 import core.data.prefs.LaunchablePackCustomIconRecord
 import core.data.prefs.Settings
+import core.data.prefs.SettingsWithIconAppearance
 import core.data.prefs.homeNotificationsEnabled
 import core.data.prefs.settingsWithIconAppearance
 import io.mockk.Runs
@@ -37,6 +39,15 @@ fun createSettings(
     dotColor = dotColor,
     autoFill = autoFill
 )
+
+/** A MockK [IPreferencesRepository] whose only stub is the plain Icon appearance, for tests that read no other preference. */
+fun createPlainIconAppearancePreferencesRepositoryMock(): IPreferencesRepository {
+    val mockPreferencesRepository: IPreferencesRepository = mockk()
+    every { mockPreferencesRepository.settingsWithIconAppearance } returns MutableStateFlow(
+        SettingsWithIconAppearance(settings = createSettings(), iconAppearance = IconAppearance.PLAIN)
+    )
+    return mockPreferencesRepository
+}
 
 /**
  * A MockK [IPreferencesRepository] exposing [customizations], [packCustomIcons], [settingsFlow] and the Home Notifications flow, with successful writes.
