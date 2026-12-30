@@ -9,7 +9,9 @@ import core.data.prefs.FloatingButtonSettings
 import kotlinx.coroutines.flow.Flow
 
 @Dao
-abstract class FloatingButtonSettingsDao : ISingleRowDao<FloatingButtonSettings> {
+abstract class FloatingButtonSettingsDao :
+    ISingleRowDao<FloatingButtonSettings>,
+    TransactionalDao {
     @Query("SELECT * FROM ${FloatingButtonSettings.TABLE_NAME} WHERE id = 0")
     abstract fun observeRow(): Flow<FloatingButtonSettings?>
 

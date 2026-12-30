@@ -6,6 +6,8 @@ import core.data.apps.model.AppProfile
 import core.data.launchables.LaunchableReadiness
 import core.data.launchables.LaunchableState
 import core.data.popups.PopupItemRecord
+import core.data.prefs.FloatingButtonSettings
+import core.data.prefs.TapAction
 import core.data.profiles.IPrivateSpaceStatus
 import core.data.profiles.PrivateSpaceStatus
 import core.data.profiles.ProfileInfo
@@ -72,6 +74,24 @@ class IShortcutPinCoordinatorImplTest : InMemoryDatabaseTest() {
         assertEquals(emptyList<PinCall>(), pinCalls.value)
 
         launchableState.value = createLoadedLaunchableState(launchables = listOf(inputOwner))
+
+        pinCalls.awaitPin(pin(ids = setOf(FIRST_SHORTCUT_ID)))
+        assertEquals(listOf(pin(ids = setOf(FIRST_SHORTCUT_ID))), pinCalls.value)
+    }
+
+    @Test
+    fun `pins the Floating button's stored Shortcut while the button is off`() = databaseTest {
+        val inputKey: ShortcutKey = shortcutKey()
+        database.getFloatingButtonSettingsDao().upsert(
+            FloatingButtonSettings(enabled = false, tapAction = TapAction.Launchable(key = inputKey.format()))
+        )
+        val pinCalls: MutableStateFlow<List<PinCall>> = MutableStateFlow(emptyList())
+
+        createCoordinator(
+            mockShortcutSource = createShortcutSourceMock(pinCalls = pinCalls),
+            pinSources = listOf(IFloatingButtonShortcutPinSourceImpl(floatingButtonSettingsDao = database.getFloatingButtonSettingsDao()))
+        )
+        finishPendingWork()
 
         pinCalls.awaitPin(pin(ids = setOf(FIRST_SHORTCUT_ID)))
         assertEquals(listOf(pin(ids = setOf(FIRST_SHORTCUT_ID))), pinCalls.value)

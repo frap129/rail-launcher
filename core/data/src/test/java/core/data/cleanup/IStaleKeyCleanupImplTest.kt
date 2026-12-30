@@ -3,26 +3,36 @@ package core.data.cleanup
 import core.data.apps.model.App
 import core.data.folders.Folder
 import core.data.launchables.ILaunchableRepository
+import core.data.launchables.LaunchableState
 import core.data.launchables.model.Launchable
 import core.data.prefs.FloatingButtonSettings
+import core.data.prefs.IFloatingButtonSettingsRepository
 import core.data.prefs.TapAction
-import core.data.prefs.resolveFloatingButtonLaunchable
+import core.data.profiles.ProfileInfo
+import core.data.profiles.ProfileKind
 import core.data.profiles.toProfileToken
 import core.data.search.IStoppedSuggestionRepository
 import core.data.search.IStoppedSuggestionRepositoryImpl
 import core.data.shortcuts.IShortcutSource
 import core.data.shortcuts.ShortcutKey
+import core.data.shortcuts.ShortcutLaunchable
 import core.data.shortcuts.ShortcutResolution
 import core.data.testing.FIRST_SHORTCUT_ID
 import core.data.testing.InMemoryDatabaseTest
 import core.data.testing.PERSONAL_USER_ID
+import core.data.testing.PRIVATE_USER_ID
+import core.data.testing.PinCall
 import core.data.testing.StaleKeyCleanupOutcome
 import core.data.testing.TEST_FLOATING_BUTTON_FIXED_CHOICES
 import core.data.testing.afterActivityAliasSwap
+import core.data.testing.awaitPin
 import core.data.testing.createApp
+import core.data.testing.createEnabledFloatingButtonSettings
+import core.data.testing.createFloatingButtonSettingsRepository
 import core.data.testing.createLaunchableRepositoryMock
 import core.data.testing.createLoadedLaunchableState
 import core.data.testing.createPrivateApp
+import core.data.testing.createProfileInfo
 import core.data.testing.createRailLaunchable
 import core.data.testing.createShortcut
 import core.data.testing.createShortcutPlaceholderMarkDaoMock
@@ -40,10 +50,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -138,9 +148,9 @@ class IStaleKeyCleanupImplTest : InMemoryDatabaseTest() {
     @Test
     fun `maps and clears the Floating button Tap action through Room`() = databaseTest {
         database.getFloatingButtonSettingsDao().upsert(
-            FloatingButtonSettings(enabled = true, tapAction = TapAction.Launchable(key = "gone"))
+            createEnabledFloatingButtonSettings(key = "gone")
         )
-        val row = FloatingButtonTapTargetCleanupRow(floatingButtonSettingsDao = database.getFloatingButtonSettingsDao())
+        val row = FloatingButtonTapTargetCleanupRow(floatingButtonSettingsRepository = createFloatingButtonRepository())
 
         assertEquals(setOf("gone"), row.keys.first())
         row.delete(setOf("gone"))
@@ -153,7 +163,7 @@ class IStaleKeyCleanupImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `treats a Floating button Tap action to a Folder or Rail Launchable as stale`() = databaseTest {
-        val row = FloatingButtonTapTargetCleanupRow(floatingButtonSettingsDao = database.getFloatingButtonSettingsDao())
+        val row = FloatingButtonTapTargetCleanupRow(floatingButtonSettingsRepository = createFloatingButtonRepository())
 
         assertTrue(row.isStale(StoredKeyState.Present(launchable = Folder(folderId = 1L))))
         assertTrue(row.isStale(StoredKeyState.Present(launchable = createRailLaunchable(name = "Settings"))))
@@ -170,7 +180,7 @@ class IStaleKeyCleanupImplTest : InMemoryDatabaseTest() {
             val inputSettings: FloatingButtonSettings = FloatingButtonSettings(enabled = true, tapAction = inputAction)
             database.getFloatingButtonSettingsDao().upsert(inputSettings)
             val row: FloatingButtonTapTargetCleanupRow =
-                FloatingButtonTapTargetCleanupRow(floatingButtonSettingsDao = database.getFloatingButtonSettingsDao())
+                FloatingButtonTapTargetCleanupRow(floatingButtonSettingsRepository = createFloatingButtonRepository())
             assertEquals(emptySet<String>(), row.keys.first())
 
             row.delete(setOf("anything"))
@@ -193,14 +203,13 @@ class IStaleKeyCleanupImplTest : InMemoryDatabaseTest() {
         createStaleKeyCleanup(
             launchableRepository = mockLaunchableRepository,
             shortcutSource = createShortcutSourceMock(),
-            rows = listOf(FloatingButtonTapTargetCleanupRow(database.getFloatingButtonSettingsDao())),
+            rows = listOf(FloatingButtonTapTargetCleanupRow(floatingButtonSettingsRepository = createFloatingButtonRepository())),
             scope = backgroundScope
         )
         finishPendingWork()
 
         val actualSettings: FloatingButtonSettings? = database.getFloatingButtonSettingsDao().getRow()
         assertEquals(FloatingButtonSettings(enabled = true, tapAction = TapAction.SystemDefault), actualSettings)
-        assertNull(actualSettings?.tapAction.resolveFloatingButtonLaunchable(state = createLoadedLaunchableState(emptyList())))
     }
 
     @Test
@@ -221,13 +230,134 @@ class IStaleKeyCleanupImplTest : InMemoryDatabaseTest() {
         createStaleKeyCleanup(
             launchableRepository = mockLaunchableRepository,
             shortcutSource = createShortcutSourceMock(),
-            rows = listOf(FloatingButtonTapTargetCleanupRow(database.getFloatingButtonSettingsDao())),
+            rows = listOf(FloatingButtonTapTargetCleanupRow(floatingButtonSettingsRepository = createFloatingButtonRepository())),
             scope = backgroundScope
         )
         finishPendingWork()
 
         val actualSettings: FloatingButtonSettings? = database.getFloatingButtonSettingsDao().getRow()
         assertEquals(FloatingButtonSettings(enabled = true, tapAction = inputKeptAction), actualSettings)
+    }
+
+    @Test
+    fun `removes a stale Floating button Shortcut action and leaves the button as a placeholder`() = databaseTest {
+        val inputShortcutKey: ShortcutKey = ShortcutKey(
+            packageName = "com.example.messages",
+            id = FIRST_SHORTCUT_ID,
+            profile = createUserHandle(userId = PERSONAL_USER_ID)
+        )
+        database.getFloatingButtonSettingsDao().upsert(
+            createEnabledFloatingButtonSettings(key = inputShortcutKey.format())
+        )
+        val inputLaunchableState: MutableStateFlow<LaunchableState> = MutableStateFlow(
+            createLoadedLaunchableState(launchables = listOf(createApp(packageName = "com.example.messages")))
+        )
+        val pinCalls: MutableStateFlow<List<PinCall>> = MutableStateFlow(emptyList())
+        val mockShortcutSource: IShortcutSource = createShortcutSourceMock(
+            resolution = MutableStateFlow(ShortcutResolution(goneKeys = setOf(inputShortcutKey))),
+            pinCalls = pinCalls
+        )
+        val mockLaunchableRepository: ILaunchableRepository = createLaunchableRepositoryMock(inputLaunchableState)
+        val repository: IFloatingButtonSettingsRepository = createFloatingButtonSettingsRepository(
+            floatingButtonSettingsDao = database.getFloatingButtonSettingsDao(),
+            shortcutPlaceholderMarkDao = database.getShortcutPlaceholderMarkDao(),
+            launchableRepository = mockLaunchableRepository,
+            shortcutSource = mockShortcutSource,
+            scope = backgroundScope
+        )
+        createStaleKeyCleanup(
+            launchableRepository = mockLaunchableRepository,
+            shortcutSource = mockShortcutSource,
+            rows = listOf(FloatingButtonTapTargetCleanupRow(floatingButtonSettingsRepository = repository)),
+            scope = backgroundScope
+        )
+        finishPendingWork()
+
+        val actualSettings: FloatingButtonSettings? = database.getFloatingButtonSettingsDao().getRow()
+        assertEquals(FloatingButtonSettings(enabled = true, tapAction = TapAction.SystemDefault), actualSettings)
+        pinCalls.awaitPin(
+            PinCall(
+                packageName = inputShortcutKey.packageName,
+                profile = inputShortcutKey.profile,
+                ids = emptySet()
+            )
+        )
+    }
+
+    @Test
+    fun `keeps a Floating button Shortcut action that is disabled`() = databaseTest {
+        val inputShortcutKey: ShortcutKey = ShortcutKey(
+            packageName = "com.example.messages",
+            id = FIRST_SHORTCUT_ID,
+            profile = createUserHandle(userId = PERSONAL_USER_ID)
+        )
+        val inputDisabledShortcut: ShortcutLaunchable = createShortcut(
+            packageName = inputShortcutKey.packageName,
+            profile = inputShortcutKey.profile,
+            longLabel = "New message",
+            isEnabled = false
+        )
+        val inputAction: TapAction = TapAction.Launchable(key = inputShortcutKey.format())
+        database.getFloatingButtonSettingsDao().upsert(
+            FloatingButtonSettings(enabled = true, tapAction = inputAction)
+        )
+        val mockShortcutSource: IShortcutSource = createShortcutSourceMock(
+            resolution = MutableStateFlow(ShortcutResolution(shortcuts = mapOf(inputShortcutKey to inputDisabledShortcut)))
+        )
+        createStaleKeyCleanup(
+            launchableRepository = createLaunchableRepositoryMock(),
+            shortcutSource = mockShortcutSource,
+            rows = listOf(FloatingButtonTapTargetCleanupRow(floatingButtonSettingsRepository = createFloatingButtonRepository())),
+            scope = backgroundScope
+        )
+        finishPendingWork()
+
+        assertEquals(
+            FloatingButtonSettings(enabled = true, tapAction = inputAction),
+            database.getFloatingButtonSettingsDao().getRow()
+        )
+    }
+
+    @Test
+    fun `keeps a Floating button Shortcut action that is Kept or unresolved`() = databaseTest {
+        val inputPrivateProfile = createPrivateProfile()
+        val inputKeptShortcutKey: ShortcutKey = ShortcutKey(
+            packageName = "com.example.private",
+            id = FIRST_SHORTCUT_ID,
+            profile = inputPrivateProfile.user
+        )
+        val inputUnresolvedShortcutKey: ShortcutKey = ShortcutKey(
+            packageName = "com.example.messages",
+            id = FIRST_SHORTCUT_ID,
+            profile = createUserHandle(userId = PERSONAL_USER_ID)
+        )
+        val inputLaunchableState: MutableStateFlow<LaunchableState> = MutableStateFlow(
+            createLoadedLaunchableState(
+                launchables = listOf(createApp(packageName = "com.example.messages")),
+                keptKeys = setOf(inputPrivateProfile.user.toProfileToken())
+            )
+        )
+        val mockLaunchableRepository: ILaunchableRepository = createLaunchableRepositoryMock(inputLaunchableState)
+        for (inputKey in listOf(inputKeptShortcutKey, inputUnresolvedShortcutKey)) {
+            val inputAction: TapAction = TapAction.Launchable(key = inputKey.format())
+            database.getFloatingButtonSettingsDao().upsert(
+                FloatingButtonSettings(enabled = true, tapAction = inputAction)
+            )
+            createStaleKeyCleanup(
+                launchableRepository = mockLaunchableRepository,
+                shortcutSource = createShortcutSourceMock(),
+                rows = listOf(
+                    FloatingButtonTapTargetCleanupRow(floatingButtonSettingsRepository = createFloatingButtonRepository())
+                ),
+                scope = backgroundScope
+            )
+            finishPendingWork()
+
+            assertEquals(
+                FloatingButtonSettings(enabled = true, tapAction = inputAction),
+                database.getFloatingButtonSettingsDao().getRow()
+            )
+        }
     }
 
     @Test
@@ -313,6 +443,16 @@ class IStaleKeyCleanupImplTest : InMemoryDatabaseTest() {
 
         assertEquals(listOf(setOf(inputKey.format())), mockRow.deletedKeys)
     }
+
+    private fun TestScope.createFloatingButtonRepository(): IFloatingButtonSettingsRepository = createFloatingButtonSettingsRepository(
+        floatingButtonSettingsDao = database.getFloatingButtonSettingsDao(),
+        shortcutPlaceholderMarkDao = database.getShortcutPlaceholderMarkDao(),
+        launchableRepository = createLaunchableRepositoryMock(),
+        shortcutSource = createShortcutSourceMock(),
+        scope = backgroundScope
+    )
+
+    private fun createPrivateProfile(): ProfileInfo = createProfileInfo(userId = PRIVATE_USER_ID, kind = ProfileKind.Private)
 }
 
 private class FakeClassifier(val states: MutableStateFlow<Map<String, StoredKeyState>?> = MutableStateFlow(null)) : IStoredKeyClassifier {

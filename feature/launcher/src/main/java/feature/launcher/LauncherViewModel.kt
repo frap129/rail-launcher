@@ -36,8 +36,10 @@ import core.data.notifications.notificationPreviews
 import core.data.notifications.notificationsWhileEnabled
 import core.data.popups.IPopupRepository
 import core.data.popups.PopupItem
-import core.data.prefs.FloatingButtonSettings
+import core.data.prefs.FloatingButtonResolution
+import core.data.prefs.FloatingButtonTarget
 import core.data.prefs.IFloatingButtonSettingsRepository
+import core.data.prefs.IFloatingButtonTargetResolver
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.ISearchSettings
 import core.data.prefs.RailSide
@@ -45,7 +47,6 @@ import core.data.prefs.ScrubEdges
 import core.data.prefs.Settings
 import core.data.prefs.homeNotificationsEnabled
 import core.data.prefs.isContactResultsEnabled
-import core.data.prefs.resolveFloatingButtonLaunchable
 import core.data.prefs.showNotificationsInAppList
 import core.data.profiles.IPrivateSpaceLock
 import core.data.profiles.IPrivateSpaceStatus
@@ -144,7 +145,11 @@ sealed class LauncherUiState {
         val notifications: NotificationPreviews = NotificationPreviews(),
         /** Home's Folder rows' summary lines, keyed by the Folder key. */
         val folderSummaryLines: Map<String, String> = emptyMap(),
-        /** The Floating button Home shows, or null while off or while a Launchable or unset Tap action waits for Home to be ready. */
+        /**
+         * The Floating button Home shows, or null while off or while its unset or Launchable Tap
+         * action waits for Home readiness or its Shortcut to resolve; fixed choices show as soon
+         * as settings load.
+         */
         val floatingButton: FloatingButtonUi? = null
     ) : LauncherUiState()
 
@@ -252,7 +257,7 @@ private data class LauncherContentInputs(
     val home: HomeContent,
     val notifications: NotificationPreviews,
     val folderSummaryLines: Map<String, String>,
-    val floatingButtonSettings: FloatingButtonSettings
+    val floatingButtonResolution: FloatingButtonResolution
 )
 
 /** The shown surface's previews, the Notifications they come from and the Sent marks, before Sent is folded in. */
@@ -475,21 +480,24 @@ private fun toLauncherUiState(
     )
 }
 
-/** The Floating button shown on Home, or null while off or while a Launchable or unset Tap action waits for Home to be ready. */
-private fun FloatingButtonSettings.toFloatingButtonUi(state: LaunchableState): FloatingButtonUi? {
-    if (!enabled) {
+/**
+ * The Floating button shown on Home, or null while off or while its unset or Launchable Tap
+ * action waits for Home readiness or its Shortcut to resolve. Fixed choices show as soon as
+ * settings load.
+ */
+private fun FloatingButtonResolution.toFloatingButtonUi(): FloatingButtonUi? {
+    if (!settings.enabled) {
         return null
     }
-    val fixedChoice: FloatingButtonFixedChoice? = FloatingButtonFixedChoice.from(action = tapAction)
+    val fixedChoice: FloatingButtonFixedChoice? = FloatingButtonFixedChoice.from(action = settings.tapAction)
     if (fixedChoice != null) {
         return FloatingButtonUi.FixedChoice(choice = fixedChoice)
     }
-    if (!state.isHomeReady) {
-        return null
+    return when (val resolved: FloatingButtonTarget = target) {
+        is FloatingButtonTarget.LaunchableTarget -> FloatingButtonUi.Target(launchable = resolved.launchable)
+        FloatingButtonTarget.Placeholder, FloatingButtonTarget.NotLaunchable -> FloatingButtonUi.Placeholder
+        FloatingButtonTarget.Loading -> null
     }
-    return tapAction.resolveFloatingButtonLaunchable(state = state)
-        ?.let { launchable: Launchable -> FloatingButtonUi.Target(launchable = launchable) }
-        ?: FloatingButtonUi.Placeholder
 }
 
 /** The OpenLaunchable targets for [this] list, in its shown order. */
@@ -550,6 +558,7 @@ class LauncherViewModel(
     private val launcherItemRepo: ILaunchableRepository,
     private val prefsRepo: IPreferencesRepository,
     private val floatingButtonSettingsRepository: IFloatingButtonSettingsRepository,
+    private val floatingButtonTargetResolver: IFloatingButtonTargetResolver,
     homeRoleSource: IHomeRoleSource,
     private val defaultLauncherPromptState: DefaultLauncherPromptState,
     private val favoritesRepo: IFavoritesRepository,
@@ -888,17 +897,20 @@ class LauncherViewModel(
         )
     }
 
+    private val floatingButtonResolution: Flow<FloatingButtonResolution> =
+        floatingButtonTargetResolver.observe(settings = floatingButtonSettingsRepository.settings)
+
     private val launcherContentInputs: Flow<LauncherContentInputs> = combine(
         homeContent,
         notificationState,
         folderSummaryLines,
-        floatingButtonSettingsRepository.settings
-    ) { home, notifications, summaryLines, floatingButtonSettings ->
+        floatingButtonResolution
+    ) { home, notifications, summaryLines, floatingButtonResolution ->
         LauncherContentInputs(
             home = home,
             notifications = notifications,
             folderSummaryLines = summaryLines,
-            floatingButtonSettings = floatingButtonSettings
+            floatingButtonResolution = floatingButtonResolution
         )
     }
 
@@ -917,7 +929,7 @@ class LauncherViewModel(
                 contentInputs = contentInputs,
                 isEditingFavorites = isEditingFavorites,
                 settings = settings,
-                floatingButton = contentInputs.floatingButtonSettings.toFloatingButtonUi(state = state)
+                floatingButton = contentInputs.floatingButtonResolution.toFloatingButtonUi()
             )
         } else {
             null

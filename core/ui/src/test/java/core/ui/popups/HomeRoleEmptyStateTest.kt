@@ -62,7 +62,7 @@ class HomeRoleEmptyStateTest : PopupTestBase() {
             ShortcutPickerSheet(
                 state = inputState,
                 onRequestHomeRole = onRequestHomeRole,
-                onConfirm = {},
+                mode = ShortcutPickerMode.Multiple(onConfirm = {}),
                 onDismiss = {}
             )
         }

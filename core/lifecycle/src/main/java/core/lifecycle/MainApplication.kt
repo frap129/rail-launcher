@@ -99,6 +99,8 @@ import core.data.popups.IPopupRepository
 import core.data.popups.IPopupRepositoryImpl
 import core.data.prefs.IFloatingButtonSettingsRepository
 import core.data.prefs.IFloatingButtonSettingsRepositoryImpl
+import core.data.prefs.IFloatingButtonTargetResolver
+import core.data.prefs.IFloatingButtonTargetResolverImpl
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.IPreferencesRepositoryImpl
 import core.data.prefs.ISearchSettings
@@ -147,6 +149,8 @@ import core.data.search.IStoppedSuggestionRepository
 import core.data.search.IStoppedSuggestionRepositoryImpl
 import core.data.search.IWebSuggestionSource
 import core.data.search.IWebSuggestionSourceImpl
+import core.data.shortcuts.IFloatingButtonShortcutPinSource
+import core.data.shortcuts.IFloatingButtonShortcutPinSourceImpl
 import core.data.shortcuts.IPopupShortcutPinSource
 import core.data.shortcuts.IPopupShortcutPinSourceImpl
 import core.data.shortcuts.IShortcutListener
@@ -442,7 +446,11 @@ class MainApplication :
             )
         }
         single<IFloatingButtonSettingsRepository> {
-            IFloatingButtonSettingsRepositoryImpl(floatingButtonSettingsDao = get())
+            IFloatingButtonSettingsRepositoryImpl(
+                floatingButtonSettingsDao = get(),
+                shortcutPinCoordinator = get(),
+                shortcutPlaceholderMarkDao = get()
+            )
         }
         single<IPreferencesRepository> {
             IPreferencesRepositoryImpl(
@@ -485,6 +493,9 @@ class MainApplication :
                 shortcutSource = get(),
                 shortcutPlaceholderMarkDao = get()
             )
+        }
+        single<IFloatingButtonTargetResolver> {
+            IFloatingButtonTargetResolverImpl(launchableRepository = get(), storedKeyClassifier = get())
         }
         single<IStandaloneShortcutSource> {
             IStandaloneShortcutSourceImpl(
@@ -591,12 +602,17 @@ class MainApplication :
         }
         single<IPopupShortcutPinSource> { IPopupShortcutPinSourceImpl(popupDao = get()) }
         single<IStandaloneShortcutPinSource> { IStandaloneShortcutPinSourceImpl(standaloneShortcutDao = get()) }
+        single<IFloatingButtonShortcutPinSource> { IFloatingButtonShortcutPinSourceImpl(floatingButtonSettingsDao = get()) }
         single<IShortcutPinCoordinator> {
             IShortcutPinCoordinatorImpl(
                 shortcutSource = get(),
                 launchableRepository = get(),
                 privateSpaceStatus = get(),
-                pinSources = listOf(get<IPopupShortcutPinSource>(), get<IStandaloneShortcutPinSource>()),
+                pinSources = listOf(
+                    get<IPopupShortcutPinSource>(),
+                    get<IStandaloneShortcutPinSource>(),
+                    get<IFloatingButtonShortcutPinSource>()
+                ),
                 scope = get(named(APP_SCOPE_QUALIFIER))
             )
         }
@@ -607,7 +623,6 @@ class MainApplication :
                 shortcutPlaceholderMarkDao = get(),
                 favoriteDao = get(),
                 headerSettingsDao = get(),
-                floatingButtonSettingsDao = get(),
                 preferencesRepository = get(),
                 shortcutSource = get(),
                 profileSource = get(),
@@ -802,6 +817,7 @@ class MainApplication :
                 launcherItemRepo = get(),
                 prefsRepo = get(),
                 floatingButtonSettingsRepository = get(),
+                floatingButtonTargetResolver = get(),
                 homeRoleSource = get(),
                 defaultLauncherPromptState = get(),
                 favoritesRepo = get(),
@@ -861,6 +877,8 @@ class MainApplication :
             SettingsViewModel(
                 prefsRepo = get(),
                 floatingButtonSettingsRepository = get(),
+                floatingButtonTargetResolver = get(),
+                shortcutPickerSource = get(),
                 iconRepo = get(),
                 privateSpaceStatus = get(),
                 searchSettings = get(),
@@ -991,7 +1009,7 @@ class MainApplication :
         )
         cleanup.register(popupItemCleanupRow(popupDao = get(), popupRepository = get()))
         cleanup.register(HeaderTapTargetCleanupRow(headerSettingsDao = get()))
-        cleanup.register(FloatingButtonTapTargetCleanupRow(floatingButtonSettingsDao = get()))
+        cleanup.register(FloatingButtonTapTargetCleanupRow(floatingButtonSettingsRepository = get()))
         cleanup.register(searchHistoryCleanupRow(searchHistoryDao = get()))
         cleanup.register(launchCountCleanupRow(launchCountDao = get()))
         cleanup.register(stoppedSuggestionCleanupRow(stoppedSuggestionDao = get()))

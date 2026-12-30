@@ -77,7 +77,8 @@ class IRestoreSetupSwapperImpl internal constructor(
             // A restored Shortcut this device cannot resolve shows as a Shortcut placeholder.
             stagedDatabase.getShortcutPlaceholderMarkDao().markAllStoredShortcuts(
                 standaloneShortcutDao = stagedDatabase.getStandaloneShortcutDao(),
-                popupDao = stagedDatabase.getPopupDao()
+                popupDao = stagedDatabase.getPopupDao(),
+                floatingButtonSettingsDao = stagedDatabase.getFloatingButtonSettingsDao()
             )
             clearMissingThemeWallpaperReferences(
                 stagedDatabase = stagedDatabase,

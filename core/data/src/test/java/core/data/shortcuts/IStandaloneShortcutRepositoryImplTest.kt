@@ -6,6 +6,7 @@ import core.data.cleanup.HeaderTapTargetCleanupRow
 import core.data.cleanup.favoriteCleanupRow
 import core.data.cleanup.standaloneShortcutCleanupRow
 import core.data.favorites.FavoriteRecord
+import core.data.folders.Folder
 import core.data.icons.model.CustomIcon
 import core.data.icons.model.SYSTEM_ICON_PACK_KEY
 import core.data.launchables.ILaunchableRepository
@@ -34,8 +35,10 @@ import core.data.testing.TEST_ICON_PACK_PACKAGE
 import core.data.testing.awaitPin
 import core.data.testing.createApp
 import core.data.testing.createAppWidgetHostMock
+import core.data.testing.createEnabledFloatingButtonSettings
 import core.data.testing.createLaunchableRepositoryMock
 import core.data.testing.createLoadedLaunchableState
+import core.data.testing.createPinCall
 import core.data.testing.createPopupRepository
 import core.data.testing.createPrivateSpaceStatusMock
 import core.data.testing.createProfileInfo
@@ -176,6 +179,21 @@ class IStandaloneShortcutRepositoryImplTest : InMemoryDatabaseTest() {
         finishPendingWork()
 
         assertTrue(database.getShortcutPlaceholderMarkDao().observeKeys().first().isEmpty())
+    }
+
+    @Test
+    fun `removing a placeholder keeps its mark while the Floating button holds it`() = databaseTest {
+        seedShortcutPlaceholderMark()
+        database.getFloatingButtonSettingsDao().upsert(
+            createEnabledFloatingButtonSettings(key = inputKey.format())
+        )
+        val repositories: StandaloneShortcutRepositories = createRepositories(mockShortcutSource = createShortcutSourceMock())
+        finishPendingWork()
+
+        repositories.standaloneShortcuts.remove(keys = listOf(inputKey.format()))
+        finishPendingWork()
+
+        assertEquals(listOf(inputKey.format()), database.getShortcutPlaceholderMarkDao().observeKeys().first())
     }
 
     private suspend fun seedShortcutPlaceholderMark() {
@@ -347,16 +365,15 @@ class IStandaloneShortcutRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
-    fun `removes the row, Favorite, Header and Floating button tap actions of a Standalone shortcut`() = databaseTest {
+    fun `removes the row, Favorite and Header tap actions of a Standalone shortcut but keeps the Floating button action`() = databaseTest {
         val inputOtherKey: String = "com.example.other"
         val inputTarget: TapAction = TapAction.Launchable(key = inputKey.format())
         val inputOtherTarget: TapAction = TapAction.Launchable(key = inputOtherKey)
         seedFavorite(key = inputKey.format(), position = 0)
         seedFavorite(key = inputOtherKey, position = 1)
         database.getHeaderSettingsDao().upsert(HeaderSettings(timeTapTarget = inputTarget, dateTapTarget = inputOtherTarget))
-        database.getFloatingButtonSettingsDao().upsert(
-            FloatingButtonSettings(enabled = true, tapAction = inputTarget)
-        )
+        val inputFloatingButtonSettings: FloatingButtonSettings = FloatingButtonSettings(enabled = true, tapAction = inputTarget)
+        database.getFloatingButtonSettingsDao().upsert(inputFloatingButtonSettings)
         val repositories: StandaloneShortcutRepositories = createRepositories(
             mockShortcutSource = createShortcutSourceMock()
         )
@@ -369,9 +386,41 @@ class IStandaloneShortcutRepositoryImplTest : InMemoryDatabaseTest() {
         assertEquals(listOf(FavoriteRecord(key = inputOtherKey, position = 1)), favoriteRecords())
         assertEquals(TapAction.SystemDefault, database.getHeaderSettingsDao().getRow()?.timeTapTarget)
         assertEquals(inputOtherTarget, database.getHeaderSettingsDao().getRow()?.dateTapTarget)
-        assertEquals(
-            FloatingButtonSettings(enabled = true, tapAction = TapAction.SystemDefault),
-            database.getFloatingButtonSettingsDao().getRow()
+        assertEquals(inputFloatingButtonSettings, database.getFloatingButtonSettingsDao().getRow())
+    }
+
+    @Test
+    fun `removing a Standalone shortcut keeps the Floating button's Shortcut pinned`() = databaseTest {
+        assertRemovingShortcutKeepsFloatingButtonPin(
+            addShortcut = { repositories ->
+                assertTrue(repositories.standaloneShortcuts.add(inputKey) { true })
+            },
+            removeShortcut = { repositories -> repositories.standaloneShortcuts.remove(keys = listOf(inputKey.format())) }
+        )
+    }
+
+    @Test
+    fun `removing a Folder's Shortcut item keeps the Floating button's Shortcut pinned`() = databaseTest {
+        val inputFolder = Folder(folderId = 1L)
+        assertRemovingShortcutKeepsFloatingButtonPin(
+            addShortcut = { repositories ->
+                repositories.popups.setItems(ownerKey = inputFolder.key, add = listOf(inputKey.format()), remove = emptySet())
+            },
+            removeShortcut = { repositories ->
+                repositories.popups.removeItem(ownerKey = inputFolder.key, itemKey = inputKey.format())
+            }
+        )
+    }
+
+    @Test
+    fun `removing a Pop-up Shortcut item keeps the Floating button's Shortcut pinned`() = databaseTest {
+        assertRemovingShortcutKeepsFloatingButtonPin(
+            addShortcut = { repositories ->
+                repositories.popups.setItems(ownerKey = inputOwner.key, add = listOf(inputKey.format()), remove = emptySet())
+            },
+            removeShortcut = { repositories ->
+                repositories.popups.removeItem(ownerKey = inputOwner.key, itemKey = inputKey.format())
+            }
         )
     }
 
@@ -556,6 +605,30 @@ class IStandaloneShortcutRepositoryImplTest : InMemoryDatabaseTest() {
         assertEquals(listOf(expectedPin), inputPinCalls.value)
     }
 
+    private suspend fun TestScope.assertRemovingShortcutKeepsFloatingButtonPin(
+        addShortcut: suspend (StandaloneShortcutRepositories) -> Unit,
+        removeShortcut: suspend (StandaloneShortcutRepositories) -> Unit
+    ) {
+        val inputPinCalls: MutableStateFlow<List<PinCall>> = MutableStateFlow(emptyList())
+        val repositories: StandaloneShortcutRepositories = createRepositories(
+            mockShortcutSource = createShortcutSourceMock(pinCalls = inputPinCalls)
+        )
+        finishPendingWork()
+        val inputFloatingButtonSettings: FloatingButtonSettings =
+            createEnabledFloatingButtonSettings(key = inputKey.format())
+        database.getFloatingButtonSettingsDao().upsert(inputFloatingButtonSettings)
+        addShortcut(repositories)
+        val expectedPin: PinCall = inputKey.createPinCall(ids = setOf(FIRST_SHORTCUT_ID))
+        inputPinCalls.awaitPin(expectedPin)
+        inputPinCalls.value = emptyList()
+
+        removeShortcut(repositories)
+
+        inputPinCalls.awaitPin(expectedPin)
+        assertEquals(listOf(expectedPin), inputPinCalls.value)
+        assertEquals(inputFloatingButtonSettings, database.getFloatingButtonSettingsDao().getRow())
+    }
+
     private fun TestScope.createRepositories(
         mockShortcutSource: IShortcutSource,
         launchableState: MutableStateFlow<LaunchableState> =
@@ -572,7 +645,8 @@ class IStandaloneShortcutRepositoryImplTest : InMemoryDatabaseTest() {
             shortcutSource = mockShortcutSource,
             pinSources = listOf(
                 IPopupShortcutPinSourceImpl(popupDao = database.getPopupDao()),
-                IStandaloneShortcutPinSourceImpl(standaloneShortcutDao = standaloneShortcutDao)
+                IStandaloneShortcutPinSourceImpl(standaloneShortcutDao = standaloneShortcutDao),
+                IFloatingButtonShortcutPinSourceImpl(floatingButtonSettingsDao = database.getFloatingButtonSettingsDao())
             )
         )
         return StandaloneShortcutRepositories(
@@ -581,7 +655,6 @@ class IStandaloneShortcutRepositoryImplTest : InMemoryDatabaseTest() {
                 standaloneShortcutDao = standaloneShortcutDao,
                 favoriteDao = database.getFavoriteDao(),
                 headerSettingsDao = database.getHeaderSettingsDao(),
-                floatingButtonSettingsDao = database.getFloatingButtonSettingsDao(),
                 preferencesRepository = preferencesRepository,
                 shortcutSource = mockShortcutSource,
                 shortcutPinCoordinator = coordinator,

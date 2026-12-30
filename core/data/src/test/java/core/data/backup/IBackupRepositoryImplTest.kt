@@ -33,9 +33,11 @@ import core.data.room.AppDatabase
 import core.data.room.BooleanColumnDefault
 import core.data.room.LastKnownAppDatabase
 import core.data.room.buildAppDatabase
+import core.data.shortcuts.ShortcutKey
 import core.data.shortcuts.StandaloneShortcutRecord
 import core.data.testing.EXPECTED_DOWNLOADS_ENTRY_MIME_TYPE
 import core.data.testing.InMemoryDatabaseTest
+import core.data.testing.PERSONAL_USER_ID
 import core.data.testing.TEST_BACKUP_PREVIEW
 import core.data.testing.TEST_CUSTOM_NAME
 import core.data.testing.TEST_DOWNLOADS_URI
@@ -54,8 +56,10 @@ import core.data.testing.createAppDatabaseFromSchema
 import core.data.testing.createClockReading
 import core.data.testing.createClockSourceMock
 import core.data.testing.createDownloadsContext
+import core.data.testing.createEnabledFloatingButtonSettings
 import core.data.testing.createThemeWallpaperStore
 import core.data.testing.createTruncatedJpeg
+import core.data.testing.createUserHandle
 import core.data.testing.createVersionedDatabase
 import core.data.testing.createWallpaperDraftFile
 import core.data.testing.createWallpaperImageFile
@@ -1626,7 +1630,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     @Test
     fun `restores the Floating button setup`() = databaseTest {
         assertRestoresFloatingButtonSettings(
-            FloatingButtonSettings(enabled = true, tapAction = TapAction.Launchable(key = TEST_FAVORITE_KEY))
+            createEnabledFloatingButtonSettings(key = TEST_FAVORITE_KEY)
         )
     }
 
@@ -1639,7 +1643,23 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         }
     }
 
-    private suspend fun TestScope.assertRestoresFloatingButtonSettings(inputFloatingButtonSettings: FloatingButtonSettings) {
+    @Test
+    fun `restores the Floating button Shortcut action and marks its Shortcut placeholder`() = databaseTest {
+        val inputShortcutKey: ShortcutKey = ShortcutKey(
+            packageName = "com.example.messages",
+            id = "new-message",
+            profile = createUserHandle(userId = PERSONAL_USER_ID)
+        )
+        assertRestoresFloatingButtonSettings(
+            inputFloatingButtonSettings = createEnabledFloatingButtonSettings(key = inputShortcutKey.format()),
+            expectedPlaceholderMarks = setOf(inputShortcutKey.format())
+        )
+    }
+
+    private suspend fun TestScope.assertRestoresFloatingButtonSettings(
+        inputFloatingButtonSettings: FloatingButtonSettings,
+        expectedPlaceholderMarks: Set<String> = emptySet()
+    ) {
         database.getFloatingButtonSettingsDao().upsert(inputFloatingButtonSettings)
         output.reset()
         exportBackup(storedDisplayName = INPUT_REQUESTED_FILE_NAME)
@@ -1660,6 +1680,10 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             assertEquals(
                 inputFloatingButtonSettings,
                 actualRestoredDatabase.getFloatingButtonSettingsDao().getRow()
+            )
+            assertEquals(
+                expectedPlaceholderMarks,
+                actualRestoredDatabase.getShortcutPlaceholderMarkDao().observeKeys().first().toSet()
             )
         } finally {
             actualRestoredDatabase.close()

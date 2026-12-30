@@ -56,6 +56,7 @@ import core.data.testing.TEST_SDK
 import core.data.testing.TEST_THEME_NAME
 import core.data.testing.TimberLogRecorder
 import core.data.testing.createCustomIconPack
+import core.data.testing.createEnabledFloatingButtonSettings
 import core.data.testing.createIconRepositoryMock
 import core.data.testing.createTestFontFile
 import core.data.testing.createThemeRepository
@@ -299,7 +300,7 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
     fun `apply leaves the Floating button settings unchanged`() = databaseTest {
         seedThemeLook(database = database, appearance = AppearanceSettings(fontId = FontId.FRAUNCES))
         database.getFloatingButtonSettingsDao().upsert(
-            FloatingButtonSettings(enabled = true, tapAction = TapAction.Launchable(key = "com.example.maps/.MainActivity_UserHandle{0}"))
+            createEnabledFloatingButtonSettings(key = "com.example.maps/.MainActivity_UserHandle{0}")
         )
         val repository: IThemeRepository = createRepository()
         repository.saveTheme(name = TEST_THEME_NAME)

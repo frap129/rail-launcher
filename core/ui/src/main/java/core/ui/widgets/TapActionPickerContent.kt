@@ -17,6 +17,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +43,9 @@ private val tapActionLaunchableIconSize: Dp = 40.dp
 /** One fixed choice an owner's picker lists above its Launchables. */
 data class TapActionFixedChoice(val action: TapAction, @StringRes val label: Int, val leadingIcon: ImageVector? = null)
 
+/** The entry in a Tap action picker that opens the Shortcut picker. */
+data class TapActionShortcutEntry(@StringRes val label: Int, val onClick: () -> Unit)
+
 /** The open picker's owner-specific target, Search query and the Launchables its owner offers. */
 data class TapActionPickerState<Target>(
     val target: Target,
@@ -50,8 +54,13 @@ data class TapActionPickerState<Target>(
     val launchables: List<TapActionLaunchable> = emptyList()
 )
 
-/** The open picker's current selection, fixed choices and how to change it. */
-data class TapActionPickerUi(val selected: TapAction?, val fixedChoices: List<TapActionFixedChoice>, val onSelect: (TapAction) -> Unit)
+/** The open picker's current selection, fixed choices, optional Shortcut picker entry and how to change it. */
+data class TapActionPickerUi(
+    val selected: TapAction?,
+    val fixedChoices: List<TapActionFixedChoice>,
+    val onSelect: (TapAction) -> Unit,
+    val shortcutEntry: TapActionShortcutEntry? = null
+)
 
 data class TapActionLaunchable(val action: TapAction.Launchable, val name: String, val icon: Icon)
 
@@ -91,6 +100,13 @@ fun TapActionPickerContent(state: TapActionPickerState<*>, pickerUi: TapActionPi
             onValueChange = onQueryChange,
             modifier = Modifier.fillMaxWidth().padding(horizontal = sheetRowContentInset),
             label = { Text(stringResource(CoreUiR.string.search)) },
+            trailingIcon = pickerUi.shortcutEntry?.let { entry: TapActionShortcutEntry ->
+                {
+                    TextButton(onClick = entry.onClick) {
+                        Text(stringResource(entry.label))
+                    }
+                }
+            },
             singleLine = true
         )
         LazyColumn(modifier = Modifier.weight(1f)) {

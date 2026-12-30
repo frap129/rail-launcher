@@ -90,7 +90,8 @@ class ConvertersTest {
             TapAction.OpenSearch,
             TapAction.OpenAppList,
             TapAction.Launchable(key = "com.example.app_UserHandle{0}"),
-            TapAction.Launchable(key = "launchable:com.example/thing:extra")
+            TapAction.Launchable(key = "launchable:com.example/thing:extra"),
+            TapAction.Launchable(key = "shortcut:com.example.messages:new%20message:UserHandle{0}")
         )
         assertEquals("none", converters.fromTapActionToString(TapAction.Nothing))
         assertEquals("agenda", converters.fromTapActionToString(TapAction.OpenAgenda))
@@ -106,6 +107,10 @@ class ConvertersTest {
         assertEquals(TapAction.Nothing, converters.fromStringToTapAction("none"))
         assertEquals(TapAction.OpenAgenda, converters.fromStringToTapAction("agenda"))
         assertEquals(TapAction.Launchable(key = "com.example.app"), converters.fromStringToTapAction("launchable:com.example.app"))
+        assertEquals(
+            TapAction.Launchable(key = "shortcut:com.example.messages:new%20message:UserHandle{0}"),
+            converters.fromStringToTapAction("launchable:shortcut:com.example.messages:new%20message:UserHandle{0}")
+        )
     }
 
     @Test

@@ -12,15 +12,29 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import core.data.homerole.IHomeRoleSource
 import core.data.launchables.model.LaunchableGroup
 import core.data.prefs.FloatingButtonSettings
 import core.data.prefs.TapAction
+import core.data.shortcuts.AppShortcuts
+import core.data.shortcuts.IShortcutSource
+import core.data.shortcuts.ShortcutKey
+import core.data.shortcuts.ShortcutResolution
+import core.data.shortcuts.ShortcutsResult
 import core.data.testing.TEST_SDK
+import core.data.testing.createEnabledFloatingButtonSettings
+import core.data.testing.createFloatingButtonTargetResolver
+import core.data.testing.createShortcutSourceMock
 import core.ui.R as CoreUiR
 import core.ui.composables.getString
 import core.ui.popups.PopupTestBase
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -142,5 +156,101 @@ class SettingsFloatingButtonTest : PopupTestBase() {
         }
         composeRule.onNodeWithText(getString(CoreUiR.string.open_search)).assertIsDisplayed()
         composeRule.onNodeWithText(getString(R.string.none)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `chooses a Shortcut for the Floating button through the Shortcut picker`() {
+        setLaunchableGroups(groups = listOf(LaunchableGroup.InitialGroup(label = "E", items = listOf(inputApp))))
+        setAppsWithShortcuts(apps = listOf(inputAppShortcuts))
+        val inputShortcutKey: ShortcutKey = checkNotNull(ShortcutKey.parse(inputShortcut.key))
+        composeRule.setSettingsPopupsContent(
+            testScope = testScope,
+            floatingButtonSettings = FloatingButtonSettings(enabled = true),
+            mockFolderRepository = mockFolderRepository,
+            mockPopupRepository = mockPopupRepository,
+            mockLaunchableRepository = mockLaunchableRepository,
+            mockFloatingButtonTargetResolver = createFloatingButtonTargetResolver(
+                launchableRepository = mockLaunchableRepository,
+                shortcutSource = createShortcutSourceMock(
+                    resolution = MutableStateFlow(ShortcutResolution(shortcuts = mapOf(inputShortcutKey to inputShortcut)))
+                )
+            ),
+            mockShortcutPickerSource = mockShortcutPickerSource,
+            collaborators = testScope.createCollaborators()
+        )
+        composeRule.showSettingsLabel(getString(R.string.floating_button_tap_action))
+        composeRule.onNode(hasText(getString(R.string.floating_button_tap_action)) and hasClickAction()).performClick()
+        composeRule.waitUntil {
+            composeRule.onAllNodes(hasText(getString(CoreUiR.string.shortcuts))).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithText(getString(CoreUiR.string.shortcuts)).performClick()
+        composeRule.waitUntil {
+            composeRule.onAllNodes(hasText(inputApp.name)).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(inputApp.name).performClick()
+        composeRule.waitUntil {
+            composeRule.onAllNodes(hasText(inputShortcut.longLabel)).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(inputShortcut.longLabel).performClick()
+        composeRule.waitUntil {
+            composeRule.onAllNodes(hasText(inputApp.name)).fetchSemanticsNodes().isEmpty() &&
+                composeRule.onAllNodes(hasText(inputShortcut.longLabel)).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithText(inputShortcut.longLabel).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.floating_button_tap_action)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `does not show None for the Floating button Tap action while its Shortcut resolves`() {
+        val resolutionFlow: MutableSharedFlow<ShortcutResolution> = MutableSharedFlow()
+        val mockShortcutSource: IShortcutSource = mockk()
+        every { mockShortcutSource.resolve(any()) } returns resolutionFlow
+        composeRule.setSettingsPopupsContent(
+            testScope = testScope,
+            floatingButtonSettings = createEnabledFloatingButtonSettings(key = inputShortcut.key),
+            mockFolderRepository = mockFolderRepository,
+            mockPopupRepository = mockPopupRepository,
+            mockLaunchableRepository = mockLaunchableRepository,
+            mockFloatingButtonTargetResolver = createFloatingButtonTargetResolver(
+                launchableRepository = mockLaunchableRepository,
+                shortcutSource = mockShortcutSource
+            ),
+            collaborators = testScope.createCollaborators()
+        )
+        composeRule.showSettingsLabel(getString(R.string.floating_button_tap_action))
+        composeRule.onNodeWithText(getString(R.string.floating_button_tap_action)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.none)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `offers the Home role request in the Floating button Shortcut picker`() {
+        setLaunchableGroups(groups = listOf(LaunchableGroup.InitialGroup(label = "E", items = listOf(inputApp))))
+        setAppsWithShortcuts(apps = listOf(AppShortcuts(app = inputApp, result = ShortcutsResult.Unavailable)))
+        val mockHomeRoleSource: IHomeRoleSource = mockk(relaxed = true)
+        composeRule.setSettingsPopupsContent(
+            testScope = testScope,
+            floatingButtonSettings = FloatingButtonSettings(enabled = true),
+            mockFolderRepository = mockFolderRepository,
+            mockPopupRepository = mockPopupRepository,
+            mockLaunchableRepository = mockLaunchableRepository,
+            mockShortcutPickerSource = mockShortcutPickerSource,
+            mockHomeRoleSource = mockHomeRoleSource,
+            collaborators = testScope.createCollaborators()
+        )
+        composeRule.showSettingsLabel(getString(R.string.floating_button_tap_action))
+        composeRule.onNode(hasText(getString(R.string.floating_button_tap_action)) and hasClickAction()).performClick()
+        composeRule.waitUntil {
+            composeRule.onAllNodes(hasText(getString(CoreUiR.string.shortcuts))).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(getString(CoreUiR.string.shortcuts)).performClick()
+        composeRule.waitUntil {
+            composeRule.onAllNodes(hasText(getString(CoreUiR.string.set_rail_as_home))).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithText(getString(CoreUiR.string.set_rail_as_home)).performClick()
+
+        verify(exactly = 1) { mockHomeRoleSource.createHomeRoleRequestIntent() }
     }
 }

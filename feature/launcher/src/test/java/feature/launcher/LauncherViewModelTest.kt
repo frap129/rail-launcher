@@ -46,6 +46,7 @@ import core.data.popups.IPopupRepository
 import core.data.popups.PopupItem
 import core.data.prefs.FloatingButtonSettings
 import core.data.prefs.IFloatingButtonSettingsRepository
+import core.data.prefs.IFloatingButtonTargetResolver
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.ISearchSettings
 import core.data.prefs.RailSide
@@ -77,8 +78,11 @@ import core.data.search.SearchContact
 import core.data.search.SearchHistoryRecord
 import core.data.search.SearchResult
 import core.data.search.SearchShortcut
+import core.data.shortcuts.IShortcutSource
 import core.data.shortcuts.IStandaloneShortcutRepository
+import core.data.shortcuts.ShortcutKey
 import core.data.shortcuts.ShortcutLaunchable
+import core.data.shortcuts.ShortcutResolution
 import core.data.testing.FakeHomeRoleSource
 import core.data.testing.FakeLockScreenSource
 import core.data.testing.FavoritesRepositoryFixture
@@ -112,8 +116,10 @@ import core.data.testing.createCalculatorRow
 import core.data.testing.createClockReading
 import core.data.testing.createClockSourceMock
 import core.data.testing.createContactSearchSourceMock
+import core.data.testing.createEnabledFloatingButtonSettings
 import core.data.testing.createFavoritesRepositoryFixture
 import core.data.testing.createFloatingButtonSettingsRepositoryMock
+import core.data.testing.createFloatingButtonTargetResolver
 import core.data.testing.createFolderRepositoryMock
 import core.data.testing.createInMemoryDatabase
 import core.data.testing.createIntentSender
@@ -140,7 +146,9 @@ import core.data.testing.createRailLaunchable
 import core.data.testing.createSearchContact
 import core.data.testing.createSearchSettings
 import core.data.testing.createShortcut
+import core.data.testing.createShortcutPlaceholderMarkDaoMock
 import core.data.testing.createShortcutSearchSourceMock
+import core.data.testing.createShortcutSourceMock
 import core.data.testing.createStandaloneShortcutRepositoryMock
 import core.data.testing.createStoppedSuggestionRepositoryMock
 import core.data.testing.createTestNotificationSource
@@ -6486,7 +6494,7 @@ class LauncherViewModelTest {
         inputLaunchableState.value = createLoadedLaunchableState(launchables = listOf(inputApp))
         val viewModel: LauncherViewModel = createViewModel(
             mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
-                FloatingButtonSettings(enabled = true, tapAction = TapAction.Launchable(key = inputApp.key))
+                createEnabledFloatingButtonSettings(key = inputApp.key)
             )
         )
 
@@ -6513,7 +6521,7 @@ class LauncherViewModelTest {
         inputLaunchableState.value = createLoadedLaunchableState(launchables = listOf(createApp(name = "Maps")))
         val viewModel: LauncherViewModel = createViewModel(
             mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
-                FloatingButtonSettings(enabled = true, tapAction = TapAction.Launchable(key = "uninstalled"))
+                createEnabledFloatingButtonSettings(key = "uninstalled")
             )
         )
 
@@ -6531,7 +6539,7 @@ class LauncherViewModelTest {
         )
         val viewModel: LauncherViewModel = createViewModel(
             mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
-                FloatingButtonSettings(enabled = true, tapAction = TapAction.Launchable(key = inputPrivateApp.key))
+                createEnabledFloatingButtonSettings(key = inputPrivateApp.key)
             )
         )
 
@@ -6580,7 +6588,7 @@ class LauncherViewModelTest {
         inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = LaunchableReadiness.Loading)
         val viewModel: LauncherViewModel = createViewModel(
             mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
-                FloatingButtonSettings(enabled = true, tapAction = TapAction.Launchable(key = inputApp.key))
+                createEnabledFloatingButtonSettings(key = inputApp.key)
             )
         )
 
@@ -6672,13 +6680,174 @@ class LauncherViewModelTest {
 
         viewModel.uiState.test {
             assertNull(expectHome().floatingButton)
-            inputSettings.value = FloatingButtonSettings(
-                enabled = true,
-                tapAction = TapAction.Launchable(key = inputApp.key)
-            )
+            inputSettings.value = createEnabledFloatingButtonSettings(key = inputApp.key)
             awaitFirstMatching { state ->
                 (state as? LauncherUiState.Home)?.floatingButton == FloatingButtonUi.Target(launchable = inputApp)
             }
+        }
+    }
+
+    @Test
+    fun `shows a resolved App Shortcut as the Floating button target`() = runTest {
+        val inputShortcut = createShortcut(packageName = "com.example.messages", longLabel = "New message")
+        val inputKey: ShortcutKey = checkNotNull(ShortcutKey.parse(inputShortcut.key))
+        inputLaunchableState.value = createLoadedLaunchableState(
+            launchables = listOf(createApp(packageName = "com.example.messages"))
+        )
+        val viewModel: LauncherViewModel = createViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                createEnabledFloatingButtonSettings(key = inputShortcut.key)
+            ),
+            mockFloatingButtonTargetResolver = createFloatingButtonTargetResolver(
+                launchableRepository = mockLaunchableRepository,
+                shortcutSource = createShortcutSourceMock(
+                    resolution = MutableStateFlow(ShortcutResolution(shortcuts = mapOf(inputKey to inputShortcut)))
+                )
+            )
+        )
+
+        viewModel.uiState.test {
+            assertEquals(FloatingButtonUi.Target(launchable = inputShortcut), expectHome().floatingButton)
+        }
+    }
+
+    @Test
+    fun `keeps the Floating button shown while the Launchables change`() = runTest {
+        val inputApp = createApp(packageName = "com.example.messages")
+        val inputShortcut = createShortcut(packageName = inputApp.packageName, longLabel = "New message")
+        val inputKey: ShortcutKey = checkNotNull(ShortcutKey.parse(inputShortcut.key))
+        inputLaunchableState.value = createLoadedLaunchableState(launchables = listOf(inputApp))
+        val viewModel: LauncherViewModel = createViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                createEnabledFloatingButtonSettings(key = inputShortcut.key)
+            ),
+            mockFloatingButtonTargetResolver = createFloatingButtonTargetResolver(
+                launchableRepository = mockLaunchableRepository,
+                shortcutSource = createShortcutSourceMock(
+                    resolution = MutableStateFlow(ShortcutResolution(shortcuts = mapOf(inputKey to inputShortcut)))
+                )
+            )
+        )
+
+        viewModel.uiState.test {
+            assertEquals(FloatingButtonUi.Target(launchable = inputShortcut), expectHome().floatingButton)
+            inputLaunchableState.value = createLoadedLaunchableState(
+                launchables = listOf(inputApp, createApp(name = "Other", packageName = "com.example.other"))
+            )
+            advanceUntilIdle()
+            assertEquals(
+                FloatingButtonUi.Target(launchable = inputShortcut),
+                (viewModel.uiState.value as LauncherUiState.Home).floatingButton
+            )
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `does not flash a Floating button placeholder while its Shortcut resolves`() = runTest {
+        val inputShortcut = createShortcut(packageName = "com.example.messages", longLabel = "New message")
+        val inputKey: ShortcutKey = checkNotNull(ShortcutKey.parse(inputShortcut.key))
+        inputLaunchableState.value = createLoadedLaunchableState(
+            launchables = listOf(createApp(packageName = "com.example.messages"))
+        )
+        val resolutionFlow: MutableSharedFlow<ShortcutResolution> = MutableSharedFlow()
+        val mockShortcutSource: IShortcutSource = createShortcutSourceMock()
+        every { mockShortcutSource.resolve(any()) } returns resolutionFlow
+        val viewModel: LauncherViewModel = createViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                createEnabledFloatingButtonSettings(key = inputShortcut.key)
+            ),
+            mockFloatingButtonTargetResolver = createFloatingButtonTargetResolver(
+                launchableRepository = mockLaunchableRepository,
+                shortcutSource = mockShortcutSource
+            )
+        )
+
+        viewModel.uiState.test {
+            assertNull(expectHome().floatingButton)
+            resolutionFlow.emit(ShortcutResolution(shortcuts = mapOf(inputKey to inputShortcut)))
+            awaitFirstMatching { state ->
+                (state as? LauncherUiState.Home)?.floatingButton == FloatingButtonUi.Target(launchable = inputShortcut)
+            }
+        }
+    }
+
+    @Test
+    fun `shows a Shortcut placeholder for a Restored Shortcut key`() = runTest {
+        val inputShortcut = createShortcut(packageName = "com.example.messages", longLabel = "New message")
+        inputLaunchableState.value = createLoadedLaunchableState(
+            launchables = listOf(createApp(packageName = "com.example.messages")),
+            profileUsers = setOf(inputShortcut.profile)
+        )
+        val viewModel: LauncherViewModel = createViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                createEnabledFloatingButtonSettings(key = inputShortcut.key)
+            ),
+            mockFloatingButtonTargetResolver = createFloatingButtonTargetResolver(
+                launchableRepository = mockLaunchableRepository,
+                shortcutPlaceholderMarkDao = createShortcutPlaceholderMarkDaoMock(MutableStateFlow(setOf(inputShortcut.key)))
+            )
+        )
+
+        viewModel.uiState.test {
+            val actualButton: FloatingButtonUi = expectHome().floatingButton ?: error("Expected a Shortcut placeholder")
+            val actualTarget: FloatingButtonUi.Target = actualButton as? FloatingButtonUi.Target ?: error("Expected a target")
+            assertTrue(actualTarget.launchable.isPlaceholder)
+        }
+    }
+
+    @Test
+    fun `does not leak a Locked private App's Shortcut on Home`() = runTest {
+        val inputPrivateApp: App = createPrivateApp(name = "Secret")
+        val inputPrivateShortcut = createShortcut(
+            packageName = inputPrivateApp.packageName,
+            profile = inputPrivateApp.profile,
+            longLabel = "Secret action"
+        )
+        val inputPrivateKey: ShortcutKey = checkNotNull(ShortcutKey.parse(inputPrivateShortcut.key))
+        inputLaunchableState.value = createLoadedLaunchableState(
+            launchables = emptyList(),
+            keptKeys = setOf(inputPrivateApp.profile.toProfileToken())
+        )
+        val viewModel: LauncherViewModel = createViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                createEnabledFloatingButtonSettings(key = inputPrivateShortcut.key)
+            ),
+            mockFloatingButtonTargetResolver = createFloatingButtonTargetResolver(
+                launchableRepository = mockLaunchableRepository,
+                shortcutSource = createShortcutSourceMock(
+                    resolution = MutableStateFlow(
+                        ShortcutResolution(shortcuts = mapOf(inputPrivateKey to inputPrivateShortcut))
+                    )
+                )
+            )
+        )
+
+        viewModel.uiState.test {
+            assertEquals(FloatingButtonUi.Placeholder, expectHome().floatingButton)
+        }
+    }
+
+    @Test
+    fun `shows the Floating button placeholder for a Paused Shortcut`() = runTest {
+        val inputPausedApp: App = createPausedWorkApp()
+        val inputShortcut = createShortcut(
+            packageName = inputPausedApp.packageName,
+            profile = inputPausedApp.profile,
+            longLabel = "Compose"
+        )
+        inputLaunchableState.value = createLoadedLaunchableState(launchables = listOf(inputPausedApp))
+        val viewModel: LauncherViewModel = createViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                createEnabledFloatingButtonSettings(key = inputShortcut.key)
+            ),
+            mockFloatingButtonTargetResolver = createFloatingButtonTargetResolver(
+                launchableRepository = mockLaunchableRepository
+            )
+        )
+
+        viewModel.uiState.test {
+            assertEquals(FloatingButtonUi.Placeholder, expectHome().floatingButton)
         }
     }
 
@@ -6967,6 +7136,8 @@ class LauncherViewModelTest {
         mockPopupRepository: IPopupRepository = this@LauncherViewModelTest.mockPopupRepository,
         mockPreferencesRepository: IPreferencesRepository = this@LauncherViewModelTest.mockPreferencesRepository,
         mockFloatingButtonSettingsRepository: IFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(),
+        mockFloatingButtonTargetResolver: IFloatingButtonTargetResolver =
+            createFloatingButtonTargetResolver(launchableRepository = mockLaunchableRepository),
         mockNotificationSource: INotificationSource = createNotificationSource(
             mockPopupRepository = mockPopupRepository,
             mockPreferencesRepository = mockPreferencesRepository
@@ -7004,6 +7175,7 @@ class LauncherViewModelTest {
         launcherItemRepo = mockLaunchableRepository,
         prefsRepo = mockPreferencesRepository,
         floatingButtonSettingsRepository = mockFloatingButtonSettingsRepository,
+        floatingButtonTargetResolver = mockFloatingButtonTargetResolver,
         homeRoleSource = mockHomeRoleSource,
         defaultLauncherPromptState = inputDefaultLauncherPromptState,
         favoritesRepo = mockFavoritesRepository,

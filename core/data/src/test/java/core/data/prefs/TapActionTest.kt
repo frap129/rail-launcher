@@ -9,6 +9,7 @@ import core.data.testing.TEST_SDK
 import core.data.testing.createLaunchableState
 import core.data.testing.createLoadedLaunchableState
 import core.data.testing.createRailLaunchable
+import core.data.testing.createShortcut
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -67,6 +68,17 @@ class TapActionTest {
         val inputAction: TapAction = TapAction.Launchable(key = "rail://uninstalled")
 
         assertTrue(inputAction.isDisplayable(state = inputLoadingState, offers = { false }))
+    }
+
+    @Test
+    fun `names a Shortcut only when the Tap action is a Shortcut key`() {
+        val inputShortcut = createShortcut(packageName = "com.example.messages", longLabel = "New message")
+
+        assertEquals(inputShortcut.key, TapAction.Launchable(key = inputShortcut.key).shortcutKey?.format())
+        assertNull(TapAction.Launchable(key = "uninstalled").shortcutKey)
+        assertNull(TapAction.OpenSearch.shortcutKey)
+        val inputNullAction: TapAction? = null
+        assertNull(inputNullAction.shortcutKey)
     }
 
     @Test

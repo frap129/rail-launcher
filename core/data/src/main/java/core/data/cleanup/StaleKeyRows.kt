@@ -5,6 +5,7 @@ import core.data.launchables.model.Launchable
 import core.data.launches.LaunchCountRecord
 import core.data.popups.IPopupRepository
 import core.data.popups.PopupItemRecord
+import core.data.prefs.IFloatingButtonSettingsRepository
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.LaunchableCustomizations
 import core.data.prefs.TapAction
@@ -12,7 +13,6 @@ import core.data.prefs.isFloatingButtonTapActionTarget
 import core.data.prefs.isHeaderTapActionTarget
 import core.data.prefs.withoutTapTargets
 import core.data.room.dao.FavoriteDao
-import core.data.room.dao.FloatingButtonSettingsDao
 import core.data.room.dao.HeaderSettingsDao
 import core.data.room.dao.LaunchCountDao
 import core.data.room.dao.PopupDao
@@ -106,12 +106,12 @@ class HeaderTapTargetCleanupRow(headerSettingsDao: HeaderSettingsDao) :
         offers = { launchable -> launchable.isHeaderTapActionTarget() }
     )
 
-/** The Floating button's Tap action stored for a Launchable key. */
-class FloatingButtonTapTargetCleanupRow(floatingButtonSettingsDao: FloatingButtonSettingsDao) :
+/** The Floating button's Tap action stored for a Launchable or Shortcut key. */
+class FloatingButtonTapTargetCleanupRow(floatingButtonSettingsRepository: IFloatingButtonSettingsRepository) :
     IStaleKeyRow by TapActionCleanupRow(
-        settings = floatingButtonSettingsDao.observe(),
+        settings = floatingButtonSettingsRepository.settings,
         storedTapActions = { settings -> listOf(settings.tapAction) },
-        clearTapActions = { keys -> floatingButtonSettingsDao.updateIfChanged { settings -> settings.withoutTapTargets(keys = keys) } },
+        clearTapActions = { keys -> floatingButtonSettingsRepository.clearTapTargets(keys = keys) },
         offers = { launchable -> launchable.isFloatingButtonTapActionTarget() }
     )
 

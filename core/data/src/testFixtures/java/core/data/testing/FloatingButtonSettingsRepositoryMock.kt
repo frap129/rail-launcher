@@ -2,6 +2,7 @@ package core.data.testing
 
 import core.data.prefs.FloatingButtonSettings
 import core.data.prefs.IFloatingButtonSettingsRepository
+import core.data.prefs.withoutTapTargets
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -22,6 +23,10 @@ fun createFloatingButtonSettingsRepositoryMock(settingsFlow: MutableStateFlow<Fl
     }
     coEvery { mockFloatingButtonSettingsRepository.setTapAction(any()) } answers {
         settingsFlow.update { settings -> settings.copy(tapAction = firstArg()) }
+    }
+    coEvery { mockFloatingButtonSettingsRepository.clearTapTargets(any()) } answers {
+        val keys: Set<String> = firstArg()
+        settingsFlow.update { settings -> settings.withoutTapTargets(keys = keys) }
     }
     return mockFloatingButtonSettingsRepository
 }

@@ -34,6 +34,7 @@ import coil3.compose.AsyncImage
 import core.data.accessibility.ILockScreenSource
 import core.data.folders.Folder
 import core.data.homerole.IHomeRoleSource
+import core.data.prefs.TapAction
 import core.ui.R as CoreUiR
 import core.ui.composables.DoubleTapToSleepDialog
 import core.ui.composables.NewFolderNameDialog
@@ -59,6 +60,9 @@ import core.ui.popups.IPopupPicker
 import core.ui.popups.IPopupSession
 import core.ui.popups.IconPickerHost
 import core.ui.popups.PopupEditorHost
+import core.ui.popups.ShortcutPickerMode
+import core.ui.popups.ShortcutPickerSheet
+import core.ui.popups.ShortcutPickerState
 import core.ui.popups.showFolderSnackbars
 import core.ui.widgets.FloatingButtonFixedChoice
 import core.ui.widgets.NotificationAccessDialog
@@ -66,6 +70,7 @@ import core.ui.widgets.TapActionFixedChoice
 import core.ui.widgets.TapActionPickerSheet
 import core.ui.widgets.TapActionPickerState
 import core.ui.widgets.TapActionPickerUi
+import core.ui.widgets.TapActionShortcutEntry
 import core.ui.widgets.openRailNotificationListenerSettings
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
@@ -90,6 +95,8 @@ fun SettingsPopupsScreen(
     val settingsUiState: SettingsUiState by settingsViewModel.uiState.collectAsState()
     val floatingButtonTapActionPicker: TapActionPickerState<FloatingButtonTapActionTarget>? by
         settingsViewModel.floatingButtonTapActionPicker.collectAsState()
+    val floatingButtonShortcutPicker: ShortcutPickerState by
+        settingsViewModel.floatingButtonShortcutPicker.collectAsState()
     val context: Context = LocalContext.current
     val onRequestHomeRole: () -> Unit = rememberHomeRoleRequest(homeRoleSource)
     val snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
@@ -187,17 +194,32 @@ fun SettingsPopupsScreen(
             onDismiss = { showDoubleTapToSleepDialog = false }
         )
     }
-    floatingButtonTapActionPicker?.let { picker: TapActionPickerState<FloatingButtonTapActionTarget> ->
-        TapActionPickerSheet(
-            state = picker,
-            pickerUi = TapActionPickerUi(
-                selected = settingsUiState.floatingButtonTapAction,
-                fixedChoices = createFloatingButtonFixedChoices(),
-                onSelect = settingsViewModel::setFloatingButtonTapAction
-            ),
-            onQueryChange = settingsViewModel::setFloatingButtonTapActionQuery,
-            onDismiss = settingsViewModel::closeFloatingButtonTapActionPicker
+    when (val shortcutPicker: ShortcutPickerState = floatingButtonShortcutPicker) {
+        is ShortcutPickerState.Picking -> ShortcutPickerSheet(
+            state = shortcutPicker,
+            onRequestHomeRole = onRequestHomeRole,
+            mode = ShortcutPickerMode.Single { shortcutKey: String ->
+                settingsViewModel.setFloatingButtonTapAction(TapAction.Launchable(key = shortcutKey))
+            },
+            onDismiss = settingsViewModel::dismissFloatingButtonShortcutPicker
         )
+
+        ShortcutPickerState.Closed -> floatingButtonTapActionPicker?.let { picker: TapActionPickerState<FloatingButtonTapActionTarget> ->
+            TapActionPickerSheet(
+                state = picker,
+                pickerUi = TapActionPickerUi(
+                    selected = settingsUiState.floatingButtonTapAction,
+                    fixedChoices = createFloatingButtonFixedChoices(),
+                    onSelect = settingsViewModel::setFloatingButtonTapAction,
+                    shortcutEntry = TapActionShortcutEntry(
+                        label = CoreUiR.string.shortcuts,
+                        onClick = settingsViewModel::openFloatingButtonShortcutPicker
+                    )
+                ),
+                onQueryChange = settingsViewModel::setFloatingButtonTapActionQuery,
+                onDismiss = settingsViewModel::closeFloatingButtonTapActionPicker
+            )
+        }
     }
     PopupEditorHost(editor = popupEditor, picker = popupPicker, onRequestHomeRole = onRequestHomeRole)
     IconPickerHost(iconPicker = popupIconPicker)
@@ -214,7 +236,7 @@ private data class GestureSettings(
     val doubleTapToSleep: Boolean,
     val isDoubleTapToSleepSetupRequired: Boolean,
     val floatingButtonEnabled: Boolean,
-    val floatingButtonTapActionLabel: TapActionLabel,
+    val floatingButtonTapActionLabel: TapActionLabel?,
     val onOpenSearchOnSwipeUpChange: (Boolean) -> Unit,
     val onExpandNotificationsOnSwipeDownChange: (Boolean) -> Unit,
     val onDoubleTapToSleepChange: (Boolean) -> Unit,
@@ -268,7 +290,7 @@ private fun LazyListScope.gestureSettingsRows(gestures: GestureSettings) {
         item {
             SettingsActionRow(
                 title = stringResource(R.string.floating_button_tap_action),
-                value = gestures.floatingButtonTapActionLabel.resolve(),
+                value = gestures.floatingButtonTapActionLabel?.resolve().orEmpty(),
                 onClick = gestures.onFloatingButtonTapActionClick
             )
         }

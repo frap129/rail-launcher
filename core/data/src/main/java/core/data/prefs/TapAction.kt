@@ -2,6 +2,9 @@ package core.data.prefs
 
 import core.data.launchables.LaunchableState
 import core.data.launchables.model.Launchable
+import core.data.shortcuts.ShortcutKey
+
+internal const val TAP_ACTION_LAUNCHABLE_PREFIX: String = "launchable:"
 
 /** What a tappable target opens when tapped: one of its owner's fixed choices or a chosen Launchable. */
 sealed interface TapAction {
@@ -18,6 +21,9 @@ sealed interface TapAction {
 
     data class Launchable(val key: String) : TapAction
 }
+
+/** The Shortcut this Tap action names, or null when it names none or another Launchable. */
+val TapAction?.shortcutKey: ShortcutKey? get() = (this as? TapAction.Launchable)?.key?.let(ShortcutKey::parse)
 
 /** This Tap action, or null when it names a Launchable whose key is in [keys]. */
 fun TapAction?.withoutTapTargets(keys: Set<String>): TapAction? =

@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.Clock
@@ -23,6 +24,8 @@ import core.ui.widgets.TapActionLaunchable
 import core.ui.widgets.TapActionPickerContent
 import core.ui.widgets.TapActionPickerState
 import core.ui.widgets.TapActionPickerUi
+import core.ui.widgets.TapActionShortcutEntry
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -174,6 +177,28 @@ class SettingsRowsTest {
         composeRule.onNodeWithText(getString(CoreUiR.string.open_agenda)).assertIsDisplayed()
         composeRule.onNodeWithText(APP_NAME).assertIsDisplayed()
         composeRule.onNodeWithText(getString(CoreUiR.string.system_default)).assertDoesNotExist()
+        composeRule.onNodeWithText(getString(CoreUiR.string.shortcuts)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `opens the Shortcut picker only when the owner supplies its entry`() {
+        var actualOpened: Int = 0
+        composeRule.setContent {
+            TapActionPickerContent(
+                state = inputPickerState,
+                pickerUi = inputPickerUi.copy(
+                    shortcutEntry = TapActionShortcutEntry(
+                        label = CoreUiR.string.shortcuts,
+                        onClick = { actualOpened++ }
+                    )
+                ),
+                onQueryChange = {}
+            )
+        }
+
+        composeRule.onNodeWithText(getString(CoreUiR.string.shortcuts)).performClick()
+
+        composeRule.runOnIdle { assertEquals(1, actualOpened) }
     }
 
     @Composable
