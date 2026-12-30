@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import core.data.folders.Folder
 import core.data.homerole.IHomeRoleSource
 import core.data.launchables.model.LaunchableGroup
 import core.data.prefs.FloatingButtonSettings
@@ -82,7 +83,7 @@ class SettingsFloatingButtonTest : PopupTestBase() {
     }
 
     @Test
-    fun `picks an App or Standalone shortcut for the Floating button Tap action`() {
+    fun `picks an App, Standalone shortcut or Folder for the Floating button Tap action`() {
         setLaunchableGroups(
             groups = listOf(
                 LaunchableGroup.InitialGroup(label = "E", items = listOf(inputApp, inputShortcut)),
@@ -110,7 +111,7 @@ class SettingsFloatingButtonTest : PopupTestBase() {
         composeRule.onAllNodesWithText(inputApp.name).onFirst().assertIsDisplayed()
         composeRule.onNodeWithText(inputShortcut.name).assertIsDisplayed()
         composeRule.onNodeWithText(inputRailLaunchable.name).assertDoesNotExist()
-        composeRule.onNodeWithText(inputFolder.name).assertDoesNotExist()
+        composeRule.onAllNodesWithText(inputFolder.name).onFirst().assertIsDisplayed()
 
         composeRule.onNodeWithText(inputShortcut.name).performClick()
 
@@ -118,6 +119,36 @@ class SettingsFloatingButtonTest : PopupTestBase() {
             composeRule.onAllNodesWithText(inputApp.name).fetchSemanticsNodes().isEmpty()
         }
         composeRule.onNodeWithText(inputShortcut.name).assertIsDisplayed()
+    }
+
+    @Test
+    fun `picks a Folder for the Floating button Tap action and names it in the Tap action row`() {
+        val inputActionFolder: Folder = Folder(folderId = 9L, name = "Hobbies")
+        setLaunchableGroups(
+            groups = listOf(LaunchableGroup.InitialGroup(label = "E", items = listOf(inputApp))),
+            folders = listOf(inputActionFolder)
+        )
+        composeRule.setSettingsPopupsContent(
+            testScope = testScope,
+            floatingButtonSettings = FloatingButtonSettings(enabled = true),
+            mockFolderRepository = mockFolderRepository,
+            mockPopupRepository = mockPopupRepository,
+            mockLaunchableRepository = mockLaunchableRepository,
+            collaborators = testScope.createCollaborators()
+        )
+        composeRule.showSettingsLabel(getString(R.string.floating_button_tap_action))
+        composeRule.onNode(hasText(getString(R.string.floating_button_tap_action)) and hasClickAction()).performClick()
+        composeRule.waitUntil {
+            composeRule.onAllNodes(hasText(inputActionFolder.name)).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithText(inputActionFolder.name).performClick()
+
+        composeRule.waitUntil {
+            composeRule.onAllNodes(hasText(getString(CoreUiR.string.open_search))).fetchSemanticsNodes().isEmpty() &&
+                composeRule.onAllNodes(hasText(inputActionFolder.name)).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onAllNodesWithText(inputActionFolder.name).onFirst().assertIsDisplayed()
     }
 
     @Test

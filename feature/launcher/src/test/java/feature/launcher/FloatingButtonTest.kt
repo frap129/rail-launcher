@@ -3,9 +3,13 @@ package feature.launcher
 import android.app.Application
 import android.content.Context
 import android.content.pm.LauncherApps
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PixelMap
@@ -32,7 +36,12 @@ import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import coil3.SingletonImageLoader
 import core.data.apps.model.App
+import core.data.folders.Folder
 import core.data.launchables.model.Launchable
+import core.data.notifications.NotificationIdentity
+import core.data.popups.PopupContent
+import core.data.popups.PopupEmptyReason
+import core.data.popups.PopupHeader
 import core.data.prefs.RailSide
 import core.data.shortcuts.ShortcutLaunchable
 import core.data.testing.TEST_FLOATING_BUTTON_FIXED_CHOICES
@@ -45,13 +54,17 @@ import core.ui.composables.LauncherItemActions
 import core.ui.composables.getString
 import core.ui.gestures.EmptyAreaActions
 import core.ui.layout.HomeEditMode
-import core.ui.popups.PopupAnchor
+import core.ui.popups.POPUP_CARD_TEST_TAG
+import core.ui.popups.PopupButtonAnchor
+import core.ui.popups.PopupPlacementAnchor
 import core.ui.testing.createColorIconImageLoader
 import core.ui.testing.createLauncherItemActions
 import core.ui.testing.isCloseTo
 import core.ui.widgets.FloatingButtonFixedChoice
+import core.ui.widgets.ResizeState
 import core.ui.widgets.WidgetAreaLayout
 import io.mockk.every
+import io.mockk.mockk
 import io.mockk.verify
 import kotlin.math.abs
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,6 +84,7 @@ import org.robolectric.annotation.GraphicsMode
 private const val FAVORITE_COUNT: Int = 12
 private const val SUGGESTION_NAME: String = "Suggestion"
 private const val CHROMA_TOLERANCE: Float = 0.1f
+private const val BOUNDS_TOLERANCE_PX: Float = 1f
 private const val ICON_CONTRAST_TOLERANCE: Float = 0.02f
 private const val GREY_TOLERANCE: Float = 0.05f
 private const val SUSPENDED_GREY_LIMIT: Float = 0.8f
@@ -83,6 +97,7 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
     @get:Rule
     val composeRule: ComposeContentTestRule = createComposeRule()
 
+    private val inputFolder: Folder = Folder(folderId = 1L, name = "Hobbies")
     private val inputFixedChoices: List<FloatingButtonUi.FixedChoice> =
         TEST_FLOATING_BUTTON_FIXED_CHOICES.map { inputAction ->
             FloatingButtonUi.FixedChoice(choice = checkNotNull(FloatingButtonFixedChoice.from(action = inputAction)))
@@ -268,6 +283,78 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
     }
 
     @Test
+    fun `places a Folder Pop-up above the button and closes it on a button tap or long press`() {
+        var actualSettingsOpened: Int = 0
+        var actualTaps: Int = 0
+        var actualButtonAnchor: PopupButtonAnchor? = null
+        val inputContent: PopupContent = PopupContent(
+            header = PopupHeader(name = "Hobbies", icon = inputFolder.icon, isSuspended = false),
+            shortcuts = emptyList(),
+            items = emptyList(),
+            ownerNotifications = emptyList(),
+            itemNotifications = emptyMap(),
+            keepsOpenWithoutNotifications = false,
+            emptyReason = PopupEmptyReason.FolderEmpty
+        )
+        val inputPopupState: MutableStateFlow<PopupUiState> = MutableStateFlow(PopupUiState.Closed)
+        val mockPopupCard: PopupCardViewModel = mockk(relaxed = true)
+        every { mockPopupCard.popupState } returns inputPopupState
+        every { mockPopupCard.resizeState } returns MutableStateFlow<ResizeState?>(null)
+        every { mockPopupCard.expandedNotificationIdentities } returns MutableStateFlow<Set<NotificationIdentity>>(emptySet())
+        every { mockPopupCard.sentNotificationIdentities } returns MutableStateFlow<Set<NotificationIdentity>>(emptySet())
+        composeRule.setContent {
+            ProvideLauncherTestAppearance {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    LauncherHomeTestContent(
+                        home = createHomeState(
+                            favorites = listOf(inputFolder),
+                            floatingButton = FloatingButtonUi.Target(launchable = inputFolder)
+                        ),
+                        itemActions = createLauncherItemActions().copy(onItemTap = { _, _ -> actualTaps++ }),
+                        isPopupSwipeEnabled = false,
+                        emptyAreaActions = defaultEmptyAreaActions,
+                        onOpenFloatingButtonSettings = { actualSettingsOpened++ },
+                        onFloatingButtonAnchorChanged = { anchor -> actualButtonAnchor = anchor }
+                    )
+                    PopupHost(
+                        viewModel = mockPopupCard,
+                        railSide = RailSide.DEFAULT,
+                        onLaunch = {},
+                        onAddItems = {},
+                        onRequestHomeRole = {},
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            inputPopupState.value = PopupUiState.Open(
+                owner = inputFolder,
+                anchor = checkNotNull(actualButtonAnchor),
+                content = inputContent,
+                nowMillis = 0L
+            )
+        }
+        composeRule.waitForIdle()
+        val actualCardBounds: DpRect = composeRule.onNodeWithTag(POPUP_CARD_TEST_TAG).getUnclippedBoundsInRoot()
+        val actualButtonBounds: DpRect = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).getUnclippedBoundsInRoot()
+        assertTrue(actualCardBounds.bottom <= actualButtonBounds.top)
+
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performClick()
+        composeRule.waitForIdle()
+        verify(exactly = 1) { mockPopupCard.close() }
+
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        verify(exactly = 2) { mockPopupCard.close() }
+        composeRule.runOnIdle {
+            assertEquals(0, actualTaps)
+            assertEquals(0, actualSettingsOpened)
+        }
+    }
+
+    @Test
     fun `announces the Floating button placeholder with its generic description and settings action`() {
         var actualSettingsOpened: Int = 0
         setHomeContent(
@@ -335,9 +422,9 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
     }
 
     @Test
-    fun `tapping the Floating button dispatches its Launchable through the row tap path`() {
+    fun `tapping the Floating button dispatches its Launchable with the button's measured anchor`() {
         val inputApp = createRailLaunchable(name = "Maps")
-        val actualTaps: MutableList<Pair<Launchable, PopupAnchor?>> = mutableListOf()
+        val actualTaps: MutableList<Pair<Launchable, PopupPlacementAnchor?>> = mutableListOf()
         setHomeContent(
             floatingButton = FloatingButtonUi.Target(launchable = inputApp),
             itemActions = createLauncherItemActions().copy(onItemTap = { launchable, anchor ->
@@ -347,7 +434,58 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
 
         composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performClick()
 
-        composeRule.runOnIdle { assertEquals(listOf(inputApp to null), actualTaps) }
+        val actualTap: Pair<Launchable, PopupPlacementAnchor?> = actualTaps.single()
+        assertEquals(inputApp, actualTap.first)
+        assertButtonAnchor(actualAnchor = actualTap.second)
+    }
+
+    @Test
+    fun `reports the Floating button's measured anchor when it is laid out`() {
+        val actualAnchors: MutableList<PopupButtonAnchor> = mutableListOf()
+        setHomeContent(
+            floatingButton = FloatingButtonUi.Placeholder,
+            onFloatingButtonAnchorChanged = { anchor -> actualAnchors += anchor }
+        )
+        composeRule.waitForIdle()
+
+        assertButtonAnchor(actualAnchor = actualAnchors.last())
+    }
+
+    @Test
+    fun `announces a Folder Floating button target and draws its icon`() {
+        setHomeContent(floatingButton = FloatingButtonUi.Target(launchable = inputFolder))
+
+        val actualButton = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG)
+        actualButton.assertContentDescriptionEquals("Floating button, open Hobbies")
+        assertTrue(actualButton.captureToImage().hasIconContent())
+    }
+
+    @Test
+    fun `tapping a Folder Floating button opens its Pop-up through the existing path`() {
+        val mockPopupCard: PopupCardViewModel = mockk(relaxed = true)
+        every { mockPopupCard.open(any(), any()) } returns true
+        val mockLauncherViewModel: LauncherViewModel = mockk(relaxed = true)
+        val actualOpens: MutableList<Pair<Launchable, PopupPlacementAnchor?>> = mutableListOf()
+        setHomeContent(
+            floatingButton = FloatingButtonUi.Target(launchable = inputFolder),
+            itemActions = createLauncherItemActions().copy(onItemTap = { launchable, anchor ->
+                actualOpens += launchable to anchor
+                openLauncherItemPopup(
+                    launchable = launchable,
+                    anchor = anchor,
+                    popupCard = mockPopupCard,
+                    viewModel = mockLauncherViewModel
+                )
+            })
+        )
+
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performClick()
+
+        val actualOpen: Pair<Launchable, PopupPlacementAnchor?> = actualOpens.single()
+        assertEquals(inputFolder, actualOpen.first)
+        assertButtonAnchor(actualAnchor = actualOpen.second)
+        verify(exactly = 1) { mockPopupCard.open(inputFolder, any()) }
+        verify(exactly = 1) { mockLauncherViewModel.onFolderPopupOpened(inputFolder) }
     }
 
     @Test
@@ -502,6 +640,16 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
         assertTrue(actualSettingsAction.action())
     }
 
+    private fun assertButtonAnchor(actualAnchor: PopupPlacementAnchor?) {
+        val actualButtonAnchor: PopupButtonAnchor = actualAnchor as? PopupButtonAnchor
+            ?: error("Expected a Floating button anchor")
+        val expectedBounds: Rect = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).fetchSemanticsNode().boundsInRoot
+        assertEquals(expectedBounds.left, actualButtonAnchor.bounds.left.toFloat(), BOUNDS_TOLERANCE_PX)
+        assertEquals(expectedBounds.top, actualButtonAnchor.bounds.top.toFloat(), BOUNDS_TOLERANCE_PX)
+        assertEquals(expectedBounds.right, actualButtonAnchor.bounds.right.toFloat(), BOUNDS_TOLERANCE_PX)
+        assertEquals(expectedBounds.bottom, actualButtonAnchor.bounds.bottom.toFloat(), BOUNDS_TOLERANCE_PX)
+    }
+
     private fun captureButtonCenterPixel(): Color = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG)
         .captureToImage()
         .toPixelMap()
@@ -633,7 +781,8 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
         railSide: RailSide = RailSide.DEFAULT,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         lazyListState: LazyListState = LazyListState(),
-        onOpenFloatingButtonSettings: () -> Unit = {}
+        onOpenFloatingButtonSettings: () -> Unit = {},
+        onFloatingButtonAnchorChanged: (PopupButtonAnchor) -> Unit = {}
     ) {
         val inputHome: LauncherUiState.Home = createHomeState(
             favorites = favorites,
@@ -650,7 +799,8 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
                 layout = layout,
                 railSide = railSide,
                 layoutDirection = layoutDirection,
-                onOpenFloatingButtonSettings = onOpenFloatingButtonSettings
+                onOpenFloatingButtonSettings = onOpenFloatingButtonSettings,
+                onFloatingButtonAnchorChanged = onFloatingButtonAnchorChanged
             )
         }
     }

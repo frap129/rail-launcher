@@ -1,5 +1,6 @@
 package feature.launcher
 
+import androidx.compose.ui.unit.IntRect
 import androidx.lifecycle.SavedStateHandle
 import core.data.apps.model.App
 import core.data.icons.IIconImageImporter
@@ -38,8 +39,11 @@ import core.ui.popups.IPopupFolderActions
 import core.ui.popups.IPopupPicker
 import core.ui.popups.IPopupSession
 import core.ui.popups.IPopupSessionImpl
+import core.ui.popups.PopupButtonAnchor
+import core.ui.popups.PopupPlacementAnchor
 import core.ui.popups.PopupTestBase
 import core.ui.popups.TEST_INPUT_ANCHOR
+import core.ui.popups.TEST_INPUT_BUTTON_ANCHOR
 import core.ui.widgets.IWidgetReconfigure
 import core.ui.widgets.IWidgetResizeControllerImpl
 import core.ui.widgets.createAddController
@@ -69,6 +73,14 @@ class PopupTestSession(
 /** The fixtures the launcher Pop-up tests build their card and session from. */
 @OptIn(ExperimentalCoroutinesApi::class)
 abstract class PopupSessionTestBase : PopupTestBase() {
+    protected val inputFolderAnchors: List<PopupPlacementAnchor> = listOf(TEST_INPUT_ANCHOR, TEST_INPUT_BUTTON_ANCHOR)
+    protected val popupOpenCases: List<Pair<Launchable, PopupPlacementAnchor>> = listOf(
+        inputApp to TEST_INPUT_ANCHOR,
+        inputFolder to TEST_INPUT_BUTTON_ANCHOR
+    )
+    protected val inputUpdatedButtonAnchor: PopupButtonAnchor = TEST_INPUT_BUTTON_ANCHOR.copy(
+        bounds = IntRect(left = 1008, top = 1700, right = 1064, bottom = 1756)
+    )
     protected val inputOtherNotification: NotificationRecord = createNotificationRecord(
         key = TEST_NOTIFICATION_OTHER_KEY,
         packageName = inputOtherApp.packageName

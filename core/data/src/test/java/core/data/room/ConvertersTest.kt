@@ -91,6 +91,7 @@ class ConvertersTest {
             TapAction.OpenAppList,
             TapAction.Launchable(key = "com.example.app_UserHandle{0}"),
             TapAction.Launchable(key = "launchable:com.example/thing:extra"),
+            TapAction.Launchable(key = "rail-folder:1"),
             TapAction.Launchable(key = "shortcut:com.example.messages:new%20message:UserHandle{0}")
         )
         assertEquals("none", converters.fromTapActionToString(TapAction.Nothing))
@@ -110,6 +111,10 @@ class ConvertersTest {
         assertEquals(
             TapAction.Launchable(key = "shortcut:com.example.messages:new%20message:UserHandle{0}"),
             converters.fromStringToTapAction("launchable:shortcut:com.example.messages:new%20message:UserHandle{0}")
+        )
+        assertEquals(
+            TapAction.Launchable(key = "rail-folder:1"),
+            converters.fromStringToTapAction("launchable:rail-folder:1")
         )
     }
 

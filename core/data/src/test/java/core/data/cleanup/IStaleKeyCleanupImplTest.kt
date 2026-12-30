@@ -3,6 +3,7 @@ package core.data.cleanup
 import core.data.apps.model.App
 import core.data.folders.Folder
 import core.data.launchables.ILaunchableRepository
+import core.data.launchables.LaunchableReadiness
 import core.data.launchables.LaunchableState
 import core.data.launchables.model.Launchable
 import core.data.prefs.FloatingButtonSettings
@@ -162,14 +163,45 @@ class IStaleKeyCleanupImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
-    fun `treats a Floating button Tap action to a Folder or Rail Launchable as stale`() = databaseTest {
+    fun `treats a Floating button Tap action to a Rail Launchable as stale`() = databaseTest {
         val row = FloatingButtonTapTargetCleanupRow(floatingButtonSettingsRepository = createFloatingButtonRepository())
 
-        assertTrue(row.isStale(StoredKeyState.Present(launchable = Folder(folderId = 1L))))
+        assertFalse(row.isStale(StoredKeyState.Present(launchable = Folder(folderId = 1L))))
         assertTrue(row.isStale(StoredKeyState.Present(launchable = createRailLaunchable(name = "Settings"))))
         assertFalse(row.isStale(StoredKeyState.Present(launchable = createApp())))
         assertFalse(row.isStale(StoredKeyState.Present(launchable = createShortcut(packageName = "com.example.messages"))))
         assertTrue(row.isStale(StoredKeyState.Stale))
+    }
+
+    @Test
+    fun `keeps a Floating button Folder action while the Folder loads or exists and clears it once deleted`() = databaseTest {
+        val inputFolder: Folder = Folder(folderId = 1L, name = "Work")
+        val inputSettings: FloatingButtonSettings = createEnabledFloatingButtonSettings(key = inputFolder.key)
+        database.getFloatingButtonSettingsDao().upsert(inputSettings)
+        val inputLaunchableState: MutableStateFlow<LaunchableState> = MutableStateFlow(
+            createLoadedLaunchableState(launchables = emptyList(), readiness = LaunchableReadiness.Loading)
+        )
+        val mockLaunchableRepository: ILaunchableRepository = createLaunchableRepositoryMock(inputLaunchableState)
+        createStaleKeyCleanup(
+            launchableRepository = mockLaunchableRepository,
+            shortcutSource = createShortcutSourceMock(),
+            rows = listOf(FloatingButtonTapTargetCleanupRow(floatingButtonSettingsRepository = createFloatingButtonRepository())),
+            scope = backgroundScope
+        )
+
+        finishPendingWork()
+        assertEquals(inputSettings, database.getFloatingButtonSettingsDao().getRow())
+
+        inputLaunchableState.value = createLoadedLaunchableState(launchables = emptyList(), folders = listOf(inputFolder))
+        finishPendingWork()
+        assertEquals(inputSettings, database.getFloatingButtonSettingsDao().getRow())
+
+        inputLaunchableState.value = createLoadedLaunchableState(launchables = emptyList())
+        finishPendingWork()
+        assertEquals(
+            FloatingButtonSettings(enabled = true, tapAction = TapAction.SystemDefault),
+            database.getFloatingButtonSettingsDao().getRow()
+        )
     }
 
     @Test

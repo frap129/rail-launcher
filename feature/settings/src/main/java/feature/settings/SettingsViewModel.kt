@@ -313,7 +313,7 @@ class SettingsViewModel(
             scope = viewModelScope
         )
 
-    /** The open Floating button Tap action picker, listing fixed choices, Apps, Standalone shortcuts and the Shortcut picker entry. */
+    /** The open Floating button Tap action picker, listing fixed choices, Apps, Folders, Standalone shortcuts and the Shortcut picker entry. */
     val floatingButtonTapActionPicker: StateFlow<TapActionPickerState<FloatingButtonTapActionTarget>?> =
         floatingButtonTapActionPickerHolder.state
 

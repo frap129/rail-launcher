@@ -39,7 +39,9 @@ import core.ui.composables.setLauncherRowTestContent
 import core.ui.gestures.EmptyAreaActions
 import core.ui.layout.HomeEditMode
 import core.ui.notifications.NotificationPreviews
-import core.ui.popups.PopupAnchor
+import core.ui.popups.PopupButtonAnchor
+import core.ui.popups.PopupPlacementAnchor
+import core.ui.popups.PopupRowAnchor
 import core.ui.search.ContactRowAction
 import core.ui.search.SearchOptions
 import core.ui.testing.createAppListRowState
@@ -77,11 +79,11 @@ internal fun ProvideLauncherTestAppearance(wallpaperScrimAlpha: Float = 0f, cont
 fun ComposeContentTestRule.setLauncherContent(
     viewModel: LauncherViewModel,
     onItemLaunch: (Launchable) -> Unit = {},
-    onRowTap: (Launchable, PopupAnchor?) -> Unit = { _, _ -> },
+    onRowTap: (Launchable, PopupPlacementAnchor?) -> Unit = { _, _ -> },
     onOpenAgenda: () -> Unit = {},
     onRequestHomeRole: () -> Unit = {},
-    onItemOpenPopup: (Launchable, PopupAnchor?) -> Unit = { _, _ -> },
-    onItemAnchorChanged: (Launchable, PopupAnchor) -> Unit = { _, _ -> },
+    onItemOpenPopup: (Launchable, PopupRowAnchor?) -> Unit = { _, _ -> },
+    onItemAnchorChanged: (Launchable, PopupRowAnchor) -> Unit = { _, _ -> },
     onCopyCalculatorRow: (String) -> Unit = {},
     onOpenSearchRow: (SearchResult.ExternalRow) -> Unit = {},
     onContactRowAction: (SearchResult.ContactRow, ContactRowAction) -> Unit = { _, _ -> },
@@ -119,6 +121,7 @@ fun ComposeContentTestRule.setLauncherContent(
                     onRequestHomeRole = onRequestHomeRole,
                     onItemOpenPopup = onItemOpenPopup,
                     onItemAnchorChanged = onItemAnchorChanged,
+                    onFloatingButtonAnchorChanged = {},
                     onCopyCalculatorRow = onCopyCalculatorRow,
                     onOpenSearchRow = onOpenSearchRow,
                     onContactRowAction = onContactRowAction,
@@ -350,7 +353,8 @@ fun LauncherHomeTestContent(
     layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     isHomeVisible: Boolean = true,
     homeEditMode: HomeEditMode = HomeEditMode.None,
-    onOpenFloatingButtonSettings: () -> Unit = {}
+    onOpenFloatingButtonSettings: () -> Unit = {},
+    onFloatingButtonAnchorChanged: (PopupButtonAnchor) -> Unit = {}
 ) {
     val widgetArea: WidgetAreaUi = remember(layout, widgetAreaState, widgetAreaActions, scrollToPlaceId, onScrolledToPlace) {
         createTestWidgetAreaUi(
@@ -387,7 +391,8 @@ fun LauncherHomeTestContent(
                     onOpenAppList = {},
                     onOpenAgenda = {},
                     onOpenSettings = onOpenFloatingButtonSettings
-                )
+                ),
+                onFloatingButtonAnchorChanged = onFloatingButtonAnchorChanged
             )
         }
     }

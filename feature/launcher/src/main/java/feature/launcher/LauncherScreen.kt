@@ -97,8 +97,8 @@ import core.ui.popups.IPopupFolderActions
 import core.ui.popups.IPopupPicker
 import core.ui.popups.IPopupSession
 import core.ui.popups.IconPickerHost
-import core.ui.popups.PopupAnchor
 import core.ui.popups.PopupEditorHost
+import core.ui.popups.PopupPlacementAnchor
 import core.ui.popups.showFolderSnackbars
 import core.ui.search.ContactRowAction
 import core.ui.search.openContactRow
@@ -276,7 +276,7 @@ fun LauncherScreen(
             )
         )
     }
-    val openLaunchablePopup: (Launchable, PopupAnchor?) -> Unit = { launchable, anchor ->
+    val openLaunchablePopup: (Launchable, PopupPlacementAnchor?) -> Unit = { launchable, anchor ->
         openLauncherItemPopup(
             launchable = launchable,
             anchor = anchor,
@@ -284,7 +284,7 @@ fun LauncherScreen(
             viewModel = viewModel
         )
     }
-    val openRow: (Launchable, PopupAnchor?) -> Unit = { launchable, anchor ->
+    val openRow: (Launchable, PopupPlacementAnchor?) -> Unit = { launchable, anchor ->
         if (launchable is Folder) {
             openLaunchablePopup(launchable, anchor)
         } else {
@@ -507,6 +507,7 @@ fun LauncherScreen(
                 onRequestHomeRole = onRequestHomeRole,
                 onItemOpenPopup = openLaunchablePopup,
                 onItemAnchorChanged = { owner, anchor -> popupCardViewModel.onAnchorChanged(owner.key, anchor) },
+                onFloatingButtonAnchorChanged = popupCardViewModel::updateFloatingButtonAnchor,
                 onCopyCalculatorRow = { result ->
                     // Android 13 and later show the system's own clipboard confirmation.
                     if (copyCalculatorRowResult(context = context, result = result) &&
@@ -704,7 +705,7 @@ internal fun launchLauncherItem(launchable: Launchable, context: Context, viewMo
  */
 internal fun openLauncherItemPopup(
     launchable: Launchable,
-    anchor: PopupAnchor?,
+    anchor: PopupPlacementAnchor?,
     popupCard: PopupCardViewModel,
     viewModel: LauncherViewModel
 ) {

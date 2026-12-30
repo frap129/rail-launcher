@@ -411,7 +411,7 @@ class WidgetSettingsViewModelTest {
     }
 
     @Test
-    fun `exposes picker rows once the Launchables load`() = runTest {
+    fun `exposes picker rows without Folders once the Launchables load`() = runTest {
         val inputLaunchable: RailLaunchable = createRailLaunchable(name = "Maps")
         val inputLaunchableState: MutableStateFlow<LaunchableState> = MutableStateFlow(
             createLaunchableState(groups = emptyList(), readiness = LaunchableReadiness.Loading)

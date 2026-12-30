@@ -6504,6 +6504,27 @@ class LauncherViewModelTest {
     }
 
     @Test
+    fun `shows the Floating button placeholder once its Folder is deleted`() = runTest {
+        val inputFolder: Folder = Folder(folderId = 1L, name = "Work")
+        inputLaunchableState.value = createLoadedLaunchableState(launchables = emptyList(), folders = listOf(inputFolder))
+        val viewModel: LauncherViewModel = createViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                createEnabledFloatingButtonSettings(key = inputFolder.key)
+            )
+        )
+
+        viewModel.uiState.test {
+            awaitFirstMatching { state ->
+                (state as? LauncherUiState.Home)?.floatingButton == FloatingButtonUi.Target(launchable = inputFolder)
+            }
+            inputLaunchableState.value = createLoadedLaunchableState(launchables = emptyList())
+            awaitFirstMatching { state ->
+                (state as? LauncherUiState.Home)?.floatingButton == FloatingButtonUi.Placeholder
+            }
+        }
+    }
+
+    @Test
     fun `shows the Floating button placeholder with no Tap action`() = runTest {
         val viewModel: LauncherViewModel = createViewModel(
             mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
@@ -6585,18 +6606,34 @@ class LauncherViewModelTest {
     @Test
     fun `does not flash a Floating button placeholder for a Launchable Tap action while Launchables load`() = runTest {
         val inputApp: App = createApp(name = "Maps", packageName = "com.example.maps")
-        inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = LaunchableReadiness.Loading)
-        val viewModel: LauncherViewModel = createViewModel(
-            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
-                createEnabledFloatingButtonSettings(key = inputApp.key)
+        val inputFolder: Folder = Folder(folderId = 1L, name = "Work")
+        val inputCases = listOf(
+            Triple(
+                inputApp,
+                createLaunchableState(groups = inputGroups, readiness = LaunchableReadiness.Loading),
+                createLoadedLaunchableState(launchables = listOf(inputApp))
+            ),
+            Triple(
+                inputFolder,
+                createLaunchableState(groups = inputGroups, folders = listOf(inputFolder), readiness = LaunchableReadiness.Loading),
+                createLoadedLaunchableState(launchables = emptyList(), folders = listOf(inputFolder))
             )
         )
 
-        viewModel.uiState.test {
-            assertNull(expectHome().floatingButton)
-            inputLaunchableState.value = createLoadedLaunchableState(launchables = listOf(inputApp))
-            awaitFirstMatching { state ->
-                (state as? LauncherUiState.Home)?.floatingButton == FloatingButtonUi.Target(launchable = inputApp)
+        for ((inputTarget, inputLoadingState, inputLoadedState) in inputCases) {
+            inputLaunchableState.value = inputLoadingState
+            val viewModel: LauncherViewModel = createViewModel(
+                mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                    createEnabledFloatingButtonSettings(key = inputTarget.key)
+                )
+            )
+
+            viewModel.uiState.test {
+                assertNull(expectHome().floatingButton)
+                inputLaunchableState.value = inputLoadedState
+                awaitFirstMatching { state ->
+                    (state as? LauncherUiState.Home)?.floatingButton == FloatingButtonUi.Target(launchable = inputTarget)
+                }
             }
         }
     }

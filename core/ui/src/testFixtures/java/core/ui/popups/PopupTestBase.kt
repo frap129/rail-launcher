@@ -2,6 +2,7 @@ package core.ui.popups
 
 import android.os.UserHandle
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.IntRect
 import core.data.apps.model.App
 import core.data.folders.Folder
 import core.data.folders.IFolderRepository
@@ -55,11 +56,15 @@ private const val TEST_INPUT_ROW_BOTTOM_PX: Int = 464
 private const val TEST_INPUT_ICON_CENTER_X_PX: Float = 32f
 private const val TEST_INPUT_ICON_CENTER_Y_PX: Float = 432f
 
-val TEST_INPUT_ANCHOR: PopupAnchor = PopupAnchor(
+val TEST_INPUT_ANCHOR: PopupRowAnchor = PopupRowAnchor(
     row = PopupRow.Group,
     rowTop = TEST_INPUT_ROW_TOP_PX,
     rowBottom = TEST_INPUT_ROW_BOTTOM_PX,
     iconCenter = Offset(TEST_INPUT_ICON_CENTER_X_PX, TEST_INPUT_ICON_CENTER_Y_PX)
+)
+
+val TEST_INPUT_BUTTON_ANCHOR: PopupButtonAnchor = PopupButtonAnchor(
+    bounds = IntRect(left = 16, top = 1748, right = 72, bottom = 1804)
 )
 
 /** The Pop-up fixtures and collaborator factories the feature tests build their sessions from. */
@@ -133,8 +138,12 @@ abstract class PopupTestBase {
     protected val mockPreferencesRepository: IPreferencesRepository = createPreferencesRepositoryMock()
     protected val inputHomeEditState: HomeEditState = HomeEditState()
 
-    protected fun setLaunchableGroups(groups: List<LaunchableGroup>, keptKeys: Set<ProfileToken> = emptySet()) {
-        launchableState.value = createLaunchableState(groups = groups, folders = listOf(inputFolder), keptKeys = keptKeys)
+    protected fun setLaunchableGroups(
+        groups: List<LaunchableGroup>,
+        folders: List<Folder> = listOf(inputFolder),
+        keptKeys: Set<ProfileToken> = emptySet()
+    ) {
+        launchableState.value = createLaunchableState(groups = groups, folders = folders, keptKeys = keptKeys)
     }
 
     protected fun setFolders(inputFolders: List<Folder>) {

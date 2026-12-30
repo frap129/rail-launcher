@@ -38,10 +38,10 @@ class FloatingButtonSettingsTest {
     }
 
     @Test
-    fun `offers only Apps and Shortcuts as Tap action targets`() {
+    fun `offers Apps, Folders and Shortcuts as Tap action targets`() {
         assertTrue(inputApp.isFloatingButtonTapActionTarget())
+        assertTrue(inputFolder.isFloatingButtonTapActionTarget())
         assertTrue(inputShortcut.isFloatingButtonTapActionTarget())
-        assertFalse(inputFolder.isFloatingButtonTapActionTarget())
         assertFalse(inputRailLaunchable.isFloatingButtonTapActionTarget())
     }
 

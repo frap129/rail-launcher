@@ -72,8 +72,8 @@ import core.ui.gestures.EmptyAreaActions
 import core.ui.gestures.emptyAreaGestures
 import core.ui.layout.compactIconSize
 import core.ui.layout.homeRailContentPaddingValues
-import core.ui.popups.PopupAnchor
 import core.ui.popups.PopupRow
+import core.ui.popups.PopupRowAnchor
 import core.ui.search.ContactRowAction
 import core.ui.search.SearchContactsUiEvent
 import core.ui.search.SearchOptionsActions
@@ -90,7 +90,7 @@ private val resultsBottomPadding: Dp = 16.dp
 internal const val SEARCH_RESULTS_TEST_TAG: String = "launcherSearchResults"
 
 private class SearchAnchors {
-    val byKey: MutableMap<String, PopupAnchor> = mutableMapOf()
+    val byKey: MutableMap<String, PopupRowAnchor> = mutableMapOf()
 }
 
 /**

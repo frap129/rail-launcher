@@ -39,8 +39,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.roundToIntRect
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Regular
 import compose.icons.fontawesomeicons.Solid
@@ -63,13 +65,13 @@ import core.ui.notifications.NotificationPreviews
 import core.ui.notifications.NotificationReply
 import core.ui.notifications.notificationPreviewUi
 import core.ui.notifications.rememberNotificationPreviewState
-import core.ui.popups.PopupAnchor
+import core.ui.popups.PopupPlacementAnchor
 import core.ui.popups.PopupRow
+import core.ui.popups.PopupRowAnchor
 import core.ui.popups.popupSwipe
 import core.ui.theme.LaunchableIconMetrics
 import core.ui.theme.launchableIconMetrics
 import core.ui.util.performLongPressHaptic
-import kotlin.math.roundToInt
 
 private val favoriteStarSize: Dp = 28.dp
 private val favoriteStarOutlineSize: Dp = 36.dp
@@ -80,11 +82,11 @@ const val FOLDER_SUMMARY_CHEVRON_TEST_TAG: String = "folderSummaryChevron"
 
 @Immutable
 data class LauncherItemActions(
-    val onItemTap: (Launchable, PopupAnchor?) -> Unit,
+    val onItemTap: (Launchable, PopupPlacementAnchor?) -> Unit,
     val onItemLongPress: (Launchable, MenuSuggestion) -> Unit,
     val onToggleFavorite: (Launchable) -> Unit,
-    val onItemOpenPopup: (Launchable, PopupAnchor) -> Unit,
-    val onItemAnchorChanged: (Launchable, PopupAnchor) -> Unit,
+    val onItemOpenPopup: (Launchable, PopupRowAnchor) -> Unit,
+    val onItemAnchorChanged: (Launchable, PopupRowAnchor) -> Unit,
     /** Opens the Notification [key] a row's preview shows. */
     val onOpenNotification: (String) -> Unit,
     /** Dismisses the Notification [key] a row's preview shows. */
@@ -96,8 +98,8 @@ data class LauncherItemActions(
     val railSide: RailSide
 )
 
-private class PopupAnchorHolder {
-    var anchor: PopupAnchor? = null
+private class PopupRowAnchorHolder {
+    var anchor: PopupRowAnchor? = null
 }
 
 private class LongPressGate {
@@ -162,7 +164,7 @@ fun LauncherItem(
     val currentItem: Launchable by rememberUpdatedState(item)
     val currentItemActions: LauncherItemActions by rememberUpdatedState(itemActions)
     val currentMenuSuggestion: MenuSuggestion by rememberUpdatedState(menuSuggestion)
-    val anchorHolder: PopupAnchorHolder = remember { PopupAnchorHolder() }
+    val anchorHolder: PopupRowAnchorHolder = remember { PopupRowAnchorHolder() }
     val longPressGate: LongPressGate = remember { LongPressGate() }
     val openRow: () -> Unit = { currentItemActions.onItemTap(currentItem, anchorHolder.anchor) }
     val openLongPressMenu: () -> Unit = remember {
@@ -203,7 +205,7 @@ fun LauncherItem(
         if (canOpenPopup) {
             add(
                 CustomAccessibilityAction(label = openPopupLabel) {
-                    val anchor: PopupAnchor? = anchorHolder.anchor
+                    val anchor: PopupRowAnchor? = anchorHolder.anchor
                     if (anchor == null) {
                         false
                     } else {
@@ -254,16 +256,17 @@ fun LauncherItem(
                 )
                 .onGloballyPositioned { coordinates ->
                     val bounds: Rect = coordinates.boundsInRoot()
+                    val roundedBounds: IntRect = bounds.roundToIntRect()
                     val iconCenterPx: Float = iconMetrics.centerOffset.value * density
                     val iconCenterX: Float = if (layoutDirection == LayoutDirection.Rtl) {
                         bounds.right - iconCenterPx
                     } else {
                         bounds.left + iconCenterPx
                     }
-                    val anchor: PopupAnchor = PopupAnchor(
+                    val anchor: PopupRowAnchor = PopupRowAnchor(
                         row = popupRow,
-                        rowTop = bounds.top.roundToInt(),
-                        rowBottom = bounds.bottom.roundToInt(),
+                        rowTop = roundedBounds.top,
+                        rowBottom = roundedBounds.bottom,
                         iconCenter = Offset(x = iconCenterX, y = bounds.top + iconCenterPx)
                     )
                     anchorHolder.anchor = anchor
