@@ -1732,6 +1732,73 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
+    fun `adds the Floating button corner and vertical offset columns and keeps its actions`() {
+        val context: Context = RuntimeEnvironment.getApplication()
+        try {
+            withAppDatabaseFromSchema(
+                context = context,
+                name = "migration-57-58-test",
+                version = 57,
+                insertRows = { db ->
+                    db.execSQL(
+                        "INSERT INTO ${FloatingButtonSettings.TABLE_NAME} " +
+                            "(id, ${FloatingButtonSettings.COLUMN_ENABLED}, ${FloatingButtonSettings.COLUMN_TAP_ACTION}, " +
+                            "${FloatingButtonSettings.COLUMN_SWIPE_UP_ACTION}) VALUES (0, 1, 'search', 'app_list')"
+                    )
+                }
+            ) { db ->
+                MIGRATION_57_58.migrate(db)
+
+                assertEquals(
+                    listOf(
+                        TableColumn(name = "id", type = "INTEGER", isNotNull = true, isPrimaryKey = true),
+                        TableColumn(name = FloatingButtonSettings.COLUMN_ENABLED, type = "INTEGER", isNotNull = true, isPrimaryKey = false),
+                        TableColumn(
+                            name = FloatingButtonSettings.COLUMN_TAP_ACTION,
+                            type = "TEXT",
+                            isNotNull = false,
+                            isPrimaryKey = false
+                        ),
+                        TableColumn(
+                            name = FloatingButtonSettings.COLUMN_SWIPE_UP_ACTION,
+                            type = "TEXT",
+                            isNotNull = false,
+                            isPrimaryKey = false
+                        ),
+                        TableColumn(name = FloatingButtonSettings.COLUMN_CORNER, type = "TEXT", isNotNull = false, isPrimaryKey = false),
+                        TableColumn(
+                            name = FloatingButtonSettings.COLUMN_VERTICAL_OFFSET_DP,
+                            type = "INTEGER",
+                            isNotNull = true,
+                            isPrimaryKey = false
+                        )
+                    ),
+                    db.tableColumns(table = FloatingButtonSettings.TABLE_NAME)
+                )
+                db.query(
+                    "SELECT ${FloatingButtonSettings.COLUMN_ENABLED}, ${FloatingButtonSettings.COLUMN_TAP_ACTION}, " +
+                        "${FloatingButtonSettings.COLUMN_SWIPE_UP_ACTION}, ${FloatingButtonSettings.COLUMN_CORNER}, " +
+                        "${FloatingButtonSettings.COLUMN_VERTICAL_OFFSET_DP} FROM ${FloatingButtonSettings.TABLE_NAME} WHERE id = 0"
+                ).use { cursor: Cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(1, cursor.getInt(0))
+                    assertEquals("search", cursor.getString(1))
+                    assertEquals("app_list", cursor.getString(2))
+                    assertTrue(cursor.isNull(3))
+                    assertEquals(0, cursor.getInt(4))
+                }
+            }
+        } finally {
+            context.deleteDatabase("migration-57-58-test")
+        }
+    }
+
+    @Test
+    fun `opens a version 57 database with Room after adding the Floating button corner and vertical offset columns`() {
+        assertOpensAfterMigration(version = 57)
+    }
+
+    @Test
     fun `opens a main database with Room after migrating it to the current version`() {
         assertOpensAfterMigration(version = SEARCH_ENTRIES_DATABASE_VERSION)
     }

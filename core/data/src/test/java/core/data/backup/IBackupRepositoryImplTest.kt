@@ -23,6 +23,7 @@ import core.data.icons.model.CustomIcon
 import core.data.popups.PopupHiddenShortcut
 import core.data.popups.PopupItemRecord
 import core.data.popups.PopupSettingsRecord
+import core.data.prefs.FloatingButtonCorner
 import core.data.prefs.FloatingButtonSettings
 import core.data.prefs.LaunchableCustomization
 import core.data.prefs.LaunchablePackCustomIconRecord
@@ -1684,7 +1685,20 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
-    fun `restores an older Backup Floating button Tap action with no Swipe-up action`() = databaseTest {
+    fun `restores the Floating button corner and vertical offset`() = databaseTest {
+        assertRestoresFloatingButtonSettings(
+            FloatingButtonSettings(
+                enabled = true,
+                tapAction = TapAction.OpenSearch,
+                swipeUpAction = TapAction.OpenAppList,
+                corner = FloatingButtonCorner.BOTTOM_RIGHT,
+                verticalOffsetDp = 64
+            )
+        )
+    }
+
+    @Test
+    fun `restores an older Backup Floating button Tap action with default Swipe-up action, corner and vertical offset`() = databaseTest {
         val inputBackupFile: ByteArray = createBackupFileWithDatabase(schemaVersion = 56) { db: SupportSQLiteDatabase ->
             db.execSQL(
                 "INSERT INTO ${FloatingButtonSettings.TABLE_NAME} " +

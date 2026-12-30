@@ -572,6 +572,22 @@ val MIGRATION_56_57: Migration = object : Migration(56, 57) {
     }
 }
 
+/** Adds the Floating button's corner and vertical offset columns, keeping every row on the default corner and vertical offset. */
+val MIGRATION_57_58: Migration = object : Migration(57, 58) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.addColumn(
+            table = FloatingButtonSettings.TABLE_NAME,
+            column = FloatingButtonSettings.COLUMN_CORNER,
+            definition = "TEXT"
+        )
+        db.addColumn(
+            table = FloatingButtonSettings.TABLE_NAME,
+            column = FloatingButtonSettings.COLUMN_VERTICAL_OFFSET_DP,
+            definition = "INTEGER NOT NULL DEFAULT 0"
+        )
+    }
+}
+
 /** Every migration Rail applies, so [core.data.room.AppDatabase] can open any database Rail shipped. */
 val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_11_12,
@@ -619,7 +635,8 @@ val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_53_54,
     MIGRATION_54_55,
     MIGRATION_55_56,
-    MIGRATION_56_57
+    MIGRATION_56_57,
+    MIGRATION_57_58
 )
 
 /** Adds [column] to [table] with [definition], keeping every other column. */

@@ -30,6 +30,7 @@ import core.data.testing.createPrivateSpaceStatusMock
 import core.data.testing.createSearchSettings
 import core.data.testing.createShortcutPickerSourceMock
 import core.data.testing.createStoppedSuggestionRepositoryMock
+import core.ui.layout.HomeHeightState
 
 /** A [SettingsViewModel] over mocks, with the Search settings it reads and every stored preference defaulted. */
 fun createSettingsViewModel(
@@ -46,7 +47,8 @@ fun createSettingsViewModel(
     mockImportedFontStore: IImportedFontStore = createImportedFontStoreMock(),
     mockImportedFontImporter: IImportedFontImporter = createImportedFontImporterMock(),
     mockBackupRepository: IBackupRepository = createBackupRepositoryMock(),
-    mockLockScreenSource: ILockScreenSource = FakeLockScreenSource()
+    mockLockScreenSource: ILockScreenSource = FakeLockScreenSource(),
+    homeHeightState: HomeHeightState = HomeHeightState()
 ): SettingsViewModel = SettingsViewModel(
     prefsRepo = mockPreferencesRepository,
     floatingButtonSettingsRepository = mockFloatingButtonSettingsRepository,
@@ -64,5 +66,6 @@ fun createSettingsViewModel(
     importedFontStore = mockImportedFontStore,
     importedFontImporter = mockImportedFontImporter,
     backupRepository = mockBackupRepository,
-    lockScreenSource = mockLockScreenSource
+    lockScreenSource = mockLockScreenSource,
+    homeHeightState = homeHeightState
 )

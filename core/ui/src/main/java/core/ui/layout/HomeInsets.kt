@@ -8,11 +8,14 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import core.data.prefs.FloatingButtonCorner
 import core.data.prefs.RailSide
+import kotlin.math.roundToInt
 
 /** The 48dp touch target size, used as an exact size or as a minimum height. */
 val minTouchTargetSize: Dp = 48.dp
@@ -29,14 +32,74 @@ val floatingButtonSize: Dp = 56.dp
 /** The gap between the Floating button and Home's safe edges. */
 val floatingButtonInset: Dp = 16.dp
 
-/** The bottom padding Home's lists use while the Floating button shows, so their last content scrolls clear of it. */
+/** The bottom padding Home's lists use while the Floating button shows at its default position, so their last content scrolls clear of it. */
 private val floatingButtonContentBottomPadding: Dp = floatingButtonSize + floatingButtonInset + homeEdgePadding
 
-/** The bottom corner opposite the Rail, resolving start and end in the layout direction. */
-fun floatingButtonAlignment(railSide: RailSide): Alignment = if (railSide.isStart) Alignment.BottomEnd else Alignment.BottomStart
+/** The physical bottom corner the Floating button sits in: [chosenCorner], or the one opposite the Rail while none is chosen. */
+fun floatingButtonCorner(chosenCorner: FloatingButtonCorner?, railSide: RailSide, isRtl: Boolean): FloatingButtonCorner =
+    chosenCorner ?: if (railSide.isOnLeft(isRtl = isRtl)) {
+        FloatingButtonCorner.BOTTOM_RIGHT
+    } else {
+        FloatingButtonCorner.BOTTOM_LEFT
+    }
 
-/** The bottom padding Home's lists use: [floatingButtonContentBottomPadding] while the Floating button shows, else [homeEdgePadding]. */
-fun homeBottomPadding(floatingButtonShown: Boolean): Dp = if (floatingButtonShown) floatingButtonContentBottomPadding else homeEdgePadding
+/** The bottom [corner] alignment, which stays on the same physical side in right-to-left layouts. */
+fun floatingButtonAlignment(corner: FloatingButtonCorner): Alignment =
+    if (corner.isOnLeft) AbsoluteAlignment.BottomLeft else AbsoluteAlignment.BottomRight
+
+/**
+ * The inset between the Floating button and the screen edge on [corner]'s side: the Rail's touch
+ * column while the Rail shows there, the Rail's hidden scrub strip while it is hidden, or the
+ * plain Floating button inset elsewhere.
+ */
+fun floatingButtonEdgeInset(corner: FloatingButtonCorner, railSide: RailSide, showRail: Boolean, isRtl: Boolean): Dp {
+    val isOnRailSide: Boolean = corner.isOnLeft == railSide.isOnLeft(isRtl = isRtl)
+    return when {
+        !isOnRailSide -> floatingButtonInset
+        showRail -> homeRailTouchInset
+        else -> homeEdgePadding
+    }
+}
+
+/**
+ * The largest vertical offset in dp whose bottom padding stays within half of [contentHeightDp],
+ * or 0 when even the default position exceeds half of the area.
+ */
+fun floatingButtonMaxOffsetDp(contentHeightDp: Int): Int =
+    (contentHeightDp / 2 - floatingButtonContentBottomPadding.value.roundToInt()).coerceAtLeast(0)
+
+/** [offsetDp] clamped between 0 and [floatingButtonMaxOffsetDp] for [contentHeightDp]. */
+fun clampFloatingButtonOffsetDp(offsetDp: Int, contentHeightDp: Int): Int =
+    offsetDp.coerceIn(0, floatingButtonMaxOffsetDp(contentHeightDp = contentHeightDp))
+
+/**
+ * The bottom padding Home's lists use: [homeEdgePadding] while hidden, else the default padding
+ * plus [verticalOffsetDp], capped to leave [minTouchTargetSize] of [contentHeightDp] visible.
+ */
+fun homeBottomPadding(floatingButtonShown: Boolean, verticalOffsetDp: Int, contentHeightDp: Int): Dp {
+    if (!floatingButtonShown) {
+        return homeEdgePadding
+    }
+    val requestedPadding: Dp = floatingButtonContentBottomPadding + verticalOffsetDp.dp
+    val maximumPadding: Dp = (contentHeightDp.dp - minTouchTargetSize).coerceAtLeast(0.dp)
+    return requestedPadding.coerceAtMost(maximumPadding)
+}
+
+/**
+ * The Home content height in dp for Floating button bounds: [reportedHeight] when measured in
+ * [orientation], that content height scaled to [displayHeightDp] when measured in another
+ * orientation, or [displayHeightDp] when Home has not reported one.
+ */
+fun floatingButtonContentHeightDp(reportedHeight: FloatingButtonContentHeight?, displayHeightDp: Int, orientation: Int): Int {
+    val reportedContentHeightDp: Int? = reportedHeight?.let { report ->
+        if (report.orientation == orientation) {
+            report.contentHeightDp
+        } else {
+            (report.contentHeightDp.toDouble() * displayHeightDp / report.homeHeightDp).roundToInt()
+        }
+    }
+    return reportedContentHeightDp ?: displayHeightDp
+}
 
 /** The start inset that keeps Home content clear of the Rail's touch column on [railSide]. */
 fun homeRailStartInset(railSide: RailSide): Dp = if (railSide.isStart) homeRailTouchInset else homeEdgePadding

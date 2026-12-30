@@ -101,6 +101,31 @@ class IFloatingButtonSettingsRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
+    fun `persists the Floating button corner and vertical offset and keeps its settings`() = databaseTest {
+        val repository: IFloatingButtonSettingsRepository = createRepository()
+        val inputActions: List<TapAction> = TEST_FLOATING_BUTTON_FIXED_CHOICES
+
+        repository.setEnabled(true)
+        repository.setAction(FloatingButtonActionSlot.Tap, inputActions[0])
+        repository.setAction(FloatingButtonActionSlot.SwipeUp, inputActions[1])
+        repository.setCorner(FloatingButtonCorner.BOTTOM_RIGHT)
+        repository.setVerticalOffset(offsetDp = 48)
+
+        val actualSettings: FloatingButtonSettings = repository.settings.first()
+        assertEquals(
+            FloatingButtonSettings(
+                enabled = true,
+                tapAction = inputActions[0],
+                swipeUpAction = inputActions[1],
+                corner = FloatingButtonCorner.BOTTOM_RIGHT,
+                verticalOffsetDp = 48
+            ),
+            actualSettings
+        )
+        assertEquals(actualSettings, database.getFloatingButtonSettingsDao().getRow())
+    }
+
+    @Test
     fun `turning the button off keeps its Tap action`() = databaseTest {
         val repository: IFloatingButtonSettingsRepository = createRepository()
         val inputAction: TapAction = TapAction.Launchable(key = "com.example.maps/.MainActivity_UserHandle{0}")

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -35,6 +36,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -46,7 +48,9 @@ import core.data.notifications.NotificationIdentity
 import core.data.popups.PopupContent
 import core.data.popups.PopupEmptyReason
 import core.data.popups.PopupHeader
+import core.data.prefs.FloatingButtonCorner
 import core.data.prefs.RailSide
+import core.data.prefs.ScrubEdges
 import core.data.shortcuts.ShortcutLaunchable
 import core.data.testing.TEST_FLOATING_BUTTON_FIXED_CHOICES
 import core.data.testing.TEST_SDK
@@ -54,10 +58,15 @@ import core.data.testing.createApp
 import core.data.testing.createPausedWorkApp
 import core.data.testing.createRailLaunchable
 import core.data.testing.createShortcut
+import core.ui.GroupMark
 import core.ui.composables.LauncherItemActions
 import core.ui.composables.getString
+import core.ui.composables.scrollrail.RailBounds
+import core.ui.composables.scrollrail.SCROLL_RAIL_TEST_TAG
 import core.ui.gestures.EmptyAreaActions
+import core.ui.layout.FloatingButtonContentHeight
 import core.ui.layout.HomeEditMode
+import core.ui.layout.HomeHeightState
 import core.ui.popups.POPUP_CARD_TEST_TAG
 import core.ui.popups.PopupButtonAnchor
 import core.ui.popups.PopupPlacementAnchor
@@ -96,6 +105,8 @@ private const val ICON_CONTRAST_TOLERANCE: Float = 0.02f
 private const val GREY_TOLERANCE: Float = 0.05f
 private const val SUSPENDED_GREY_LIMIT: Float = 0.8f
 private val TARGET_ICON_COLOR: Color = Color.Magenta
+private val CAPPED_LAYOUT: WidgetAreaLayout = WidgetAreaLayout.Capped(fraction = 0.5f)
+private val TEST_LAYOUTS: List<WidgetAreaLayout> = listOf(WidgetAreaLayout.Uncapped, CAPPED_LAYOUT)
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [TEST_SDK])
@@ -575,27 +586,323 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
 
     @Test
     fun `touches on the Floating button never reach the empty area in the capped layout`() {
-        assertButtonTouchesStayOnButton(layout = WidgetAreaLayout.Capped(fraction = 0.5f))
+        assertButtonTouchesStayOnButton(layout = CAPPED_LAYOUT)
     }
 
     @Test
-    fun `places the Floating button on the left when the Rail is at the layout end`() {
+    fun `places the Floating button on the left in both layouts when the Rail is at the layout end`() {
         assertFloatingButtonOnSide(railSide = RailSide.END, layoutDirection = LayoutDirection.Ltr, isOnLeft = true)
     }
 
     @Test
-    fun `places the Floating button on the right when the Rail is at the layout start`() {
+    fun `places the Floating button on the right in both layouts when the Rail is at the layout start`() {
         assertFloatingButtonOnSide(railSide = RailSide.START, layoutDirection = LayoutDirection.Ltr, isOnLeft = false)
     }
 
     @Test
-    fun `places the Floating button on the right in a right-to-left layout when the Rail is at the layout end`() {
+    fun `places the Floating button on the right in both layouts in a right-to-left layout when the Rail is at the layout end`() {
         assertFloatingButtonOnSide(railSide = RailSide.END, layoutDirection = LayoutDirection.Rtl, isOnLeft = false)
     }
 
     @Test
-    fun `places the Floating button on the left in a right-to-left layout when the Rail is at the layout start`() {
+    fun `places the Floating button on the left in both layouts in a right-to-left layout when the Rail is at the layout start`() {
         assertFloatingButtonOnSide(railSide = RailSide.START, layoutDirection = LayoutDirection.Rtl, isOnLeft = true)
+    }
+
+    @Test
+    fun `keeps a chosen Floating button corner when the Rail side and layout direction change`() {
+        val inputRailSide: MutableState<RailSide> = mutableStateOf(RailSide.END)
+        val inputLayoutDirection: MutableState<LayoutDirection> = mutableStateOf(LayoutDirection.Ltr)
+        val inputCorner: MutableState<FloatingButtonCorner> = mutableStateOf(FloatingButtonCorner.BOTTOM_RIGHT)
+        composeRule.setContent {
+            LauncherHomeTestContent(
+                home = createHomeState(
+                    favorites = emptyList(),
+                    floatingButton = FloatingButtonUi.Placeholder,
+                    floatingButtonCorner = inputCorner.value
+                ),
+                itemActions = createLauncherItemActions(),
+                isPopupSwipeEnabled = false,
+                railSide = inputRailSide.value,
+                layoutDirection = inputLayoutDirection.value
+            )
+        }
+        composeRule.waitForIdle()
+        val actualInitialCenterX: Float = composeRule.buttonCenterX()
+        val actualScreenCenterX: Float = composeRule.screenCenterX()
+        assertTrue(actualInitialCenterX > actualScreenCenterX)
+
+        composeRule.runOnIdle { inputRailSide.value = RailSide.START }
+        composeRule.waitForIdle()
+        assertTrue(composeRule.buttonCenterX() > actualScreenCenterX)
+
+        composeRule.runOnIdle { inputCorner.value = FloatingButtonCorner.BOTTOM_LEFT }
+        composeRule.waitForIdle()
+        assertTrue(composeRule.buttonCenterX() < actualScreenCenterX)
+
+        composeRule.runOnIdle { inputLayoutDirection.value = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+        assertTrue(composeRule.buttonCenterX() < actualScreenCenterX)
+    }
+
+    @Test
+    fun `follows the Rail with the default Floating button corner when its side changes live in both layouts`() {
+        val inputRailSide: MutableState<RailSide> = mutableStateOf(RailSide.END)
+        val inputLayout: MutableState<WidgetAreaLayout> = mutableStateOf(WidgetAreaLayout.Uncapped)
+        composeRule.setContent {
+            LauncherHomeTestContent(
+                home = createHomeState(favorites = emptyList(), floatingButton = FloatingButtonUi.Placeholder),
+                itemActions = createLauncherItemActions(),
+                isPopupSwipeEnabled = false,
+                layout = inputLayout.value,
+                railSide = inputRailSide.value
+            )
+        }
+        for (layout in TEST_LAYOUTS) {
+            composeRule.runOnIdle {
+                inputLayout.value = layout
+                inputRailSide.value = RailSide.END
+            }
+            composeRule.waitForIdle()
+            assertTrue(composeRule.buttonCenterX() < composeRule.screenCenterX())
+
+            composeRule.runOnIdle { inputRailSide.value = RailSide.START }
+            composeRule.waitForIdle()
+            assertTrue(composeRule.buttonCenterX() > composeRule.screenCenterX())
+        }
+    }
+
+    @Test
+    fun `keeps the Floating button clear of the Rail's touch column when it sits on the Rail's side`() {
+        setHomeContent(
+            floatingButton = FloatingButtonUi.Placeholder,
+            floatingButtonCorner = FloatingButtonCorner.BOTTOM_RIGHT,
+            railSide = RailSide.END,
+            showRail = true
+        )
+        composeRule.waitForIdle()
+
+        val actualBounds: DpRect = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).getUnclippedBoundsInRoot()
+        val actualScreenBounds: DpRect = composeRule.screenBounds()
+
+        assertEquals(80f, (actualScreenBounds.right - actualBounds.right).value, BOUNDS_TOLERANCE_PX)
+    }
+
+    @Test
+    fun `keeps the Floating button clear of a hidden Rail's scrub strip on the Rail's side`() {
+        setHomeContent(
+            floatingButton = FloatingButtonUi.Placeholder,
+            floatingButtonCorner = FloatingButtonCorner.BOTTOM_RIGHT,
+            railSide = RailSide.END,
+            showRail = false
+        )
+        composeRule.waitForIdle()
+
+        val actualBounds: DpRect = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).getUnclippedBoundsInRoot()
+        val actualScreenBounds: DpRect = composeRule.screenBounds()
+
+        assertEquals(32f, (actualScreenBounds.right - actualBounds.right).value, BOUNDS_TOLERANCE_PX)
+    }
+
+    @Test
+    fun `keeps the Floating button's inset on its physical edge in a right-to-left layout in both layouts`() {
+        val inputCorner: MutableState<FloatingButtonCorner> = mutableStateOf(FloatingButtonCorner.BOTTOM_RIGHT)
+        val inputLayout: MutableState<WidgetAreaLayout> = mutableStateOf(WidgetAreaLayout.Uncapped)
+        composeRule.setContent {
+            LauncherHomeTestContent(
+                home = createHomeState(
+                    favorites = emptyList(),
+                    floatingButton = FloatingButtonUi.Placeholder,
+                    floatingButtonCorner = inputCorner.value
+                ),
+                itemActions = createLauncherItemActions(),
+                isPopupSwipeEnabled = false,
+                layout = inputLayout.value,
+                railSide = RailSide.START,
+                showRail = true,
+                layoutDirection = LayoutDirection.Rtl
+            )
+        }
+        for (layout in TEST_LAYOUTS) {
+            composeRule.runOnIdle {
+                inputLayout.value = layout
+                inputCorner.value = FloatingButtonCorner.BOTTOM_RIGHT
+            }
+            composeRule.waitForIdle()
+            val actualScreenBounds: DpRect = composeRule.screenBounds()
+            val actualRightBounds: DpRect = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).getUnclippedBoundsInRoot()
+            assertEquals(80f, (actualScreenBounds.right - actualRightBounds.right).value, BOUNDS_TOLERANCE_PX)
+
+            composeRule.runOnIdle { inputCorner.value = FloatingButtonCorner.BOTTOM_LEFT }
+            composeRule.waitForIdle()
+            val actualLeftBounds: DpRect = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).getUnclippedBoundsInRoot()
+            assertEquals(16f, (actualLeftBounds.left - actualScreenBounds.left).value, BOUNDS_TOLERANCE_PX)
+        }
+    }
+
+    @Test
+    @Config(sdk = [TEST_SDK], qualifiers = "w320dp-h640dp-mdpi")
+    fun `reports Home's content height and clamps the Floating button in the uncapped layout`() {
+        assertReportsContentHeightAndClamps(
+            layout = WidgetAreaLayout.Uncapped,
+            expectedContentHeightDp = 640,
+            expectedBottomInsetDp = 232f
+        )
+    }
+
+    @Test
+    @Config(sdk = [TEST_SDK], qualifiers = "w320dp-h640dp-mdpi")
+    fun `reports the Favorites content height and clamps the Floating button in the capped layout`() {
+        assertReportsContentHeightAndClamps(
+            layout = CAPPED_LAYOUT,
+            expectedContentHeightDp = 512,
+            expectedBottomInsetDp = 168f
+        )
+    }
+
+    @Test
+    @Config(sdk = [TEST_SDK], qualifiers = "w320dp-h640dp-mdpi")
+    fun `draws a raised Floating button at its final vertical offset on the first Capped composition and reports one anchor`() {
+        val actualAnchors: MutableList<PopupButtonAnchor> = mutableListOf()
+        setHomeContent(
+            floatingButton = FloatingButtonUi.Placeholder,
+            layout = CAPPED_LAYOUT,
+            floatingButtonVerticalOffsetDp = 20,
+            onFloatingButtonAnchorChanged = { anchor -> actualAnchors += anchor }
+        )
+        composeRule.waitForIdle()
+
+        val actualScreenBounds: DpRect = composeRule.screenBounds()
+        val actualButtonBounds: DpRect = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).getUnclippedBoundsInRoot()
+        assertEquals(36f, (actualScreenBounds.bottom - actualButtonBounds.bottom).value, BOUNDS_TOLERANCE_PX)
+        assertEquals(1, actualAnchors.size)
+        assertButtonAnchor(actualAnchor = actualAnchors.single())
+    }
+
+    @Test
+    @Config(sdk = [TEST_SDK], qualifiers = "w320dp-h200dp-mdpi")
+    fun `leaves usable content room in a short Capped layout with the Floating button`() {
+        assertListBottomPadding(
+            floatingButton = FloatingButtonUi.Placeholder,
+            layout = CAPPED_LAYOUT,
+            floatingButtonVerticalOffsetDp = 0,
+            expectedPaddingDp = 52.dp
+        )
+    }
+
+    @Test
+    @Config(sdk = [TEST_SDK], qualifiers = "w320dp-h150dp-mdpi")
+    fun `keeps the Floating button full size and tappable above the Widget Area when the Favorites area is shorter`() {
+        var actualSettingsOpened: Int = 0
+        setHomeContent(
+            floatingButton = FloatingButtonUi.Placeholder,
+            layout = WidgetAreaLayout.Capped(fraction = 1f),
+            onOpenFloatingButtonSettings = { actualSettingsOpened++ }
+        )
+        composeRule.waitForIdle()
+
+        val actualScreenBounds: DpRect = composeRule.screenBounds()
+        val actualBounds: DpRect = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).getUnclippedBoundsInRoot()
+        assertEquals(56f, (actualBounds.bottom - actualBounds.top).value, BOUNDS_TOLERANCE_PX)
+        assertEquals(16f, (actualScreenBounds.bottom - actualBounds.bottom).value, BOUNDS_TOLERANCE_PX)
+        assertTrue((actualBounds.top - actualScreenBounds.top).value < 128f)
+
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, actualSettingsOpened)
+    }
+
+    @Test
+    fun `keeps touches on the Floating button and the Rail on their own target in both layouts`() {
+        assertRailTouchesStayOnOwnTargets(
+            railSide = RailSide.END,
+            layoutDirection = LayoutDirection.Ltr,
+            floatingButtonCorner = FloatingButtonCorner.BOTTOM_RIGHT
+        )
+    }
+
+    @Test
+    fun `keeps touches on the Floating button and a hidden Rail's scrub strip on their own target in both layouts`() {
+        var actualSettingsOpened: Int = 0
+        var actualRailDoubleTaps: Int = 0
+        val inputLayout: MutableState<WidgetAreaLayout> = mutableStateOf(WidgetAreaLayout.Uncapped)
+        setRailTouchTestContent(
+            showRail = false,
+            layout = { inputLayout.value },
+            onOpenSettings = { actualSettingsOpened++ },
+            onRailDoubleTapped = { actualRailDoubleTaps++ }
+        )
+        for (layout in TEST_LAYOUTS) {
+            composeRule.runOnIdle { inputLayout.value = layout }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(railScrubStripTestTag(side = RailSide.END)).performTouchInput { doubleClick() }
+            composeRule.waitForIdle()
+        }
+        assertEquals(2, actualSettingsOpened)
+        assertEquals(2, actualRailDoubleTaps)
+    }
+
+    @Test
+    fun `keeps touches on the Floating button and the Rail on their own target in a right-to-left layout in both layouts`() {
+        assertRailTouchesStayOnOwnTargets(
+            railSide = RailSide.START,
+            layoutDirection = LayoutDirection.Rtl,
+            floatingButtonCorner = FloatingButtonCorner.BOTTOM_RIGHT
+        )
+    }
+
+    @Test
+    fun `raises the Floating button by its vertical offset from its default bottom position`() {
+        setHomeContent(
+            floatingButton = FloatingButtonUi.Placeholder,
+            floatingButtonVerticalOffsetDp = 40
+        )
+        composeRule.waitForIdle()
+
+        val actualBounds: DpRect = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).getUnclippedBoundsInRoot()
+        val actualScreenBounds: DpRect = composeRule.screenBounds()
+
+        assertEquals(56f, (actualScreenBounds.bottom - actualBounds.bottom).value, BOUNDS_TOLERANCE_PX)
+    }
+
+    @Test
+    fun `moves the Floating button live when its corner and vertical offset change and reports its new anchor`() {
+        val inputHome: MutableState<LauncherUiState.Home> = mutableStateOf(
+            createHomeState(
+                favorites = emptyList(),
+                floatingButton = FloatingButtonUi.Placeholder,
+                floatingButtonCorner = FloatingButtonCorner.BOTTOM_LEFT
+            )
+        )
+        val actualAnchors: MutableList<PopupButtonAnchor> = mutableListOf()
+        composeRule.setContent {
+            LauncherHomeTestContent(
+                home = inputHome.value,
+                itemActions = createLauncherItemActions(),
+                isPopupSwipeEnabled = false,
+                onFloatingButtonAnchorChanged = { anchor -> actualAnchors += anchor }
+            )
+        }
+        composeRule.waitForIdle()
+        val actualInitialBounds: DpRect = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).getUnclippedBoundsInRoot()
+        val actualInitialAnchor: PopupButtonAnchor = actualAnchors.last()
+
+        composeRule.runOnIdle {
+            inputHome.value = createHomeState(
+                favorites = emptyList(),
+                floatingButton = FloatingButtonUi.Placeholder,
+                floatingButtonCorner = FloatingButtonCorner.BOTTOM_RIGHT,
+                floatingButtonVerticalOffsetDp = 40
+            )
+        }
+        composeRule.waitForIdle()
+
+        val actualUpdatedBounds: DpRect = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).getUnclippedBoundsInRoot()
+        assertEquals((actualInitialBounds.bottom - 40.dp).value, actualUpdatedBounds.bottom.value, BOUNDS_TOLERANCE_PX)
+        assertTrue(actualAnchors.last().bounds.left > actualInitialAnchor.bounds.left)
+        assertButtonAnchor(actualAnchor = actualAnchors.last())
     }
 
     @Test
@@ -656,12 +963,89 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
 
     @Test
     fun `pads Home so the last suggestion scrolls clear of the Floating button in the uncapped layout`() {
-        assertLastSuggestionClearsButton(layout = WidgetAreaLayout.Uncapped, lastIndex = FAVORITE_COUNT + 2)
+        assertLastSuggestionClearsButton(
+            layout = WidgetAreaLayout.Uncapped,
+            lastIndex = FAVORITE_COUNT + 2,
+            floatingButtonVerticalOffsetDp = 0
+        )
     }
 
     @Test
     fun `pads Home so the last suggestion scrolls clear of the Floating button in the capped layout`() {
-        assertLastSuggestionClearsButton(layout = WidgetAreaLayout.Capped(fraction = 0.5f), lastIndex = FAVORITE_COUNT)
+        assertLastSuggestionClearsButton(
+            layout = CAPPED_LAYOUT,
+            lastIndex = FAVORITE_COUNT,
+            floatingButtonVerticalOffsetDp = 0
+        )
+    }
+
+    @Test
+    fun `pads Home clear of a raised Floating button in the uncapped layout`() {
+        assertLastSuggestionClearsButton(
+            layout = WidgetAreaLayout.Uncapped,
+            lastIndex = FAVORITE_COUNT + 2,
+            floatingButtonVerticalOffsetDp = 10_000
+        )
+    }
+
+    @Test
+    fun `pads Home clear of a raised Floating button in the capped layout`() {
+        assertLastSuggestionClearsButton(
+            layout = CAPPED_LAYOUT,
+            lastIndex = FAVORITE_COUNT,
+            floatingButtonVerticalOffsetDp = 10_000
+        )
+    }
+
+    @Test
+    fun `follows the Floating button's vertical offset in Home's bottom padding in the uncapped layout`() {
+        assertListBottomPadding(
+            floatingButton = FloatingButtonUi.Placeholder,
+            layout = WidgetAreaLayout.Uncapped,
+            floatingButtonVerticalOffsetDp = 8,
+            expectedPaddingDp = 112.dp
+        )
+    }
+
+    @Test
+    fun `follows the Floating button's vertical offset in Home's bottom padding in the capped layout`() {
+        assertListBottomPadding(
+            floatingButton = FloatingButtonUi.Placeholder,
+            layout = CAPPED_LAYOUT,
+            floatingButtonVerticalOffsetDp = 8,
+            expectedPaddingDp = 112.dp
+        )
+    }
+
+    @Test
+    fun `keeps Home's bottom padding while the Floating button is hidden`() {
+        assertListBottomPadding(
+            floatingButton = null,
+            layout = WidgetAreaLayout.Uncapped,
+            floatingButtonVerticalOffsetDp = 40,
+            expectedPaddingDp = 32.dp
+        )
+    }
+
+    @Test
+    @Config(sdk = [TEST_SDK], qualifiers = "w320dp-h640dp-mdpi")
+    fun `clamps a high stored Floating button vertical offset in Home's bottom padding and keeps the button on screen`() {
+        val inputListState: LazyListState = LazyListState()
+        setHomeContent(
+            floatingButton = FloatingButtonUi.Placeholder,
+            layout = WidgetAreaLayout.Uncapped,
+            lazyListState = inputListState,
+            floatingButtonVerticalOffsetDp = 10_000
+        )
+        composeRule.waitForIdle()
+
+        val actualScreenBounds: DpRect = composeRule.screenBounds()
+        val expectedBottomPaddingPx: Int = with(composeRule.density) { 320.dp.roundToPx() }
+        val actualButtonBounds: DpRect = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).getUnclippedBoundsInRoot()
+
+        assertEquals(expectedBottomPaddingPx, inputListState.layoutInfo.afterContentPadding)
+        assertTrue(actualButtonBounds.top >= actualScreenBounds.top + 16.dp)
+        assertTrue(actualButtonBounds.bottom > (actualScreenBounds.top + actualScreenBounds.bottom) / 2)
     }
 
     @Test
@@ -894,12 +1278,12 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
 
     @Test
     fun `swiping up on the Floating button never triggers Home's swipe up in the capped layout`() {
-        assertButtonSwipeDoesNotTriggerHomeSwipe(layout = WidgetAreaLayout.Capped(fraction = 0.5f), hasSwipeUpAction = true)
+        assertButtonSwipeDoesNotTriggerHomeSwipe(layout = CAPPED_LAYOUT, hasSwipeUpAction = true)
     }
 
     @Test
     fun `swiping up on the Floating button without a Swipe-up action never triggers Home's swipe up in the capped layout`() {
-        assertButtonSwipeDoesNotTriggerHomeSwipe(layout = WidgetAreaLayout.Capped(fraction = 0.5f), hasSwipeUpAction = false)
+        assertButtonSwipeDoesNotTriggerHomeSwipe(layout = CAPPED_LAYOUT, hasSwipeUpAction = false)
     }
 
     @Test
@@ -909,7 +1293,7 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
 
     @Test
     fun `swiping up elsewhere on Home still triggers Home's swipe up in the capped layout`() {
-        assertHomeSwipeUpStillWorks(layout = WidgetAreaLayout.Capped(fraction = 0.5f))
+        assertHomeSwipeUpStillWorks(layout = CAPPED_LAYOUT)
     }
 
     private fun assertButtonSwipeDoesNotTriggerHomeSwipe(layout: WidgetAreaLayout, hasSwipeUpAction: Boolean) {
@@ -1063,27 +1447,36 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
     }
 
     private fun assertFloatingButtonOnSide(railSide: RailSide, layoutDirection: LayoutDirection, isOnLeft: Boolean) {
-        setHomeContent(
-            floatingButton = FloatingButtonUi.Placeholder,
-            railSide = railSide,
-            layoutDirection = layoutDirection
-        )
-        composeRule.waitForIdle()
-        val actualBounds: DpRect = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).getUnclippedBoundsInRoot()
-        val actualScreenBounds: DpRect = composeRule.screenBounds()
-        val actualCenterX: Float = (actualBounds.left.value + actualBounds.right.value) / 2f
-        val actualScreenCenterX: Float = (actualScreenBounds.left.value + actualScreenBounds.right.value) / 2f
-        val actualCenterY: Float = (actualBounds.top.value + actualBounds.bottom.value) / 2f
-        val actualScreenCenterY: Float = (actualScreenBounds.top.value + actualScreenBounds.bottom.value) / 2f
+        val inputLayout: MutableState<WidgetAreaLayout> = mutableStateOf(WidgetAreaLayout.Uncapped)
+        composeRule.setContent {
+            LauncherHomeTestContent(
+                home = createHomeState(favorites = emptyList(), floatingButton = FloatingButtonUi.Placeholder),
+                itemActions = createLauncherItemActions(),
+                isPopupSwipeEnabled = false,
+                layout = inputLayout.value,
+                railSide = railSide,
+                layoutDirection = layoutDirection
+            )
+        }
+        for (layout in TEST_LAYOUTS) {
+            composeRule.runOnIdle { inputLayout.value = layout }
+            composeRule.waitForIdle()
+            val actualBounds: DpRect = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).getUnclippedBoundsInRoot()
+            val actualScreenBounds: DpRect = composeRule.screenBounds()
+            val actualCenterX: Float = (actualBounds.left.value + actualBounds.right.value) / 2f
+            val actualScreenCenterX: Float = (actualScreenBounds.left.value + actualScreenBounds.right.value) / 2f
+            val actualCenterY: Float = (actualBounds.top.value + actualBounds.bottom.value) / 2f
+            val actualScreenCenterY: Float = (actualScreenBounds.top.value + actualScreenBounds.bottom.value) / 2f
 
-        assertEquals(isOnLeft, actualCenterX < actualScreenCenterX)
-        assertTrue(actualCenterY > actualScreenCenterY)
-        assertTrue(actualBounds.left >= actualScreenBounds.left)
-        assertTrue(actualBounds.right <= actualScreenBounds.right)
-        assertTrue(actualBounds.bottom <= actualScreenBounds.bottom)
+            assertEquals(isOnLeft, actualCenterX < actualScreenCenterX)
+            assertTrue(actualCenterY > actualScreenCenterY)
+            assertTrue(actualBounds.left >= actualScreenBounds.left)
+            assertTrue(actualBounds.right <= actualScreenBounds.right)
+            assertTrue(actualBounds.bottom <= actualScreenBounds.bottom)
+        }
     }
 
-    private fun assertLastSuggestionClearsButton(layout: WidgetAreaLayout, lastIndex: Int) {
+    private fun assertLastSuggestionClearsButton(layout: WidgetAreaLayout, lastIndex: Int, floatingButtonVerticalOffsetDp: Int) {
         val inputFavorites: List<Launchable> = List(FAVORITE_COUNT) { index ->
             createRailLaunchable(name = "Favorite $index", deeplink = "rail://favorite$index")
         }
@@ -1094,7 +1487,8 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
             suggestions = listOf(inputSuggestion),
             floatingButton = FloatingButtonUi.Placeholder,
             layout = layout,
-            lazyListState = inputListState
+            lazyListState = inputListState,
+            floatingButtonVerticalOffsetDp = floatingButtonVerticalOffsetDp
         )
         composeRule.waitForIdle()
         composeRule.runOnIdle { inputListState.requestScrollToItem(index = lastIndex) }
@@ -1127,6 +1521,130 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
         composeRule.waitForIdle()
     }
 
+    private fun assertRailTouchesStayOnOwnTargets(
+        railSide: RailSide,
+        layoutDirection: LayoutDirection,
+        floatingButtonCorner: FloatingButtonCorner
+    ) {
+        var actualSettingsOpened: Int = 0
+        var actualRailDoubleTaps: Int = 0
+        val inputLayout: MutableState<WidgetAreaLayout> = mutableStateOf(WidgetAreaLayout.Uncapped)
+        setRailTouchTestContent(
+            showRail = true,
+            layout = { inputLayout.value },
+            railSide = railSide,
+            layoutDirection = layoutDirection,
+            floatingButtonCorner = floatingButtonCorner,
+            onOpenSettings = { actualSettingsOpened++ },
+            onRailDoubleTapped = { actualRailDoubleTaps++ }
+        )
+        for (layout in TEST_LAYOUTS) {
+            composeRule.runOnIdle { inputLayout.value = layout }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(SCROLL_RAIL_TEST_TAG).performTouchInput { doubleClick() }
+            composeRule.waitForIdle()
+        }
+        assertEquals(2, actualSettingsOpened)
+        assertEquals(2, actualRailDoubleTaps)
+    }
+
+    private fun setRailTouchTestContent(
+        showRail: Boolean,
+        layout: () -> WidgetAreaLayout,
+        onOpenSettings: () -> Unit,
+        onRailDoubleTapped: () -> Unit,
+        railSide: RailSide = RailSide.END,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        floatingButtonCorner: FloatingButtonCorner = FloatingButtonCorner.BOTTOM_RIGHT
+    ) {
+        composeRule.setContent {
+            ProvideLauncherTestAppearance {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    LauncherHomeTestContent(
+                        home = createHomeState(
+                            favorites = emptyList(),
+                            floatingButton = FloatingButtonUi.Placeholder,
+                            floatingButtonCorner = floatingButtonCorner
+                        ),
+                        itemActions = createLauncherItemActions(),
+                        isPopupSwipeEnabled = false,
+                        layout = layout(),
+                        railSide = railSide,
+                        showRail = showRail,
+                        layoutDirection = layoutDirection,
+                        onOpenFloatingButtonSettings = onOpenSettings
+                    )
+                    val railBounds: RailBounds = remember { RailBounds() }
+                    LauncherRail(
+                        railItems = listOf(GroupMark.Label(text = "A")),
+                        uiState = { createHomeState(favorites = emptyList()) },
+                        railBounds = railBounds,
+                        railSide = railSide,
+                        scrubEdges = ScrubEdges.BOTH,
+                        showRail = showRail,
+                        isCardOpen = { false },
+                        railHaptics = false,
+                        onRailTouched = {},
+                        onRailPreview = {},
+                        onRailReleased = {},
+                        onRailScrubChanged = {},
+                        onRailDoubleTapped = onRailDoubleTapped,
+                        isArmed = true
+                    )
+                }
+            }
+        }
+    }
+
+    private fun assertReportsContentHeightAndClamps(layout: WidgetAreaLayout, expectedContentHeightDp: Int, expectedBottomInsetDp: Float) {
+        val inputHomeHeightState: HomeHeightState = HomeHeightState()
+        setHomeContent(
+            floatingButton = FloatingButtonUi.Placeholder,
+            layout = layout,
+            floatingButtonVerticalOffsetDp = 10_000,
+            homeHeightState = inputHomeHeightState
+        )
+        composeRule.waitForIdle()
+
+        val actualScreenBounds: DpRect = composeRule.screenBounds()
+        val actualButtonBounds: DpRect = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).getUnclippedBoundsInRoot()
+        val actualContentHeight: FloatingButtonContentHeight? = inputHomeHeightState.floatingButtonContentHeight.value
+        assertEquals(expectedContentHeightDp, actualContentHeight?.contentHeightDp)
+        assertEquals(640, actualContentHeight?.homeHeightDp)
+        assertEquals(expectedBottomInsetDp, (actualScreenBounds.bottom - actualButtonBounds.bottom).value, BOUNDS_TOLERANCE_PX)
+    }
+
+    private fun assertListBottomPadding(
+        floatingButton: FloatingButtonUi?,
+        layout: WidgetAreaLayout,
+        floatingButtonVerticalOffsetDp: Int,
+        expectedPaddingDp: Dp
+    ) {
+        val inputListState: LazyListState = LazyListState()
+        setHomeContent(
+            floatingButton = floatingButton,
+            layout = layout,
+            lazyListState = inputListState,
+            floatingButtonVerticalOffsetDp = floatingButtonVerticalOffsetDp
+        )
+        composeRule.waitForIdle()
+
+        val expectedPaddingPx: Int = with(composeRule.density) { expectedPaddingDp.roundToPx() }
+        assertEquals(expectedPaddingPx, inputListState.layoutInfo.afterContentPadding)
+    }
+
+    private fun ComposeContentTestRule.buttonCenterX(): Float {
+        val actualBounds: DpRect = onNodeWithTag(FLOATING_BUTTON_TEST_TAG).getUnclippedBoundsInRoot()
+        return (actualBounds.left.value + actualBounds.right.value) / 2f
+    }
+
+    private fun ComposeContentTestRule.screenCenterX(): Float {
+        val actualScreenBounds: DpRect = screenBounds()
+        return (actualScreenBounds.left.value + actualScreenBounds.right.value) / 2f
+    }
+
     private fun setHomeContent(
         floatingButton: FloatingButtonUi? = null,
         floatingButtonSwipeUp: FloatingButtonUi? = null,
@@ -1136,8 +1654,12 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
         emptyAreaActions: EmptyAreaActions = defaultEmptyAreaActions,
         layout: WidgetAreaLayout = WidgetAreaLayout.Uncapped,
         railSide: RailSide = RailSide.DEFAULT,
+        showRail: Boolean = true,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         lazyListState: LazyListState = LazyListState(),
+        floatingButtonCorner: FloatingButtonCorner? = null,
+        floatingButtonVerticalOffsetDp: Int = 0,
+        homeHeightState: HomeHeightState = HomeHeightState(),
         onOpenFloatingButtonSettings: () -> Unit = {},
         onFloatingButtonAnchorChanged: (PopupButtonAnchor) -> Unit = {},
         onSwipeUp: () -> Unit = {},
@@ -1150,7 +1672,9 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
             suggestions = suggestions,
             lazyListState = lazyListState,
             floatingButton = floatingButton,
-            floatingButtonSwipeUp = floatingButtonSwipeUp
+            floatingButtonSwipeUp = floatingButtonSwipeUp,
+            floatingButtonCorner = floatingButtonCorner,
+            floatingButtonVerticalOffsetDp = floatingButtonVerticalOffsetDp
         )
         composeRule.setContent {
             LauncherHomeTestContent(
@@ -1160,6 +1684,8 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
                 emptyAreaActions = emptyAreaActions,
                 layout = layout,
                 railSide = railSide,
+                showRail = showRail,
+                homeHeightState = homeHeightState,
                 layoutDirection = layoutDirection,
                 onOpenFloatingButtonSettings = onOpenFloatingButtonSettings,
                 onFloatingButtonAnchorChanged = onFloatingButtonAnchorChanged,

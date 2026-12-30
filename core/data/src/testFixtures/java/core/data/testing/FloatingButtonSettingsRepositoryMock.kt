@@ -1,6 +1,7 @@
 package core.data.testing
 
 import core.data.prefs.FloatingButtonActionSlot
+import core.data.prefs.FloatingButtonCorner
 import core.data.prefs.FloatingButtonSettings
 import core.data.prefs.IFloatingButtonSettingsRepository
 import core.data.prefs.withAction
@@ -30,6 +31,14 @@ fun createFloatingButtonSettingsRepositoryMock(settingsFlow: MutableStateFlow<Fl
     coEvery { mockFloatingButtonSettingsRepository.clearActionTargets(any()) } answers {
         val keys: Set<String> = firstArg()
         settingsFlow.update { settings -> settings.withoutActionTargets(keys = keys) }
+    }
+    coEvery { mockFloatingButtonSettingsRepository.setCorner(any()) } answers {
+        val corner: FloatingButtonCorner = firstArg()
+        settingsFlow.update { settings -> settings.copy(corner = corner) }
+    }
+    coEvery { mockFloatingButtonSettingsRepository.setVerticalOffset(any()) } answers {
+        val offsetDp: Int = firstArg()
+        settingsFlow.update { settings -> settings.copy(verticalOffsetDp = offsetDp) }
     }
     return mockFloatingButtonSettingsRepository
 }

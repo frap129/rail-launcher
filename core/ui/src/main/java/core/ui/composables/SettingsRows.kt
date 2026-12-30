@@ -137,16 +137,18 @@ fun SettingsDestructiveRow(title: String, onClick: () -> Unit, containerColor: C
 }
 
 /**
- * A Settings slider row for a bounded percentage [setting], showing [title] and [valueLabel]
- * above it. Both labels are announced to accessibility services.
+ * A Settings slider row showing [title] and [valueLabel] above a [LabelledSlider]. Both labels
+ * are announced to accessibility services.
  */
 @Composable
-fun <T : BoundedPercent> PercentSettingsRow(
+fun SettingsSliderRow(
     title: String,
     valueLabel: String,
-    setting: T,
-    onSettingChange: (T) -> Unit,
-    settingFromPercent: (Int) -> T
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    enabled: Boolean
 ) {
     Column(modifier = Modifier.padding(horizontal = settingsContentPadding, vertical = controlRowVerticalPadding)) {
         Row(
@@ -158,15 +160,36 @@ fun <T : BoundedPercent> PercentSettingsRow(
             Text(text = valueLabel, style = MaterialTheme.typography.bodyLarge)
         }
         LabelledSlider(
-            value = setting.percent.toFloat(),
-            onValueChange = { percent -> onSettingChange(settingFromPercent(percent.roundToInt())) },
+            value = value,
+            onValueChange = onValueChange,
             modifier = Modifier.fillMaxWidth(),
-            valueRange = setting.minPercent.toFloat()..setting.maxPercent.toFloat(),
-            steps = (setting.maxPercent - setting.minPercent) / BoundedPercent.STEP_PERCENT - 1,
+            valueRange = valueRange,
+            steps = steps,
+            enabled = enabled,
             valueLabel = valueLabel,
             label = title
         )
     }
+}
+
+/** A Settings slider row for a bounded percentage [setting]. */
+@Composable
+fun <T : BoundedPercent> PercentSettingsRow(
+    title: String,
+    valueLabel: String,
+    setting: T,
+    onSettingChange: (T) -> Unit,
+    settingFromPercent: (Int) -> T
+) {
+    SettingsSliderRow(
+        title = title,
+        valueLabel = valueLabel,
+        value = setting.percent.toFloat(),
+        onValueChange = { percent -> onSettingChange(settingFromPercent(percent.roundToInt())) },
+        valueRange = setting.minPercent.toFloat()..setting.maxPercent.toFloat(),
+        steps = (setting.maxPercent - setting.minPercent) / BoundedPercent.STEP_PERCENT - 1,
+        enabled = true
+    )
 }
 
 /** A Settings segmented row showing [title], an optional [supportingText] and one segment per option. */

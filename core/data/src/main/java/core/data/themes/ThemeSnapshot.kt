@@ -20,7 +20,8 @@ import core.data.prefs.TimeFormat
 /**
  * The versioned look a Theme owns: the Appearance settings, the Icon pack by package name, Icon
  * shape, Reshape old icons, Icon style, Dot colour, Auto-fill, the clock style and the Header
- * layout options. It never holds Tap actions, Favorites, Folders, Widgets or Custom icons.
+ * layout options. It never holds Tap actions, Floating button settings, Favorites, Folders,
+ * Widgets or Custom icons.
  */
 data class ThemeSnapshot(
     val themeMode: ThemeMode = ThemeMode.DEFAULT,

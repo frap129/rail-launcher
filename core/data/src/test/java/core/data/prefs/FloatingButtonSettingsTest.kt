@@ -3,6 +3,7 @@ package core.data.prefs
 import core.data.apps.model.App
 import core.data.folders.Folder
 import core.data.launchables.model.RailLaunchable
+import core.data.room.Converters
 import core.data.shortcuts.ShortcutLaunchable
 import core.data.testing.TEST_SDK
 import core.data.testing.createApp
@@ -29,12 +30,27 @@ class FloatingButtonSettingsTest {
     private val inputRailLaunchable: RailLaunchable = createRailLaunchable(name = "Settings")
 
     @Test
-    fun `defaults to off with no Tap or Swipe-up action`() {
+    fun `defaults to off with no Tap or Swipe-up action, no chosen corner and no vertical offset`() {
         val actualSettings: FloatingButtonSettings = FloatingButtonSettings()
 
         assertFalse(actualSettings.enabled)
         assertNull(actualSettings.tapAction)
         assertNull(actualSettings.swipeUpAction)
+        assertNull(actualSettings.corner)
+        assertEquals(0, actualSettings.verticalOffsetDp)
+    }
+
+    @Test
+    fun `stores and reads each Floating button corner and ignores an unknown name`() {
+        val inputConverters: Converters = Converters()
+
+        for (inputCorner in FloatingButtonCorner.entries) {
+            val storedCorner: String? = inputConverters.fromFloatingButtonCornerToString(inputCorner)
+            assertEquals(inputCorner, inputConverters.fromStringToFloatingButtonCorner(storedCorner))
+        }
+        assertNull(inputConverters.fromFloatingButtonCornerToString(null))
+        assertNull(inputConverters.fromStringToFloatingButtonCorner(null))
+        assertNull(inputConverters.fromStringToFloatingButtonCorner("TOP_LEFT"))
     }
 
     @Test

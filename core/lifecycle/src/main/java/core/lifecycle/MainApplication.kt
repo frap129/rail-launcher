@@ -888,7 +888,8 @@ class MainApplication :
                 importedFontStore = get(),
                 importedFontImporter = get(),
                 backupRepository = get(),
-                lockScreenSource = get()
+                lockScreenSource = get(),
+                homeHeightState = get()
             )
         }
         viewModel {

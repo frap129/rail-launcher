@@ -37,6 +37,7 @@ import core.data.notifications.notificationsWhileEnabled
 import core.data.popups.IPopupRepository
 import core.data.popups.PopupItem
 import core.data.prefs.FloatingButtonActionSlot
+import core.data.prefs.FloatingButtonCorner
 import core.data.prefs.FloatingButtonResolution
 import core.data.prefs.FloatingButtonTarget
 import core.data.prefs.IFloatingButtonSettingsRepository
@@ -160,7 +161,11 @@ sealed class LauncherUiState {
          * The Floating button's Swipe-up action, or null while off, unset or waiting for its
          * Launchable to resolve; a Placeholder means swiping up opens its settings.
          */
-        val floatingButtonSwipeUp: FloatingButtonUi? = null
+        val floatingButtonSwipeUp: FloatingButtonUi? = null,
+        /** The Floating button's chosen corner, or null while it follows the side opposite the Rail. */
+        val floatingButtonCorner: FloatingButtonCorner? = null,
+        /** The Floating button's stored vertical offset in dp, clamped when Home lays it out. */
+        val floatingButtonVerticalOffsetDp: Int = 0
     ) : LauncherUiState()
 
     sealed class AppList : LauncherUiState() {
@@ -457,7 +462,9 @@ private fun toLauncherUiState(
             notifications = contentInputs.notifications,
             folderSummaryLines = contentInputs.folderSummaryLines,
             floatingButton = floatingButton,
-            floatingButtonSwipeUp = floatingButtonSwipeUp
+            floatingButtonSwipeUp = floatingButtonSwipeUp,
+            floatingButtonCorner = contentInputs.floatingButtonResolution.settings.corner,
+            floatingButtonVerticalOffsetDp = contentInputs.floatingButtonResolution.settings.verticalOffsetDp
         )
     }
     if (!state.canShowAppList) {

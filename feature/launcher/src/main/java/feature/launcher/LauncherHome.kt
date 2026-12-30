@@ -4,14 +4,17 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -39,7 +42,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -49,12 +54,14 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.roundToIntRect
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.Plus
 import core.data.launchables.model.Launchable
+import core.data.prefs.FloatingButtonCorner
 import core.data.prefs.RailSide
 import core.ui.R as CoreUiR
 import core.ui.composables.HomeItem
@@ -73,11 +80,16 @@ import core.ui.gestures.emptyAreaGestures
 import core.ui.gestures.homeSwipes
 import core.ui.gestures.swipeUpAction
 import core.ui.layout.DragHandlePlacement
+import core.ui.layout.FloatingButtonContentHeight
 import core.ui.layout.HomeEditMode
+import core.ui.layout.HomeHeightState
 import core.ui.layout.HomeReorder
+import core.ui.layout.clampFloatingButtonOffsetDp
 import core.ui.layout.dragHandlePlacement
 import core.ui.layout.favoritesContentPadding
 import core.ui.layout.floatingButtonAlignment
+import core.ui.layout.floatingButtonCorner
+import core.ui.layout.floatingButtonEdgeInset
 import core.ui.layout.floatingButtonInset
 import core.ui.layout.floatingButtonSize
 import core.ui.layout.homeBottomPadding
@@ -157,6 +169,8 @@ fun LauncherHome(
     home: LauncherUiState.Home,
     widgetArea: WidgetAreaUi,
     railSide: RailSide,
+    showRail: Boolean,
+    homeHeightState: HomeHeightState,
     itemActions: LauncherItemActions,
     defaultLauncherPromptActions: DefaultLauncherPromptActions,
     onFavoriteIconSettled: (Launchable) -> Unit,
@@ -190,8 +204,6 @@ fun LauncherHome(
     val shownFloatingButton: FloatingButtonUi? = home.floatingButton?.takeIf {
         isHomeVisible && !home.isEditingFavorites && !isResizing && !isEditingWidgets && homeEditMode == HomeEditMode.None
     }
-    var floatingButtonAnchor: PopupButtonAnchor? by remember { mutableStateOf(null) }
-    val contentBottomPadding: Dp = homeBottomPadding(floatingButtonShown = shownFloatingButton != null)
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
@@ -224,121 +236,207 @@ fun LauncherHome(
                             railSide = railSide,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        FavoritesBottomArea(
-                            modifier = Modifier.fillMaxWidth().weight(1f),
-                            home = home,
-                            railSide = railSide,
-                            itemActions = itemActions,
-                            defaultLauncherPromptActions = defaultLauncherPromptActions,
-                            onFavoriteIconSettled = onFavoriteIconSettled,
-                            onFavoriteMoved = onFavoriteMoved,
-                            emptyAreaActions = emptyAreaActions,
-                            isRowFocusEnabled = isRowFocusEnabled,
-                            isPopupSwipeEnabled = isPopupSwipeEnabled,
-                            interaction = interaction,
-                            bottomPadding = contentBottomPadding
-                        )
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                        ) {
+                            val favoritesHeightDp: Int = maxHeight.value.roundToInt()
+                            HomeFloatingButtonLayout(
+                                contentHeightDp = favoritesHeightDp,
+                                homeHeightDp = homeHeightDp,
+                                home = home,
+                                shownFloatingButton = shownFloatingButton,
+                                railSide = railSide,
+                                showRail = showRail,
+                                itemActions = itemActions,
+                                floatingButtonActions = floatingButtonActions,
+                                onFloatingButtonAnchorChanged = onFloatingButtonAnchorChanged,
+                                homeHeightState = homeHeightState
+                            ) { contentBottomPadding: Dp ->
+                                FavoritesBottomArea(
+                                    modifier = Modifier.fillMaxSize(),
+                                    home = home,
+                                    railSide = railSide,
+                                    itemActions = itemActions,
+                                    defaultLauncherPromptActions = defaultLauncherPromptActions,
+                                    onFavoriteIconSettled = onFavoriteIconSettled,
+                                    onFavoriteMoved = onFavoriteMoved,
+                                    emptyAreaActions = emptyAreaActions,
+                                    isRowFocusEnabled = isRowFocusEnabled,
+                                    isPopupSwipeEnabled = isPopupSwipeEnabled,
+                                    interaction = interaction,
+                                    bottomPadding = contentBottomPadding
+                                )
+                            }
+                        }
                     }
                 }
 
                 WidgetAreaLayout.Uncapped -> {
-                    val placeIds: List<Long> = widgetArea.state.placeIds
-                    val widgetAreaListPrefix: Int = widgetArea.uncappedListPrefix +
-                        if (home.isDefaultLauncherPromptShown) 1 else 0
-                    val favoriteKeys: List<String> = rememberFavoriteKeys(home.favorites)
-                    val reorderState: ReorderableLazyListState = rememberHomeReorderState(
-                        listState = home.lazyListState,
-                        favoriteKeys = favoriteKeys,
-                        onMoveFavorite = onFavoriteMoved,
-                        placeIds = placeIds,
-                        onMovePlace = widgetArea.actions.onMovePlace
-                    )
-                    val mergeState: EditMergeState = remember { EditMergeState() }
-                    WidgetAreaScrollToPlaceEffect(
-                        ui = widgetArea,
-                        listState = home.lazyListState,
-                        listPrefix = widgetAreaListPrefix
-                    )
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .pointerInput(interaction.isResizing) {
-                                if (interaction.isResizing) {
-                                    detectTapGestures(onTap = { interaction.onResizeOutsideTap() })
-                                }
-                            }
-                            .emptyAreaGestures(
-                                actions = emptyAreaActions,
-                                enabled = menuEnabled && !interaction.isResizing
-                            )
-                            .testTag(LAUNCHER_HOME_TEST_TAG),
-                        state = home.lazyListState,
-                        verticalArrangement = Arrangement.Top,
-                        contentPadding = PaddingValues(
-                            start = homeEdgePadding,
-                            top = homeEdgePadding,
-                            end = homeEdgePadding,
-                            bottom = contentBottomPadding
+                    HomeFloatingButtonLayout(
+                        contentHeightDp = homeHeightDp,
+                        homeHeightDp = homeHeightDp,
+                        home = home,
+                        shownFloatingButton = shownFloatingButton,
+                        railSide = railSide,
+                        showRail = showRail,
+                        itemActions = itemActions,
+                        floatingButtonActions = floatingButtonActions,
+                        onFloatingButtonAnchorChanged = onFloatingButtonAnchorChanged,
+                        homeHeightState = homeHeightState
+                    ) { contentBottomPadding: Dp ->
+                        val placeIds: List<Long> = widgetArea.state.placeIds
+                        val widgetAreaListPrefix: Int = widgetArea.uncappedListPrefix +
+                            if (home.isDefaultLauncherPromptShown) 1 else 0
+                        val favoriteKeys: List<String> = rememberFavoriteKeys(home.favorites)
+                        val reorderState: ReorderableLazyListState = rememberHomeReorderState(
+                            listState = home.lazyListState,
+                            favoriteKeys = favoriteKeys,
+                            onMoveFavorite = onFavoriteMoved,
+                            placeIds = placeIds,
+                            onMovePlace = widgetArea.actions.onMovePlace
                         )
-                    ) {
-                        defaultLauncherPromptItem(
-                            home = home,
-                            railSide = railSide,
-                            actions = defaultLauncherPromptActions
-                        )
-                        item(key = WIDGET_AREA_OFFSET_KEY) {
-                            WidgetAreaTopOffsetSpacer(ui = widgetArea)
-                        }
-                        widgetAreaItems(
+                        val mergeState: EditMergeState = remember { EditMergeState() }
+                        WidgetAreaScrollToPlaceEffect(
                             ui = widgetArea,
-                            reorderableState = reorderState,
-                            mergeState = mergeState,
-                            railSide = railSide
+                            listState = home.lazyListState,
+                            listPrefix = widgetAreaListPrefix
                         )
-                        favoriteItems(
-                            home = home,
-                            railSide = railSide,
-                            itemActions = itemActions,
-                            reorderableState = reorderState,
-                            onFavoriteIconSettled = onFavoriteIconSettled,
-                            blockInteraction = interaction.isResizing || interaction.isEditingWidgets,
-                            onBlockedGestureEnd = if (interaction.isResizing) interaction.onResizeOutsideTap else null,
-                            isRowFocusEnabled = isRowFocusEnabled,
-                            isPopupSwipeEnabled = isPopupSwipeEnabled
-                        )
-                    }
-                    WidgetAreaResizeAutoScroll(
-                        ui = widgetArea,
-                        listState = home.lazyListState,
-                        listPrefix = widgetAreaListPrefix
-                    )
-                }
-            }
-            shownFloatingButton?.let { floatingButton: FloatingButtonUi ->
-                val runFloatingButtonAction: (FloatingButtonUi) -> Unit = { action ->
-                    when (action) {
-                        is FloatingButtonUi.Target -> itemActions.onItemTap(action.launchable, floatingButtonAnchor)
-                        is FloatingButtonUi.FixedChoice -> floatingButtonActions.open(choice = action.choice)
-                        FloatingButtonUi.Placeholder -> floatingButtonActions.onOpenSettings()
-                    }
-                }
-                LauncherFloatingButton(
-                    button = floatingButton,
-                    swipeUp = home.floatingButtonSwipeUp,
-                    onAction = runFloatingButtonAction,
-                    onOpenSettings = floatingButtonActions.onOpenSettings,
-                    onAnchorChanged = { anchor: PopupButtonAnchor ->
-                        if (floatingButtonAnchor != anchor) {
-                            floatingButtonAnchor = anchor
-                            onFloatingButtonAnchorChanged(anchor)
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(interaction.isResizing) {
+                                    if (interaction.isResizing) {
+                                        detectTapGestures(onTap = { interaction.onResizeOutsideTap() })
+                                    }
+                                }
+                                .emptyAreaGestures(
+                                    actions = emptyAreaActions,
+                                    enabled = menuEnabled && !interaction.isResizing
+                                )
+                                .testTag(LAUNCHER_HOME_TEST_TAG),
+                            state = home.lazyListState,
+                            verticalArrangement = Arrangement.Top,
+                            contentPadding = PaddingValues(
+                                start = homeEdgePadding,
+                                top = homeEdgePadding,
+                                end = homeEdgePadding,
+                                bottom = contentBottomPadding
+                            )
+                        ) {
+                            defaultLauncherPromptItem(
+                                home = home,
+                                railSide = railSide,
+                                actions = defaultLauncherPromptActions
+                            )
+                            item(key = WIDGET_AREA_OFFSET_KEY) {
+                                WidgetAreaTopOffsetSpacer(ui = widgetArea)
+                            }
+                            widgetAreaItems(
+                                ui = widgetArea,
+                                reorderableState = reorderState,
+                                mergeState = mergeState,
+                                railSide = railSide
+                            )
+                            favoriteItems(
+                                home = home,
+                                railSide = railSide,
+                                itemActions = itemActions,
+                                reorderableState = reorderState,
+                                onFavoriteIconSettled = onFavoriteIconSettled,
+                                blockInteraction = interaction.isResizing || interaction.isEditingWidgets,
+                                onBlockedGestureEnd = if (interaction.isResizing) interaction.onResizeOutsideTap else null,
+                                isRowFocusEnabled = isRowFocusEnabled,
+                                isPopupSwipeEnabled = isPopupSwipeEnabled
+                            )
                         }
-                    },
-                    modifier = Modifier
-                        .align(floatingButtonAlignment(railSide = railSide))
-                        .padding(floatingButtonInset)
-                )
+                        WidgetAreaResizeAutoScroll(
+                            ui = widgetArea,
+                            listState = home.lazyListState,
+                            listPrefix = widgetAreaListPrefix
+                        )
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun BoxScope.HomeFloatingButtonLayout(
+    contentHeightDp: Int,
+    homeHeightDp: Int,
+    home: LauncherUiState.Home,
+    shownFloatingButton: FloatingButtonUi?,
+    railSide: RailSide,
+    showRail: Boolean,
+    itemActions: LauncherItemActions,
+    floatingButtonActions: FloatingButtonActions,
+    onFloatingButtonAnchorChanged: (PopupButtonAnchor) -> Unit,
+    homeHeightState: HomeHeightState,
+    content: @Composable (contentBottomPadding: Dp) -> Unit
+) {
+    var floatingButtonAnchor: PopupButtonAnchor? by remember { mutableStateOf(null) }
+    val isRtl: Boolean = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val orientation: Int = LocalConfiguration.current.orientation
+    val floatingButtonOffsetDp: Int = clampFloatingButtonOffsetDp(
+        offsetDp = home.floatingButtonVerticalOffsetDp,
+        contentHeightDp = contentHeightDp
+    )
+    val contentBottomPadding: Dp = homeBottomPadding(
+        floatingButtonShown = shownFloatingButton != null,
+        verticalOffsetDp = floatingButtonOffsetDp,
+        contentHeightDp = contentHeightDp
+    )
+    LaunchedEffect(contentHeightDp, homeHeightDp, orientation) {
+        homeHeightState.setFloatingButtonContentHeight(
+            FloatingButtonContentHeight(
+                contentHeightDp = contentHeightDp,
+                homeHeightDp = homeHeightDp,
+                orientation = orientation
+            )
+        )
+    }
+    content(contentBottomPadding)
+    shownFloatingButton?.let { floatingButton: FloatingButtonUi ->
+        val buttonCorner: FloatingButtonCorner = floatingButtonCorner(
+            chosenCorner = home.floatingButtonCorner,
+            railSide = railSide,
+            isRtl = isRtl
+        )
+        val edgeInset: Dp = floatingButtonEdgeInset(
+            corner = buttonCorner,
+            railSide = railSide,
+            showRail = showRail,
+            isRtl = isRtl
+        )
+        val updateFloatingButtonAnchor: (PopupButtonAnchor) -> Unit = { anchor ->
+            if (floatingButtonAnchor != anchor) {
+                floatingButtonAnchor = anchor
+                onFloatingButtonAnchorChanged(anchor)
+            }
+        }
+        LauncherFloatingButton(
+            button = floatingButton,
+            swipeUp = home.floatingButtonSwipeUp,
+            onAction = { action ->
+                when (action) {
+                    is FloatingButtonUi.Target -> itemActions.onItemTap(action.launchable, floatingButtonAnchor)
+                    is FloatingButtonUi.FixedChoice -> floatingButtonActions.open(choice = action.choice)
+                    FloatingButtonUi.Placeholder -> floatingButtonActions.onOpenSettings()
+                }
+            },
+            onOpenSettings = floatingButtonActions.onOpenSettings,
+            onAnchorChanged = updateFloatingButtonAnchor,
+            modifier = Modifier
+                .align(floatingButtonAlignment(corner = buttonCorner))
+                .absolutePadding(
+                    left = if (buttonCorner.isOnLeft) edgeInset else 0.dp,
+                    right = if (buttonCorner.isOnLeft) 0.dp else edgeInset,
+                    bottom = floatingButtonInset + floatingButtonOffsetDp.dp
+                )
+        )
     }
 }
 
@@ -388,6 +486,7 @@ private fun LauncherFloatingButton(
     }
     Surface(
         modifier = modifier
+            .wrapContentSize(align = Alignment.BottomCenter, unbounded = true)
             .size(floatingButtonSize)
             .clip(CircleShape)
             .combinedClickable(

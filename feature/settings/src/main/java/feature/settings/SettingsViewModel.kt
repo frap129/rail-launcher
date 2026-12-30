@@ -33,6 +33,7 @@ import core.data.launchables.ILaunchableRepository
 import core.data.launchables.model.Launchable
 import core.data.prefs.AppListOrder
 import core.data.prefs.FloatingButtonActionSlot
+import core.data.prefs.FloatingButtonCorner
 import core.data.prefs.FloatingButtonResolution
 import core.data.prefs.FloatingButtonSettings
 import core.data.prefs.FloatingButtonTarget
@@ -54,6 +55,8 @@ import core.data.prefs.targetFor
 import core.data.profiles.IPrivateSpaceStatus
 import core.data.search.IStoppedSuggestionRepository
 import core.data.shortcuts.IShortcutPickerSource
+import core.ui.layout.FloatingButtonContentHeight
+import core.ui.layout.HomeHeightState
 import core.ui.model.data.POPUPS_SETTINGS_KEY
 import core.ui.model.data.SEARCH_SETTINGS_KEY
 import core.ui.model.data.SETTINGS_MAIN_KEY
@@ -145,7 +148,10 @@ data class SettingsUiState(
     val floatingButtonTapAction: TapAction? = null,
     val floatingButtonTapActionLabel: TapActionLabel? = null,
     val floatingButtonSwipeUpAction: TapAction? = null,
-    val floatingButtonSwipeUpActionLabel: TapActionLabel? = null
+    val floatingButtonSwipeUpActionLabel: TapActionLabel? = null,
+    val floatingButtonCorner: FloatingButtonCorner? = null,
+    val floatingButtonVerticalOffsetDp: Int = 0,
+    val floatingButtonContentHeight: FloatingButtonContentHeight? = null
 ) {
     /** The stored Floating button action [slot] names. */
     fun floatingButtonActionFor(slot: FloatingButtonActionSlot): TapAction? =
@@ -166,7 +172,8 @@ private data class SettingsAppearanceInputs(
 private data class GestureInputs(
     val settings: Settings,
     val doubleTapToSleep: DoubleTapToSleepState,
-    val floatingButtonResolution: FloatingButtonResolution
+    val floatingButtonResolution: FloatingButtonResolution,
+    val floatingButtonContentHeight: FloatingButtonContentHeight?
 )
 
 /** These Settings as the screen state, with the icon packs, Private Space status and Contacts permission the screen also shows. */
@@ -176,7 +183,8 @@ private fun Settings.toSettingsUiState(
     isPrivateSpaceAvailable: Boolean,
     hasContactPermission: Boolean,
     doubleTapToSleep: DoubleTapToSleepState,
-    floatingButtonResolution: FloatingButtonResolution
+    floatingButtonResolution: FloatingButtonResolution,
+    floatingButtonContentHeight: FloatingButtonContentHeight?
 ): SettingsUiState = SettingsUiState(
     iconPacks = iconPacks.iconPacks,
     selectedIconPack = iconPacks.selectedIconPack,
@@ -217,7 +225,10 @@ private fun Settings.toSettingsUiState(
     floatingButtonTapAction = floatingButtonResolution.settings.tapAction,
     floatingButtonTapActionLabel = floatingButtonResolution.toActionLabel(slot = FloatingButtonActionSlot.Tap),
     floatingButtonSwipeUpAction = floatingButtonResolution.settings.swipeUpAction,
-    floatingButtonSwipeUpActionLabel = floatingButtonResolution.toActionLabel(slot = FloatingButtonActionSlot.SwipeUp)
+    floatingButtonSwipeUpActionLabel = floatingButtonResolution.toActionLabel(slot = FloatingButtonActionSlot.SwipeUp),
+    floatingButtonCorner = floatingButtonResolution.settings.corner,
+    floatingButtonVerticalOffsetDp = floatingButtonResolution.settings.verticalOffsetDp,
+    floatingButtonContentHeight = floatingButtonContentHeight
 )
 
 private fun FloatingButtonResolution.toActionLabel(slot: FloatingButtonActionSlot): TapActionLabel? =
@@ -267,7 +278,8 @@ class SettingsViewModel(
     private val importedFontStore: IImportedFontStore,
     private val importedFontImporter: IImportedFontImporter,
     private val backupRepository: IBackupRepository,
-    private val lockScreenSource: ILockScreenSource
+    private val lockScreenSource: ILockScreenSource,
+    private val homeHeightState: HomeHeightState
 ) : ViewModel(),
     IAppearanceActions {
     private val searchContactsUiEvents: SearchContactsUiEvents = SearchContactsUiEvents()
@@ -402,12 +414,14 @@ class SettingsViewModel(
     private val gestureInputs: Flow<GestureInputs> = combine(
         prefsRepo.settings,
         lockScreenSource.doubleTapToSleepState(settings = prefsRepo.settings),
-        floatingButtonResolution
-    ) { settings, doubleTapToSleep, floatingButtonResolution ->
+        floatingButtonResolution,
+        homeHeightState.floatingButtonContentHeight
+    ) { settings, doubleTapToSleep, floatingButtonResolution, floatingButtonContentHeight ->
         GestureInputs(
             settings = settings,
             doubleTapToSleep = doubleTapToSleep,
-            floatingButtonResolution = floatingButtonResolution
+            floatingButtonResolution = floatingButtonResolution,
+            floatingButtonContentHeight = floatingButtonContentHeight
         )
     }
 
@@ -424,7 +438,8 @@ class SettingsViewModel(
             isPrivateSpaceAvailable = status.profile != null,
             hasContactPermission = hasContactPermission,
             doubleTapToSleep = gestures.doubleTapToSleep,
-            floatingButtonResolution = gestures.floatingButtonResolution
+            floatingButtonResolution = gestures.floatingButtonResolution,
+            floatingButtonContentHeight = gestures.floatingButtonContentHeight
         )
     }.stateIn(
         viewModelScope,
@@ -443,7 +458,8 @@ class SettingsViewModel(
                 settings = FloatingButtonSettings(),
                 tapTarget = FloatingButtonTarget.NotLaunchable,
                 swipeUpTarget = FloatingButtonTarget.NotLaunchable
-            )
+            ),
+            floatingButtonContentHeight = null
         )
     )
 
@@ -600,6 +616,20 @@ class SettingsViewModel(
     fun setFloatingButtonEnabled(enabled: Boolean) {
         viewModelScope.launchLogged(message = "Failed to change whether the Floating button shows") {
             floatingButtonSettingsRepository.setEnabled(enabled)
+        }
+    }
+
+    /** Persists the physical [corner] the Floating button sits in. */
+    fun setFloatingButtonCorner(corner: FloatingButtonCorner) {
+        viewModelScope.launchLogged(message = "Failed to change the Floating button corner") {
+            floatingButtonSettingsRepository.setCorner(corner)
+        }
+    }
+
+    /** Persists the Floating button's vertical offset of [offsetDp] above its default bottom position. */
+    fun setFloatingButtonVerticalOffset(offsetDp: Int) {
+        viewModelScope.launchLogged(message = "Failed to change the Floating button vertical offset") {
+            floatingButtonSettingsRepository.setVerticalOffset(offsetDp)
         }
     }
 

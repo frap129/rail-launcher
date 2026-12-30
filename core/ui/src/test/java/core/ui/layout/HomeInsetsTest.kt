@@ -1,9 +1,11 @@
 package core.ui.layout
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.ui.Alignment
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import core.data.prefs.FloatingButtonCorner
 import core.data.prefs.RailSide
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -61,15 +63,221 @@ class HomeInsetsTest {
     }
 
     @Test
-    fun `grows Home's bottom padding while the Floating button shows`() {
-        assertEquals(32.dp, homeBottomPadding(floatingButtonShown = false))
-        assertEquals(104.dp, homeBottomPadding(floatingButtonShown = true))
+    fun `adds the Floating button's vertical offset to Home's bottom padding while it shows`() {
+        assertEquals(32.dp, homeBottomPadding(floatingButtonShown = false, verticalOffsetDp = 40, contentHeightDp = 800))
+        assertEquals(104.dp, homeBottomPadding(floatingButtonShown = true, verticalOffsetDp = 0, contentHeightDp = 800))
+        assertEquals(144.dp, homeBottomPadding(floatingButtonShown = true, verticalOffsetDp = 40, contentHeightDp = 800))
     }
 
     @Test
-    fun `puts the Floating button in the bottom corner opposite the Rail`() {
-        assertEquals(Alignment.BottomEnd, floatingButtonAlignment(railSide = RailSide.START))
-        assertEquals(Alignment.BottomStart, floatingButtonAlignment(railSide = RailSide.END))
+    fun `leaves a touch target of Home content visible when the Floating button's padding is too tall`() {
+        assertEquals(42.dp, homeBottomPadding(floatingButtonShown = true, verticalOffsetDp = 0, contentHeightDp = 90))
+        assertEquals(72.dp, homeBottomPadding(floatingButtonShown = true, verticalOffsetDp = 0, contentHeightDp = 120))
+        assertEquals(42.dp, homeBottomPadding(floatingButtonShown = true, verticalOffsetDp = 40, contentHeightDp = 90))
+    }
+
+    @Test
+    fun `puts the Floating button in the physical bottom corner opposite the Rail until a corner is chosen`() {
+        assertEquals(
+            FloatingButtonCorner.BOTTOM_LEFT,
+            floatingButtonCorner(chosenCorner = null, railSide = RailSide.END, isRtl = false)
+        )
+        assertEquals(
+            FloatingButtonCorner.BOTTOM_RIGHT,
+            floatingButtonCorner(chosenCorner = null, railSide = RailSide.START, isRtl = false)
+        )
+        assertEquals(
+            FloatingButtonCorner.BOTTOM_RIGHT,
+            floatingButtonCorner(chosenCorner = null, railSide = RailSide.END, isRtl = true)
+        )
+        assertEquals(
+            FloatingButtonCorner.BOTTOM_LEFT,
+            floatingButtonCorner(chosenCorner = null, railSide = RailSide.START, isRtl = true)
+        )
+        assertEquals(
+            FloatingButtonCorner.BOTTOM_LEFT,
+            floatingButtonCorner(chosenCorner = FloatingButtonCorner.BOTTOM_LEFT, railSide = RailSide.END, isRtl = false)
+        )
+        assertEquals(
+            FloatingButtonCorner.BOTTOM_RIGHT,
+            floatingButtonCorner(chosenCorner = FloatingButtonCorner.BOTTOM_RIGHT, railSide = RailSide.START, isRtl = false)
+        )
+        assertEquals(
+            FloatingButtonCorner.BOTTOM_LEFT,
+            floatingButtonCorner(chosenCorner = FloatingButtonCorner.BOTTOM_LEFT, railSide = RailSide.END, isRtl = true)
+        )
+        assertEquals(
+            FloatingButtonCorner.BOTTOM_RIGHT,
+            floatingButtonCorner(chosenCorner = FloatingButtonCorner.BOTTOM_RIGHT, railSide = RailSide.START, isRtl = true)
+        )
+    }
+
+    @Test
+    fun `aligns the Floating button to a physical bottom corner`() {
+        assertEquals(AbsoluteAlignment.BottomLeft, floatingButtonAlignment(corner = FloatingButtonCorner.BOTTOM_LEFT))
+        assertEquals(AbsoluteAlignment.BottomRight, floatingButtonAlignment(corner = FloatingButtonCorner.BOTTOM_RIGHT))
+    }
+
+    @Test
+    fun `keeps the Floating button clear of the Rail's touch column on the Rail's side`() {
+        assertEquals(
+            80.dp,
+            floatingButtonEdgeInset(
+                corner = FloatingButtonCorner.BOTTOM_LEFT,
+                railSide = RailSide.START,
+                showRail = true,
+                isRtl = false
+            )
+        )
+        assertEquals(
+            80.dp,
+            floatingButtonEdgeInset(
+                corner = FloatingButtonCorner.BOTTOM_RIGHT,
+                railSide = RailSide.END,
+                showRail = true,
+                isRtl = false
+            )
+        )
+        assertEquals(
+            32.dp,
+            floatingButtonEdgeInset(
+                corner = FloatingButtonCorner.BOTTOM_LEFT,
+                railSide = RailSide.START,
+                showRail = false,
+                isRtl = false
+            )
+        )
+        assertEquals(
+            16.dp,
+            floatingButtonEdgeInset(
+                corner = FloatingButtonCorner.BOTTOM_RIGHT,
+                railSide = RailSide.START,
+                showRail = true,
+                isRtl = false
+            )
+        )
+        assertEquals(
+            16.dp,
+            floatingButtonEdgeInset(
+                corner = FloatingButtonCorner.BOTTOM_LEFT,
+                railSide = RailSide.END,
+                showRail = false,
+                isRtl = false
+            )
+        )
+    }
+
+    @Test
+    fun `keeps the Floating button's edge inset on its physical side in right-to-left layouts`() {
+        assertEquals(
+            80.dp,
+            floatingButtonEdgeInset(
+                corner = FloatingButtonCorner.BOTTOM_RIGHT,
+                railSide = RailSide.START,
+                showRail = true,
+                isRtl = true
+            )
+        )
+        assertEquals(
+            80.dp,
+            floatingButtonEdgeInset(
+                corner = FloatingButtonCorner.BOTTOM_LEFT,
+                railSide = RailSide.END,
+                showRail = true,
+                isRtl = true
+            )
+        )
+        assertEquals(
+            16.dp,
+            floatingButtonEdgeInset(
+                corner = FloatingButtonCorner.BOTTOM_LEFT,
+                railSide = RailSide.START,
+                showRail = true,
+                isRtl = true
+            )
+        )
+        assertEquals(
+            16.dp,
+            floatingButtonEdgeInset(
+                corner = FloatingButtonCorner.BOTTOM_RIGHT,
+                railSide = RailSide.END,
+                showRail = true,
+                isRtl = true
+            )
+        )
+        assertEquals(
+            32.dp,
+            floatingButtonEdgeInset(
+                corner = FloatingButtonCorner.BOTTOM_RIGHT,
+                railSide = RailSide.START,
+                showRail = false,
+                isRtl = true
+            )
+        )
+    }
+
+    @Test
+    fun `bounds the Floating button's vertical offset to keep it on screen and leave half of Home for content`() {
+        assertEquals(296, floatingButtonMaxOffsetDp(contentHeightDp = 800))
+        assertEquals(76, floatingButtonMaxOffsetDp(contentHeightDp = 360))
+        assertEquals(0, floatingButtonMaxOffsetDp(contentHeightDp = 208))
+        assertEquals(0, floatingButtonMaxOffsetDp(contentHeightDp = 200))
+    }
+
+    @Test
+    fun `uses the reported Floating button content height in its orientation, scales it for another and falls back to the display height`() {
+        val inputCappedReport: FloatingButtonContentHeight = FloatingButtonContentHeight(
+            contentHeightDp = 267,
+            homeHeightDp = 800,
+            orientation = Configuration.ORIENTATION_PORTRAIT
+        )
+        val inputUncappedReport: FloatingButtonContentHeight = FloatingButtonContentHeight(
+            contentHeightDp = 800,
+            homeHeightDp = 800,
+            orientation = Configuration.ORIENTATION_PORTRAIT
+        )
+
+        assertEquals(
+            267,
+            floatingButtonContentHeightDp(
+                reportedHeight = inputCappedReport,
+                displayHeightDp = 800,
+                orientation = Configuration.ORIENTATION_PORTRAIT
+            )
+        )
+        assertEquals(
+            120,
+            floatingButtonContentHeightDp(
+                reportedHeight = inputCappedReport,
+                displayHeightDp = 360,
+                orientation = Configuration.ORIENTATION_LANDSCAPE
+            )
+        )
+        assertEquals(
+            360,
+            floatingButtonContentHeightDp(
+                reportedHeight = inputUncappedReport,
+                displayHeightDp = 360,
+                orientation = Configuration.ORIENTATION_LANDSCAPE
+            )
+        )
+        assertEquals(
+            360,
+            floatingButtonContentHeightDp(
+                reportedHeight = null,
+                displayHeightDp = 360,
+                orientation = Configuration.ORIENTATION_LANDSCAPE
+            )
+        )
+    }
+
+    @Test
+    fun `clamps a Floating button vertical offset to the content height bounds`() {
+        assertEquals(0, clampFloatingButtonOffsetDp(offsetDp = -16, contentHeightDp = 800))
+        assertEquals(40, clampFloatingButtonOffsetDp(offsetDp = 40, contentHeightDp = 800))
+        assertEquals(296, clampFloatingButtonOffsetDp(offsetDp = 500, contentHeightDp = 800))
+        assertEquals(76, clampFloatingButtonOffsetDp(offsetDp = 296, contentHeightDp = 360))
+        assertEquals(0, clampFloatingButtonOffsetDp(offsetDp = 40, contentHeightDp = 200))
     }
 
     private fun assertInsets(expected: ExpectedHomeInsets) {

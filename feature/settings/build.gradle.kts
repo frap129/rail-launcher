@@ -20,6 +20,7 @@ dependencies {
     // The compose compiler plugin also runs on testFixtures and needs the runtime.
     testFixturesImplementation(platform(libs.compose.bom))
     testFixturesImplementation(libs.compose.ui)
+    testFixturesImplementation(project(":core:ui"))
     testFixturesImplementation(testFixtures(project(":core:data")))
     testImplementation(testFixtures(project(":core:data")))
     testImplementation(testFixtures(project(":core:ui")))
