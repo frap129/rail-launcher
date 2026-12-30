@@ -1,13 +1,13 @@
 package core.data.cleanup
 
 import core.data.favorites.FavoriteRecord
-import core.data.folders.Folder
 import core.data.launches.LaunchCountRecord
 import core.data.popups.IPopupRepository
 import core.data.popups.PopupItemRecord
-import core.data.prefs.HeaderTapSetting
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.LaunchableCustomizations
+import core.data.prefs.TapAction
+import core.data.prefs.isHeaderTapActionTarget
 import core.data.prefs.withoutTapTargets
 import core.data.room.dao.FavoriteDao
 import core.data.room.dao.HeaderSettingsDao
@@ -79,8 +79,8 @@ fun popupItemCleanupRow(popupDao: PopupDao, popupRepository: IPopupRepository): 
 class HeaderTapTargetCleanupRow(private val headerSettingsDao: HeaderSettingsDao) : IStaleKeyRow {
     override val keys: Flow<Set<String>> = headerSettingsDao.observe().map { settings ->
         buildSet {
-            (settings.timeTapTarget as? HeaderTapSetting.Launchable)?.let { target -> add(target.key) }
-            (settings.dateTapTarget as? HeaderTapSetting.Launchable)?.let { target -> add(target.key) }
+            (settings.timeTapTarget as? TapAction.Launchable)?.let { target -> add(target.key) }
+            (settings.dateTapTarget as? TapAction.Launchable)?.let { target -> add(target.key) }
         }
     }
 
@@ -88,8 +88,8 @@ class HeaderTapTargetCleanupRow(private val headerSettingsDao: HeaderSettingsDao
         headerSettingsDao.updateIfChanged { settings -> settings.withoutTapTargets(keys = keys) }
     }
 
-    override fun isStale(state: StoredKeyState): Boolean =
-        state is StoredKeyState.Stale || (state is StoredKeyState.Present && state.launchable is Folder)
+    override fun isStale(state: StoredKeyState): Boolean = state is StoredKeyState.Stale ||
+        (state is StoredKeyState.Present && !state.launchable.isHeaderTapActionTarget())
 }
 
 /** The Search history stored for Launchable keys. */

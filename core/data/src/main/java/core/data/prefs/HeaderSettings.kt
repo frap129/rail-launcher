@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import core.data.folders.Folder
 import core.data.launchables.LaunchableState
+import core.data.launchables.model.Launchable
 
 @Entity(tableName = HeaderSettings.TABLE_NAME)
 data class HeaderSettings(
@@ -17,8 +18,8 @@ data class HeaderSettings(
     @ColumnInfo(name = "date_format") val dateFormat: DateFormatPreset = DateFormatPreset.FULL,
     val alignment: HeaderAlignment = HeaderAlignment.START,
     val size: HeaderSize = HeaderSize.DEFAULT,
-    @ColumnInfo(name = "time_tap_target") val timeTapTarget: HeaderTapSetting? = null,
-    @ColumnInfo(name = "date_tap_target") val dateTapTarget: HeaderTapSetting? = null,
+    @ColumnInfo(name = "time_tap_target") val timeTapTarget: TapAction? = null,
+    @ColumnInfo(name = "date_tap_target") val dateTapTarget: TapAction? = null,
     @ColumnInfo(name = "battery_visibility") val batteryVisibility: BatteryVisibility = BatteryVisibility.NEVER
 ) {
     val canHideClock: Boolean
@@ -27,24 +28,13 @@ data class HeaderSettings(
     val canHideDate: Boolean
         get() = !dateVisible || clockStyle.isWeekday || clockVisible || batteryVisibility == BatteryVisibility.ALWAYS
 
-    val resolvedTimeTapTarget: HeaderTapSetting get() = timeTapTarget ?: HeaderTapSetting.SystemDefault
+    val resolvedTimeTapTarget: TapAction get() = timeTapTarget ?: TapAction.SystemDefault
 
-    val resolvedDateTapTarget: HeaderTapSetting get() = dateTapTarget ?: HeaderTapSetting.SystemDefault
+    val resolvedDateTapTarget: TapAction get() = dateTapTarget ?: TapAction.SystemDefault
 
     companion object {
         const val TABLE_NAME: String = "header_settings"
     }
-}
-
-/** What a Header line opens when tapped. A null database value stands for [SystemDefault]. */
-sealed interface HeaderTapSetting {
-    data object SystemDefault : HeaderTapSetting
-
-    data object Nothing : HeaderTapSetting
-
-    data object OpenAgenda : HeaderTapSetting
-
-    data class Launchable(val key: String) : HeaderTapSetting
 }
 
 enum class ClockStyle {
@@ -81,12 +71,12 @@ fun HeaderSettings.withClockStyle(style: ClockStyle): HeaderSettings = copy(cloc
 /** These settings with the Date shown when they hide every Header part, and unchanged otherwise. */
 internal fun HeaderSettings.withVisiblePart(): HeaderSettings = copy(dateVisible = true).withDateVisible(visible = dateVisible)
 
+/** Whether the Header can use this Launchable as a Tap action target: anything except a Folder. */
+fun Launchable.isHeaderTapActionTarget(): Boolean = this !is Folder
+
 /** Reports whether this Tap action points at a Launchable the Header can open now. */
-fun HeaderTapSetting?.isDisplayable(state: LaunchableState): Boolean = when {
-    this !is HeaderTapSetting.Launchable -> true
-    !state.isAppListReady -> true
-    else -> state.launchableFor(key)?.let { launchable -> launchable !is Folder } == true
-}
+fun TapAction?.isDisplayable(state: LaunchableState): Boolean =
+    isDisplayable(state = state, offers = { launchable -> launchable.isHeaderTapActionTarget() })
 
 /** Returns a copy with every Launchable Tap action whose key is in [keys] cleared. */
 fun HeaderSettings.withoutTapTargets(keys: Set<String>): HeaderSettings = copy(
@@ -94,8 +84,8 @@ fun HeaderSettings.withoutTapTargets(keys: Set<String>): HeaderSettings = copy(
     dateTapTarget = dateTapTarget.withoutTapTargets(keys = keys)
 )
 
-private fun HeaderTapSetting?.withoutTapTargets(keys: Set<String>): HeaderTapSetting? =
-    takeUnless { setting -> setting is HeaderTapSetting.Launchable && setting.key in keys }
+private fun TapAction?.withoutTapTargets(keys: Set<String>): TapAction? =
+    takeUnless { setting -> setting is TapAction.Launchable && setting.key in keys }
 
 /**
  * Reports whether [visibility] can be selected without hiding the Header's last standing part.

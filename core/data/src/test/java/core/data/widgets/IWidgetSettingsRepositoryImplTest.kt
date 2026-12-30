@@ -10,7 +10,7 @@ import core.data.launchables.model.LaunchableGroup
 import core.data.prefs.BatteryVisibility
 import core.data.prefs.EventSettings
 import core.data.prefs.HeaderSettings
-import core.data.prefs.HeaderTapSetting
+import core.data.prefs.TapAction
 import core.data.profiles.ProfileKind
 import core.data.profiles.toProfileToken
 import core.data.room.dao.HeaderSettingsDao
@@ -57,8 +57,8 @@ class IWidgetSettingsRepositoryImplTest : InMemoryDatabaseTest() {
         assertEquals(
             HeaderSettings(
                 clockVisible = false,
-                timeTapTarget = HeaderTapSetting.SystemDefault,
-                dateTapTarget = HeaderTapSetting.SystemDefault
+                timeTapTarget = TapAction.SystemDefault,
+                dateTapTarget = TapAction.SystemDefault
             ),
             repository.headerSettings.first()
         )
@@ -175,8 +175,8 @@ class IWidgetSettingsRepositoryImplTest : InMemoryDatabaseTest() {
                 clockVisible = true,
                 dateVisible = false,
                 batteryVisibility = inputBattery,
-                timeTapTarget = HeaderTapSetting.SystemDefault,
-                dateTapTarget = HeaderTapSetting.SystemDefault
+                timeTapTarget = TapAction.SystemDefault,
+                dateTapTarget = TapAction.SystemDefault
             )
             val repository: IWidgetSettingsRepository = createRepository(headerSettings = inputSettings)
 
@@ -263,8 +263,8 @@ class IWidgetSettingsRepositoryImplTest : InMemoryDatabaseTest() {
         val inputSettings: HeaderSettings = HeaderSettings(
             clockVisible = false,
             dateVisible = false,
-            timeTapTarget = HeaderTapSetting.SystemDefault,
-            dateTapTarget = HeaderTapSetting.SystemDefault,
+            timeTapTarget = TapAction.SystemDefault,
+            dateTapTarget = TapAction.SystemDefault,
             batteryVisibility = BatteryVisibility.ALWAYS
         )
         val repository: IWidgetSettingsRepository =
@@ -277,7 +277,7 @@ class IWidgetSettingsRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `keeps a tap target whose Launchable exists`() = databaseTest {
-        val inputSetting: HeaderTapSetting = HeaderTapSetting.Launchable(key = inputKeptLaunchable.key)
+        val inputSetting: TapAction = TapAction.Launchable(key = inputKeptLaunchable.key)
         val repository: IWidgetSettingsRepository = createRepository(
             headerSettings = HeaderSettings(timeTapTarget = inputSetting),
             readiness = LaunchableReadiness.AppListReady
@@ -290,10 +290,10 @@ class IWidgetSettingsRepositoryImplTest : InMemoryDatabaseTest() {
     @Test
     fun `clears a tap target stored under a package-level key while its App stays`() = databaseTest {
         val inputApp: App = createApp(packageName = "com.example.app")
-        val inputCurrentSetting: HeaderTapSetting = HeaderTapSetting.Launchable(key = inputApp.key)
+        val inputCurrentSetting: TapAction = TapAction.Launchable(key = inputApp.key)
         val repository: IWidgetSettingsRepository = createRepository(
             headerSettings = HeaderSettings(
-                timeTapTarget = HeaderTapSetting.Launchable(key = inputApp.packageLevelKey()),
+                timeTapTarget = TapAction.Launchable(key = inputApp.packageLevelKey()),
                 dateTapTarget = inputCurrentSetting
             ),
             mockLaunchables = createLaunchableRepositoryMock(launchables = listOf(inputApp))
@@ -302,15 +302,15 @@ class IWidgetSettingsRepositoryImplTest : InMemoryDatabaseTest() {
 
         val actualSettings: HeaderSettings = repository.headerSettings.first()
 
-        assertEquals(HeaderTapSetting.SystemDefault, actualSettings.timeTapTarget)
+        assertEquals(TapAction.SystemDefault, actualSettings.timeTapTarget)
         assertEquals(inputCurrentSetting, actualSettings.dateTapTarget)
-        assertEquals(HeaderTapSetting.SystemDefault, database.getHeaderSettingsDao().getRow()?.timeTapTarget)
+        assertEquals(TapAction.SystemDefault, database.getHeaderSettingsDao().getRow()?.timeTapTarget)
         assertEquals(inputCurrentSetting, database.getHeaderSettingsDao().getRow()?.dateTapTarget)
     }
 
     @Test
     fun `keeps a stale tap target until the Launchables load`() = databaseTest {
-        val inputStaleSetting: HeaderTapSetting = HeaderTapSetting.Launchable(key = "uninstalled")
+        val inputStaleSetting: TapAction = TapAction.Launchable(key = "uninstalled")
         val repository: IWidgetSettingsRepository = createRepository(
             headerSettings = HeaderSettings(timeTapTarget = inputStaleSetting),
             readiness = LaunchableReadiness.Loading
@@ -322,8 +322,8 @@ class IWidgetSettingsRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `clears a stale tap target once the Launchables load`() = databaseTest {
-        val inputStaleSetting: HeaderTapSetting = HeaderTapSetting.Launchable(key = "uninstalled")
-        val inputKeptSetting: HeaderTapSetting = HeaderTapSetting.Launchable(key = inputKeptLaunchable.key)
+        val inputStaleSetting: TapAction = TapAction.Launchable(key = "uninstalled")
+        val inputKeptSetting: TapAction = TapAction.Launchable(key = inputKeptLaunchable.key)
         val launchableState: MutableStateFlow<LaunchableState> = MutableStateFlow(
             createLaunchableState(groups = emptyList(), readiness = LaunchableReadiness.Loading)
         )
@@ -341,9 +341,9 @@ class IWidgetSettingsRepositoryImplTest : InMemoryDatabaseTest() {
         finishPendingWork()
 
         val actualSettings: HeaderSettings = repository.headerSettings.first()
-        assertEquals(HeaderTapSetting.SystemDefault, actualSettings.timeTapTarget)
+        assertEquals(TapAction.SystemDefault, actualSettings.timeTapTarget)
         assertEquals(inputKeptSetting, actualSettings.dateTapTarget)
-        assertEquals(HeaderTapSetting.SystemDefault, database.getHeaderSettingsDao().getRow()?.timeTapTarget)
+        assertEquals(TapAction.SystemDefault, database.getHeaderSettingsDao().getRow()?.timeTapTarget)
         assertEquals(inputKeptSetting, database.getHeaderSettingsDao().getRow()?.dateTapTarget)
     }
 
@@ -351,7 +351,7 @@ class IWidgetSettingsRepositoryImplTest : InMemoryDatabaseTest() {
     fun `keeps a Locked Profile's tap target until the Profile is removed`() = databaseTest {
         val inputPrivateProfile = createProfileInfo(userId = PRIVATE_USER_ID, kind = ProfileKind.Private)
         val inputPrivateApp = createApp(name = "Secret", packageName = "com.example.secret", profileInfo = inputPrivateProfile)
-        val inputSetting: HeaderTapSetting = HeaderTapSetting.Launchable(key = inputPrivateApp.key)
+        val inputSetting: TapAction = TapAction.Launchable(key = inputPrivateApp.key)
         val launchableState: MutableStateFlow<LaunchableState> = MutableStateFlow(
             createLaunchableState(groups = emptyList(), keptKeys = setOf(inputPrivateProfile.user.toProfileToken()))
         )
@@ -366,25 +366,25 @@ class IWidgetSettingsRepositoryImplTest : InMemoryDatabaseTest() {
         launchableState.value = createLaunchableState(groups = emptyList())
         finishPendingWork()
 
-        assertEquals(HeaderTapSetting.SystemDefault, repository.headerSettings.first().timeTapTarget)
-        assertEquals(HeaderTapSetting.SystemDefault, database.getHeaderSettingsDao().getRow()?.timeTapTarget)
+        assertEquals(TapAction.SystemDefault, repository.headerSettings.first().timeTapTarget)
+        assertEquals(TapAction.SystemDefault, database.getHeaderSettingsDao().getRow()?.timeTapTarget)
     }
 
     @Test
     fun `does not clear Nothing or the system default`() = databaseTest {
         val repository: IWidgetSettingsRepository = createRepository(
-            headerSettings = HeaderSettings(timeTapTarget = HeaderTapSetting.Nothing, dateTapTarget = null),
+            headerSettings = HeaderSettings(timeTapTarget = TapAction.Nothing, dateTapTarget = null),
             readiness = LaunchableReadiness.AppListReady
         )
 
         val actualSettings: HeaderSettings = repository.headerSettings.first()
-        assertEquals(HeaderTapSetting.Nothing, actualSettings.timeTapTarget)
-        assertEquals(HeaderTapSetting.SystemDefault, actualSettings.dateTapTarget)
+        assertEquals(TapAction.Nothing, actualSettings.timeTapTarget)
+        assertEquals(TapAction.SystemDefault, actualSettings.dateTapTarget)
     }
 
     @Test
     fun `cleans up a stale target once for multiple collectors`() = databaseTest {
-        val inputStaleSetting: HeaderTapSetting = HeaderTapSetting.Launchable(key = "uninstalled")
+        val inputStaleSetting: TapAction = TapAction.Launchable(key = "uninstalled")
         database.getHeaderSettingsDao().upsert(HeaderSettings(timeTapTarget = inputStaleSetting))
         val mockHeaderSettingsDao: HeaderSettingsDao = spyk(database.getHeaderSettingsDao())
         val repository: IWidgetSettingsRepository = createRepository(

@@ -13,16 +13,16 @@ import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.Clock
 import core.data.icons.model.Icon
-import core.data.prefs.HeaderTapSetting
+import core.data.prefs.TapAction
 import core.data.testing.APP_NAME
 import core.data.testing.TEST_RAIL_ICON_RES_ID
 import core.data.testing.TEST_SDK
 import core.ui.R as CoreUiR
-import core.ui.widgets.HeaderTapTargetPart
+import core.ui.widgets.TapActionFixedChoice
 import core.ui.widgets.TapActionLaunchable
-import core.ui.widgets.TapActionPartUi
 import core.ui.widgets.TapActionPickerContent
 import core.ui.widgets.TapActionPickerState
+import core.ui.widgets.TapActionPickerUi
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,17 +42,25 @@ class SettingsRowsTest {
     @get:Rule
     val composeRule: ComposeContentTestRule = createComposeRule()
 
-    private val inputPartUi: TapActionPartUi = TapActionPartUi(
-        selected = HeaderTapSetting.SystemDefault,
-        icon = FontAwesomeIcons.Solid.Clock,
+    private val inputPickerUi: TapActionPickerUi = TapActionPickerUi(
+        selected = TapAction.SystemDefault,
+        fixedChoices = listOf(
+            TapActionFixedChoice(
+                action = TapAction.SystemDefault,
+                label = CoreUiR.string.system_default,
+                leadingIcon = FontAwesomeIcons.Solid.Clock
+            ),
+            TapActionFixedChoice(action = TapAction.Nothing, label = CoreUiR.string.tap_action_nothing),
+            TapActionFixedChoice(action = TapAction.OpenAgenda, label = CoreUiR.string.open_agenda)
+        ),
         onSelect = {}
     )
-    private val inputPickerState: TapActionPickerState = TapActionPickerState(
-        part = HeaderTapTargetPart.Time,
+    private val inputPickerState: TapActionPickerState<String> = TapActionPickerState(
+        target = "header time",
         isLoaded = true,
         launchables = listOf(
             TapActionLaunchable(
-                setting = HeaderTapSetting.Launchable(key = APP_KEY),
+                action = TapAction.Launchable(key = APP_KEY),
                 name = APP_NAME,
                 icon = Icon.RailIcon(resId = TEST_RAIL_ICON_RES_ID)
             )
@@ -149,11 +157,30 @@ class SettingsRowsTest {
         }
     }
 
+    @Test
+    fun `lists only the fixed choices and Launchables its owner supplies`() {
+        composeRule.setContent {
+            TapActionPickerContent(
+                state = inputPickerState.copy(target = "custom"),
+                pickerUi = inputPickerUi.copy(
+                    selected = TapAction.Nothing,
+                    fixedChoices = inputPickerUi.fixedChoices.filterNot { choice -> choice.action == TapAction.SystemDefault }
+                ),
+                onQueryChange = {}
+            )
+        }
+
+        composeRule.onNodeWithText(getString(CoreUiR.string.tap_action_nothing)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(CoreUiR.string.open_agenda)).assertIsDisplayed()
+        composeRule.onNodeWithText(APP_NAME).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(CoreUiR.string.system_default)).assertDoesNotExist()
+    }
+
     @Composable
     private fun TapActionRows() {
         TapActionPickerContent(
             state = inputPickerState,
-            partUi = inputPartUi,
+            pickerUi = inputPickerUi,
             onQueryChange = {}
         )
     }

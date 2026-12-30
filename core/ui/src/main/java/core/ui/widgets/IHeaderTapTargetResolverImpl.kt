@@ -3,8 +3,9 @@ package core.ui.widgets
 import core.data.launchables.LaunchableState
 import core.data.prefs.ClockStyle
 import core.data.prefs.HeaderSettings
-import core.data.prefs.HeaderTapSetting
+import core.data.prefs.TapAction
 import core.data.prefs.isDisplayable
+import core.data.prefs.resolveLaunchable
 
 class IHeaderTapTargetResolverImpl : IHeaderTapTargetResolver {
     override fun applyTo(
@@ -30,21 +31,18 @@ class IHeaderTapTargetResolverImpl : IHeaderTapTargetResolver {
         )
     )
 
-    override fun resolveSetting(setting: HeaderTapSetting, launchableState: LaunchableState): HeaderTapSetting =
-        if (setting.isDisplayable(state = launchableState)) setting else HeaderTapSetting.SystemDefault
+    override fun resolveSetting(setting: TapAction, launchableState: LaunchableState): TapAction =
+        if (setting.isDisplayable(state = launchableState)) setting else TapAction.SystemDefault
 
-    private fun resolveTimeTapTarget(
-        setting: HeaderTapSetting?,
-        launchableState: LaunchableState,
-        clockStyle: ClockStyle
-    ): HeaderTapTarget = resolveTapTarget(
-        setting = setting,
-        launchableState = launchableState,
-        fallback = clockStyle.timeDefaultTapTarget()
-    )
+    private fun resolveTimeTapTarget(setting: TapAction?, launchableState: LaunchableState, clockStyle: ClockStyle): HeaderTapTarget =
+        resolveTapTarget(
+            setting = setting,
+            launchableState = launchableState,
+            fallback = clockStyle.timeDefaultTapTarget()
+        )
 
     private fun resolveDateTapTarget(
-        setting: HeaderTapSetting?,
+        setting: TapAction?,
         launchableState: LaunchableState,
         atEpochMillis: Long,
         clockStyle: ClockStyle
@@ -54,19 +52,19 @@ class IHeaderTapTargetResolverImpl : IHeaderTapTargetResolver {
         fallback = clockStyle.dateDefaultTapTarget(atEpochMillis = atEpochMillis)
     )
 
-    private fun resolveTapTarget(setting: HeaderTapSetting?, launchableState: LaunchableState, fallback: HeaderTapTarget): HeaderTapTarget =
+    private fun resolveTapTarget(setting: TapAction?, launchableState: LaunchableState, fallback: HeaderTapTarget): HeaderTapTarget =
         when (setting) {
-            null, HeaderTapSetting.SystemDefault -> fallback
-            HeaderTapSetting.Nothing -> HeaderTapTarget.None
-            HeaderTapSetting.OpenAgenda -> HeaderTapTarget.OpenAgenda
-            is HeaderTapSetting.Launchable -> launchableTarget(setting = setting, launchableState = launchableState) ?: fallback
+            null, TapAction.SystemDefault -> fallback
+            TapAction.Nothing -> HeaderTapTarget.None
+            TapAction.OpenAgenda -> HeaderTapTarget.OpenAgenda
+            is TapAction.Launchable -> launchableTarget(setting = setting, launchableState = launchableState) ?: fallback
         }
 
-    private fun launchableTarget(setting: HeaderTapSetting.Launchable, launchableState: LaunchableState): HeaderTapTarget? {
+    private fun launchableTarget(setting: TapAction.Launchable, launchableState: LaunchableState): HeaderTapTarget? {
         if (!setting.isDisplayable(state = launchableState)) {
             return null
         }
-        return launchableState.launchableFor(key = setting.key)
+        return setting.resolveLaunchable(state = launchableState)
             ?.let { launchable -> HeaderTapTarget.LaunchLaunchable(launchable = launchable) }
     }
 

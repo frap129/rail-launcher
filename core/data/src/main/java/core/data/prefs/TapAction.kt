@@ -1,0 +1,31 @@
+package core.data.prefs
+
+import core.data.launchables.LaunchableState
+import core.data.launchables.model.Launchable
+
+/** What a tappable target opens when tapped: one of its owner's fixed choices or a chosen Launchable. */
+sealed interface TapAction {
+    /** The owner's default action; a null database value stands for this. */
+    data object SystemDefault : TapAction
+
+    data object Nothing : TapAction
+
+    data object OpenAgenda : TapAction
+
+    data class Launchable(val key: String) : TapAction
+}
+
+/** The Launchable this Tap action names in [state], or null when it names none or its Launchable is gone. */
+fun TapAction?.resolveLaunchable(state: LaunchableState): Launchable? =
+    (this as? TapAction.Launchable)?.let { setting -> state.launchableFor(key = setting.key) }
+
+/**
+ * Reports whether this Tap action can be used in [state]: a Launchable action is usable once
+ * Launchables have loaded when its Launchable resolves and [offers] accepts it; other actions
+ * are always usable.
+ */
+fun TapAction?.isDisplayable(state: LaunchableState, offers: (Launchable) -> Boolean): Boolean = when {
+    this !is TapAction.Launchable -> true
+    !state.isAppListReady -> true
+    else -> resolveLaunchable(state = state)?.let(offers) == true
+}

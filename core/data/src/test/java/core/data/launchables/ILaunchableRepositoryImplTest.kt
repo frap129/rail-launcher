@@ -36,11 +36,11 @@ import core.data.popups.PopupItem
 import core.data.popups.PopupItemRecord
 import core.data.prefs.AppListOrder
 import core.data.prefs.HeaderSettings
-import core.data.prefs.HeaderTapSetting
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.LaunchableCustomization
 import core.data.prefs.LaunchablePackCustomIconRecord
 import core.data.prefs.Settings
+import core.data.prefs.TapAction
 import core.data.profiles.IPrivateSpaceLock
 import core.data.profiles.IPrivateSpaceStatus
 import core.data.profiles.IProfileSource
@@ -3361,7 +3361,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         val inputMember: PopupItemRecord =
             PopupItemRecord(ownerKey = inputFolder.key, itemKey = inputPrivateApp.key, position = FIRST_POSITION)
         database.getPopupDao().insertItems(listOf(inputMember))
-        val inputTapTarget: HeaderTapSetting = HeaderTapSetting.Launchable(key = inputPrivateApp.key)
+        val inputTapTarget: TapAction = TapAction.Launchable(key = inputPrivateApp.key)
         database.getHeaderSettingsDao().upsert(HeaderSettings(timeTapTarget = inputTapTarget))
         val inputProfileState: ProfileSourceState = ProfileSourceState(profiles = listOf(inputPrivateProfile.copy(isQuiet = true)))
         val inputAppState: MutableStateFlow<List<App>?> = MutableStateFlow(emptyList())
@@ -3605,8 +3605,8 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         val inputFolder: Folder = seedRestoredRows(
             apps = inputRestoredApps,
             headerSettings = HeaderSettings(
-                timeTapTarget = HeaderTapSetting.Launchable(key = inputPersonalApp.key),
-                dateTapTarget = HeaderTapSetting.Launchable(key = inputMissingWorkApp.key)
+                timeTapTarget = TapAction.Launchable(key = inputPersonalApp.key),
+                dateTapTarget = TapAction.Launchable(key = inputMissingWorkApp.key)
             )
         )
         database.getPopupDao().insertHiddenShortcut(ownerKey = inputPrivateApp.key, shortcutId = FIRST_SHORTCUT_ID)
@@ -3642,9 +3642,9 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             customizations().toSet()
         )
         val actualHeaderSettings: HeaderSettings = actualRepositories.headerSettings.headerSettings.first()
-        assertEquals(HeaderTapSetting.Launchable(key = inputPersonalApp.key), actualHeaderSettings.timeTapTarget)
-        assertEquals(HeaderTapSetting.SystemDefault, actualHeaderSettings.dateTapTarget)
-        assertEquals(HeaderTapSetting.SystemDefault, database.getHeaderSettingsDao().getRow()?.dateTapTarget)
+        assertEquals(TapAction.Launchable(key = inputPersonalApp.key), actualHeaderSettings.timeTapTarget)
+        assertEquals(TapAction.SystemDefault, actualHeaderSettings.dateTapTarget)
+        assertEquals(TapAction.SystemDefault, database.getHeaderSettingsDao().getRow()?.dateTapTarget)
         assertEquals(
             listOf(inputPersonalApp.key, inputWorkApp.key, inputPrivateApp.key),
             actualPopupItemKeys(folder = inputFolder)
@@ -3675,7 +3675,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         val inputPrivateApp: App = createApp(name = "Secret", packageName = PRIVATE_PACKAGE_NAME, profileInfo = inputPrivateProfile)
         val inputFolder: Folder = seedRestoredRows(
             apps = listOf(inputPersonalApp, inputPrivateApp),
-            headerSettings = HeaderSettings(timeTapTarget = HeaderTapSetting.Launchable(key = inputPrivateApp.key))
+            headerSettings = HeaderSettings(timeTapTarget = TapAction.Launchable(key = inputPrivateApp.key))
         )
         database.getPopupDao().insertHiddenShortcut(ownerKey = inputPrivateApp.key, shortcutId = FIRST_SHORTCUT_ID)
         val inputProfileState: ProfileSourceState = ProfileSourceState(
@@ -3712,9 +3712,9 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             actualVisiblePopupItemKeys(repositories = actualRepositories, folder = inputFolder)
         )
         val actualLockedHeaderSettings: HeaderSettings = actualRepositories.headerSettings.headerSettings.first()
-        assertEquals(HeaderTapSetting.Launchable(key = inputPrivateApp.key), actualLockedHeaderSettings.timeTapTarget)
+        assertEquals(TapAction.Launchable(key = inputPrivateApp.key), actualLockedHeaderSettings.timeTapTarget)
         assertEquals(
-            HeaderTapSetting.Launchable(key = inputPrivateApp.key),
+            TapAction.Launchable(key = inputPrivateApp.key),
             database.getHeaderSettingsDao().getRow()?.timeTapTarget
         )
 
@@ -3732,7 +3732,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             actualVisiblePopupItemKeys(repositories = actualRepositories, folder = inputFolder)
         )
         val actualUnlockedHeaderSettings: HeaderSettings = actualRepositories.headerSettings.headerSettings.first()
-        assertEquals(HeaderTapSetting.Launchable(key = inputPrivateApp.key), actualUnlockedHeaderSettings.timeTapTarget)
+        assertEquals(TapAction.Launchable(key = inputPrivateApp.key), actualUnlockedHeaderSettings.timeTapTarget)
 
         inputProfileState.profiles.value = listOf(inputPersonalProfile)
         inputAppState.value = listOf(inputPersonalApp)
@@ -3747,8 +3747,8 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
         assertEquals(listOf(inputPersonalApp.key), actualPopupItemKeys(folder = inputFolder))
         assertEquals(emptyList<String>(), database.getPopupDao().observeHiddenShortcuts(inputPrivateApp.key).first())
         val actualRemovedHeaderSettings: HeaderSettings = actualRepositories.headerSettings.headerSettings.first()
-        assertEquals(HeaderTapSetting.SystemDefault, actualRemovedHeaderSettings.timeTapTarget)
-        assertEquals(HeaderTapSetting.SystemDefault, database.getHeaderSettingsDao().getRow()?.timeTapTarget)
+        assertEquals(TapAction.SystemDefault, actualRemovedHeaderSettings.timeTapTarget)
+        assertEquals(TapAction.SystemDefault, database.getHeaderSettingsDao().getRow()?.timeTapTarget)
     }
 
     /** Seeds the rows a restored database holds for [apps] and returns the Folder that owns their Pop-up. */

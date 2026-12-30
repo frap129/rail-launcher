@@ -20,8 +20,8 @@ import core.data.prefs.DateFormatPreset
 import core.data.prefs.HeaderAlignment
 import core.data.prefs.HeaderSettings
 import core.data.prefs.HeaderSize
-import core.data.prefs.HeaderTapSetting
 import core.data.prefs.Settings
+import core.data.prefs.TapAction
 import core.data.prefs.TimeFormat
 import core.data.room.AppDatabase
 import core.data.testing.MainDispatcherRule
@@ -76,8 +76,8 @@ private val EXPECTED_APPLIED_HEADER: HeaderSettings = HeaderSettings(
     dateFormat = DateFormatPreset.DAY_AND_MONTH,
     alignment = HeaderAlignment.CENTER,
     size = HeaderSize.LARGE,
-    timeTapTarget = HeaderTapSetting.OpenAgenda,
-    dateTapTarget = HeaderTapSetting.Nothing,
+    timeTapTarget = TapAction.OpenAgenda,
+    dateTapTarget = TapAction.Nothing,
     batteryVisibility = BatteryVisibility.ALWAYS
 )
 private val INPUT_LIVE_APPEARANCE: AppearanceSettings = AppearanceSettings(
@@ -91,8 +91,8 @@ private val INPUT_LIVE_SETTINGS: Settings = Settings(
 )
 private val INPUT_LIVE_HEADER: HeaderSettings = HeaderSettings(
     clockStyle = ClockStyle.BOLD,
-    timeTapTarget = HeaderTapSetting.OpenAgenda,
-    dateTapTarget = HeaderTapSetting.Nothing
+    timeTapTarget = TapAction.OpenAgenda,
+    dateTapTarget = TapAction.Nothing
 )
 
 private data class ReadyMadeThemesPersistenceSetup(val viewModel: ThemesViewModel, val themeRepository: IThemeRepository)

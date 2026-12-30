@@ -13,8 +13,8 @@ import core.data.launchables.LaunchableState
 import core.data.popups.IPopupRepository
 import core.data.popups.PopupItemRecord
 import core.data.prefs.HeaderSettings
-import core.data.prefs.HeaderTapSetting
 import core.data.prefs.IPreferencesRepository
+import core.data.prefs.TapAction
 import core.data.profiles.IProfileSource
 import core.data.profiles.ProfileKind
 import core.data.profiles.toProfileToken
@@ -348,8 +348,8 @@ class IStandaloneShortcutRepositoryImplTest : InMemoryDatabaseTest() {
     @Test
     fun `removes the row, Favorite and Header tap actions of a Standalone shortcut`() = databaseTest {
         val inputOtherKey: String = "com.example.other"
-        val inputTarget: HeaderTapSetting = HeaderTapSetting.Launchable(key = inputKey.format())
-        val inputOtherTarget: HeaderTapSetting = HeaderTapSetting.Launchable(key = inputOtherKey)
+        val inputTarget: TapAction = TapAction.Launchable(key = inputKey.format())
+        val inputOtherTarget: TapAction = TapAction.Launchable(key = inputOtherKey)
         seedFavorite(key = inputKey.format(), position = 0)
         seedFavorite(key = inputOtherKey, position = 1)
         database.getHeaderSettingsDao().upsert(HeaderSettings(timeTapTarget = inputTarget, dateTapTarget = inputOtherTarget))
@@ -363,7 +363,7 @@ class IStandaloneShortcutRepositoryImplTest : InMemoryDatabaseTest() {
 
         assertTrue(database.getStandaloneShortcutDao().getAll().isEmpty())
         assertEquals(listOf(FavoriteRecord(key = inputOtherKey, position = 1)), favoriteRecords())
-        assertEquals(HeaderTapSetting.SystemDefault, database.getHeaderSettingsDao().getRow()?.timeTapTarget)
+        assertEquals(TapAction.SystemDefault, database.getHeaderSettingsDao().getRow()?.timeTapTarget)
         assertEquals(inputOtherTarget, database.getHeaderSettingsDao().getRow()?.dateTapTarget)
     }
 
@@ -472,7 +472,7 @@ class IStandaloneShortcutRepositoryImplTest : InMemoryDatabaseTest() {
             database.getStandaloneShortcutDao().insert(StandaloneShortcutRecord(key = key.format(), addedAt = index.toLong()))
             seedFavorite(key = key.format(), position = index)
         }
-        database.getHeaderSettingsDao().upsert(HeaderSettings(timeTapTarget = HeaderTapSetting.Launchable(key = inputGoneKey.format())))
+        database.getHeaderSettingsDao().upsert(HeaderSettings(timeTapTarget = TapAction.Launchable(key = inputGoneKey.format())))
         val inputResolution: MutableStateFlow<ShortcutResolution> = MutableStateFlow(ShortcutResolution(goneKeys = setOf(inputGoneKey)))
         val mockShortcutSource: IShortcutSource = createShortcutSourceMock(resolution = inputResolution)
         val inputLaunchableState: MutableStateFlow<LaunchableState> = MutableStateFlow(
@@ -508,7 +508,7 @@ class IStandaloneShortcutRepositoryImplTest : InMemoryDatabaseTest() {
             setOf(inputUnresolvedKey.format(), inputKeptKey.format()),
             favoriteRecords().map { record -> record.key }.toSet()
         )
-        assertEquals(HeaderTapSetting.SystemDefault, database.getHeaderSettingsDao().getRow()?.timeTapTarget)
+        assertEquals(TapAction.SystemDefault, database.getHeaderSettingsDao().getRow()?.timeTapTarget)
     }
 
     @Test

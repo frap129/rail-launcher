@@ -8,7 +8,7 @@ import core.data.launchables.model.Launchable
 import core.data.launchables.model.RailLaunchable
 import core.data.prefs.ClockStyle
 import core.data.prefs.HeaderSettings
-import core.data.prefs.HeaderTapSetting
+import core.data.prefs.TapAction
 import core.data.profiles.ProfileToken
 import core.data.testing.TEST_SDK
 import core.data.testing.createApp
@@ -57,7 +57,7 @@ class IHeaderTapTargetResolverImplTest {
         ClockStyle.entries.forEach { style ->
             val actualHeader: HeaderModel = applyStyle(
                 style = style,
-                settings = HeaderSettings(timeTapTarget = HeaderTapSetting.Nothing, dateTapTarget = HeaderTapSetting.Nothing)
+                settings = HeaderSettings(timeTapTarget = TapAction.Nothing, dateTapTarget = TapAction.Nothing)
             )
 
             assertBothLines(header = actualHeader, expectedTarget = HeaderTapTarget.None, expectedLabel = null)
@@ -70,8 +70,8 @@ class IHeaderTapTargetResolverImplTest {
             val actualHeader: HeaderModel = applyStyle(
                 style = style,
                 settings = HeaderSettings(
-                    timeTapTarget = HeaderTapSetting.Launchable(key = inputLaunchable.key),
-                    dateTapTarget = HeaderTapSetting.Launchable(key = inputLaunchable.key)
+                    timeTapTarget = TapAction.Launchable(key = inputLaunchable.key),
+                    dateTapTarget = TapAction.Launchable(key = inputLaunchable.key)
                 ),
                 launchableState = createLoadedLaunchableState(listOf(inputLaunchable))
             )
@@ -90,7 +90,7 @@ class IHeaderTapTargetResolverImplTest {
         val inputApp = createApp(name = "Maps", packageName = "com.example.maps")
         val inputHeader: HeaderModel = header()
         val inputSettings: HeaderSettings = HeaderSettings(
-            timeTapTarget = HeaderTapSetting.Launchable(key = inputApp.packageLevelKey())
+            timeTapTarget = TapAction.Launchable(key = inputApp.packageLevelKey())
         )
 
         val actualHeader: HeaderModel = resolver.applyTo(
@@ -107,8 +107,8 @@ class IHeaderTapTargetResolverImplTest {
     fun `falls back to the system default for a removed Launchable`() {
         val inputHeader: HeaderModel = header()
         val inputSettings: HeaderSettings = HeaderSettings(
-            timeTapTarget = HeaderTapSetting.Launchable(key = "rail://uninstalled"),
-            dateTapTarget = HeaderTapSetting.Launchable(key = "rail://uninstalled")
+            timeTapTarget = TapAction.Launchable(key = "rail://uninstalled"),
+            dateTapTarget = TapAction.Launchable(key = "rail://uninstalled")
         )
         val actualHeader: HeaderModel = resolver.applyTo(
             header = inputHeader,
@@ -124,8 +124,8 @@ class IHeaderTapTargetResolverImplTest {
     fun `falls back to the system default for a Folder`() {
         val inputHeader: HeaderModel = header()
         val inputSettings: HeaderSettings = HeaderSettings(
-            timeTapTarget = HeaderTapSetting.Launchable(key = inputFolder.key),
-            dateTapTarget = HeaderTapSetting.Launchable(key = inputFolder.key)
+            timeTapTarget = TapAction.Launchable(key = inputFolder.key),
+            dateTapTarget = TapAction.Launchable(key = inputFolder.key)
         )
         val actualHeader: HeaderModel = resolver.applyTo(
             header = inputHeader,
@@ -139,27 +139,27 @@ class IHeaderTapTargetResolverImplTest {
 
     @Test
     fun `resolves a stored Folder to the system default once loaded`() {
-        val actualSetting: HeaderTapSetting = resolver.resolveSetting(
-            setting = HeaderTapSetting.Launchable(key = inputFolder.key),
+        val actualSetting: TapAction = resolver.resolveSetting(
+            setting = TapAction.Launchable(key = inputFolder.key),
             launchableState = createLaunchableState(groups = emptyList(), folders = listOf(inputFolder))
         )
-        assertEquals(HeaderTapSetting.SystemDefault, actualSetting)
+        assertEquals(TapAction.SystemDefault, actualSetting)
     }
 
     @Test
     fun `resolves a removed Launchable to the system default once loaded`() {
-        val inputSetting: HeaderTapSetting = HeaderTapSetting.Launchable(key = "rail://uninstalled")
-        val actualSetting: HeaderTapSetting = resolver.resolveSetting(
+        val inputSetting: TapAction = TapAction.Launchable(key = "rail://uninstalled")
+        val actualSetting: TapAction = resolver.resolveSetting(
             setting = inputSetting,
             launchableState = createLoadedLaunchableState(listOf(inputLaunchable))
         )
-        assertEquals(HeaderTapSetting.SystemDefault, actualSetting)
+        assertEquals(TapAction.SystemDefault, actualSetting)
     }
 
     @Test
     fun `keeps a stored Launchable while Launchables are not loaded`() {
-        val inputSetting: HeaderTapSetting = HeaderTapSetting.Launchable(key = "rail://uninstalled")
-        val actualSetting: HeaderTapSetting = resolver.resolveSetting(
+        val inputSetting: TapAction = TapAction.Launchable(key = "rail://uninstalled")
+        val actualSetting: TapAction = resolver.resolveSetting(
             setting = inputSetting,
             launchableState = createLaunchableState(groups = emptyList(), readiness = LaunchableReadiness.Loading)
         )
@@ -172,8 +172,8 @@ class IHeaderTapTargetResolverImplTest {
             val actualHeader: HeaderModel = applyStyle(
                 style = style,
                 settings = HeaderSettings(
-                    timeTapTarget = HeaderTapSetting.OpenAgenda,
-                    dateTapTarget = HeaderTapSetting.OpenAgenda
+                    timeTapTarget = TapAction.OpenAgenda,
+                    dateTapTarget = TapAction.OpenAgenda
                 )
             )
 
@@ -183,42 +183,42 @@ class IHeaderTapTargetResolverImplTest {
 
     @Test
     fun `keeps Open Agenda while resolving the settings for display`() {
-        val actualSetting: HeaderTapSetting = resolver.resolveSetting(
-            setting = HeaderTapSetting.OpenAgenda,
+        val actualSetting: TapAction = resolver.resolveSetting(
+            setting = TapAction.OpenAgenda,
             launchableState = createLoadedLaunchableState(listOf(inputLaunchable))
         )
 
-        assertEquals(HeaderTapSetting.OpenAgenda, actualSetting)
+        assertEquals(TapAction.OpenAgenda, actualSetting)
     }
 
     @Test
     fun `resolves a present Launchable, Nothing and the system default unchanged`() {
-        val inputSetting: HeaderTapSetting = HeaderTapSetting.Launchable(key = inputLaunchable.key)
-        val actualLaunchable: HeaderTapSetting =
+        val inputSetting: TapAction = TapAction.Launchable(key = inputLaunchable.key)
+        val actualLaunchable: TapAction =
             resolver.resolveSetting(setting = inputSetting, launchableState = createLoadedLaunchableState(listOf(inputLaunchable)))
-        val actualNothing: HeaderTapSetting =
-            resolver.resolveSetting(setting = HeaderTapSetting.Nothing, launchableState = createLaunchableState(groups = emptyList()))
-        val actualDefault: HeaderTapSetting =
-            resolver.resolveSetting(setting = HeaderTapSetting.SystemDefault, launchableState = createLaunchableState(groups = emptyList()))
+        val actualNothing: TapAction =
+            resolver.resolveSetting(setting = TapAction.Nothing, launchableState = createLaunchableState(groups = emptyList()))
+        val actualDefault: TapAction =
+            resolver.resolveSetting(setting = TapAction.SystemDefault, launchableState = createLaunchableState(groups = emptyList()))
         assertEquals(inputSetting, actualLaunchable)
-        assertEquals(HeaderTapSetting.Nothing, actualNothing)
-        assertEquals(HeaderTapSetting.SystemDefault, actualDefault)
+        assertEquals(TapAction.Nothing, actualNothing)
+        assertEquals(TapAction.SystemDefault, actualDefault)
     }
 
     @Test
     fun `falls back to the system default for a Locked private App`() {
         val inputKey: String = "com.example.secret_UserHandle{11}"
         val inputSettings: HeaderSettings = HeaderSettings(
-            timeTapTarget = HeaderTapSetting.Launchable(key = inputKey),
-            dateTapTarget = HeaderTapSetting.Launchable(key = inputKey)
+            timeTapTarget = TapAction.Launchable(key = inputKey),
+            dateTapTarget = TapAction.Launchable(key = inputKey)
         )
         val inputState = createLaunchableState(
             groups = emptyList(),
             keptKeys = setOf(ProfileToken("UserHandle{11}"))
         )
         val inputHeader: HeaderModel = header()
-        val actualSetting: HeaderTapSetting = resolver.resolveSetting(
-            setting = HeaderTapSetting.Launchable(key = inputKey),
+        val actualSetting: TapAction = resolver.resolveSetting(
+            setting = TapAction.Launchable(key = inputKey),
             launchableState = inputState
         )
         val actualHeader: HeaderModel = resolver.applyTo(
@@ -228,7 +228,7 @@ class IHeaderTapTargetResolverImplTest {
             atEpochMillis = nowMillis
         )
 
-        assertEquals(HeaderTapSetting.SystemDefault, actualSetting)
+        assertEquals(TapAction.SystemDefault, actualSetting)
         assertEquals(HeaderTapTarget.SystemAlarms, actualHeader.time?.tapTarget)
         assertEquals(HeaderTapTarget.SystemCalendar(atEpochMillis = nowMillis), actualHeader.date?.tapTarget)
     }

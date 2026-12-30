@@ -189,7 +189,7 @@ class HeaderSettingsTest {
                 clockVisible = false,
                 dateVisible = false,
                 clockStyle = ClockStyle.WEEKDAY,
-                timeTapTarget = HeaderTapSetting.OpenAgenda,
+                timeTapTarget = TapAction.OpenAgenda,
                 batteryVisibility = inputVisibility
             )
 
@@ -220,17 +220,17 @@ class HeaderSettingsTest {
     @Test
     fun `clears only the Tap actions whose keys are removed`() {
         val inputSettings: HeaderSettings = HeaderSettings(
-            timeTapTarget = HeaderTapSetting.Launchable(key = "rail://maps"),
-            dateTapTarget = HeaderTapSetting.Launchable(key = "rail://uninstalled")
+            timeTapTarget = TapAction.Launchable(key = "rail://maps"),
+            dateTapTarget = TapAction.Launchable(key = "rail://uninstalled")
         )
 
         val actualSettings: HeaderSettings = inputSettings.withoutTapTargets(keys = setOf("rail://uninstalled"))
 
-        assertEquals(HeaderTapSetting.Launchable(key = "rail://maps"), actualSettings.timeTapTarget)
+        assertEquals(TapAction.Launchable(key = "rail://maps"), actualSettings.timeTapTarget)
         assertNull(actualSettings.dateTapTarget)
         assertEquals(
-            HeaderTapSetting.Nothing,
-            HeaderSettings(timeTapTarget = HeaderTapSetting.Nothing).withoutTapTargets(emptySet()).timeTapTarget
+            TapAction.Nothing,
+            HeaderSettings(timeTapTarget = TapAction.Nothing).withoutTapTargets(emptySet()).timeTapTarget
         )
     }
 
@@ -240,12 +240,12 @@ class HeaderSettingsTest {
         val inputFolder: Folder = Folder(folderId = 1L)
         val inputFolderState = createLaunchableState(groups = emptyList(), folders = listOf(inputFolder))
         val inputLoadingState = createLaunchableState(groups = emptyList(), readiness = LaunchableReadiness.Loading)
-        assertTrue(HeaderTapSetting.Launchable(key = "rail://maps").isDisplayable(state = inputState))
-        assertFalse(HeaderTapSetting.Launchable(key = "rail://uninstalled").isDisplayable(state = inputState))
-        assertFalse(HeaderTapSetting.Launchable(key = inputFolder.key).isDisplayable(state = inputFolderState))
-        assertTrue(HeaderTapSetting.Nothing.isDisplayable(state = inputState))
-        assertTrue(HeaderTapSetting.SystemDefault.isDisplayable(state = inputState))
-        assertTrue(HeaderTapSetting.Launchable(key = "rail://uninstalled").isDisplayable(state = inputLoadingState))
+        assertTrue(TapAction.Launchable(key = "rail://maps").isDisplayable(state = inputState))
+        assertFalse(TapAction.Launchable(key = "rail://uninstalled").isDisplayable(state = inputState))
+        assertFalse(TapAction.Launchable(key = inputFolder.key).isDisplayable(state = inputFolderState))
+        assertTrue(TapAction.Nothing.isDisplayable(state = inputState))
+        assertTrue(TapAction.SystemDefault.isDisplayable(state = inputState))
+        assertTrue(TapAction.Launchable(key = "rail://uninstalled").isDisplayable(state = inputLoadingState))
     }
 
     @Test
@@ -253,7 +253,7 @@ class HeaderSettingsTest {
         val inputApp: App = createApp(packageName = "com.example.app")
         val inputState = createLoadedLaunchableState(launchables = listOf(inputApp))
         val inputKey: String = inputApp.packageLevelKey()
-        val inputSetting: HeaderTapSetting = HeaderTapSetting.Launchable(key = inputKey)
+        val inputSetting: TapAction = TapAction.Launchable(key = inputKey)
 
         assertFalse(inputSetting.isDisplayable(state = inputState))
         assertNull(HeaderSettings(timeTapTarget = inputSetting).withoutTapTargets(keys = setOf(inputKey)).timeTapTarget)

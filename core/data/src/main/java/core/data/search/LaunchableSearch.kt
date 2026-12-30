@@ -1,7 +1,6 @@
 package core.data.search
 
 import core.data.apps.model.isPrivateApp
-import core.data.folders.Folder
 import core.data.launchables.LaunchableState
 import core.data.launchables.model.Launchable
 import core.data.launchables.model.LaunchableGroup
@@ -149,9 +148,7 @@ private fun LaunchableState.isSearchable(launchable: Launchable): Boolean = !lau
 /** Filters Launchables by name, ignoring case and accents. */
 fun filterLaunchables(launchables: List<Launchable>, query: String): List<Launchable> {
     val searchQuery: SearchQuery = SearchQuery(query)
-    return launchables
-        .filterNot { launchable -> launchable is Folder }
-        .filter { launchable -> searchQuery.matches(candidate = launchable.name) }
+    return launchables.filter { launchable -> searchQuery.matches(candidate = launchable.name) }
 }
 
 // App List order, Hidden apps included where they would rank if visible, then the Launchables kept out of it,

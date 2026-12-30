@@ -762,7 +762,7 @@ The Header style that shows the weekday prominently above the time and date. Its
 _Avoid_: Day clock
 
 **Tap action**:
-What a tappable Header line opens: the system default, a chosen Launchable, the Agenda, or nothing. A removed Launchable falls back to the system default.
+What tapping a tappable launcher target opens: one of its fixed choices or a chosen Launchable. Each tappable target chooses which fixed choices and Launchables its picker offers; the Header's fixed choices are the system default, the Agenda and nothing, its offered Launchables exclude Folders, and a removed Launchable falls back to the system default.
 _Avoid_: Shortcut, click action, gesture
 
 **Agenda**:
