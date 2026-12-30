@@ -8,10 +8,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
@@ -66,7 +67,8 @@ fun PopupHost(
     modifier: Modifier = Modifier
 ) {
     val density: Density = LocalDensity.current
-    val isRtl: Boolean = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val layoutDirection: LayoutDirection = LocalLayoutDirection.current
+    val isRtl: Boolean = layoutDirection == LayoutDirection.Rtl
     val popupState: PopupUiState by viewModel.popupState.collectAsState()
     val resizeState: ResizeState? by viewModel.resizeState.collectAsState()
     val expandedNotificationIdentities: Set<NotificationIdentity> by viewModel.expandedNotificationIdentities.collectAsState()
@@ -115,7 +117,9 @@ fun PopupHost(
         val safePadding: PaddingValues = WindowInsets.safeDrawing.asPaddingValues()
         val safeInsets: PopupInsets = PopupInsets(
             top = with(density) { safePadding.calculateTopPadding().roundToPx() },
-            bottom = with(density) { safePadding.calculateBottomPadding().roundToPx() }
+            bottom = with(density) { safePadding.calculateBottomPadding().roundToPx() },
+            left = with(density) { safePadding.calculateLeftPadding(layoutDirection).roundToPx() },
+            right = with(density) { safePadding.calculateRightPadding(layoutDirection).roundToPx() }
         )
         val frame: PopupFrame? = displayState?.let { state ->
             PopupPlacement.place(
@@ -175,7 +179,8 @@ fun PopupHost(
                 onClose = viewModel::close,
                 onLongPress = viewModel::openMenu,
                 modifier = Modifier
-                    .offset { IntOffset(x = frame.offsetX, y = frame.offsetY) }
+                    .align(AbsoluteAlignment.TopLeft)
+                    .absoluteOffset { IntOffset(x = frame.offsetX, y = frame.offsetY) }
                     .width(with(density) { frame.width.toDp() })
                     .heightIn(max = with(density) { frame.maxHeight.toDp() })
                     .onSizeChanged { size -> cardSize = size }
