@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import core.data.prefs.FloatingButtonCorner
 import core.data.prefs.RailSide
+import core.data.prefs.ScrubEdges
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -20,6 +21,15 @@ private data class ExpectedHomeInsets(
     val contentStartInset: Dp,
     val contentEndInset: Dp,
     val favoritesPadding: HorizontalPadding
+)
+
+private data class ExpectedFloatingButtonEdgeInset(
+    val corner: FloatingButtonCorner,
+    val railSide: RailSide,
+    val showRail: Boolean,
+    val scrubEdges: ScrubEdges,
+    val isRtl: Boolean,
+    val expectedInset: Dp
 )
 
 class HomeInsetsTest {
@@ -120,98 +130,50 @@ class HomeInsetsTest {
 
     @Test
     fun `keeps the Floating button clear of the Rail's touch column on the Rail's side`() {
-        assertEquals(
-            80.dp,
-            floatingButtonEdgeInset(
-                corner = FloatingButtonCorner.BOTTOM_LEFT,
-                railSide = RailSide.START,
-                showRail = true,
-                isRtl = false
+        assertFloatingButtonEdgeInsets(
+            cases = listOf(
+                ExpectedFloatingButtonEdgeInset(FloatingButtonCorner.BOTTOM_LEFT, RailSide.START, true, ScrubEdges.BOTH, false, 80.dp),
+                ExpectedFloatingButtonEdgeInset(FloatingButtonCorner.BOTTOM_RIGHT, RailSide.END, true, ScrubEdges.BOTH, false, 80.dp),
+                ExpectedFloatingButtonEdgeInset(FloatingButtonCorner.BOTTOM_LEFT, RailSide.START, false, ScrubEdges.BOTH, false, 32.dp)
             )
         )
-        assertEquals(
-            80.dp,
-            floatingButtonEdgeInset(
-                corner = FloatingButtonCorner.BOTTOM_RIGHT,
-                railSide = RailSide.END,
-                showRail = true,
-                isRtl = false
+    }
+
+    @Test
+    fun `keeps the Floating button clear of a Rail scrub strip on its side`() {
+        assertFloatingButtonEdgeInsets(
+            cases = listOf(
+                ExpectedFloatingButtonEdgeInset(FloatingButtonCorner.BOTTOM_LEFT, RailSide.END, true, ScrubEdges.BOTH, false, 32.dp),
+                ExpectedFloatingButtonEdgeInset(FloatingButtonCorner.BOTTOM_RIGHT, RailSide.START, true, ScrubEdges.BOTH, false, 32.dp),
+                ExpectedFloatingButtonEdgeInset(FloatingButtonCorner.BOTTOM_LEFT, RailSide.END, true, ScrubEdges.START, false, 32.dp),
+                ExpectedFloatingButtonEdgeInset(FloatingButtonCorner.BOTTOM_LEFT, RailSide.END, false, ScrubEdges.BOTH, false, 32.dp),
+                ExpectedFloatingButtonEdgeInset(FloatingButtonCorner.BOTTOM_LEFT, RailSide.START, true, ScrubEdges.BOTH, true, 32.dp),
+                ExpectedFloatingButtonEdgeInset(FloatingButtonCorner.BOTTOM_RIGHT, RailSide.END, true, ScrubEdges.BOTH, true, 32.dp)
             )
         )
-        assertEquals(
-            32.dp,
-            floatingButtonEdgeInset(
-                corner = FloatingButtonCorner.BOTTOM_LEFT,
-                railSide = RailSide.START,
-                showRail = false,
-                isRtl = false
-            )
-        )
-        assertEquals(
-            16.dp,
-            floatingButtonEdgeInset(
-                corner = FloatingButtonCorner.BOTTOM_RIGHT,
-                railSide = RailSide.START,
-                showRail = true,
-                isRtl = false
-            )
-        )
-        assertEquals(
-            16.dp,
-            floatingButtonEdgeInset(
-                corner = FloatingButtonCorner.BOTTOM_LEFT,
-                railSide = RailSide.END,
-                showRail = false,
-                isRtl = false
+    }
+
+    @Test
+    fun `keeps the Floating button's plain inset when no scrub strip is on its side`() {
+        assertFloatingButtonEdgeInsets(
+            cases = listOf(
+                ExpectedFloatingButtonEdgeInset(FloatingButtonCorner.BOTTOM_LEFT, RailSide.END, true, ScrubEdges.END, false, 16.dp),
+                ExpectedFloatingButtonEdgeInset(FloatingButtonCorner.BOTTOM_RIGHT, RailSide.START, true, ScrubEdges.START, false, 16.dp),
+                ExpectedFloatingButtonEdgeInset(FloatingButtonCorner.BOTTOM_RIGHT, RailSide.START, false, ScrubEdges.START, false, 16.dp),
+                ExpectedFloatingButtonEdgeInset(FloatingButtonCorner.BOTTOM_RIGHT, RailSide.END, true, ScrubEdges.END, true, 16.dp),
+                ExpectedFloatingButtonEdgeInset(FloatingButtonCorner.BOTTOM_LEFT, RailSide.START, true, ScrubEdges.START, true, 16.dp),
+                ExpectedFloatingButtonEdgeInset(FloatingButtonCorner.BOTTOM_LEFT, RailSide.END, false, ScrubEdges.END, false, 16.dp)
             )
         )
     }
 
     @Test
     fun `keeps the Floating button's edge inset on its physical side in right-to-left layouts`() {
-        assertEquals(
-            80.dp,
-            floatingButtonEdgeInset(
-                corner = FloatingButtonCorner.BOTTOM_RIGHT,
-                railSide = RailSide.START,
-                showRail = true,
-                isRtl = true
-            )
-        )
-        assertEquals(
-            80.dp,
-            floatingButtonEdgeInset(
-                corner = FloatingButtonCorner.BOTTOM_LEFT,
-                railSide = RailSide.END,
-                showRail = true,
-                isRtl = true
-            )
-        )
-        assertEquals(
-            16.dp,
-            floatingButtonEdgeInset(
-                corner = FloatingButtonCorner.BOTTOM_LEFT,
-                railSide = RailSide.START,
-                showRail = true,
-                isRtl = true
-            )
-        )
-        assertEquals(
-            16.dp,
-            floatingButtonEdgeInset(
-                corner = FloatingButtonCorner.BOTTOM_RIGHT,
-                railSide = RailSide.END,
-                showRail = true,
-                isRtl = true
-            )
-        )
-        assertEquals(
-            32.dp,
-            floatingButtonEdgeInset(
-                corner = FloatingButtonCorner.BOTTOM_RIGHT,
-                railSide = RailSide.START,
-                showRail = false,
-                isRtl = true
+        assertFloatingButtonEdgeInsets(
+            cases = listOf(
+                ExpectedFloatingButtonEdgeInset(FloatingButtonCorner.BOTTOM_RIGHT, RailSide.START, true, ScrubEdges.BOTH, true, 80.dp),
+                ExpectedFloatingButtonEdgeInset(FloatingButtonCorner.BOTTOM_LEFT, RailSide.END, true, ScrubEdges.BOTH, true, 80.dp),
+                ExpectedFloatingButtonEdgeInset(FloatingButtonCorner.BOTTOM_RIGHT, RailSide.START, false, ScrubEdges.BOTH, true, 32.dp)
             )
         )
     }
@@ -278,6 +240,23 @@ class HomeInsetsTest {
         assertEquals(296, clampFloatingButtonOffsetDp(offsetDp = 500, contentHeightDp = 800))
         assertEquals(76, clampFloatingButtonOffsetDp(offsetDp = 296, contentHeightDp = 360))
         assertEquals(0, clampFloatingButtonOffsetDp(offsetDp = 40, contentHeightDp = 200))
+    }
+
+    private fun assertFloatingButtonEdgeInsets(cases: List<ExpectedFloatingButtonEdgeInset>) {
+        cases.forEach { expected ->
+            val actualInset: Dp = floatingButtonEdgeInset(
+                corner = expected.corner,
+                railSide = expected.railSide,
+                showRail = expected.showRail,
+                scrubEdges = expected.scrubEdges,
+                isRtl = expected.isRtl
+            )
+            assertEquals(
+                "Expected ${expected.expectedInset} for $expected",
+                expected.expectedInset,
+                actualInset
+            )
+        }
     }
 
     private fun assertInsets(expected: ExpectedHomeInsets) {

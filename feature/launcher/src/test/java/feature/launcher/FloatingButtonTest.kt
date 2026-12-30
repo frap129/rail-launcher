@@ -6,6 +6,7 @@ import android.content.pm.LauncherApps
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,8 +21,10 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
@@ -96,6 +99,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 private const val FAVORITE_COUNT: Int = 12
+private const val LONG_RAIL_MARK_COUNT: Int = 28
+private const val OUTER_EDGE_TOUCH_INSET_DP: Float = 4f
 private const val HOME_SWIPE_UP_DRAG_DP: Float = 250f
 private const val SUGGESTION_NAME: String = "Suggestion"
 private const val LONG_PRESS_ADVANCE_MILLIS: Long = 1000L
@@ -107,6 +112,7 @@ private const val SUSPENDED_GREY_LIMIT: Float = 0.8f
 private val TARGET_ICON_COLOR: Color = Color.Magenta
 private val CAPPED_LAYOUT: WidgetAreaLayout = WidgetAreaLayout.Capped(fraction = 0.5f)
 private val TEST_LAYOUTS: List<WidgetAreaLayout> = listOf(WidgetAreaLayout.Uncapped, CAPPED_LAYOUT)
+private val LONG_RAIL_ITEMS: List<GroupMark> = List(LONG_RAIL_MARK_COUNT) { index -> GroupMark.Label(text = "Mark $index") }
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [TEST_SDK])
@@ -719,6 +725,7 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
                 isPopupSwipeEnabled = false,
                 layout = inputLayout.value,
                 railSide = RailSide.START,
+                scrubEdges = ScrubEdges.START,
                 showRail = true,
                 layoutDirection = LayoutDirection.Rtl
             )
@@ -827,7 +834,7 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
         var actualRailDoubleTaps: Int = 0
         val inputLayout: MutableState<WidgetAreaLayout> = mutableStateOf(WidgetAreaLayout.Uncapped)
         setRailTouchTestContent(
-            showRail = false,
+            showRail = { false },
             layout = { inputLayout.value },
             onOpenSettings = { actualSettingsOpened++ },
             onRailDoubleTapped = { actualRailDoubleTaps++ }
@@ -851,6 +858,45 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
             layoutDirection = LayoutDirection.Rtl,
             floatingButtonCorner = FloatingButtonCorner.BOTTOM_RIGHT
         )
+    }
+
+    @Test
+    fun `runs the Floating button's actions from a touch at its outer edge beside a long Rail in the uncapped layout`() {
+        assertOuterEdgeTouchesReachFloatingButton(layout = WidgetAreaLayout.Uncapped)
+    }
+
+    @Test
+    fun `runs the Floating button's actions from a touch at its outer edge beside a long Rail in the capped layout`() {
+        assertOuterEdgeTouchesReachFloatingButton(layout = CAPPED_LAYOUT)
+    }
+
+    @Test
+    fun `moves the Floating button live with the scrub edges setting and keeps its inset with no strip on its side`() {
+        val inputScrubEdges: MutableState<ScrubEdges> = mutableStateOf(ScrubEdges.BOTH)
+        val inputLayout: MutableState<WidgetAreaLayout> = mutableStateOf(WidgetAreaLayout.Uncapped)
+        setRailTouchTestContent(
+            showRail = { true },
+            layout = { inputLayout.value },
+            scrubEdges = { inputScrubEdges.value },
+            floatingButtonCorner = { null },
+            railItems = LONG_RAIL_ITEMS,
+            onOpenSettings = {},
+            onRailDoubleTapped = {}
+        )
+        for (layout in TEST_LAYOUTS) {
+            composeRule.runOnIdle {
+                inputLayout.value = layout
+                inputScrubEdges.value = ScrubEdges.BOTH
+            }
+            composeRule.waitForIdle()
+            assertFloatingButtonOuterEdgeInset(expectedInsetDp = 32f)
+            composeRule.runOnIdle { inputScrubEdges.value = ScrubEdges.END }
+            composeRule.waitForIdle()
+            assertFloatingButtonOuterEdgeInset(expectedInsetDp = 16f)
+            composeRule.runOnIdle { inputScrubEdges.value = ScrubEdges.BOTH }
+            composeRule.waitForIdle()
+            assertFloatingButtonOuterEdgeInset(expectedInsetDp = 32f)
+        }
     }
 
     @Test
@@ -1182,13 +1228,12 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
             itemActions = createLauncherItemActions().copy(onItemTap = { _, _ -> actualSwipeTaps++ }),
             onFloatingButtonSearch = { actualSearchOpens++ }
         )
-        val inputDragPx: Float = with(composeRule.density) { FLOATING_BUTTON_SWIPE_BELOW_THRESHOLD_DP.dp.toPx() }
 
         composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performTouchInput {
-            down(center)
-            moveBy(delta = Offset(0f, -inputDragPx), delayMillis = FLOATING_BUTTON_SWIPE_STEP_DELAY_MILLIS)
-            moveBy(delta = Offset(0f, inputDragPx), delayMillis = FLOATING_BUTTON_SWIPE_STEP_DELAY_MILLIS)
-            up()
+            dragFloatingButton(
+                drag = Offset(x = 0f, y = -FLOATING_BUTTON_SWIPE_BELOW_THRESHOLD_DP),
+                returnToStart = true
+            )
         }
         composeRule.waitForIdle()
 
@@ -1211,18 +1256,13 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
             onFloatingButtonSearch = { actualSearchOpens++ },
             onOpenFloatingButtonSettings = { actualSettingsOpened++ }
         )
-        val inputDragPx: Float = with(composeRule.density) { FLOATING_BUTTON_SWIPE_DRAG_DP.dp.toPx() }
 
         composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performTouchInput {
-            down(center)
-            moveBy(delta = Offset(0f, inputDragPx), delayMillis = FLOATING_BUTTON_SWIPE_STEP_DELAY_MILLIS)
-            up()
+            dragFloatingButton(drag = Offset(x = 0f, y = FLOATING_BUTTON_SWIPE_DRAG_DP))
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performTouchInput {
-            down(center)
-            moveBy(delta = Offset(inputDragPx, 0f), delayMillis = FLOATING_BUTTON_SWIPE_STEP_DELAY_MILLIS)
-            up()
+            dragFloatingButton(drag = Offset(x = FLOATING_BUTTON_SWIPE_DRAG_DP, y = 0f))
         }
         composeRule.waitForIdle()
 
@@ -1248,13 +1288,12 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
             onOpenFloatingButtonSettings = { actualSettingsOpened++ },
             hapticFeedback = mockHapticFeedback
         )
-        val inputDragPx: Float = with(composeRule.density) { FLOATING_BUTTON_SWIPE_DRAG_DP.dp.toPx() }
 
         composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performTouchInput {
-            down(center)
-            advanceEventTime(LONG_PRESS_ADVANCE_MILLIS)
-            moveBy(delta = Offset(0f, -inputDragPx), delayMillis = FLOATING_BUTTON_SWIPE_STEP_DELAY_MILLIS)
-            up()
+            dragFloatingButton(
+                drag = Offset(x = 0f, y = -FLOATING_BUTTON_SWIPE_DRAG_DP),
+                holdMillis = LONG_PRESS_ADVANCE_MILLIS
+            )
         }
         composeRule.waitForIdle()
 
@@ -1345,16 +1384,12 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
             onSwipeUp = { actualHomeSwipeUps++ },
             isSwipeUpEnabled = true
         )
-        val inputDragPx: Float = with(composeRule.density) { HOME_SWIPE_UP_DRAG_DP.dp.toPx() }
         composeRule.onNodeWithTag(LAUNCHER_HOME_TEST_TAG).performTouchInput {
-            val startY: Float = height * 0.8f
-            down(position = Offset(x = center.x, y = startY))
-            moveBy(delta = Offset(0f, -inputDragPx / 5f), delayMillis = FLOATING_BUTTON_SWIPE_STEP_DELAY_MILLIS)
-            moveBy(delta = Offset(0f, -inputDragPx / 5f), delayMillis = FLOATING_BUTTON_SWIPE_STEP_DELAY_MILLIS)
-            moveBy(delta = Offset(0f, -inputDragPx / 5f), delayMillis = FLOATING_BUTTON_SWIPE_STEP_DELAY_MILLIS)
-            moveBy(delta = Offset(0f, -inputDragPx / 5f), delayMillis = FLOATING_BUTTON_SWIPE_STEP_DELAY_MILLIS)
-            moveBy(delta = Offset(0f, -inputDragPx / 5f), delayMillis = FLOATING_BUTTON_SWIPE_STEP_DELAY_MILLIS)
-            up()
+            dragFloatingButton(
+                start = Offset(x = center.x, y = height * 0.8f),
+                drag = Offset(x = 0f, y = -HOME_SWIPE_UP_DRAG_DP),
+                steps = 5
+            )
         }
         composeRule.waitForIdle()
 
@@ -1530,11 +1565,11 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
         var actualRailDoubleTaps: Int = 0
         val inputLayout: MutableState<WidgetAreaLayout> = mutableStateOf(WidgetAreaLayout.Uncapped)
         setRailTouchTestContent(
-            showRail = true,
+            showRail = { true },
             layout = { inputLayout.value },
-            railSide = railSide,
-            layoutDirection = layoutDirection,
-            floatingButtonCorner = floatingButtonCorner,
+            railSide = { railSide },
+            layoutDirection = { layoutDirection },
+            floatingButtonCorner = { floatingButtonCorner },
             onOpenSettings = { actualSettingsOpened++ },
             onRailDoubleTapped = { actualRailDoubleTaps++ }
         )
@@ -1550,49 +1585,151 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
         assertEquals(2, actualRailDoubleTaps)
     }
 
+    private fun assertOuterEdgeTouchesReachFloatingButton(layout: WidgetAreaLayout) {
+        var actualSearchOpens: Int = 0
+        var actualAgendaOpens: Int = 0
+        var actualSettingsOpened: Int = 0
+        var actualRailReleases: Int = 0
+        val inputRailSide: MutableState<RailSide> = mutableStateOf(RailSide.END)
+        val inputLayoutDirection: MutableState<LayoutDirection> = mutableStateOf(LayoutDirection.Ltr)
+        setRailTouchTestContent(
+            showRail = { true },
+            layout = { layout },
+            scrubEdges = { ScrubEdges.BOTH },
+            railSide = { inputRailSide.value },
+            layoutDirection = { inputLayoutDirection.value },
+            floatingButtonCorner = { null },
+            railItems = LONG_RAIL_ITEMS,
+            floatingButton = FloatingButtonUi.FixedChoice(choice = FloatingButtonFixedChoice.OpenSearch),
+            floatingButtonSwipeUp = FloatingButtonUi.FixedChoice(choice = FloatingButtonFixedChoice.OpenAgenda),
+            onOpenSettings = { actualSettingsOpened++ },
+            onRailDoubleTapped = {},
+            onFloatingButtonSearch = { actualSearchOpens++ },
+            onFloatingButtonAgenda = { actualAgendaOpens++ },
+            onRailReleased = { actualRailReleases++ }
+        )
+        for (railSide in RailSide.entries) {
+            for (layoutDirection in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+                composeRule.runOnIdle {
+                    inputRailSide.value = railSide
+                    inputLayoutDirection.value = layoutDirection
+                }
+                composeRule.waitForIdle()
+
+                composeRule.touchFloatingButtonOuterEdge { inputPoint -> click(position = inputPoint) }
+                composeRule.runOnIdle {
+                    assertEquals(0, actualRailReleases)
+                    assertEquals(1, actualSearchOpens)
+                    assertEquals(0, actualAgendaOpens)
+                    assertEquals(0, actualSettingsOpened)
+                    actualSearchOpens = 0
+                }
+
+                composeRule.touchFloatingButtonOuterEdge { inputPoint -> longClick(position = inputPoint) }
+                composeRule.runOnIdle {
+                    assertEquals(0, actualRailReleases)
+                    assertEquals(0, actualSearchOpens)
+                    assertEquals(0, actualAgendaOpens)
+                    assertEquals(1, actualSettingsOpened)
+                    actualSettingsOpened = 0
+                }
+
+                composeRule.touchFloatingButtonOuterEdge { inputPoint ->
+                    dragFloatingButton(start = inputPoint, steps = 2)
+                }
+                composeRule.runOnIdle {
+                    assertEquals(0, actualRailReleases)
+                    assertEquals(0, actualSearchOpens)
+                    assertEquals(0, actualSettingsOpened)
+                    assertEquals(1, actualAgendaOpens)
+                    actualAgendaOpens = 0
+                }
+
+                assertFloatingButtonOuterEdgeInset(expectedInsetDp = 32f)
+            }
+        }
+    }
+
+    private fun ComposeContentTestRule.touchFloatingButtonOuterEdge(action: TouchInjectionScope.(Offset) -> Unit) {
+        val inputPoint: Offset = floatingButtonOuterEdgePoint()
+        onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performTouchInput { action(inputPoint) }
+        waitForIdle()
+    }
+
+    private fun ComposeContentTestRule.floatingButtonOuterEdgePoint(): Offset {
+        val actualButtonBounds: Rect = onNodeWithTag(FLOATING_BUTTON_TEST_TAG).fetchSemanticsNode().boundsInRoot
+        val isOnLeft: Boolean = buttonCenterX() < screenCenterX()
+        val inputInsetPx: Float = with(density) { OUTER_EDGE_TOUCH_INSET_DP.dp.toPx() }
+        return Offset(
+            x = if (isOnLeft) inputInsetPx else actualButtonBounds.width - inputInsetPx,
+            y = actualButtonBounds.height / 2f
+        )
+    }
+
+    private fun assertFloatingButtonOuterEdgeInset(expectedInsetDp: Float) {
+        val actualButtonBounds: DpRect = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).getUnclippedBoundsInRoot()
+        val actualScreenBounds: DpRect = composeRule.screenBounds()
+        val actualLeftInset: Float = (actualButtonBounds.left - actualScreenBounds.left).value
+        val actualRightInset: Float = (actualScreenBounds.right - actualButtonBounds.right).value
+        assertEquals(expectedInsetDp, minOf(actualLeftInset, actualRightInset), BOUNDS_TOLERANCE_PX)
+    }
+
     private fun setRailTouchTestContent(
-        showRail: Boolean,
+        showRail: () -> Boolean,
         layout: () -> WidgetAreaLayout,
         onOpenSettings: () -> Unit,
         onRailDoubleTapped: () -> Unit,
-        railSide: RailSide = RailSide.END,
-        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
-        floatingButtonCorner: FloatingButtonCorner = FloatingButtonCorner.BOTTOM_RIGHT
+        railSide: () -> RailSide = { RailSide.END },
+        layoutDirection: () -> LayoutDirection = { LayoutDirection.Ltr },
+        floatingButtonCorner: () -> FloatingButtonCorner? = { FloatingButtonCorner.BOTTOM_RIGHT },
+        railItems: List<GroupMark> = listOf(GroupMark.Label(text = "A")),
+        scrubEdges: () -> ScrubEdges = { ScrubEdges.BOTH },
+        floatingButton: FloatingButtonUi = FloatingButtonUi.Placeholder,
+        floatingButtonSwipeUp: FloatingButtonUi? = null,
+        onFloatingButtonSearch: () -> Unit = {},
+        onFloatingButtonAgenda: () -> Unit = {},
+        onRailReleased: (Int) -> Unit = {}
     ) {
         composeRule.setContent {
             ProvideLauncherTestAppearance {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    LauncherHomeTestContent(
-                        home = createHomeState(
-                            favorites = emptyList(),
-                            floatingButton = FloatingButtonUi.Placeholder,
-                            floatingButtonCorner = floatingButtonCorner
-                        ),
-                        itemActions = createLauncherItemActions(),
-                        isPopupSwipeEnabled = false,
-                        layout = layout(),
-                        railSide = railSide,
-                        showRail = showRail,
-                        layoutDirection = layoutDirection,
-                        onOpenFloatingButtonSettings = onOpenSettings
-                    )
-                    val railBounds: RailBounds = remember { RailBounds() }
-                    LauncherRail(
-                        railItems = listOf(GroupMark.Label(text = "A")),
-                        uiState = { createHomeState(favorites = emptyList()) },
-                        railBounds = railBounds,
-                        railSide = railSide,
-                        scrubEdges = ScrubEdges.BOTH,
-                        showRail = showRail,
-                        isCardOpen = { false },
-                        railHaptics = false,
-                        onRailTouched = {},
-                        onRailPreview = {},
-                        onRailReleased = {},
-                        onRailScrubChanged = {},
-                        onRailDoubleTapped = onRailDoubleTapped,
-                        isArmed = true
-                    )
+                CompositionLocalProvider(LocalLayoutDirection provides layoutDirection()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        LauncherHomeTestContent(
+                            home = createHomeState(
+                                favorites = emptyList(),
+                                floatingButton = floatingButton,
+                                floatingButtonSwipeUp = floatingButtonSwipeUp,
+                                floatingButtonCorner = floatingButtonCorner()
+                            ),
+                            itemActions = createLauncherItemActions(),
+                            isPopupSwipeEnabled = false,
+                            layout = layout(),
+                            railSide = railSide(),
+                            scrubEdges = scrubEdges(),
+                            showRail = showRail(),
+                            layoutDirection = layoutDirection(),
+                            onOpenFloatingButtonSettings = onOpenSettings,
+                            onFloatingButtonSearch = onFloatingButtonSearch,
+                            onFloatingButtonAgenda = onFloatingButtonAgenda
+                        )
+                        val railBounds: RailBounds = remember { RailBounds() }
+                        LauncherRail(
+                            railItems = railItems,
+                            uiState = { createHomeState(favorites = emptyList()) },
+                            railBounds = railBounds,
+                            railSide = railSide(),
+                            scrubEdges = scrubEdges(),
+                            showRail = showRail(),
+                            isCardOpen = { false },
+                            railHaptics = false,
+                            onRailTouched = {},
+                            onRailPreview = {},
+                            onRailReleased = onRailReleased,
+                            onRailScrubChanged = {},
+                            onRailDoubleTapped = onRailDoubleTapped,
+                            isArmed = true
+                        )
+                    }
                 }
             }
         }

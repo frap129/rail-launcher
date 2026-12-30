@@ -63,6 +63,7 @@ import compose.icons.fontawesomeicons.solid.Plus
 import core.data.launchables.model.Launchable
 import core.data.prefs.FloatingButtonCorner
 import core.data.prefs.RailSide
+import core.data.prefs.ScrubEdges
 import core.ui.R as CoreUiR
 import core.ui.composables.HomeItem
 import core.ui.composables.HomeSuggestionRow
@@ -169,6 +170,7 @@ fun LauncherHome(
     home: LauncherUiState.Home,
     widgetArea: WidgetAreaUi,
     railSide: RailSide,
+    scrubEdges: ScrubEdges,
     showRail: Boolean,
     homeHeightState: HomeHeightState,
     itemActions: LauncherItemActions,
@@ -248,6 +250,7 @@ fun LauncherHome(
                                 home = home,
                                 shownFloatingButton = shownFloatingButton,
                                 railSide = railSide,
+                                scrubEdges = scrubEdges,
                                 showRail = showRail,
                                 itemActions = itemActions,
                                 floatingButtonActions = floatingButtonActions,
@@ -280,6 +283,7 @@ fun LauncherHome(
                         home = home,
                         shownFloatingButton = shownFloatingButton,
                         railSide = railSide,
+                        scrubEdges = scrubEdges,
                         showRail = showRail,
                         itemActions = itemActions,
                         floatingButtonActions = floatingButtonActions,
@@ -370,6 +374,7 @@ private fun BoxScope.HomeFloatingButtonLayout(
     home: LauncherUiState.Home,
     shownFloatingButton: FloatingButtonUi?,
     railSide: RailSide,
+    scrubEdges: ScrubEdges,
     showRail: Boolean,
     itemActions: LauncherItemActions,
     floatingButtonActions: FloatingButtonActions,
@@ -409,6 +414,7 @@ private fun BoxScope.HomeFloatingButtonLayout(
             corner = buttonCorner,
             railSide = railSide,
             showRail = showRail,
+            scrubEdges = scrubEdges,
             isRtl = isRtl
         )
         val updateFloatingButtonAnchor: (PopupButtonAnchor) -> Unit = { anchor ->
