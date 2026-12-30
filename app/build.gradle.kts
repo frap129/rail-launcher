@@ -1,3 +1,6 @@
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.testing.Test
+
 plugins {
     alias(libs.plugins.modular.android.application)
     alias(libs.plugins.modular.compose)
@@ -39,4 +42,23 @@ dependencies {
     implementation(project(":feature:settings"))
     implementation(libs.androidx.profileinstaller)
     testImplementation(testFixtures(project(":core:data")))
+}
+
+tasks.withType<Test>().configureEach {
+    inputs.files(
+        rootProject.fileTree(rootProject.rootDir) {
+            include("**/src/*/res/values*/**/*.xml")
+            exclude(
+                "**/build/**",
+                "**/.git/**",
+                "**/.gradle/**",
+                "**/.idea/**",
+                "**/.kotlin/**",
+                "**/src/test*/res/values*/**/*.xml",
+                "**/src/androidTest*/res/values*/**/*.xml"
+            )
+        }
+    )
+        .withPropertyName("moduleValuesXml")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }

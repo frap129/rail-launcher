@@ -473,7 +473,7 @@ private fun LauncherFloatingButton(
     }
     val swipeUpAccessibilityAction: CustomAccessibilityAction? = swipeUp?.let { action ->
         CustomAccessibilityAction(
-            label = stringResource(R.string.floating_button_swipe_up_action, describeFloatingButtonAction(action))
+            label = stringResource(R.string.floating_button_swipe_up_action_description, describeFloatingButtonAction(action))
         ) {
             onAction(action)
             true
