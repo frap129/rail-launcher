@@ -4,7 +4,6 @@ import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.w3c.dom.Element
-import org.w3c.dom.NodeList
 
 private const val EXPECTED_EXCLUDED_FONT_PATH: String = "fonts/"
 private const val EXPECTED_EXCLUDED_WALLPAPER_PATH: String = "theme-wallpapers/"
@@ -34,17 +33,10 @@ class BackupRulesTest {
         )
     }
 
-    private fun Element.childElement(name: String): Element {
-        val children: NodeList = getElementsByTagName(name)
-        return children.item(0) as Element
-    }
+    private fun Element.childElement(name: String): Element = elements(tagName = name).first()
 
-    private fun fileExcludes(element: Element): Set<String> {
-        val excludes: NodeList = element.getElementsByTagName("exclude")
-        return (0 until excludes.length)
-            .map { index: Int -> excludes.item(index) as Element }
-            .filter { exclude: Element -> exclude.getAttribute("domain") == "file" }
-            .map { exclude: Element -> exclude.getAttribute("path") }
-            .toSet()
-    }
+    private fun fileExcludes(element: Element): Set<String> = element.elements(tagName = "exclude")
+        .filter { exclude: Element -> exclude.getAttribute("domain") == "file" }
+        .map { exclude: Element -> exclude.getAttribute("path") }
+        .toSet()
 }
