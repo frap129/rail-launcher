@@ -73,6 +73,7 @@ import core.ui.layout.HomeHeightState
 import core.ui.popups.POPUP_CARD_TEST_TAG
 import core.ui.popups.PopupButtonAnchor
 import core.ui.popups.PopupPlacementAnchor
+import core.ui.popups.TEST_INPUT_ANCHOR
 import core.ui.testing.createColorIconImageLoader
 import core.ui.testing.createLauncherItemActions
 import core.ui.testing.isCloseTo
@@ -113,6 +114,29 @@ private val TARGET_ICON_COLOR: Color = Color.Magenta
 private val CAPPED_LAYOUT: WidgetAreaLayout = WidgetAreaLayout.Capped(fraction = 0.5f)
 private val TEST_LAYOUTS: List<WidgetAreaLayout> = listOf(WidgetAreaLayout.Uncapped, CAPPED_LAYOUT)
 private val LONG_RAIL_ITEMS: List<GroupMark> = List(LONG_RAIL_MARK_COUNT) { index -> GroupMark.Label(text = "Mark $index") }
+
+private data class ExpectedPopupBounds(
+    val inputLayoutDirection: LayoutDirection,
+    val expectedLeftDp: Float,
+    val expectedRightDp: Float,
+    val inputCorner: FloatingButtonCorner? = null
+)
+
+private class FolderPopupFixture(
+    val inputContent: PopupContent,
+    val inputPopupState: MutableStateFlow<PopupUiState>,
+    val mockPopupCard: PopupCardViewModel,
+    val actualButtonAnchor: () -> PopupButtonAnchor?
+) {
+    fun open(owner: Launchable, anchor: PopupPlacementAnchor? = null) {
+        inputPopupState.value = PopupUiState.Open(
+            owner = owner,
+            anchor = anchor ?: checkNotNull(actualButtonAnchor()),
+            content = inputContent,
+            nowMillis = 0L
+        )
+    }
+}
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [TEST_SDK])
@@ -310,56 +334,12 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
     fun `places a Folder Pop-up above the button and closes it on a button tap or long press`() {
         var actualSettingsOpened: Int = 0
         var actualTaps: Int = 0
-        var actualButtonAnchor: PopupButtonAnchor? = null
-        val inputContent: PopupContent = PopupContent(
-            header = PopupHeader(name = "Hobbies", icon = inputFolder.icon, isSuspended = false),
-            shortcuts = emptyList(),
-            items = emptyList(),
-            ownerNotifications = emptyList(),
-            itemNotifications = emptyMap(),
-            keepsOpenWithoutNotifications = false,
-            emptyReason = PopupEmptyReason.FolderEmpty
+        val inputFixture: FolderPopupFixture = setFolderPopupContent(
+            home = { folderHomeState() },
+            onOpenFloatingButtonSettings = { actualSettingsOpened++ },
+            onTap = { _, _ -> actualTaps++ }
         )
-        val inputPopupState: MutableStateFlow<PopupUiState> = MutableStateFlow(PopupUiState.Closed)
-        val mockPopupCard: PopupCardViewModel = mockk(relaxed = true)
-        every { mockPopupCard.popupState } returns inputPopupState
-        every { mockPopupCard.resizeState } returns MutableStateFlow<ResizeState?>(null)
-        every { mockPopupCard.expandedNotificationIdentities } returns MutableStateFlow<Set<NotificationIdentity>>(emptySet())
-        every { mockPopupCard.sentNotificationIdentities } returns MutableStateFlow<Set<NotificationIdentity>>(emptySet())
-        composeRule.setContent {
-            ProvideLauncherTestAppearance {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    LauncherHomeTestContent(
-                        home = createHomeState(
-                            favorites = listOf(inputFolder),
-                            floatingButton = FloatingButtonUi.Target(launchable = inputFolder)
-                        ),
-                        itemActions = createLauncherItemActions().copy(onItemTap = { _, _ -> actualTaps++ }),
-                        isPopupSwipeEnabled = false,
-                        emptyAreaActions = defaultEmptyAreaActions,
-                        onOpenFloatingButtonSettings = { actualSettingsOpened++ },
-                        onFloatingButtonAnchorChanged = { anchor -> actualButtonAnchor = anchor }
-                    )
-                    PopupHost(
-                        viewModel = mockPopupCard,
-                        railSide = RailSide.DEFAULT,
-                        onLaunch = {},
-                        onAddItems = {},
-                        onRequestHomeRole = {},
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.runOnIdle {
-            inputPopupState.value = PopupUiState.Open(
-                owner = inputFolder,
-                anchor = checkNotNull(actualButtonAnchor),
-                content = inputContent,
-                nowMillis = 0L
-            )
-        }
+        composeRule.runOnIdle { inputFixture.open(owner = inputFolder) }
         composeRule.waitForIdle()
         val actualCardBounds: DpRect = composeRule.onNodeWithTag(POPUP_CARD_TEST_TAG).getUnclippedBoundsInRoot()
         val actualButtonBounds: DpRect = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).getUnclippedBoundsInRoot()
@@ -367,14 +347,83 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
 
         composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performClick()
         composeRule.waitForIdle()
-        verify(exactly = 1) { mockPopupCard.close() }
+        verify(exactly = 1) { inputFixture.mockPopupCard.close() }
 
         composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performTouchInput { longClick() }
         composeRule.waitForIdle()
-        verify(exactly = 2) { mockPopupCard.close() }
+        verify(exactly = 2) { inputFixture.mockPopupCard.close() }
         composeRule.runOnIdle {
             assertEquals(0, actualTaps)
             assertEquals(0, actualSettingsOpened)
+        }
+    }
+
+    @Test
+    @Config(sdk = [TEST_SDK], qualifiers = "w800dp-h1280dp")
+    fun `aligns a Folder Pop-up horizontally over the button in both corners and layouts at 800 by 1280`() {
+        val inputDirection: MutableState<LayoutDirection> = mutableStateOf(LayoutDirection.Ltr)
+        val inputCorner: MutableState<FloatingButtonCorner> = mutableStateOf(FloatingButtonCorner.BOTTOM_LEFT)
+        val inputFixture: FolderPopupFixture = setFolderPopupContent(
+            home = { folderHomeState(floatingButtonCorner = inputCorner.value) },
+            layoutDirection = { inputDirection.value }
+        )
+        val expectedCases: List<ExpectedPopupBounds> = listOf(
+            ExpectedPopupBounds(
+                inputLayoutDirection = LayoutDirection.Ltr,
+                expectedLeftDp = 16f,
+                expectedRightDp = 416f,
+                inputCorner = FloatingButtonCorner.BOTTOM_LEFT
+            ),
+            ExpectedPopupBounds(
+                inputLayoutDirection = LayoutDirection.Ltr,
+                expectedLeftDp = 320f,
+                expectedRightDp = 720f,
+                inputCorner = FloatingButtonCorner.BOTTOM_RIGHT
+            ),
+            ExpectedPopupBounds(
+                inputLayoutDirection = LayoutDirection.Rtl,
+                expectedLeftDp = 80f,
+                expectedRightDp = 480f,
+                inputCorner = FloatingButtonCorner.BOTTOM_LEFT
+            ),
+            ExpectedPopupBounds(
+                inputLayoutDirection = LayoutDirection.Rtl,
+                expectedLeftDp = 384f,
+                expectedRightDp = 784f,
+                inputCorner = FloatingButtonCorner.BOTTOM_RIGHT
+            )
+        )
+        expectedCases.forEach { expectedCase ->
+            val actualCardBounds: DpRect = reopenPopupAndAssertBounds(
+                inputDirection = inputDirection,
+                inputFixture = inputFixture,
+                expectedCase = expectedCase,
+                inputCorner = inputCorner
+            )
+            val actualButtonBounds: DpRect = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).getUnclippedBoundsInRoot()
+            assertTrue(actualCardBounds.bottom <= actualButtonBounds.top)
+        }
+    }
+
+    @Test
+    @Config(sdk = [TEST_SDK], qualifiers = "w800dp-h1280dp")
+    fun `draws a row-anchored Pop-up at its placement in left-to-right and right-to-left`() {
+        val inputDirection: MutableState<LayoutDirection> = mutableStateOf(LayoutDirection.Ltr)
+        val inputFixture: FolderPopupFixture = setFolderPopupContent(
+            home = { folderHomeState() },
+            layoutDirection = { inputDirection.value }
+        )
+        val expectedCases: List<ExpectedPopupBounds> = listOf(
+            ExpectedPopupBounds(inputLayoutDirection = LayoutDirection.Ltr, expectedLeftDp = 16f, expectedRightDp = 416f),
+            ExpectedPopupBounds(inputLayoutDirection = LayoutDirection.Rtl, expectedLeftDp = 384f, expectedRightDp = 784f)
+        )
+        expectedCases.forEach { expectedCase ->
+            reopenPopupAndAssertBounds(
+                inputDirection = inputDirection,
+                inputFixture = inputFixture,
+                expectedCase = expectedCase,
+                inputAnchor = TEST_INPUT_ANCHOR
+            )
         }
     }
 
@@ -1780,6 +1829,114 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
     private fun ComposeContentTestRule.screenCenterX(): Float {
         val actualScreenBounds: DpRect = screenBounds()
         return (actualScreenBounds.left.value + actualScreenBounds.right.value) / 2f
+    }
+
+    private fun folderHomeState(floatingButtonCorner: FloatingButtonCorner? = null): LauncherUiState.Home = createHomeState(
+        favorites = listOf(inputFolder),
+        floatingButton = FloatingButtonUi.Target(launchable = inputFolder),
+        floatingButtonCorner = floatingButtonCorner
+    )
+
+    private fun reopenPopupAndAssertBounds(
+        inputDirection: MutableState<LayoutDirection>,
+        inputFixture: FolderPopupFixture,
+        expectedCase: ExpectedPopupBounds,
+        inputCorner: MutableState<FloatingButtonCorner>? = null,
+        inputAnchor: PopupPlacementAnchor? = null
+    ): DpRect {
+        composeRule.runOnIdle {
+            inputDirection.value = expectedCase.inputLayoutDirection
+            if (inputCorner != null) {
+                inputCorner.value = checkNotNull(expectedCase.inputCorner)
+            }
+            inputFixture.inputPopupState.value = PopupUiState.Closed
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { inputFixture.open(owner = inputFolder, anchor = inputAnchor) }
+        composeRule.waitForIdle()
+        return composeRule.assertPopupHorizontalBounds(
+            expectedLeftDp = expectedCase.expectedLeftDp,
+            expectedRightDp = expectedCase.expectedRightDp,
+            expectedLabel = expectedCase.toString()
+        )
+    }
+
+    private fun ComposeContentTestRule.assertPopupHorizontalBounds(
+        expectedLeftDp: Float,
+        expectedRightDp: Float,
+        expectedLabel: String
+    ): DpRect {
+        val actualCardBounds: DpRect = onNodeWithTag(POPUP_CARD_TEST_TAG).getUnclippedBoundsInRoot()
+        val actualScreenBounds: DpRect = screenBounds()
+        assertEquals(
+            "Expected left bound for $expectedLabel",
+            expectedLeftDp,
+            (actualCardBounds.left - actualScreenBounds.left).value,
+            BOUNDS_TOLERANCE_PX
+        )
+        assertEquals(
+            "Expected right bound for $expectedLabel",
+            expectedRightDp,
+            (actualCardBounds.right - actualScreenBounds.left).value,
+            BOUNDS_TOLERANCE_PX
+        )
+        return actualCardBounds
+    }
+
+    private fun setFolderPopupContent(
+        home: () -> LauncherUiState.Home,
+        layoutDirection: () -> LayoutDirection = { LayoutDirection.Ltr },
+        onOpenFloatingButtonSettings: () -> Unit = {},
+        onTap: (Launchable, PopupPlacementAnchor?) -> Unit = { _, _ -> }
+    ): FolderPopupFixture {
+        var actualButtonAnchor: PopupButtonAnchor? = null
+        val inputContent: PopupContent = PopupContent(
+            header = PopupHeader(name = "Hobbies", icon = inputFolder.icon, isSuspended = false),
+            shortcuts = emptyList(),
+            items = emptyList(),
+            ownerNotifications = emptyList(),
+            itemNotifications = emptyMap(),
+            keepsOpenWithoutNotifications = false,
+            emptyReason = PopupEmptyReason.FolderEmpty
+        )
+        val inputPopupState: MutableStateFlow<PopupUiState> = MutableStateFlow(PopupUiState.Closed)
+        val mockPopupCard: PopupCardViewModel = mockk(relaxed = true)
+        every { mockPopupCard.popupState } returns inputPopupState
+        every { mockPopupCard.resizeState } returns MutableStateFlow<ResizeState?>(null)
+        every { mockPopupCard.expandedNotificationIdentities } returns MutableStateFlow<Set<NotificationIdentity>>(emptySet())
+        every { mockPopupCard.sentNotificationIdentities } returns MutableStateFlow<Set<NotificationIdentity>>(emptySet())
+        composeRule.setContent {
+            ProvideLauncherTestAppearance {
+                CompositionLocalProvider(LocalLayoutDirection provides layoutDirection()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        LauncherHomeTestContent(
+                            home = home(),
+                            itemActions = createLauncherItemActions().copy(onItemTap = onTap),
+                            isPopupSwipeEnabled = false,
+                            emptyAreaActions = defaultEmptyAreaActions,
+                            layoutDirection = layoutDirection(),
+                            onOpenFloatingButtonSettings = onOpenFloatingButtonSettings,
+                            onFloatingButtonAnchorChanged = { anchor -> actualButtonAnchor = anchor }
+                        )
+                        PopupHost(
+                            viewModel = mockPopupCard,
+                            railSide = RailSide.DEFAULT,
+                            onLaunch = {},
+                            onAddItems = {},
+                            onRequestHomeRole = {},
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        return FolderPopupFixture(
+            inputContent = inputContent,
+            inputPopupState = inputPopupState,
+            mockPopupCard = mockPopupCard,
+            actualButtonAnchor = { actualButtonAnchor }
+        )
     }
 
     private fun setHomeContent(
