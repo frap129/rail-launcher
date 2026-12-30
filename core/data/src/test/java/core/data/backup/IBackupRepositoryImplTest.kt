@@ -16,6 +16,7 @@ import core.data.files.FileShareRequest
 import core.data.files.IDownloadsFileWriterImpl
 import core.data.files.PRIVATE_FILE_TEMP_SUFFIX
 import core.data.files.ZipFormat
+import core.data.folders.Folder
 import core.data.folders.FolderRecord
 import core.data.fonts.ImportedFontFileName
 import core.data.icons.model.CustomIcon
@@ -1631,6 +1632,13 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     fun `restores the Floating button setup`() = databaseTest {
         assertRestoresFloatingButtonSettings(
             createEnabledFloatingButtonSettings(key = TEST_FAVORITE_KEY)
+        )
+    }
+
+    @Test
+    fun `restores the Floating button Folder action`() = databaseTest {
+        assertRestoresFloatingButtonSettings(
+            createEnabledFloatingButtonSettings(key = Folder(folderId = 1L).key)
         )
     }
 

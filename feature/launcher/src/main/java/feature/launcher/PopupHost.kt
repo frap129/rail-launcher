@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
@@ -38,7 +39,6 @@ import core.data.notifications.NotificationIdentity
 import core.data.notifications.identity
 import core.data.popups.appOwner
 import core.data.prefs.RailSide
-import core.ui.popups.PopupAnchor
 import core.ui.popups.PopupCard
 import core.ui.popups.PopupFrame
 import core.ui.popups.PopupInsets
@@ -136,17 +136,12 @@ fun PopupHost(
             )
         }
         if (displayState != null && frame != null) {
-            val anchor: PopupAnchor? = displayState.anchor
-            val pivotX: Float = if (cardSize.width == 0 || anchor == null) {
-                0.5f
-            } else {
-                ((anchor.iconCenter.x - frame.offsetX) / cardSize.width).coerceIn(0f, 1f)
-            }
-            val pivotY: Float = if (cardSize.height == 0 || anchor == null) {
-                0.5f
-            } else {
-                ((anchor.iconCenter.y - frame.offsetY) / cardSize.height).coerceIn(0f, 1f)
-            }
+            val pivot: Offset = PopupPlacement.resolveTransformOrigin(
+                anchor = displayState.anchor,
+                frame = frame,
+                width = cardSize.width,
+                height = cardSize.height
+            )
             val headerClick: (() -> Unit)? = displayState.owner.appOwner?.let { app -> { onLaunch(app) } }
             LaunchedEffect(frame.width) {
                 val widgetWidthDp: Int = with(density) {
@@ -193,7 +188,7 @@ fun PopupHost(
                         }
                         scaleX = scale
                         scaleY = scale
-                        transformOrigin = TransformOrigin(pivotFractionX = pivotX, pivotFractionY = pivotY)
+                        transformOrigin = TransformOrigin(pivotFractionX = pivot.x, pivotFractionY = pivot.y)
                     }
             )
         }

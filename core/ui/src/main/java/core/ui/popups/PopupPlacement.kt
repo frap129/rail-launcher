@@ -9,6 +9,7 @@ import kotlin.math.roundToInt
 private const val NON_RAIL_INSET_DP: Float = 16f
 private const val MAX_WIDTH_DP: Float = 400f
 private const val VERTICAL_INSET_DP: Float = 16f
+private val CENTER_ORIGIN: Offset = Offset(x = 0.5f, y = 0.5f)
 
 /**
  * The list a row sits in. With its Owner it names one row, so the two rows a recently installed App
@@ -16,20 +17,26 @@ private const val VERTICAL_INSET_DP: Float = 16f
  */
 enum class PopupRow { Home, Group, RecentlyInstalled, Search }
 
-/** The [row]'s position and icon centre, in root pixels. */
-data class PopupAnchor(val row: PopupRow, val rowTop: Int, val rowBottom: Int, val iconCenter: Offset)
-
 /** The window's top and bottom safe insets, in pixels. */
 data class PopupInsets(val top: Int, val bottom: Int)
 
 /** Where the Pop-up card is placed, in root pixels. */
 data class PopupFrame(val offsetX: Int, val offsetY: Int, val width: Int, val maxHeight: Int)
 
-/** Places the Pop-up card beside its row without covering the Rail. */
+private data class PlacementGeometry(
+    val offsetX: Int,
+    val width: Int,
+    val verticalInset: Int,
+    val topBound: Int,
+    val bottomBound: Int,
+    val maxHeight: Int
+)
+
+/** Places the Pop-up card beside its row or above the Floating button without covering the Rail. */
 object PopupPlacement {
     fun place(
-        /** The row to anchor to, or null to centre the card vertically. */
-        anchor: PopupAnchor?,
+        /** The row to anchor to, the Floating button to anchor above, or null to centre the card vertically. */
+        anchor: PopupPlacementAnchor?,
         window: IntRect,
         safeInsets: PopupInsets,
         contentHeightPx: Int,
@@ -37,6 +44,51 @@ object PopupPlacement {
         railSide: RailSide,
         isRtl: Boolean
     ): PopupFrame {
+        val geometry: PlacementGeometry = resolvePlacementGeometry(
+            window = window,
+            safeInsets = safeInsets,
+            density = density,
+            railSide = railSide,
+            isRtl = isRtl
+        )
+        return when (anchor) {
+            is PopupButtonAnchor -> placeAboveButton(button = anchor, geometry = geometry, contentHeightPx = contentHeightPx)
+
+            is PopupRowAnchor, null -> placeAtRow(
+                anchor = anchor,
+                window = window,
+                geometry = geometry,
+                contentHeightPx = contentHeightPx
+            )
+        }
+    }
+
+    /**
+     * The fractional transform origin of [anchor] inside a card of [width] and [height] placed at
+     * [frame]. A button anchor keeps the button's centre, which sits outside the card; a row anchor
+     * is clamped inside it. Returns the card's centre when there is no anchor or no card size.
+     */
+    fun resolveTransformOrigin(anchor: PopupPlacementAnchor?, frame: PopupFrame, width: Int, height: Int): Offset {
+        if (anchor == null || width == 0 || height == 0) {
+            return CENTER_ORIGIN
+        }
+        val origin: Offset = Offset(
+            x = (anchor.anchorPoint.x - frame.offsetX) / width,
+            y = (anchor.anchorPoint.y - frame.offsetY) / height
+        )
+        return when (anchor) {
+            is PopupButtonAnchor -> origin
+            is PopupRowAnchor -> Offset(x = origin.x.coerceIn(0f, 1f), y = origin.y.coerceIn(0f, 1f))
+        }
+    }
+
+    private fun resolvePlacementGeometry(
+        window: IntRect,
+        safeInsets: PopupInsets,
+        density: Float,
+        railSide: RailSide,
+        isRtl: Boolean
+    ): PlacementGeometry {
         val startInsetDp: Float = if (railSide.isStart) homeRailTouchInset.value else NON_RAIL_INSET_DP
         val endInsetDp: Float = if (railSide.isStart) NON_RAIL_INSET_DP else homeRailTouchInset.value
         val startInsetPx: Int = (startInsetDp * density).roundToInt()
@@ -51,14 +103,42 @@ object PopupPlacement {
         }
         val verticalInsetPx: Int = (VERTICAL_INSET_DP * density).roundToInt()
         val maxHeight: Int = (window.height - safeInsets.top - safeInsets.bottom - verticalInsetPx * 2).coerceAtLeast(0)
+        return PlacementGeometry(
+            offsetX = offsetX,
+            width = width,
+            verticalInset = verticalInsetPx,
+            topBound = window.top + safeInsets.top + verticalInsetPx,
+            bottomBound = window.bottom - safeInsets.bottom - verticalInsetPx,
+            maxHeight = maxHeight
+        )
+    }
+
+    private fun placeAtRow(anchor: PopupRowAnchor?, window: IntRect, geometry: PlacementGeometry, contentHeightPx: Int): PopupFrame {
+        val cardHeight: Int = contentHeightPx.coerceAtMost(geometry.maxHeight)
+        val anchorTop: Int = if (anchor == null) window.top + (window.height - cardHeight) / 2 else anchor.rowTop
+        val offsetY: Int = anchorTop.clampBetween(
+            topBound = geometry.topBound,
+            bottomBound = geometry.bottomBound - cardHeight
+        )
+        return geometry.toFrame(offsetY = offsetY)
+    }
+
+    private fun placeAboveButton(button: PopupButtonAnchor, geometry: PlacementGeometry, contentHeightPx: Int): PopupFrame {
+        val cardBottom: Int = (button.bounds.top - geometry.verticalInset).clampBetween(
+            topBound = geometry.topBound,
+            bottomBound = geometry.bottomBound
+        )
+        val maxHeight: Int = cardBottom - geometry.topBound
         val cardHeight: Int = contentHeightPx.coerceAtMost(maxHeight)
-        val topBound: Int = window.top + safeInsets.top + verticalInsetPx
-        val bottomBound: Int = window.bottom - safeInsets.bottom - verticalInsetPx
-        val offsetY: Int = if (anchor == null) {
-            (window.top + (window.height - cardHeight) / 2).coerceAtMost(bottomBound - cardHeight).coerceAtLeast(topBound)
-        } else {
-            anchor.rowTop.coerceAtMost(bottomBound - cardHeight).coerceAtLeast(topBound)
-        }
-        return PopupFrame(offsetX = offsetX, offsetY = offsetY, width = width, maxHeight = maxHeight)
+        return geometry.toFrame(offsetY = cardBottom - cardHeight, maxHeight = maxHeight)
     }
 }
+
+private fun Int.clampBetween(topBound: Int, bottomBound: Int): Int = coerceAtMost(bottomBound).coerceAtLeast(topBound)
+
+private fun PlacementGeometry.toFrame(offsetY: Int, maxHeight: Int = this.maxHeight): PopupFrame = PopupFrame(
+    offsetX = offsetX,
+    offsetY = offsetY,
+    width = width,
+    maxHeight = maxHeight
+)

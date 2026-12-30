@@ -1710,6 +1710,25 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `names the chosen Folder in the Floating button Tap action label`() = runTest {
+        val inputFolder = Folder(folderId = 1L, name = "Work")
+        val inputState: LaunchableState = createLoadedLaunchableState(launchables = emptyList(), folders = listOf(inputFolder))
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                createEnabledFloatingButtonSettings(key = inputFolder.key)
+            ),
+            mockLaunchableRepository = createLaunchableRepositoryMock(state = MutableStateFlow(inputState))
+        )
+
+        viewModel.uiState.test {
+            val actualState: SettingsUiState = expectMostRecentItem()
+            assertEquals(TapAction.Launchable(key = inputFolder.key), actualState.floatingButtonTapAction)
+            assertEquals(TapActionLabel.Launchable(name = "Work"), actualState.floatingButtonTapActionLabel)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `labels the Floating button fixed choices`() = runTest {
         val expectedLabels: List<TapActionLabel> = listOf(
             TapActionLabel.Resource(CoreUiR.string.open_search),
@@ -1781,7 +1800,7 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `opens the Floating button Tap action picker with Apps and Standalone shortcuts only`() = runTest {
+    fun `opens the Floating button Tap action picker with Apps, Standalone shortcuts and Folders`() = runTest {
         val inputApp = createApp(name = "Maps", packageName = "com.example.maps")
         val inputShortcut = createShortcut(packageName = "com.example.messages", longLabel = "New message")
         val inputFolder = Folder(folderId = 1L)
@@ -1800,7 +1819,7 @@ class SettingsViewModelTest {
             val actualPicker: TapActionPickerState<FloatingButtonTapActionTarget> = awaitItem()
                 ?: error("Expected an open Floating button picker")
             assertTrue(actualPicker.isLoaded)
-            assertEquals(listOf("Maps", "New message"), actualPicker.launchables.map { row -> row.name })
+            assertEquals(listOf("Maps", "New message", "Folder"), actualPicker.launchables.map { row -> row.name })
             viewModel.setFloatingButtonTapActionQuery("map")
             val actualFiltered: TapActionPickerState<FloatingButtonTapActionTarget> = awaitItem()
                 ?: error("Expected an open Floating button picker")

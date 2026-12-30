@@ -169,11 +169,11 @@ A Launchable the user put in a Folder, shown on its own row inside that Folder's
 _Avoid_: Folder item, folder entry
 
 **Pop-up**:
-The floating card attached to a row, opened by swiping an App row or by tapping or swiping a Folder row, holding that Launchable's shortcuts, added items and, later, widgets and notifications.
+The floating card anchored to a row, or above the Floating button when its Tap action is a Folder, opened by swiping an App row, by tapping or swiping a Folder row, or by tapping the Floating button's Folder Tap action, holding that Launchable's shortcuts, added items and, later, widgets and notifications.
 _Avoid_: Popup, card menu, long-press menu
 
 **Pop-up row**:
-The list a Pop-up's row sits in: Home, an App List group, Recently installed or Search. With its Owner it names one row, so a recently installed App's two rows, in its Initial group and in Recently installed, stay distinct and the open Pop-up follows only the one that opened it, even after that row scrolls away and returns.
+The list a Pop-up's row sits in: Home, an App List group, Recently installed or Search. With its Owner it names one row, so a recently installed App's two rows, in its Initial group and in Recently installed, stay distinct and the open Pop-up follows only the one that opened it, even after that row scrolls away and returns. A Pop-up opened from the Floating button is anchored to the button instead, even when its Owner also has a row.
 _Avoid_: Anchor row, source row
 
 **Pop-up card**:
@@ -245,7 +245,7 @@ An added item that is a Shortcut. It stays in the Pop-up while the publishing ap
 _Avoid_: Pinned shortcut, added shortcut
 
 **Owner**:
-The Launchable whose row a Pop-up is attached to; the Pop-up shows that Launchable's header, shortcuts and added items.
+The Launchable whose Pop-up is open; the Pop-up shows that Launchable's header, shortcuts and added items.
 _Avoid_: Parent, source app, host
 
 **Notification**:
@@ -305,7 +305,7 @@ The launcher's default state, showing the Widget Area and Favorites.
 _Avoid_: Favorites screen, home page, dashboard
 
 **Floating button**:
-The optional, off-by-default button in a bottom corner of Home, on the side opposite the Rail and inside Home's insets, whose Tap action opens an App, Shortcut or Standalone shortcut through the existing launch path or Open Search, Open App List or the Agenda through the existing entry point for that surface. Its icon is the target's icon, following the Appearance settings, or the fixed choice's own icon; a fixed choice needs no Launchable, so it shows as soon as Home does. Its Shortcut Tap action is chosen through the Shortcut picker, is named in its Tap action row in Rail Settings, and stays pinned while stored even while the button is off. It shows on Home only, hidden in the App List, Search, Edit Favorites, widget editing, Resize and Move Widget Area, and its settings sit in the Gestures section of Rail Settings. With no Tap action set, or when its target is gone, unresolved or a Kept key held by a Locked Profile, it stays on as a placeholder whose tap opens its settings without naming the private App, and long-pressing it opens its settings directly; a disabled Shortcut shows as unavailable, and a restored Shortcut shows its Shortcut placeholder. TalkBack announces it with its Tap action and offers its settings as an accessibility action.
+The optional, off-by-default button in a bottom corner of Home, on the side opposite the Rail and inside Home's insets, whose Tap action opens an App, Shortcut or Standalone shortcut through the existing launch path, opens a Folder's Pop-up above the button, or runs Open Search, Open App List or the Agenda through the existing entry point for that surface. Its icon is the target's icon, a Folder's included, following the Appearance settings, or the fixed choice's own icon; a fixed choice needs no Launchable, so it shows as soon as Home does. Its Shortcut Tap action is chosen through the Shortcut picker, is named in its Tap action row in Rail Settings, and stays pinned while stored even while the button is off. Its Folder Tap action is chosen from the picker's Folders, and the Folder's Pop-up belongs to the button rather than a Favorite row for the same Folder. It shows on Home only, hidden in the App List, Search, Edit Favorites, widget editing, Resize and Move Widget Area, and its settings sit in the Gestures section of Rail Settings. With no Tap action set, or when its target is gone (including a deleted Folder), unresolved or a Kept key held by a Locked Profile, it stays on as a placeholder whose tap opens its settings without naming the private App, and long-pressing it opens its settings directly; a disabled Shortcut shows as unavailable, and a restored Shortcut shows its Shortcut placeholder. TalkBack announces it with its Tap action and offers its settings as an accessibility action.
 _Avoid_: Home button, Floating home button, FAB
 
 **Appearance screen**:
@@ -770,7 +770,7 @@ The Header style that shows the weekday prominently above the time and date. Its
 _Avoid_: Day clock
 
 **Tap action**:
-What tapping a tappable launcher target opens: one of its fixed choices or a chosen Launchable. Each tappable target chooses which fixed choices and Launchables its picker offers. The Header's fixed choices are the system default, the Agenda and nothing, its offered Launchables exclude Folders, and a removed Launchable or an action it does not offer falls back to the system default. The Floating button's fixed choices are Open Search, Open App List and the Agenda, its offered Launchables are Apps and Standalone shortcuts, and its picker alone opens the Shortcut picker for any App's Shortcut; a removed Launchable leaves it as a placeholder.
+What tapping a tappable launcher target opens: one of its fixed choices or a chosen Launchable. Each tappable target chooses which fixed choices and Launchables its picker offers. The Header's fixed choices are the system default, the Agenda and nothing, its offered Launchables exclude Folders, and a removed Launchable or an action it does not offer falls back to the system default. The Floating button's fixed choices are Open Search, Open App List and the Agenda, its offered Launchables are Apps, Standalone shortcuts and Folders, and its picker alone opens the Shortcut picker for any App's Shortcut; a Folder opens its Pop-up above the button, and a removed Launchable leaves it as a placeholder.
 _Avoid_: Shortcut, click action, gesture
 
 **Agenda**:

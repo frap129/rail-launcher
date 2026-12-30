@@ -57,7 +57,9 @@ import core.ui.notifications.runNotificationAction
 import core.ui.popups.IPopupCard
 import core.ui.popups.IPopupCollaborators
 import core.ui.popups.IPopupSession
-import core.ui.popups.PopupAnchor
+import core.ui.popups.PopupButtonAnchor
+import core.ui.popups.PopupPlacementAnchor
+import core.ui.popups.PopupRowAnchor
 import core.ui.popups.PopupWidgetPage
 import core.ui.popups.PopupWidgetState
 import core.ui.popups.contentKeys
@@ -99,8 +101,11 @@ import kotlinx.coroutines.launch
 import timber.log.Timber
 
 private const val POPUP_REOPEN_OWNER_KEY: String = "popupReopenOwner"
+private const val POPUP_REOPEN_FROM_BUTTON_KEY: String = "popupReopenFromButton"
 
-private data class OpenRequest(val target: ShortcutTarget, val anchor: PopupAnchor?)
+private enum class PendingAnchor { Row, FloatingButton }
+
+private data class OpenRequest(val target: ShortcutTarget, val anchor: PopupPlacementAnchor?, val pendingAnchor: PendingAnchor?)
 
 private data class CardExtras(
     val items: OwnerItems,
@@ -153,6 +158,7 @@ class PopupCardViewModel(
 ) : ViewModel(),
     IPopupCard {
     private val openRequest: MutableStateFlow<OpenRequest?> = MutableStateFlow(null)
+    private var latestFloatingButtonAnchor: PopupButtonAnchor? = null
     private val menuTarget: MutableStateFlow<MenuTarget?> = MutableStateFlow(null)
     private val cardShortcuts: MutableStateFlow<ShortcutsResult?> = MutableStateFlow(EMPTY_SHORTCUTS)
     private val windowHeightDp: MutableStateFlow<Int?> = MutableStateFlow(null)
@@ -451,8 +457,11 @@ class PopupCardViewModel(
         )
     }
 
-    /** Opens the card for [owner] at [anchor]; returns whether it opened. */
-    fun open(owner: Launchable, anchor: PopupAnchor?): Boolean {
+    /** Opens the card for [owner] at [anchor], or waits for its first row when null; returns whether it opened. */
+    fun open(owner: Launchable, anchor: PopupPlacementAnchor?): Boolean =
+        requestOpen(owner = owner, anchor = anchor, pendingAnchor = PendingAnchor.Row.takeIf { anchor == null })
+
+    private fun requestOpen(owner: Launchable, anchor: PopupPlacementAnchor?, pendingAnchor: PendingAnchor?): Boolean {
         if (homeEditState.mode.value != HomeEditMode.None) {
             return false
         }
@@ -462,7 +471,7 @@ class PopupCardViewModel(
         notificationExpansion.value = emptyMap()
         sentNotifications.clearSent()
         cardShortcuts.value = EMPTY_SHORTCUTS
-        openRequest.value = OpenRequest(target = target, anchor = anchor)
+        openRequest.value = OpenRequest(target = target, anchor = anchor, pendingAnchor = pendingAnchor)
         return true
     }
 
@@ -493,13 +502,35 @@ class PopupCardViewModel(
 
     /**
      * Moves an open Pop-up to the latest position of the row that opened it, ignoring the owner's other
-     * rows. A Pop-up opened without a row takes the first one the owner reports and follows only that.
+     * rows. A Pop-up opened without an anchor takes the first row the owner reports and follows only
+     * that; a Pop-up opened from or waiting on the Floating button ignores every row.
      */
-    fun onAnchorChanged(ownerKey: String, anchor: PopupAnchor) {
+    fun onAnchorChanged(ownerKey: String, anchor: PopupRowAnchor) {
         openRequest.update { request ->
-            val isOpeningRow: Boolean = request?.target?.ownerKey == ownerKey &&
-                (request.anchor == null || request.anchor.row == anchor.row)
-            if (isOpeningRow) request?.copy(anchor = anchor) else request
+            if (request == null || request.target.ownerKey != ownerKey) {
+                return@update request
+            }
+            val followsRow: Boolean = when (val currentAnchor = request.anchor) {
+                null -> request.pendingAnchor == PendingAnchor.Row
+                is PopupRowAnchor -> currentAnchor.row == anchor.row
+                is PopupButtonAnchor -> false
+            }
+            if (followsRow) request.copy(anchor = anchor, pendingAnchor = null) else request
+        }
+    }
+
+    /** Follows the Floating button's latest position, including for a card waiting on its button anchor. */
+    fun updateFloatingButtonAnchor(anchor: PopupButtonAnchor) {
+        latestFloatingButtonAnchor = anchor
+        openRequest.update { request ->
+            when {
+                request == null -> null
+
+                request.anchor is PopupButtonAnchor || request.pendingAnchor == PendingAnchor.FloatingButton ->
+                    request.copy(anchor = anchor, pendingAnchor = null)
+
+                else -> request
+            }
         }
     }
 
@@ -610,6 +641,11 @@ class PopupCardViewModel(
             )
             if (started) {
                 savedStateHandle[POPUP_REOPEN_OWNER_KEY] = owner.key
+                if (open.anchor is PopupButtonAnchor) {
+                    savedStateHandle[POPUP_REOPEN_FROM_BUTTON_KEY] = true
+                } else {
+                    savedStateHandle.remove<Boolean>(POPUP_REOPEN_FROM_BUTTON_KEY)
+                }
                 menuTarget.value = null
             }
         }
@@ -959,6 +995,7 @@ class PopupCardViewModel(
 
     private fun clearReopenKeys() {
         savedStateHandle.remove<String>(POPUP_REOPEN_OWNER_KEY)
+        savedStateHandle.remove<Boolean>(POPUP_REOPEN_FROM_BUTTON_KEY)
     }
 
     private fun restoreOpenAfterAdd() {
@@ -972,7 +1009,16 @@ class PopupCardViewModel(
                 clearReopenKeys()
                 return@launch
             }
-            open(owner = owner, anchor = null)
+            if (savedStateHandle.get<Boolean>(POPUP_REOPEN_FROM_BUTTON_KEY) == true) {
+                val buttonAnchor: PopupButtonAnchor? = latestFloatingButtonAnchor
+                requestOpen(
+                    owner = owner,
+                    anchor = buttonAnchor,
+                    pendingAnchor = PendingAnchor.FloatingButton.takeIf { buttonAnchor == null }
+                )
+            } else {
+                open(owner = owner, anchor = null)
+            }
         }
     }
 

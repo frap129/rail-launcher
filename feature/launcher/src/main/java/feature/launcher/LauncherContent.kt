@@ -86,8 +86,10 @@ import core.ui.layout.allowsRailTouches
 import core.ui.layout.appListStartInset
 import core.ui.layout.homeEdgePadding
 import core.ui.popups.IPopupEditor
-import core.ui.popups.PopupAnchor
+import core.ui.popups.PopupButtonAnchor
 import core.ui.popups.PopupEditState
+import core.ui.popups.PopupPlacementAnchor
+import core.ui.popups.PopupRowAnchor
 import core.ui.search.ContactRowAction
 import core.ui.search.SearchOptionsActions
 import core.ui.theme.LocalResolvedAppearance
@@ -137,11 +139,12 @@ internal fun LauncherContent(
     railSide: RailSide,
     showRail: Boolean,
     onItemLaunch: (Launchable) -> Unit,
-    onRowTap: (Launchable, PopupAnchor?) -> Unit,
+    onRowTap: (Launchable, PopupPlacementAnchor?) -> Unit,
     onOpenAgenda: () -> Unit,
     onRequestHomeRole: () -> Unit,
-    onItemOpenPopup: (Launchable, PopupAnchor?) -> Unit,
-    onItemAnchorChanged: (Launchable, PopupAnchor) -> Unit,
+    onItemOpenPopup: (Launchable, PopupRowAnchor?) -> Unit,
+    onItemAnchorChanged: (Launchable, PopupRowAnchor) -> Unit,
+    onFloatingButtonAnchorChanged: (PopupButtonAnchor) -> Unit,
     onCopyCalculatorRow: (String) -> Unit,
     onOpenSearchRow: (SearchResult.ExternalRow) -> Unit,
     onContactRowAction: (SearchResult.ContactRow, ContactRowAction) -> Unit,
@@ -293,7 +296,8 @@ internal fun LauncherContent(
                 onResizeOutsideTap = widgetViewModel::finishResize,
                 isHomeVisible = isHomeVisible,
                 homeEditMode = homeEditMode,
-                floatingButtonActions = floatingButtonActions
+                floatingButtonActions = floatingButtonActions,
+                onFloatingButtonAnchorChanged = onFloatingButtonAnchorChanged
             )
         }
         WallpaperScrim(alpha = wallpaperScrimAlphaState.value)

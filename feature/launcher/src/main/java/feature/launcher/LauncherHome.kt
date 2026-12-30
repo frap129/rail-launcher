@@ -26,7 +26,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -34,6 +37,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -45,6 +50,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.roundToIntRect
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.Plus
@@ -81,6 +87,7 @@ import core.ui.layout.resolveHomeReorder
 import core.ui.model.data.FAVORITES_EMPTY_HINT_KEY
 import core.ui.model.data.favoriteKey
 import core.ui.model.data.suggestionKey
+import core.ui.popups.PopupButtonAnchor
 import core.ui.theme.LaunchableIconMetrics
 import core.ui.theme.LocalResolvedAppearance
 import core.ui.theme.ResolvedAppearance
@@ -165,7 +172,8 @@ fun LauncherHome(
     onResizeOutsideTap: () -> Unit,
     isHomeVisible: Boolean,
     homeEditMode: HomeEditMode,
-    floatingButtonActions: FloatingButtonActions
+    floatingButtonActions: FloatingButtonActions,
+    onFloatingButtonAnchorChanged: (PopupButtonAnchor) -> Unit
 ) {
     val widgetSwipeState: WidgetSwipeState = remember { WidgetSwipeState() }
     val layout: WidgetAreaLayout = widgetArea.state.layout
@@ -181,6 +189,7 @@ fun LauncherHome(
     val shownFloatingButton: FloatingButtonUi? = home.floatingButton?.takeIf {
         isHomeVisible && !home.isEditingFavorites && !isResizing && !isEditingWidgets && homeEditMode == HomeEditMode.None
     }
+    var floatingButtonAnchor: PopupButtonAnchor? by remember { mutableStateOf(null) }
     val contentBottomPadding: Dp = homeBottomPadding(floatingButtonShown = shownFloatingButton != null)
     BoxWithConstraints(
         modifier = modifier
@@ -309,12 +318,18 @@ fun LauncherHome(
                     button = floatingButton,
                     onClick = {
                         when (floatingButton) {
-                            is FloatingButtonUi.Target -> itemActions.onItemTap(floatingButton.launchable, null)
+                            is FloatingButtonUi.Target -> itemActions.onItemTap(floatingButton.launchable, floatingButtonAnchor)
                             is FloatingButtonUi.FixedChoice -> floatingButtonActions.open(choice = floatingButton.choice)
                             FloatingButtonUi.Placeholder -> floatingButtonActions.onOpenSettings()
                         }
                     },
                     onOpenSettings = floatingButtonActions.onOpenSettings,
+                    onAnchorChanged = { anchor: PopupButtonAnchor ->
+                        if (floatingButtonAnchor != anchor) {
+                            floatingButtonAnchor = anchor
+                            onFloatingButtonAnchorChanged(anchor)
+                        }
+                    },
                     modifier = Modifier
                         .align(floatingButtonAlignment(railSide = railSide))
                         .padding(floatingButtonInset)
@@ -329,6 +344,7 @@ private fun LauncherFloatingButton(
     button: FloatingButtonUi,
     onClick: () -> Unit,
     onOpenSettings: () -> Unit,
+    onAnchorChanged: (PopupButtonAnchor) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val hapticFeedback: HapticFeedback = LocalHapticFeedback.current
@@ -375,7 +391,14 @@ private fun LauncherFloatingButton(
         contentColor = MaterialTheme.colorScheme.onSurface,
         shadowElevation = floatingButtonShadowElevation
     ) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { coordinates ->
+                    onAnchorChanged(PopupButtonAnchor(bounds = coordinates.boundsInRoot().roundToIntRect()))
+                },
+            contentAlignment = Alignment.Center
+        ) {
             when (button) {
                 is FloatingButtonUi.Target -> LaunchableIcon(
                     launchable = button.launchable,

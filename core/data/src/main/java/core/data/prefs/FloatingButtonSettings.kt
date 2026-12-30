@@ -4,6 +4,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import core.data.apps.model.App
+import core.data.folders.Folder
 import core.data.launchables.model.Launchable
 import core.data.room.BooleanColumnDefault
 import core.data.shortcuts.ShortcutLaunchable
@@ -25,10 +26,10 @@ data class FloatingButtonSettings(
 
 /**
  * Whether the Floating button can offer this Launchable in its Tap action picker or use it as a
- * resolved target: an App, or a Shortcut represented by a [ShortcutLaunchable] — a Standalone
- * shortcut, an App's Shortcut or a Shortcut placeholder.
+ * resolved target: an App, a Folder, or a Shortcut represented by a [ShortcutLaunchable] — a
+ * Standalone shortcut, an App's Shortcut or a Shortcut placeholder.
  */
-fun Launchable.isFloatingButtonTapActionTarget(): Boolean = this is App || this is ShortcutLaunchable
+fun Launchable.isFloatingButtonTapActionTarget(): Boolean = this is App || this is Folder || this is ShortcutLaunchable
 
 /** Returns a copy with the Tap action cleared when it names a Launchable whose key is in [keys]. */
 fun FloatingButtonSettings.withoutTapTargets(keys: Set<String>): FloatingButtonSettings =

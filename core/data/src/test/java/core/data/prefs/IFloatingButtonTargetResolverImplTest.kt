@@ -5,6 +5,7 @@ import app.cash.turbine.test
 import core.data.apps.model.App
 import core.data.cleanup.IStoredKeyClassifier
 import core.data.cleanup.StoredKeyState
+import core.data.folders.Folder
 import core.data.launchables.LaunchableReadiness
 import core.data.launchables.LaunchableState
 import core.data.profiles.toProfileToken
@@ -249,24 +250,38 @@ class IFloatingButtonTargetResolverImplTest {
 
     @Test
     fun `emits Loading for a Launchable action while Launchables load`() = runTest {
-        val inputSettings: FloatingButtonSettings = createEnabledFloatingButtonSettings(key = inputApp.key)
-        val inputState: MutableStateFlow<LaunchableState> = MutableStateFlow(
-            createLoadedLaunchableState(launchables = listOf(inputApp), readiness = LaunchableReadiness.Loading)
-        )
-        val resolver: IFloatingButtonTargetResolver =
-            createFloatingButtonTargetResolver(launchableRepository = createLaunchableRepositoryMock(inputState))
-
-        resolver.observe(flowOf(inputSettings)).test {
-            assertEquals(FloatingButtonResolution(settings = inputSettings, target = FloatingButtonTarget.Loading), awaitItem())
-            inputState.value = createLoadedLaunchableState(launchables = listOf(inputApp))
-            assertEquals(
-                FloatingButtonResolution(
-                    settings = inputSettings,
-                    target = FloatingButtonTarget.LaunchableTarget(launchable = inputApp)
-                ),
-                awaitItem()
+        val inputFolder: Folder = Folder(folderId = 1L, name = "Work")
+        val inputCases = listOf(
+            Triple(
+                inputApp,
+                createLoadedLaunchableState(launchables = listOf(inputApp), readiness = LaunchableReadiness.Loading),
+                createLoadedLaunchableState(launchables = listOf(inputApp))
+            ),
+            Triple(
+                inputFolder,
+                createLoadedLaunchableState(launchables = emptyList(), readiness = LaunchableReadiness.Loading),
+                createLoadedLaunchableState(launchables = emptyList(), folders = listOf(inputFolder))
             )
-            cancelAndIgnoreRemainingEvents()
+        )
+
+        for ((inputTarget, inputLoadingState, inputLoadedState) in inputCases) {
+            val inputSettings: FloatingButtonSettings = createEnabledFloatingButtonSettings(key = inputTarget.key)
+            val inputState: MutableStateFlow<LaunchableState> = MutableStateFlow(inputLoadingState)
+            val resolver: IFloatingButtonTargetResolver =
+                createFloatingButtonTargetResolver(launchableRepository = createLaunchableRepositoryMock(inputState))
+
+            resolver.observe(flowOf(inputSettings)).test {
+                assertEquals(FloatingButtonResolution(settings = inputSettings, target = FloatingButtonTarget.Loading), awaitItem())
+                inputState.value = inputLoadedState
+                assertEquals(
+                    FloatingButtonResolution(
+                        settings = inputSettings,
+                        target = FloatingButtonTarget.LaunchableTarget(launchable = inputTarget)
+                    ),
+                    awaitItem()
+                )
+                cancelAndIgnoreRemainingEvents()
+            }
         }
     }
 
@@ -305,6 +320,31 @@ class IFloatingButtonTargetResolverImplTest {
                 awaitItem()
             )
             cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `resolves a Folder Tap action without asking for Shortcuts`() = runTest {
+        val inputFolder: Folder = Folder(folderId = 1L, name = "Work")
+        val inputSettings: FloatingButtonSettings = createEnabledFloatingButtonSettings(key = inputFolder.key)
+        val mockLaunchableRepository = createLaunchableRepositoryMock(
+            state = MutableStateFlow(createLoadedLaunchableState(launchables = emptyList(), folders = listOf(inputFolder)))
+        )
+        val mockShortcutSource: IShortcutSource = createShortcutSourceMock()
+        val resolver: IFloatingButtonTargetResolver = createFloatingButtonTargetResolver(
+            launchableRepository = mockLaunchableRepository,
+            shortcutSource = mockShortcutSource
+        )
+
+        resolver.observe(flowOf(inputSettings)).test {
+            assertEquals(
+                FloatingButtonResolution(
+                    settings = inputSettings,
+                    target = FloatingButtonTarget.LaunchableTarget(launchable = inputFolder)
+                ),
+                awaitItem()
+            )
+            verify(exactly = 0) { mockShortcutSource.resolve(any()) }
         }
     }
 

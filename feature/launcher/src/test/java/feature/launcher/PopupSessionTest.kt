@@ -13,6 +13,7 @@ import core.ui.popups.PopupEditState
 import core.ui.popups.PopupPickerState
 import core.ui.popups.ShortcutPickerState
 import core.ui.popups.TEST_INPUT_ANCHOR
+import io.mockk.clearMocks
 import io.mockk.coVerify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.collect
@@ -147,21 +148,24 @@ class PopupSessionTest : PopupSessionTestBase() {
 
     @Test
     fun `deleting a Folder confirms, closes its card and removes it`() = runTest {
-        val session: PopupTestSession = createSession()
-        backgroundScope.launch { session.card.popupState.collect() }
-        backgroundScope.launch { session.card.menuState.collect() }
-        session.card.open(inputFolder, TEST_INPUT_ANCHOR)
-        runCurrent()
-        session.card.openMenu()
-        runCurrent()
-        session.folder.requestDeleteFolder(inputFolder)
-        assertEquals(FolderDialogState.Deleting(inputFolder), session.folder.folderDialogState.value)
-        session.folder.confirmDeleteFolder()
-        runCurrent()
-        assertEquals(FolderDialogState.Closed, session.folder.folderDialogState.value)
-        assertEquals(PopupUiState.Closed, session.card.popupState.value)
-        coVerify(exactly = 1) { mockFolderRepository.delete(any()) }
-        coVerify(exactly = 1) { mockFolderRepository.delete(inputFolder) }
+        for (inputAnchor in inputFolderAnchors) {
+            clearMocks(mockFolderRepository, answers = false)
+            val session: PopupTestSession = createSession()
+            backgroundScope.launch { session.card.popupState.collect() }
+            backgroundScope.launch { session.card.menuState.collect() }
+            session.card.open(inputFolder, inputAnchor)
+            runCurrent()
+            session.card.openMenu()
+            runCurrent()
+            session.folder.requestDeleteFolder(inputFolder)
+            assertEquals(FolderDialogState.Deleting(inputFolder), session.folder.folderDialogState.value)
+            session.folder.confirmDeleteFolder()
+            runCurrent()
+            assertEquals(FolderDialogState.Closed, session.folder.folderDialogState.value)
+            assertEquals(PopupUiState.Closed, session.card.popupState.value)
+            coVerify(exactly = 1) { mockFolderRepository.delete(any()) }
+            coVerify(exactly = 1) { mockFolderRepository.delete(inputFolder) }
+        }
     }
 
     @Test

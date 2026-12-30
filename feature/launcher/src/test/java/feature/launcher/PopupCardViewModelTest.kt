@@ -70,11 +70,12 @@ import core.data.widgets.WidgetProviderInfo
 import core.ui.R as CoreUiR
 import core.ui.layout.HomeEditMode
 import core.ui.popups.IconPickerState
-import core.ui.popups.PopupAnchor
 import core.ui.popups.PopupEditState
 import core.ui.popups.PopupRow
+import core.ui.popups.PopupRowAnchor
 import core.ui.popups.PopupWidgetState
 import core.ui.popups.TEST_INPUT_ANCHOR
+import core.ui.popups.TEST_INPUT_BUTTON_ANCHOR
 import core.ui.widgets.AddWidgetFlowState
 import core.ui.widgets.IWidgetReconfigure
 import core.ui.widgets.WidgetEvent
@@ -533,22 +534,26 @@ class PopupCardViewModelTest : PopupSessionTestBase() {
 
     @Test
     fun `closes on Back and reports whether a Pop-up was open`() = runTest {
-        val viewModel: PopupCardViewModel = createCard()
-        viewModel.popupState.test {
-            viewModel.open(inputApp, TEST_INPUT_ANCHOR)
-            assertTrue(viewModel.onBack())
-            assertEquals(PopupUiState.Closed, expectMostRecentItem())
-            assertFalse(viewModel.onBack())
+        for ((inputOwner, inputAnchor) in popupOpenCases) {
+            val viewModel: PopupCardViewModel = createCard()
+            viewModel.popupState.test {
+                viewModel.open(inputOwner, inputAnchor)
+                assertTrue(viewModel.onBack())
+                assertEquals(PopupUiState.Closed, expectMostRecentItem())
+                assertFalse(viewModel.onBack())
+            }
         }
     }
 
     @Test
     fun `closes on the Home intent`() = runTest {
-        val viewModel: PopupCardViewModel = createCard()
-        viewModel.popupState.test {
-            viewModel.open(inputApp, TEST_INPUT_ANCHOR)
-            viewModel.onHomeIntent()
-            assertEquals(PopupUiState.Closed, expectMostRecentItem())
+        for ((inputOwner, inputAnchor) in popupOpenCases) {
+            val viewModel: PopupCardViewModel = createCard()
+            viewModel.popupState.test {
+                viewModel.open(inputOwner, inputAnchor)
+                viewModel.onHomeIntent()
+                assertEquals(PopupUiState.Closed, expectMostRecentItem())
+            }
         }
     }
 
@@ -574,21 +579,24 @@ class PopupCardViewModelTest : PopupSessionTestBase() {
 
     @Test
     fun `closes when the owner disappears after loading`() = runTest {
-        val viewModel: PopupCardViewModel = createCard()
-        viewModel.popupState.test {
-            viewModel.open(inputApp, TEST_INPUT_ANCHOR)
-            setLaunchableGroups(
-                groups = listOf(LaunchableGroup.Star, LaunchableGroup.Builtin(items = listOf(inputRailLaunchable)))
-            )
-            runCurrent()
-            assertEquals(PopupUiState.Closed, expectMostRecentItem())
+        for ((inputOwner, inputAnchor) in popupOpenCases) {
+            val viewModel: PopupCardViewModel = createCard()
+            viewModel.popupState.test {
+                viewModel.open(inputOwner, inputAnchor)
+                setLaunchableGroups(
+                    groups = listOf(LaunchableGroup.Star, LaunchableGroup.Builtin(items = listOf(inputRailLaunchable))),
+                    folders = if (inputOwner == inputFolder) emptyList() else listOf(inputFolder)
+                )
+                runCurrent()
+                assertEquals(PopupUiState.Closed, expectMostRecentItem())
+            }
         }
     }
 
     @Test
     fun `moves an open Pop-up when its row is laid out again`() = runTest {
         val viewModel: PopupCardViewModel = createCard()
-        val updatedAnchor: PopupAnchor = TEST_INPUT_ANCHOR.copy(rowTop = 800, rowBottom = 864, iconCenter = Offset(32f, 832f))
+        val updatedAnchor: PopupRowAnchor = TEST_INPUT_ANCHOR.copy(rowTop = 800, rowBottom = 864, iconCenter = Offset(32f, 832f))
         viewModel.popupState.test {
             viewModel.open(inputApp, TEST_INPUT_ANCHOR)
             assertEquals(TEST_INPUT_ANCHOR, (expectMostRecentItem() as PopupUiState.Open).anchor)
@@ -610,8 +618,8 @@ class PopupCardViewModelTest : PopupSessionTestBase() {
     @Test
     fun `adopts the first row an owner reports for a Pop-up opened without a row`() = runTest {
         val viewModel: PopupCardViewModel = createCard()
-        val inputFirstAnchor: PopupAnchor = TEST_INPUT_ANCHOR.copy(row = PopupRow.Group, rowTop = 700, rowBottom = 764)
-        val inputOtherAnchor: PopupAnchor = TEST_INPUT_ANCHOR.copy(row = PopupRow.RecentlyInstalled, rowTop = 900, rowBottom = 964)
+        val inputFirstAnchor: PopupRowAnchor = TEST_INPUT_ANCHOR.copy(row = PopupRow.Group, rowTop = 700, rowBottom = 764)
+        val inputOtherAnchor: PopupRowAnchor = TEST_INPUT_ANCHOR.copy(row = PopupRow.RecentlyInstalled, rowTop = 900, rowBottom = 964)
         viewModel.popupState.test {
             viewModel.open(inputApp, anchor = null)
             viewModel.onAnchorChanged(inputApp.key, inputFirstAnchor)
@@ -621,11 +629,46 @@ class PopupCardViewModelTest : PopupSessionTestBase() {
         }
     }
 
+    @Test
+    fun `keeps a Floating button Pop-up on the button when its Favorite row reports an anchor`() = runTest {
+        val viewModel: PopupCardViewModel = createCard()
+        viewModel.popupState.test {
+            viewModel.open(inputFolder, TEST_INPUT_BUTTON_ANCHOR)
+            assertEquals(TEST_INPUT_BUTTON_ANCHOR, (expectMostRecentItem() as PopupUiState.Open).anchor)
+            viewModel.onAnchorChanged(inputFolder.key, TEST_INPUT_ANCHOR)
+            expectNoEvents()
+            assertEquals(TEST_INPUT_BUTTON_ANCHOR, (viewModel.popupState.value as PopupUiState.Open).anchor)
+        }
+    }
+
+    @Test
+    fun `keeps a Pop-up opened from a Favorite row on its row when the Floating button reports its anchor`() = runTest {
+        val viewModel: PopupCardViewModel = createCard()
+        viewModel.popupState.test {
+            viewModel.open(inputFolder, TEST_INPUT_ANCHOR)
+            assertEquals(TEST_INPUT_ANCHOR, (expectMostRecentItem() as PopupUiState.Open).anchor)
+            viewModel.updateFloatingButtonAnchor(TEST_INPUT_BUTTON_ANCHOR)
+            expectNoEvents()
+            assertEquals(TEST_INPUT_ANCHOR, (viewModel.popupState.value as PopupUiState.Open).anchor)
+        }
+    }
+
+    @Test
+    fun `moves a Floating button Pop-up when the button reports a new anchor`() = runTest {
+        val viewModel: PopupCardViewModel = createCard()
+        viewModel.popupState.test {
+            viewModel.open(inputFolder, TEST_INPUT_BUTTON_ANCHOR)
+            assertEquals(TEST_INPUT_BUTTON_ANCHOR, (expectMostRecentItem() as PopupUiState.Open).anchor)
+            viewModel.updateFloatingButtonAnchor(inputUpdatedButtonAnchor)
+            assertEquals(inputUpdatedButtonAnchor, (expectMostRecentItem() as PopupUiState.Open).anchor)
+        }
+    }
+
     private suspend fun TestScope.assertPopupFollowsOnlyOpeningRow(openingRow: PopupRow, otherRow: PopupRow) {
         val viewModel: PopupCardViewModel = createCard()
-        val inputOpeningAnchor: PopupAnchor = TEST_INPUT_ANCHOR.copy(row = openingRow)
-        val inputOtherAnchor: PopupAnchor = TEST_INPUT_ANCHOR.copy(row = otherRow, rowTop = 800, rowBottom = 864)
-        val inputMovedAnchor: PopupAnchor = inputOpeningAnchor.copy(rowTop = 900, rowBottom = 964)
+        val inputOpeningAnchor: PopupRowAnchor = TEST_INPUT_ANCHOR.copy(row = openingRow)
+        val inputOtherAnchor: PopupRowAnchor = TEST_INPUT_ANCHOR.copy(row = otherRow, rowTop = 800, rowBottom = 864)
+        val inputMovedAnchor: PopupRowAnchor = inputOpeningAnchor.copy(rowTop = 900, rowBottom = 964)
         viewModel.popupState.test {
             viewModel.open(inputApp, inputOpeningAnchor)
             viewModel.onAnchorChanged(inputApp.key, inputOtherAnchor)
@@ -904,27 +947,31 @@ class PopupCardViewModelTest : PopupSessionTestBase() {
 
     @Test
     fun `opens a Folder with the Folder empty state`() = runTest {
-        val viewModel: PopupCardViewModel = createCard()
-        viewModel.popupState.test {
-            viewModel.open(inputFolder, TEST_INPUT_ANCHOR)
-            val actualState: PopupUiState.Open = expectMostRecentItem() as PopupUiState.Open
-            assertEquals(inputFolder, actualState.owner)
-            assertEquals(TEST_INPUT_ANCHOR, actualState.anchor)
-            assertEquals(emptyList<ShortcutLaunchable>(), actualState.content.shortcuts)
-            assertEquals(PopupEmptyReason.FolderEmpty, actualState.content.emptyReason)
+        for (inputAnchor in inputFolderAnchors) {
+            val viewModel: PopupCardViewModel = createCard()
+            viewModel.popupState.test {
+                viewModel.open(inputFolder, inputAnchor)
+                val actualState: PopupUiState.Open = expectMostRecentItem() as PopupUiState.Open
+                assertEquals(inputFolder, actualState.owner)
+                assertEquals(inputAnchor, actualState.anchor)
+                assertEquals(emptyList<ShortcutLaunchable>(), actualState.content.shortcuts)
+                assertEquals(PopupEmptyReason.FolderEmpty, actualState.content.emptyReason)
+            }
         }
     }
 
     @Test
     fun `Folder menu offers Edit Folder and Delete Folder without App info`() = runTest {
-        val viewModel: PopupCardViewModel = createCard()
-        viewModel.menuState.test {
-            viewModel.open(inputFolder, TEST_INPUT_ANCHOR)
-            runCurrent()
-            viewModel.openMenu()
-            val actualMenu: PopupMenuState.Open = expectMostRecentItem() as PopupMenuState.Open
-            assertEquals(inputFolder, actualMenu.target)
-            assertEquals(listOf(PopupMenuItem.EditFolder, PopupMenuItem.AddWidget, PopupMenuItem.DeleteFolder), actualMenu.items)
+        for (inputAnchor in inputFolderAnchors) {
+            val viewModel: PopupCardViewModel = createCard()
+            viewModel.menuState.test {
+                viewModel.open(inputFolder, inputAnchor)
+                runCurrent()
+                viewModel.openMenu()
+                val actualMenu: PopupMenuState.Open = expectMostRecentItem() as PopupMenuState.Open
+                assertEquals(inputFolder, actualMenu.target)
+                assertEquals(listOf(PopupMenuItem.EditFolder, PopupMenuItem.AddWidget, PopupMenuItem.DeleteFolder), actualMenu.items)
+            }
         }
     }
 
@@ -1191,6 +1238,50 @@ class PopupCardViewModelTest : PopupSessionTestBase() {
 
             assertEquals(inputApp, actualState.owner)
             assertNull(actualState.anchor)
+        }
+    }
+
+    @Test
+    fun `applies a Floating button report made before the Pop-up reopens after the add flow`() = runTest {
+        val viewModel: PopupCardViewModel = createCard()
+        backgroundScope.launch { viewModel.popupState.collect() }
+        viewModel.open(inputFolder, TEST_INPUT_BUTTON_ANCHOR)
+        runCurrent()
+        viewModel.startAddWidget()
+        runCurrent()
+        val restoredViewModel: PopupCardViewModel = createCard(savedStateHandle = inputSavedStateHandle)
+        restoredViewModel.updateFloatingButtonAnchor(inputUpdatedButtonAnchor)
+        restoredViewModel.popupState.test {
+            runCurrent()
+
+            val actualState: PopupUiState.Open = expectMostRecentItem() as PopupUiState.Open
+
+            assertEquals(inputFolder, actualState.owner)
+            assertEquals(inputUpdatedButtonAnchor, actualState.anchor)
+        }
+    }
+
+    @Test
+    fun `keeps a reopened Floating button Pop-up waiting on the button instead of its Favorite row`() = runTest {
+        val viewModel: PopupCardViewModel = createCard()
+        backgroundScope.launch { viewModel.popupState.collect() }
+        viewModel.open(inputFolder, TEST_INPUT_BUTTON_ANCHOR)
+        runCurrent()
+        viewModel.startAddWidget()
+        runCurrent()
+
+        val restoredViewModel: PopupCardViewModel = createCard(savedStateHandle = inputSavedStateHandle)
+        restoredViewModel.popupState.test {
+            runCurrent()
+            val actualState: PopupUiState.Open = expectMostRecentItem() as PopupUiState.Open
+            assertEquals(inputFolder, actualState.owner)
+            assertNull(actualState.anchor)
+
+            restoredViewModel.onAnchorChanged(inputFolder.key, TEST_INPUT_ANCHOR)
+            expectNoEvents()
+
+            restoredViewModel.updateFloatingButtonAnchor(TEST_INPUT_BUTTON_ANCHOR)
+            assertEquals(TEST_INPUT_BUTTON_ANCHOR, (expectMostRecentItem() as PopupUiState.Open).anchor)
         }
     }
 

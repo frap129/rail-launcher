@@ -17,8 +17,8 @@ import core.data.launchables.model.RecentlyInstalledSection
 import core.data.testing.TEST_SDK
 import core.ui.composables.AppListRowState
 import core.ui.composables.LauncherItemActions
-import core.ui.popups.PopupAnchor
 import core.ui.popups.PopupRow
+import core.ui.popups.PopupRowAnchor
 import core.ui.testing.createAppListRowState
 import core.ui.testing.createLauncherItemActions
 import core.ui.testing.createResolvedAppearance
@@ -56,7 +56,7 @@ class PopupRowAnchorTest : PopupSessionTestBase() {
 
     private suspend fun TestScope.assertPopupFollowsOnlyOpeningRow(openingRow: PopupRow, otherRow: PopupRow) {
         val card: PopupCardViewModel = createCard()
-        val actualAnchors: MutableList<PopupAnchor> = mutableListOf()
+        val actualAnchors: MutableList<PopupRowAnchor> = mutableListOf()
         val topPadding: MutableState<Dp> = mutableStateOf(0.dp)
         val inputItemActions: LauncherItemActions = createLauncherItemActions().copy(
             onItemAnchorChanged = { launchable, anchor ->
@@ -89,8 +89,8 @@ class PopupRowAnchorTest : PopupSessionTestBase() {
             actualAnchors.clear()
             topPadding.value = 24.dp
             composeRule.waitForIdle()
-            val actualOpeningAnchor: PopupAnchor = actualAnchors.last { anchor -> anchor.row == openingRow }
-            val actualOtherAnchor: PopupAnchor = actualAnchors.last { anchor -> anchor.row == otherRow }
+            val actualOpeningAnchor: PopupRowAnchor = actualAnchors.last { anchor -> anchor.row == openingRow }
+            val actualOtherAnchor: PopupRowAnchor = actualAnchors.last { anchor -> anchor.row == otherRow }
             assertNotEquals(actualOpeningAnchor.rowTop, actualOtherAnchor.rowTop)
             assertEquals(actualOpeningAnchor, (expectMostRecentItem() as PopupUiState.Open).anchor)
         }
