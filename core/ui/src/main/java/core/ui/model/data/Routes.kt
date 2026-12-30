@@ -34,8 +34,11 @@ const val THEMES_SETTINGS_ROUTE: String = "$SETTINGS_ROUTE/$THEMES_SETTINGS_KEY"
 /** The Widgets settings screen. */
 const val WIDGETS_SETTINGS_ROUTE: String = "$SETTINGS_ROUTE/widgets"
 
+/** The Widgets settings section holding the Media Player rows. */
+const val MEDIA_PLAYER_SETTINGS_SECTION: String = "media"
+
 /** The Widgets settings screen scrolled to the Media Player section. */
-const val WIDGETS_MEDIA_SETTINGS_ROUTE: String = "$SETTINGS_ROUTE/widgets?section=media"
+const val WIDGETS_MEDIA_SETTINGS_ROUTE: String = "$WIDGETS_SETTINGS_ROUTE?$SETTINGS_SECTION_ARGUMENT=$MEDIA_PLAYER_SETTINGS_SECTION"
 
 /** The Search screen key under [SETTINGS_ROUTE]. */
 const val SEARCH_SETTINGS_KEY: String = "search"
@@ -48,6 +51,13 @@ const val POPUPS_SETTINGS_KEY: String = "popups"
 
 /** The Gestures and Pop-ups settings screen. */
 const val POPUPS_SETTINGS_ROUTE: String = "$SETTINGS_ROUTE/$POPUPS_SETTINGS_KEY"
+
+/** The Gestures and Pop-ups settings section holding the Floating button's rows. */
+const val FLOATING_BUTTON_SETTINGS_SECTION: String = "floating_button"
+
+/** The Gestures and Pop-ups settings screen scrolled to the Floating button's rows. */
+const val POPUPS_FLOATING_BUTTON_SETTINGS_ROUTE: String =
+    "$POPUPS_SETTINGS_ROUTE?$SETTINGS_SECTION_ARGUMENT=$FLOATING_BUTTON_SETTINGS_SECTION"
 
 /** The Theme editor screen. */
 const val THEME_EDITOR_ROUTE: String = "theme_editor"

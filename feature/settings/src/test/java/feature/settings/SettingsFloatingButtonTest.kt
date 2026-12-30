@@ -1,6 +1,9 @@
 package feature.settings
 
 import android.content.res.Configuration
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -15,6 +18,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -51,10 +55,12 @@ import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -68,6 +74,8 @@ import org.robolectric.annotation.Config
 class SettingsFloatingButtonTest : PopupTestBase() {
     @get:Rule
     val composeRule: ComposeContentTestRule = createComposeRule()
+
+    private val restorationTester: StateRestorationTester = StateRestorationTester(composeRule)
 
     private val testScope: TestScope = TestScope(mainDispatcherRule.dispatcher)
 
@@ -535,5 +543,221 @@ class SettingsFloatingButtonTest : PopupTestBase() {
         composeRule.onNodeWithText(getString(CoreUiR.string.set_rail_as_home)).performClick()
 
         verify(exactly = 1) { mockHomeRoleSource.createHomeRoleRequestIntent() }
+    }
+
+    @Test
+    @Config(sdk = [TEST_SDK], qualifiers = "w320dp-h800dp-mdpi")
+    fun `opens the Floating button section at its rows in portrait`() {
+        assertFloatingButtonSectionAtRows()
+    }
+
+    @Test
+    @Config(sdk = [TEST_SDK], qualifiers = "w640dp-h360dp-land-mdpi")
+    fun `opens the Floating button section at its rows in landscape`() {
+        assertFloatingButtonSectionAtRows()
+    }
+
+    @Test
+    @Config(sdk = [TEST_SDK], qualifiers = "w320dp-h800dp-mdpi")
+    fun `opens the Floating button section at its rows at a large font scale`() {
+        assertFloatingButtonSectionAtRows(fontScale = 2f)
+    }
+
+    @Test
+    fun `keeps the plain Gestures and Pop-ups screen at the top`() {
+        val inputListState: LazyListState = LazyListState()
+        setFloatingButtonSectionContent(section = null, inputListState = inputListState)
+        composeRule.waitForIdle()
+
+        assertEquals(0, inputListState.firstVisibleItemIndex)
+        composeRule.onNodeWithText(getString(R.string.gestures)).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [TEST_SDK], qualifiers = "w640dp-h360dp-land-mdpi")
+    fun `keeps the Floating button switch on screen when it is off at load and turning it on does not move the list`() {
+        val inputSettingsFlow: MutableStateFlow<FloatingButtonSettings> = MutableStateFlow(FloatingButtonSettings(enabled = false))
+        val inputListState: LazyListState = LazyListState()
+        setFloatingButtonSectionContent(
+            inputListState = inputListState,
+            floatingButtonSettingsFlow = inputSettingsFlow
+        )
+        composeRule.waitForIdle()
+
+        assertEquals(4, inputListState.firstVisibleItemIndex)
+        composeRule.onNodeWithText(getString(R.string.floating_button)).assertIsDisplayed()
+
+        composeRule.runOnIdle { inputSettingsFlow.value = FloatingButtonSettings(enabled = true) }
+        composeRule.waitUntil {
+            composeRule.onAllNodes(hasText(getString(R.string.floating_button_tap_action))).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        assertEquals(4, inputListState.firstVisibleItemIndex)
+        composeRule.onNodeWithText(getString(R.string.floating_button)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `lands on the Floating button rows when the settings load after the first frame`() {
+        val inputSettingsFlow: MutableSharedFlow<Settings> = MutableSharedFlow(extraBufferCapacity = 1)
+        val inputListState: LazyListState = LazyListState()
+        setFloatingButtonSectionContent(
+            inputListState = inputListState,
+            inputSettingsFlow = inputSettingsFlow
+        )
+        composeRule.waitForIdle()
+        assertEquals(0, inputListState.firstVisibleItemIndex)
+        composeRule.onNodeWithText(getString(R.string.floating_button_tap_action)).assertDoesNotExist()
+
+        composeRule.runOnIdle { inputSettingsFlow.tryEmit(Settings()) }
+        composeRule.waitUntil {
+            composeRule.onAllNodes(hasText(getString(R.string.floating_button_tap_action))).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        assertEquals(5, inputListState.firstVisibleItemIndex)
+        assertFloatingButtonRowsShown()
+    }
+
+    @Test
+    fun `does not scroll back after the user scrolls away and a setting changes`() {
+        val inputSettingsFlow: MutableStateFlow<FloatingButtonSettings> = MutableStateFlow(FloatingButtonSettings(enabled = true))
+        val inputListState: LazyListState = LazyListState()
+        setFloatingButtonSectionContent(
+            inputListState = inputListState,
+            floatingButtonSettingsFlow = inputSettingsFlow
+        )
+        composeRule.waitForIdle()
+        assertEquals(5, inputListState.firstVisibleItemIndex)
+
+        composeRule.scrollSettingsListTo(listState = inputListState, index = 0)
+
+        composeRule.runOnIdle { inputSettingsFlow.value = inputSettingsFlow.value.copy(corner = FloatingButtonCorner.BOTTOM_LEFT) }
+        composeRule.waitForIdle()
+
+        assertEquals(0, inputListState.firstVisibleItemIndex)
+    }
+
+    @Test
+    fun `does not scroll back after the user scrolls away and the screen recomposes`() {
+        val inputListState: LazyListState = LazyListState()
+        val inputFontScale: MutableState<Float> = mutableStateOf(1f)
+        val inputContent: SettingsPopupsContent = createFloatingButtonSectionContent()
+        composeRule.setContent {
+            inputContent.content("floating_button", inputListState, inputFontScale.value)
+        }
+        composeRule.waitForIdle()
+        assertEquals(5, inputListState.firstVisibleItemIndex)
+
+        composeRule.scrollSettingsListTo(listState = inputListState, index = 0)
+
+        composeRule.runOnIdle { inputFontScale.value = 1.2f }
+        composeRule.waitForIdle()
+
+        assertEquals(0, inputListState.firstVisibleItemIndex)
+    }
+
+    @Test
+    fun `does not scroll back after the user scrolls away and the screen rotates`() {
+        val inputRestoration = RestorableFloatingButtonContent()
+        composeRule.waitForIdle()
+        assertEquals(5, inputRestoration.listState.firstVisibleItemIndex)
+
+        composeRule.scrollSettingsListTo(listState = inputRestoration.listState, index = 0)
+        inputRestoration.restore()
+
+        assertEquals(0, inputRestoration.listState.firstVisibleItemIndex)
+    }
+
+    @Test
+    @Config(sdk = [TEST_SDK], qualifiers = "w320dp-h800dp-mdpi")
+    fun `restores the Floating button rows after process recreation with fresh settings loading later`() {
+        val inputRestoration = RestorableFloatingButtonContent()
+        composeRule.waitForIdle()
+        assertEquals(5, inputRestoration.listState.firstVisibleItemIndex)
+        assertEquals(0, inputRestoration.listState.firstVisibleItemScrollOffset)
+
+        inputRestoration.restoreWithFreshSettingsLoadingLater()
+
+        assertEquals(5, inputRestoration.listState.firstVisibleItemIndex)
+        assertEquals(0, inputRestoration.listState.firstVisibleItemScrollOffset)
+        assertFloatingButtonRowsShown()
+    }
+
+    @Test
+    @Config(sdk = [TEST_SDK], qualifiers = "w320dp-h800dp-mdpi")
+    fun `restores the scrolled position and offset after process recreation with fresh settings loading later`() {
+        val inputRestoration = RestorableFloatingButtonContent()
+        composeRule.waitForIdle()
+        composeRule.scrollSettingsListTo(listState = inputRestoration.listState, index = 5, offset = 24)
+
+        inputRestoration.restoreWithFreshSettingsLoadingLater()
+
+        assertEquals(5, inputRestoration.listState.firstVisibleItemIndex)
+        assertEquals(24, inputRestoration.listState.firstVisibleItemScrollOffset)
+    }
+
+    private inner class RestorableFloatingButtonContent {
+        private var currentContent: SettingsPopupsContent = createFloatingButtonSectionContent()
+        private val restoration: RestorableSettingsList = RestorableSettingsList(restorationTester, composeRule) { listState ->
+            currentContent.content("floating_button", listState, 1f)
+        }
+        val listState: LazyListState get() = restoration.listState
+
+        fun restore() = restoration.restore()
+
+        fun restoreWithFreshSettingsLoadingLater() {
+            val freshSettingsFlow: MutableSharedFlow<Settings> = MutableSharedFlow(extraBufferCapacity = 1)
+            currentContent = createFloatingButtonSectionContent(inputSettingsFlow = freshSettingsFlow)
+            restore()
+            composeRule.runOnIdle { freshSettingsFlow.tryEmit(Settings()) }
+            composeRule.waitUntil {
+                composeRule.onAllNodes(hasText(getString(R.string.floating_button_tap_action))).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+    }
+
+    private fun createFloatingButtonSectionContent(
+        inputSettingsFlow: Flow<Settings> = MutableStateFlow(Settings())
+    ): SettingsPopupsContent = createSettingsPopupsContent(
+        testScope = testScope,
+        inputSettingsFlow = inputSettingsFlow,
+        floatingButtonSettingsFlow = MutableStateFlow(FloatingButtonSettings(enabled = true)),
+        mockFolderRepository = mockFolderRepository,
+        mockPopupRepository = mockPopupRepository,
+        collaborators = testScope.createCollaborators()
+    )
+
+    private fun setFloatingButtonSectionContent(
+        section: String? = "floating_button",
+        inputListState: LazyListState = LazyListState(),
+        inputSettingsFlow: Flow<Settings> = MutableStateFlow(Settings()),
+        floatingButtonSettingsFlow: MutableStateFlow<FloatingButtonSettings> =
+            MutableStateFlow(FloatingButtonSettings(enabled = true)),
+        fontScale: Float = 1f
+    ): SettingsPopupsContent = composeRule.setSettingsPopupsContent(
+        testScope = testScope,
+        inputSettingsFlow = inputSettingsFlow,
+        floatingButtonSettingsFlow = floatingButtonSettingsFlow,
+        mockFolderRepository = mockFolderRepository,
+        mockPopupRepository = mockPopupRepository,
+        collaborators = testScope.createCollaborators(),
+        section = section,
+        inputListState = inputListState,
+        fontScale = fontScale
+    )
+
+    private fun assertFloatingButtonSectionAtRows(fontScale: Float = 1f) {
+        val inputListState: LazyListState = LazyListState()
+        setFloatingButtonSectionContent(inputListState = inputListState, fontScale = fontScale)
+        composeRule.waitForIdle()
+
+        assertEquals(5, inputListState.firstVisibleItemIndex)
+        assertFloatingButtonRowsShown()
+    }
+
+    private fun assertFloatingButtonRowsShown() {
+        composeRule.onNodeWithText(getString(R.string.floating_button_tap_action)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.floating_button_swipe_up_action)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.floating_button_corner)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.floating_button_height)).assertIsDisplayed()
     }
 }

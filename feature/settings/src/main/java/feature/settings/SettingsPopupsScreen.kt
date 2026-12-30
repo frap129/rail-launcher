@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +52,7 @@ import core.ui.composables.RailBottomSheet
 import core.ui.composables.SettingsActionRow
 import core.ui.composables.SettingsDestructiveRow
 import core.ui.composables.SettingsEmptyState
+import core.ui.composables.SettingsSectionScrollEffect
 import core.ui.composables.SettingsSectionTitle
 import core.ui.composables.SettingsSegmentedRow
 import core.ui.composables.SettingsSliderRow
@@ -65,6 +68,7 @@ import core.ui.layout.floatingButtonContentHeightDp
 import core.ui.layout.floatingButtonCorner
 import core.ui.layout.floatingButtonMaxOffsetDp
 import core.ui.layout.rememberDisplaySafeHeightDp
+import core.ui.model.data.FLOATING_BUTTON_SETTINGS_SECTION
 import core.ui.popups.FolderDeleteHost
 import core.ui.popups.FolderRenameHost
 import core.ui.popups.IIconPicker
@@ -93,9 +97,21 @@ import org.koin.core.parameter.parametersOf
 
 private val folderIconSize: Dp = 32.dp
 
-/** Lists the Home swipes, the Pop-up notification switches and every Folder, with the actions sheet and dialogs that manage it. */
+/** The Gestures title and its three switches precede the Floating button switch. */
+private const val FLOATING_BUTTON_SWITCH_INDEX: Int = 4
+
+/** The Gestures title, its three switches and the Floating button switch precede the Floating button's settings rows. */
+private const val FLOATING_BUTTON_SETTINGS_INDEX: Int = 5
+
+/**
+ * Lists the Home swipes, the Floating button's settings rows, the Pop-up notification switches and
+ * every Folder, with the actions sheet and dialogs that manage it. When [section] names the Floating
+ * button's section, scrolls once when the stored settings load, to its rows or its switch while off.
+ */
 @Composable
 fun SettingsPopupsScreen(
+    section: String?,
+    listState: LazyListState = rememberLazyListState(),
     settingsViewModel: SettingsViewModel = koinViewModel(),
     popupSession: IPopupSession = koinInject(),
     homeRoleSource: IHomeRoleSource = koinInject(),
@@ -139,6 +155,8 @@ fun SettingsPopupsScreen(
         }
     }
     val selectedFolder: PopupSettingsFolder? = uiState.selectedFolder
+    // Appearance is null only in the ViewModel's default state, before the stored settings load.
+    val areSettingsLoaded: Boolean = settingsUiState.appearance != null
     val folderCreatedMessage: String = stringResource(R.string.folder_created)
     val editContentsLabel: String = stringResource(R.string.edit_contents)
     LaunchedEffect(viewModel, popupEditor, snackbarHostState, folderCreatedMessage, editContentsLabel) {
@@ -151,54 +169,64 @@ fun SettingsPopupsScreen(
         )
     }
     Box(modifier = Modifier.fillMaxSize()) {
-        PopupSettingsList(
-            uiState = uiState,
-            gestures = GestureSettings(
-                openSearchOnSwipeUp = settingsUiState.openSearchOnSwipeUp,
-                expandNotificationsOnSwipeDown = settingsUiState.expandNotificationsOnSwipeDown,
-                doubleTapToSleep = settingsUiState.doubleTapToSleep.isEnabled,
-                isDoubleTapToSleepSetupRequired = settingsUiState.doubleTapToSleep.isSetupRequired,
-                floatingButtonEnabled = settingsUiState.floatingButtonEnabled,
-                floatingButtonTapActionLabel = settingsUiState.floatingButtonTapActionLabel,
-                floatingButtonSwipeUpActionLabel = settingsUiState.floatingButtonSwipeUpActionLabel,
-                floatingButtonCorner = floatingButtonCorner(
-                    chosenCorner = settingsUiState.floatingButtonCorner,
-                    railSide = settingsUiState.railSide,
-                    isRtl = isRtl
+        if (areSettingsLoaded) {
+            PopupSettingsList(
+                listState = listState,
+                uiState = uiState,
+                gestures = GestureSettings(
+                    openSearchOnSwipeUp = settingsUiState.openSearchOnSwipeUp,
+                    expandNotificationsOnSwipeDown = settingsUiState.expandNotificationsOnSwipeDown,
+                    doubleTapToSleep = settingsUiState.doubleTapToSleep.isEnabled,
+                    isDoubleTapToSleepSetupRequired = settingsUiState.doubleTapToSleep.isSetupRequired,
+                    floatingButtonEnabled = settingsUiState.floatingButtonEnabled,
+                    floatingButtonTapActionLabel = settingsUiState.floatingButtonTapActionLabel,
+                    floatingButtonSwipeUpActionLabel = settingsUiState.floatingButtonSwipeUpActionLabel,
+                    floatingButtonCorner = floatingButtonCorner(
+                        chosenCorner = settingsUiState.floatingButtonCorner,
+                        railSide = settingsUiState.railSide,
+                        isRtl = isRtl
+                    ),
+                    floatingButtonVerticalOffsetDp = currentOffsetDp,
+                    floatingButtonMaxOffsetDp = maxVerticalOffsetDp,
+                    onOpenSearchOnSwipeUpChange = settingsViewModel::setOpenSearchOnSwipeUp,
+                    onExpandNotificationsOnSwipeDownChange = settingsViewModel::setExpandNotificationsOnSwipeDown,
+                    onDoubleTapToSleepChange = { enabled: Boolean ->
+                        if (enabled && !settingsUiState.doubleTapToSleep.isServiceEnabled) {
+                            showDoubleTapToSleepDisclosure()
+                        } else {
+                            settingsViewModel.setDoubleTapToSleep(enabled)
+                        }
+                    },
+                    onDoubleTapToSleepSetupClick = showDoubleTapToSleepDisclosure,
+                    onFloatingButtonEnabledChange = settingsViewModel::setFloatingButtonEnabled,
+                    onFloatingButtonTapActionClick = {
+                        settingsViewModel.openFloatingButtonActionPicker(slot = FloatingButtonActionSlot.Tap)
+                    },
+                    onFloatingButtonSwipeUpActionClick = {
+                        settingsViewModel.openFloatingButtonActionPicker(slot = FloatingButtonActionSlot.SwipeUp)
+                    },
+                    onFloatingButtonCornerChange = settingsViewModel::setFloatingButtonCorner,
+                    onFloatingButtonVerticalOffsetChange = settingsViewModel::setFloatingButtonVerticalOffset
                 ),
-                floatingButtonVerticalOffsetDp = currentOffsetDp,
-                floatingButtonMaxOffsetDp = maxVerticalOffsetDp,
-                onOpenSearchOnSwipeUpChange = settingsViewModel::setOpenSearchOnSwipeUp,
-                onExpandNotificationsOnSwipeDownChange = settingsViewModel::setExpandNotificationsOnSwipeDown,
-                onDoubleTapToSleepChange = { enabled: Boolean ->
-                    if (enabled && !settingsUiState.doubleTapToSleep.isServiceEnabled) {
-                        showDoubleTapToSleepDisclosure()
-                    } else {
-                        settingsViewModel.setDoubleTapToSleep(enabled)
-                    }
-                },
-                onDoubleTapToSleepSetupClick = showDoubleTapToSleepDisclosure,
-                onFloatingButtonEnabledChange = settingsViewModel::setFloatingButtonEnabled,
-                onFloatingButtonTapActionClick = {
-                    settingsViewModel.openFloatingButtonActionPicker(slot = FloatingButtonActionSlot.Tap)
-                },
-                onFloatingButtonSwipeUpActionClick = {
-                    settingsViewModel.openFloatingButtonActionPicker(slot = FloatingButtonActionSlot.SwipeUp)
-                },
-                onFloatingButtonCornerChange = settingsViewModel::setFloatingButtonCorner,
-                onFloatingButtonVerticalOffsetChange = settingsViewModel::setFloatingButtonVerticalOffset
-            ),
-            homeNotificationsEnabled = uiState.homeNotificationsEnabled,
-            showNotificationsInAppList = uiState.showNotificationsInAppList,
-            onFolderClick = viewModel::openActions,
-            onCreateClick = viewModel::openNewFolderDialog,
-            onNotificationsChange = viewModel::setNotificationsEnabled,
-            onHomeNotificationsChange = viewModel::setHomeNotificationsEnabled,
-            onShowNotificationsInAppListChange = viewModel::setShowNotificationsInAppList,
-            onNotificationAccessClick = { context.openRailNotificationListenerSettings() }
-        )
+                homeNotificationsEnabled = uiState.homeNotificationsEnabled,
+                showNotificationsInAppList = uiState.showNotificationsInAppList,
+                onFolderClick = viewModel::openActions,
+                onCreateClick = viewModel::openNewFolderDialog,
+                onNotificationsChange = viewModel::setNotificationsEnabled,
+                onHomeNotificationsChange = viewModel::setHomeNotificationsEnabled,
+                onShowNotificationsInAppListChange = viewModel::setShowNotificationsInAppList,
+                onNotificationAccessClick = { context.openRailNotificationListenerSettings() }
+            )
+        }
         SettingsSnackbarHost(hostState = snackbarHostState)
     }
+    SettingsSectionScrollEffect(
+        listState = listState,
+        section = section,
+        targetSection = FLOATING_BUTTON_SETTINGS_SECTION,
+        areRowsLoaded = areSettingsLoaded,
+        itemIndex = if (settingsUiState.floatingButtonEnabled) FLOATING_BUTTON_SETTINGS_INDEX else FLOATING_BUTTON_SWITCH_INDEX
+    )
     if (selectedFolder != null) {
         FolderActionsSheet(
             row = selectedFolder,
@@ -397,6 +425,7 @@ private fun FloatingButtonCorner.labelResource(): Int = when (this) {
 
 @Composable
 private fun PopupSettingsList(
+    listState: LazyListState,
     uiState: PopupSettingsUiState,
     gestures: GestureSettings,
     homeNotificationsEnabled: Boolean,
@@ -408,7 +437,7 @@ private fun PopupSettingsList(
     onShowNotificationsInAppListChange: (Boolean) -> Unit,
     onNotificationAccessClick: () -> Unit
 ) {
-    LazyColumn {
+    LazyColumn(state = listState) {
         gestureSettingsRows(gestures = gestures)
         item { SettingsSectionTitle(R.string.notifications) }
         item {

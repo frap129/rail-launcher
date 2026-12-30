@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavController
 import coil3.SingletonImageLoader
 import core.data.apps.model.App
 import core.data.folders.Folder
@@ -70,6 +71,7 @@ import core.ui.gestures.EmptyAreaActions
 import core.ui.layout.FloatingButtonContentHeight
 import core.ui.layout.HomeEditMode
 import core.ui.layout.HomeHeightState
+import core.ui.openFloatingButtonSettings
 import core.ui.popups.POPUP_CARD_TEST_TAG
 import core.ui.popups.PopupButtonAnchor
 import core.ui.popups.PopupPlacementAnchor
@@ -145,6 +147,7 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
     @get:Rule
     val composeRule: ComposeContentTestRule = createComposeRule()
 
+    private val mockNavController: NavController = mockk(relaxed = true)
     private val inputFolder: Folder = Folder(folderId = 1L, name = "Hobbies")
     private val inputFixedChoices: List<FloatingButtonUi.FixedChoice> =
         TEST_FLOATING_BUTTON_FIXED_CHOICES.map { inputAction ->
@@ -315,10 +318,9 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
     @Test
     fun `announces the Floating button with its Tap action and offers its settings as an accessibility action`() {
         val inputApp = createRailLaunchable(name = "Maps")
-        var actualSettingsOpened: Int = 0
         setHomeContent(
             floatingButton = FloatingButtonUi.Target(launchable = inputApp),
-            onOpenFloatingButtonSettings = { actualSettingsOpened++ }
+            onOpenFloatingButtonSettings = mockNavController::openFloatingButtonSettings
         )
 
         val actualButton = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG)
@@ -327,7 +329,7 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
 
         assertInvokesSettingsAccessibilityAction()
 
-        composeRule.runOnIdle { assertEquals(1, actualSettingsOpened) }
+        verifyOpenedFloatingButtonSettings()
     }
 
     @Test
@@ -429,17 +431,16 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
 
     @Test
     fun `announces the Floating button placeholder with its generic description and settings action`() {
-        var actualSettingsOpened: Int = 0
         setHomeContent(
             floatingButton = FloatingButtonUi.Placeholder,
-            onOpenFloatingButtonSettings = { actualSettingsOpened++ }
+            onOpenFloatingButtonSettings = mockNavController::openFloatingButtonSettings
         )
 
         composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).assertContentDescriptionEquals("Floating button, no Tap action")
 
         assertInvokesSettingsAccessibilityAction()
 
-        composeRule.runOnIdle { assertEquals(1, actualSettingsOpened) }
+        verifyOpenedFloatingButtonSettings()
     }
 
     @Test
@@ -598,40 +599,34 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
 
     @Test
     fun `tapping the Floating button placeholder opens its settings`() {
-        var actualSettingsOpened: Int = 0
         val actualTaps: MutableList<Launchable> = mutableListOf()
         setHomeContent(
             floatingButton = FloatingButtonUi.Placeholder,
             itemActions = createLauncherItemActions().copy(onItemTap = { launchable, _ -> actualTaps += launchable }),
-            onOpenFloatingButtonSettings = { actualSettingsOpened++ }
+            onOpenFloatingButtonSettings = mockNavController::openFloatingButtonSettings
         )
 
         composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performClick()
 
-        composeRule.runOnIdle {
-            assertEquals(1, actualSettingsOpened)
-            assertTrue(actualTaps.isEmpty())
-        }
+        verifyOpenedFloatingButtonSettings()
+        composeRule.runOnIdle { assertTrue(actualTaps.isEmpty()) }
     }
 
     @Test
     fun `long-pressing the Floating button opens its settings`() {
         val inputApp = createRailLaunchable(name = "Maps")
-        var actualSettingsOpened: Int = 0
         val actualTaps: MutableList<Launchable> = mutableListOf()
         setHomeContent(
             floatingButton = FloatingButtonUi.Target(launchable = inputApp),
             itemActions = createLauncherItemActions().copy(onItemTap = { launchable, _ -> actualTaps += launchable }),
-            onOpenFloatingButtonSettings = { actualSettingsOpened++ }
+            onOpenFloatingButtonSettings = mockNavController::openFloatingButtonSettings
         )
 
         composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performTouchInput { longClick() }
         composeRule.waitForIdle()
 
-        composeRule.runOnIdle {
-            assertEquals(1, actualSettingsOpened)
-            assertTrue(actualTaps.isEmpty())
-        }
+        verifyOpenedFloatingButtonSettings()
+        composeRule.runOnIdle { assertTrue(actualTaps.isEmpty()) }
     }
 
     @Test
@@ -1175,7 +1170,6 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
 
     @Test
     fun `swiping up the Floating button placeholder opens its settings`() {
-        var actualSettingsOpened: Int = 0
         var actualSearchOpens: Int = 0
         val actualTaps: MutableList<Launchable> = mutableListOf()
         setHomeContent(
@@ -1183,13 +1177,13 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
             floatingButtonSwipeUp = FloatingButtonUi.Placeholder,
             itemActions = createLauncherItemActions().copy(onItemTap = { launchable, _ -> actualTaps += launchable }),
             onFloatingButtonSearch = { actualSearchOpens++ },
-            onOpenFloatingButtonSettings = { actualSettingsOpened++ }
+            onOpenFloatingButtonSettings = mockNavController::openFloatingButtonSettings
         )
 
         composeRule.swipeUpFloatingButton()
 
+        verifyOpenedFloatingButtonSettings()
         composeRule.runOnIdle {
-            assertEquals(1, actualSettingsOpened)
             assertEquals(0, actualSearchOpens)
             assertTrue(actualTaps.isEmpty())
         }
@@ -1455,6 +1449,12 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
 
     private fun customAccessibilityActions(): List<CustomAccessibilityAction> =
         composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+
+    private fun verifyOpenedFloatingButtonSettings() {
+        verify(exactly = 1) {
+            mockNavController.navigate("settings/popups?section=floating_button", null, null)
+        }
+    }
 
     private fun assertInvokesSettingsAccessibilityAction() {
         val actualSettingsAction: CustomAccessibilityAction = customAccessibilityActions().single { action ->

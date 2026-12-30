@@ -109,6 +109,7 @@ import core.ui.composables.SettingsDialogHeader
 import core.ui.composables.SettingsEmptyState
 import core.ui.composables.SettingsHeaderTitle
 import core.ui.composables.SettingsNavigationRow
+import core.ui.composables.SettingsSectionScrollEffect
 import core.ui.composables.SettingsSectionTitle
 import core.ui.composables.SettingsSnackbarHost
 import core.ui.composables.SettingsStatusRow
@@ -125,6 +126,7 @@ import core.ui.files.shareFile
 import core.ui.layout.rememberDisplaySafeHeightDp
 import core.ui.model.data.Destination
 import core.ui.model.data.LAUNCHER_ROUTE
+import core.ui.model.data.MEDIA_PLAYER_SETTINGS_SECTION
 import core.ui.model.data.ONBOARDING_ROUTE
 import core.ui.model.data.POPUPS_SETTINGS_ROUTE
 import core.ui.model.data.SEARCH_SETTINGS_ROUTE
@@ -168,7 +170,6 @@ import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
-private const val MEDIA_SECTION = "media"
 private const val WIDGET_AREA_SECTION_ROWS = 5
 private const val HEADER_SECTION_ROWS = 5
 private const val EVENTS_SECTION_ROWS = 2
@@ -384,7 +385,7 @@ fun SettingsScreen(
                         onAddWidget = { navController.startAddWidgetOnHome() }
                     )
 
-                    SettingsScreen.Popups -> SettingsPopupsScreen()
+                    SettingsScreen.Popups -> SettingsPopupsScreen(section = section, settingsViewModel = viewModel)
 
                     SettingsScreen.Search -> SearchSettingsScreen()
 
@@ -726,7 +727,12 @@ private fun BackupRejection.messageResource(): Int = when (this) {
 }
 
 @Composable
-fun SettingsWidgetsScreen(section: String?, onAddWidget: () -> Unit, viewModel: WidgetSettingsViewModel = koinViewModel()) {
+fun SettingsWidgetsScreen(
+    section: String?,
+    onAddWidget: () -> Unit,
+    viewModel: WidgetSettingsViewModel = koinViewModel(),
+    listState: LazyListState = rememberLazyListState()
+) {
     val uiState: WidgetSettingsUiState by viewModel.uiState.collectAsState()
     val tapActionPicker: TapActionPickerState<HeaderTapTargetPart>? by viewModel.tapActionPicker.collectAsState()
     val mediaPlayerExclusions: MediaPlayerExclusionsState? by viewModel.mediaPlayerExclusions.collectAsState()
@@ -735,8 +741,6 @@ fun SettingsWidgetsScreen(section: String?, onAddWidget: () -> Unit, viewModel: 
     val calendarPermissionGate: ICalendarPermissionGate = koinInject()
     val snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
-    var scrolledToMedia: Boolean by remember { mutableStateOf(false) }
     var openDialog: WidgetSettingsDialog? by remember { mutableStateOf(null) }
     var showNotificationAccessDialog: Boolean by remember { mutableStateOf(false) }
     val permissionState: PermissionRequestState =
@@ -769,23 +773,26 @@ fun SettingsWidgetsScreen(section: String?, onAddWidget: () -> Unit, viewModel: 
         viewModel.refreshMediaAccess()
     }
     Box(modifier = Modifier.fillMaxSize()) {
-        WidgetSettingsList(
-            uiState = uiState,
-            viewModel = viewModel,
-            listState = listState,
-            onDialogClick = { dialog -> openDialog = dialog },
-            onTapActionClick = viewModel::openTapActionPicker,
-            onAddWidget = viewModel::openAddWidget,
-            onNotificationAccessClick = { context.openRailNotificationListenerSettings() }
-        )
+        if (uiState.isLoaded) {
+            WidgetSettingsList(
+                uiState = uiState,
+                viewModel = viewModel,
+                listState = listState,
+                onDialogClick = { dialog -> openDialog = dialog },
+                onTapActionClick = viewModel::openTapActionPicker,
+                onAddWidget = viewModel::openAddWidget,
+                onNotificationAccessClick = { context.openRailNotificationListenerSettings() }
+            )
+        }
         SettingsSnackbarHost(hostState = snackbarHostState)
     }
-    LaunchedEffect(section, uiState.isLoaded, uiState.appWidgets.size) {
-        if (section == MEDIA_SECTION && uiState.isLoaded && !scrolledToMedia) {
-            listState.scrollToItem(index = mediaSectionIndex(appWidgetCount = uiState.appWidgets.size))
-            scrolledToMedia = true
-        }
-    }
+    SettingsSectionScrollEffect(
+        listState = listState,
+        section = section,
+        targetSection = MEDIA_PLAYER_SETTINGS_SECTION,
+        areRowsLoaded = uiState.isLoaded,
+        itemIndex = mediaSectionIndex(appWidgetCount = uiState.appWidgets.size)
+    )
     tapActionPicker?.let { picker ->
         val pickerUi: TapActionPickerUi = when (picker.target) {
             HeaderTapTargetPart.Time -> TapActionPickerUi(
