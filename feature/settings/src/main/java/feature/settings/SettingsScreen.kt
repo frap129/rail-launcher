@@ -2,12 +2,8 @@ package feature.settings
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Insets
 import android.net.Uri
 import android.os.Process
-import android.view.WindowInsets
-import android.view.WindowManager
-import android.view.WindowMetrics
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -22,7 +18,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -127,6 +122,7 @@ import core.ui.composables.settingsContentPadding
 import core.ui.files.ReceiveOpenRequestEffect
 import core.ui.files.ShareFileRequests
 import core.ui.files.shareFile
+import core.ui.layout.rememberDisplaySafeHeightDp
 import core.ui.model.data.Destination
 import core.ui.model.data.LAUNCHER_ROUTE
 import core.ui.model.data.ONBOARDING_ROUTE
@@ -1457,10 +1453,8 @@ private fun WidgetSpacing.labelResource(): Int = when (this) {
 
 @Composable
 private fun TopOffsetDialog(offsetDp: Int, homeHeightDp: Int?, onOffsetChange: (Int) -> Unit, onDismiss: () -> Unit) {
-    val context: Context = LocalContext.current
-    val maxOffsetDp: Int = remember(context, homeHeightDp) {
-        homeHeightDp?.let(WidgetAreaSettings::maxOffsetDp) ?: displayMaxOffsetDp(context = context)
-    }
+    val displayHeightDp: Int = rememberDisplaySafeHeightDp()
+    val maxOffsetDp: Int = WidgetAreaSettings.maxOffsetDp(homeHeightDp = homeHeightDp ?: displayHeightDp)
     val currentOffsetDp: Int = offsetDp.coerceIn(0, maxOffsetDp)
     val valueLabel: String = formatDpLabel(currentOffsetDp)
     val step: Int = WidgetAreaSettings.OFFSET_STEP_DP
@@ -1496,14 +1490,4 @@ private fun TopOffsetDialog(offsetDp: Int, homeHeightDp: Int?, onOffsetChange: (
             }
         }
     )
-}
-
-private fun displayMaxOffsetDp(context: Context): Int {
-    val windowManager: WindowManager = context.getSystemService(WindowManager::class.java)
-    val metrics: WindowMetrics = windowManager.currentWindowMetrics
-    val insets: Insets = metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars())
-    val safeHeightPx: Int = metrics.bounds.height() - insets.top - insets.bottom
-    val density: Float = context.resources.displayMetrics.density
-    val safeHeightDp: Int = (safeHeightPx / density).toInt()
-    return WidgetAreaSettings.maxOffsetDp(homeHeightDp = safeHeightDp)
 }

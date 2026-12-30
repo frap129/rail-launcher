@@ -28,6 +28,14 @@ class IFloatingButtonSettingsRepositoryImpl(
         updateSettings { settings -> settings.withoutActionTargets(keys = keys) }
     }
 
+    override suspend fun setCorner(corner: FloatingButtonCorner) {
+        floatingButtonSettingsDao.updateIfChanged { settings -> settings.copy(corner = corner) }
+    }
+
+    override suspend fun setVerticalOffset(offsetDp: Int) {
+        floatingButtonSettingsDao.updateIfChanged { settings -> settings.copy(verticalOffsetDp = offsetDp) }
+    }
+
     /**
      * Reads the stored actions, applies [transform], writes the result and clears the replaced
      * Shortcuts' Restore placeholder marks in one transaction, then reapplies pins for the

@@ -18,6 +18,7 @@ import core.data.prefs.AppListOrder
 import core.data.prefs.BatteryVisibility
 import core.data.prefs.ClockStyle
 import core.data.prefs.DateFormatPreset
+import core.data.prefs.FloatingButtonCorner
 import core.data.prefs.HeaderAlignment
 import core.data.prefs.HeaderSize
 import core.data.prefs.RailSide
@@ -42,14 +43,18 @@ class Converters {
     /** Logs each unknown stored enum name once, so a query Room re-runs on every write does not log it on every read. */
     private val unknownEnumNameWarnings: WarnOnce<String> = WarnOnce()
 
-    /** The [Enum] entry named [name], or [default] when a stored name no longer matches an entry. */
-    private inline fun <reified T : Enum<T>> parseStoredEnum(name: String, default: T): T =
+    /** The [Enum] entry named [name], or null after logging [fallbackName] when none matches. */
+    private inline fun <reified T : Enum<T>> parseStoredEnumOrNull(name: String, fallbackName: String): T? =
         enumValues<T>().firstOrNull { entry -> entry.name == name } ?: run {
             unknownEnumNameWarnings.warnOnce(key = "${T::class.java.name}.$name") {
-                Timber.w("Unknown %s name %s; using %s", T::class.java.simpleName, name, default.name)
+                Timber.w("Unknown %s name %s; using %s", T::class.java.simpleName, name, fallbackName)
             }
-            default
+            null
         }
+
+    /** The [Enum] entry named [name], or [default] when a stored name no longer matches an entry. */
+    private inline fun <reified T : Enum<T>> parseStoredEnum(name: String, default: T): T =
+        parseStoredEnumOrNull(name = name, fallbackName = default.name) ?: default
 
     @TypeConverter
     fun fromComponentNameToString(componentName: ComponentName): String = componentName.flattenToString()
@@ -183,6 +188,13 @@ class Converters {
         value.startsWith(TAP_ACTION_LAUNCHABLE_PREFIX) -> TapAction.Launchable(value.removePrefix(TAP_ACTION_LAUNCHABLE_PREFIX))
         else -> TapAction.SystemDefault
     }
+
+    @TypeConverter
+    fun fromFloatingButtonCornerToString(corner: FloatingButtonCorner?): String? = corner?.name
+
+    @TypeConverter
+    fun fromStringToFloatingButtonCorner(name: String?): FloatingButtonCorner? =
+        name?.let { storedName -> parseStoredEnumOrNull<FloatingButtonCorner>(name = storedName, fallbackName = "none") }
 
     @TypeConverter
     fun fromMediaPlayerPlacementToString(placement: MediaPlayerPlacement): String = placement.name

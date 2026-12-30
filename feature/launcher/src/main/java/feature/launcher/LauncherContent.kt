@@ -82,6 +82,7 @@ import core.ui.composables.scrollrail.railWidth
 import core.ui.composables.scrollrail.rememberRailScrubState
 import core.ui.gestures.EmptyAreaActions
 import core.ui.layout.HomeEditMode
+import core.ui.layout.HomeHeightState
 import core.ui.layout.allowsRailTouches
 import core.ui.layout.appListStartInset
 import core.ui.layout.homeEdgePadding
@@ -138,6 +139,7 @@ internal fun LauncherContent(
     railBounds: RailBounds,
     railSide: RailSide,
     showRail: Boolean,
+    homeHeightState: HomeHeightState,
     onItemLaunch: (Launchable) -> Unit,
     onRowTap: (Launchable, PopupPlacementAnchor?) -> Unit,
     onOpenAgenda: () -> Unit,
@@ -280,6 +282,8 @@ internal fun LauncherContent(
                 home = home,
                 widgetArea = widgetArea,
                 railSide = railSide,
+                showRail = showRail,
+                homeHeightState = homeHeightState,
                 itemActions = itemActions,
                 defaultLauncherPromptActions = defaultLauncherPromptActions,
                 onFavoriteIconSettled = homeIconsDrawnReport.settledIcons::settle,

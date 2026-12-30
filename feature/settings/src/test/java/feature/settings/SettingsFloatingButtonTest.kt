@@ -1,23 +1,36 @@
 package feature.settings
 
+import android.content.res.Configuration
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.LayoutDirection
 import core.data.folders.Folder
 import core.data.homerole.IHomeRoleSource
 import core.data.launchables.model.LaunchableGroup
+import core.data.prefs.FloatingButtonCorner
 import core.data.prefs.FloatingButtonSettings
+import core.data.prefs.RailSide
+import core.data.prefs.Settings
 import core.data.prefs.TapAction
 import core.data.shortcuts.AppShortcuts
 import core.data.shortcuts.IShortcutSource
@@ -30,7 +43,9 @@ import core.data.testing.createFloatingButtonTargetResolver
 import core.data.testing.createShortcutSourceMock
 import core.ui.R as CoreUiR
 import core.ui.composables.getString
+import core.ui.layout.HomeHeightState
 import core.ui.popups.PopupTestBase
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -74,6 +89,8 @@ class SettingsFloatingButtonTest : PopupTestBase() {
         composeRule.showSettingsLabel(getString(R.string.floating_button)).assertIsOff()
         composeRule.onNodeWithText(getString(R.string.floating_button_tap_action)).assertDoesNotExist()
         composeRule.onNodeWithText(getString(R.string.floating_button_swipe_up_action)).assertDoesNotExist()
+        composeRule.onNodeWithText(getString(R.string.floating_button_corner)).assertDoesNotExist()
+        composeRule.onNodeWithText(getString(R.string.floating_button_height)).assertDoesNotExist()
 
         composeRule.showSettingsLabel(getString(R.string.floating_button)).performClick()
 
@@ -84,6 +101,12 @@ class SettingsFloatingButtonTest : PopupTestBase() {
         composeRule.onNodeWithText(getString(R.string.floating_button_tap_action)).assertIsDisplayed()
         composeRule.showSettingsLabel(getString(R.string.floating_button_swipe_up_action))
         composeRule.onNodeWithText(getString(R.string.floating_button_swipe_up_action)).assertIsDisplayed()
+        composeRule.showSettingsLabel(getString(R.string.floating_button_corner))
+        composeRule.onNodeWithText(getString(R.string.floating_button_corner)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.floating_button_bottom_left)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.floating_button_bottom_right)).assertIsDisplayed()
+        composeRule.showSettingsLabel(getString(R.string.floating_button_height))
+        composeRule.onNodeWithText(getString(R.string.floating_button_height)).assertIsDisplayed()
         composeRule.onAllNodesWithText(getString(R.string.none)).assertCountEquals(2)
     }
 
@@ -247,6 +270,175 @@ class SettingsFloatingButtonTest : PopupTestBase() {
         composeRule.onNodeWithText(getString(R.string.floating_button_swipe_up_action)).assertIsDisplayed()
         composeRule.onNodeWithText(getString(CoreUiR.string.open_agenda)).assertIsDisplayed()
         composeRule.onNodeWithText(getString(R.string.none)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `shows the bottom corner opposite a Start Rail while no corner is chosen`() {
+        composeRule.setSettingsPopupsContent(
+            testScope = testScope,
+            inputSettings = Settings(railSide = RailSide.START),
+            floatingButtonSettings = FloatingButtonSettings(enabled = true),
+            mockFolderRepository = mockFolderRepository,
+            mockPopupRepository = mockPopupRepository,
+            collaborators = testScope.createCollaborators()
+        )
+
+        composeRule.showSettingsLabel(getString(R.string.floating_button_corner))
+        composeRule.onNodeWithText(getString(R.string.floating_button_bottom_right)).assertIsSelected()
+    }
+
+    @Test
+    fun `shows the physical bottom corner opposite a Start Rail in right-to-left`() {
+        composeRule.setSettingsPopupsContent(
+            testScope = testScope,
+            inputSettings = Settings(railSide = RailSide.START),
+            floatingButtonSettings = FloatingButtonSettings(enabled = true),
+            mockFolderRepository = mockFolderRepository,
+            mockPopupRepository = mockPopupRepository,
+            layoutDirection = LayoutDirection.Rtl,
+            collaborators = testScope.createCollaborators()
+        )
+
+        composeRule.showSettingsLabel(getString(R.string.floating_button_corner))
+        composeRule.onNodeWithText(getString(R.string.floating_button_bottom_left)).assertIsSelected()
+    }
+
+    @Test
+    fun `persists the chosen Floating button corner and shows it selected`() {
+        val content: SettingsPopupsContent = composeRule.setSettingsPopupsContent(
+            testScope = testScope,
+            inputSettings = Settings(railSide = RailSide.START),
+            floatingButtonSettings = FloatingButtonSettings(enabled = true),
+            mockFolderRepository = mockFolderRepository,
+            mockPopupRepository = mockPopupRepository,
+            collaborators = testScope.createCollaborators()
+        )
+
+        composeRule.showSettingsLabel(getString(R.string.floating_button_corner))
+        composeRule.onNodeWithText(getString(R.string.floating_button_bottom_left)).performClick()
+
+        composeRule.waitUntil {
+            composeRule.onAllNodes(hasText(getString(R.string.floating_button_bottom_left)) and isSelected())
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        coVerify(exactly = 1) { content.mockFloatingButtonSettingsRepository.setCorner(FloatingButtonCorner.BOTTOM_LEFT) }
+    }
+
+    @Test
+    fun `shows the Floating button vertical offset and announces it`() {
+        composeRule.setSettingsPopupsContent(
+            testScope = testScope,
+            floatingButtonSettings = FloatingButtonSettings(enabled = true, verticalOffsetDp = 40),
+            mockFolderRepository = mockFolderRepository,
+            mockPopupRepository = mockPopupRepository,
+            collaborators = testScope.createCollaborators()
+        )
+        val expectedValue: String = getString(CoreUiR.string.dp_value, 40)
+
+        composeRule.showSettingsLabel(getString(R.string.floating_button_height))
+        composeRule.onNodeWithText(expectedValue).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(getString(R.string.floating_button_height))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expectedValue))
+    }
+
+    @Test
+    @Config(sdk = [TEST_SDK], qualifiers = "w320dp-h800dp-mdpi")
+    fun `shows the clamped vertical offset when Home has not reported a content height and keeps it stored`() {
+        val content: SettingsPopupsContent = composeRule.setSettingsPopupsContent(
+            testScope = testScope,
+            floatingButtonSettings = FloatingButtonSettings(enabled = true, verticalOffsetDp = 400),
+            mockFolderRepository = mockFolderRepository,
+            mockPopupRepository = mockPopupRepository,
+            collaborators = testScope.createCollaborators()
+        )
+
+        composeRule.showSettingsLabel(getString(R.string.floating_button_height))
+        composeRule.onNodeWithText(getString(CoreUiR.string.dp_value, 296)).assertIsDisplayed()
+        coVerify(exactly = 0) { content.mockFloatingButtonSettingsRepository.setVerticalOffset(any()) }
+    }
+
+    @Test
+    @Config(sdk = [TEST_SDK], qualifiers = "w640dp-h360dp-land-mdpi")
+    fun `scales the reported Floating button content height to the current landscape orientation`() {
+        val content: SettingsPopupsContent = composeRule.setSettingsPopupsContent(
+            testScope = testScope,
+            floatingButtonSettings = FloatingButtonSettings(enabled = true, verticalOffsetDp = 29),
+            mockFolderRepository = mockFolderRepository,
+            mockPopupRepository = mockPopupRepository,
+            homeHeightState = createHomeHeightState(
+                contentHeightDp = 267,
+                homeHeightDp = 800,
+                orientation = Configuration.ORIENTATION_PORTRAIT
+            ),
+            collaborators = testScope.createCollaborators()
+        )
+
+        composeRule.showSettingsLabel(getString(R.string.floating_button_height))
+        composeRule.onNodeWithText(getString(CoreUiR.string.dp_value, 0)).assertIsDisplayed()
+        coVerify(exactly = 0) { content.mockFloatingButtonSettingsRepository.setVerticalOffset(any()) }
+    }
+
+    @Test
+    fun `persists the chosen Floating button vertical offset`() {
+        val content: SettingsPopupsContent = composeRule.setSettingsPopupsContent(
+            testScope = testScope,
+            floatingButtonSettings = FloatingButtonSettings(enabled = true, verticalOffsetDp = 40),
+            mockFolderRepository = mockFolderRepository,
+            mockPopupRepository = mockPopupRepository,
+            collaborators = testScope.createCollaborators()
+        )
+
+        composeRule.showSettingsLabel(getString(R.string.floating_button_height))
+        composeRule.onNodeWithContentDescription(getString(R.string.floating_button_height))
+            .performSemanticsAction(SemanticsActions.SetProgress) { setProgress -> setProgress(64f) }
+
+        composeRule.waitUntil {
+            composeRule.onAllNodesWithText(getString(CoreUiR.string.dp_value, 64)).fetchSemanticsNodes().isNotEmpty()
+        }
+        coVerify(exactly = 1) { content.mockFloatingButtonSettingsRepository.setVerticalOffset(offsetDp = 64) }
+    }
+
+    @Test
+    fun `bounds the Floating button vertical offset by Home's reported content height in the capped layout`() {
+        assertSliderMaximum(
+            homeHeightState = createHomeHeightState(contentHeightDp = 512, homeHeightDp = 640),
+            expectedMaxOffsetDp = 152
+        )
+    }
+
+    @Test
+    fun `bounds the Floating button vertical offset by Home's reported content height in the uncapped layout`() {
+        assertSliderMaximum(
+            homeHeightState = createHomeHeightState(contentHeightDp = 640, homeHeightDp = 640),
+            expectedMaxOffsetDp = 216
+        )
+    }
+
+    @Test
+    @Config(sdk = [TEST_SDK], qualifiers = "w320dp-h800dp-mdpi")
+    fun `bounds the Floating button vertical offset by the display height when Home has not reported one`() {
+        assertSliderMaximum(homeHeightState = HomeHeightState(), expectedMaxOffsetDp = 296)
+    }
+
+    private fun assertSliderMaximum(homeHeightState: HomeHeightState, expectedMaxOffsetDp: Int) {
+        val content: SettingsPopupsContent = composeRule.setSettingsPopupsContent(
+            testScope = testScope,
+            floatingButtonSettings = FloatingButtonSettings(enabled = true),
+            mockFolderRepository = mockFolderRepository,
+            mockPopupRepository = mockPopupRepository,
+            homeHeightState = homeHeightState,
+            collaborators = testScope.createCollaborators()
+        )
+
+        composeRule.showSettingsLabel(getString(R.string.floating_button_height))
+        composeRule.onNodeWithContentDescription(getString(R.string.floating_button_height))
+            .performSemanticsAction(SemanticsActions.SetProgress) { setProgress -> setProgress(1000f) }
+
+        composeRule.waitUntil {
+            composeRule.onAllNodesWithText(getString(CoreUiR.string.dp_value, expectedMaxOffsetDp))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        coVerify(exactly = 1) { content.mockFloatingButtonSettingsRepository.setVerticalOffset(offsetDp = expectedMaxOffsetDp) }
     }
 
     private fun assertPicksShortcutForFloatingButtonAction(actionRowLabel: String) {

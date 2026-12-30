@@ -1,5 +1,6 @@
 package feature.settings
 
+import android.content.res.Configuration
 import android.net.Uri
 import app.cash.turbine.test
 import core.data.appearance.AccentColor
@@ -28,6 +29,7 @@ import core.data.launchables.LaunchableState
 import core.data.launchables.model.Launchable
 import core.data.prefs.AppListOrder
 import core.data.prefs.FloatingButtonActionSlot
+import core.data.prefs.FloatingButtonCorner
 import core.data.prefs.FloatingButtonSettings
 import core.data.prefs.IFloatingButtonSettingsRepository
 import core.data.prefs.IPreferencesRepository
@@ -81,6 +83,7 @@ import core.data.testing.createShortcutPickerSourceMock
 import core.data.testing.createShortcutSourceMock
 import core.data.testing.createStoppedSuggestionRepositoryMock
 import core.ui.R as CoreUiR
+import core.ui.layout.FloatingButtonContentHeight
 import core.ui.settings.ChosenFont
 import core.ui.settings.FontImportFailure
 import core.ui.widgets.TapActionPickerState
@@ -1854,6 +1857,73 @@ class SettingsViewModelTest {
         advanceUntilIdle()
 
         coVerify(exactly = 1) { mockFloatingButtonSettingsRepository.setEnabled(true) }
+    }
+
+    @Test
+    fun `exposes the stored Floating button corner and vertical offset`() = runTest {
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                FloatingButtonSettings(
+                    enabled = true,
+                    corner = FloatingButtonCorner.BOTTOM_RIGHT,
+                    verticalOffsetDp = 40
+                )
+            )
+        )
+
+        viewModel.uiState.test {
+            val actualState: SettingsUiState = expectMostRecentItem()
+            assertEquals(FloatingButtonCorner.BOTTOM_RIGHT, actualState.floatingButtonCorner)
+            assertEquals(40, actualState.floatingButtonVerticalOffsetDp)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `exposes the reported Floating button content height`() = runTest {
+        val inputContentHeight: FloatingButtonContentHeight = FloatingButtonContentHeight(
+            contentHeightDp = 512,
+            homeHeightDp = 640,
+            orientation = Configuration.ORIENTATION_PORTRAIT
+        )
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            homeHeightState = createHomeHeightState(contentHeightDp = 512, homeHeightDp = 640)
+        )
+
+        viewModel.uiState.test {
+            assertEquals(inputContentHeight, expectMostRecentItem().floatingButtonContentHeight)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `persists each Floating button corner`() = runTest {
+        val mockFloatingButtonSettingsRepository: IFloatingButtonSettingsRepository =
+            createFloatingButtonSettingsRepositoryMock()
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockFloatingButtonSettingsRepository = mockFloatingButtonSettingsRepository
+        )
+
+        for (inputCorner in FloatingButtonCorner.entries) {
+            viewModel.setFloatingButtonCorner(inputCorner)
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) { mockFloatingButtonSettingsRepository.setCorner(inputCorner) }
+        }
+    }
+
+    @Test
+    fun `persists the Floating button vertical offset`() = runTest {
+        val mockFloatingButtonSettingsRepository: IFloatingButtonSettingsRepository =
+            createFloatingButtonSettingsRepositoryMock()
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockFloatingButtonSettingsRepository = mockFloatingButtonSettingsRepository
+        )
+
+        viewModel.setFloatingButtonVerticalOffset(offsetDp = 48)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { mockFloatingButtonSettingsRepository.setVerticalOffset(offsetDp = 48) }
     }
 
     @Test

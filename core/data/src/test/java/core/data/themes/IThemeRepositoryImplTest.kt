@@ -26,6 +26,7 @@ import core.data.prefs.AppListOrder
 import core.data.prefs.BatteryVisibility
 import core.data.prefs.ClockStyle
 import core.data.prefs.DateFormatPreset
+import core.data.prefs.FloatingButtonCorner
 import core.data.prefs.FloatingButtonSettings
 import core.data.prefs.HeaderAlignment
 import core.data.prefs.HeaderSettings
@@ -307,7 +308,9 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         val inputChangedSettings: FloatingButtonSettings = FloatingButtonSettings(
             enabled = false,
             tapAction = TapAction.Launchable(key = "com.example.changed/.MainActivity_UserHandle{0}"),
-            swipeUpAction = TapAction.SystemDefault
+            swipeUpAction = TapAction.SystemDefault,
+            corner = FloatingButtonCorner.BOTTOM_RIGHT,
+            verticalOffsetDp = 64
         )
         database.getFloatingButtonSettingsDao().upsert(inputChangedSettings)
         val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }

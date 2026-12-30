@@ -2,6 +2,7 @@ package feature.settings
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -42,6 +44,7 @@ import core.data.testing.createPreferencesRepositoryMock
 import core.data.testing.createShortcutPickerSourceMock
 import core.ui.R as CoreUiR
 import core.ui.composables.getString
+import core.ui.layout.HomeHeightState
 import core.ui.popups.IPopupCollaborators
 import core.ui.popups.IPopupSession
 import core.ui.popups.IPopupSessionImpl
@@ -123,6 +126,8 @@ internal fun ComposeContentTestRule.setSettingsPopupsContent(
         createFloatingButtonTargetResolver(launchableRepository = mockLaunchableRepository),
     mockShortcutPickerSource: IShortcutPickerSource = createShortcutPickerSourceMock(),
     mockHomeRoleSource: IHomeRoleSource = mockk(relaxed = true),
+    layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    homeHeightState: HomeHeightState = HomeHeightState(),
     collaborators: IPopupCollaborators
 ): SettingsPopupsContent {
     val mockPreferencesRepository: IPreferencesRepository = createPreferencesRepositoryMock(settings = inputSettings)
@@ -143,11 +148,15 @@ internal fun ComposeContentTestRule.setSettingsPopupsContent(
         mockLaunchableRepository = mockLaunchableRepository,
         mockFloatingButtonTargetResolver = mockFloatingButtonTargetResolver,
         mockShortcutPickerSource = mockShortcutPickerSource,
-        mockLockScreenSource = mockLockScreenSource
+        mockLockScreenSource = mockLockScreenSource,
+        homeHeightState = homeHeightState
     )
     val inputPopupSession: IPopupSession = IPopupSessionImpl()
     setContent {
-        CompositionLocalProvider(LocalResolvedAppearance provides createResolvedAppearance()) {
+        CompositionLocalProvider(
+            LocalResolvedAppearance provides createResolvedAppearance(),
+            LocalLayoutDirection provides layoutDirection
+        ) {
             SettingsPopupsScreen(
                 settingsViewModel = inputSettingsViewModel,
                 popupSession = inputPopupSession,

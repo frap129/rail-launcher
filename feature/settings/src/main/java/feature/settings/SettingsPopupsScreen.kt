@@ -1,6 +1,7 @@
 package feature.settings
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,16 +26,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import core.data.accessibility.ILockScreenSource
 import core.data.folders.Folder
 import core.data.homerole.IHomeRoleSource
 import core.data.prefs.FloatingButtonActionSlot
+import core.data.prefs.FloatingButtonCorner
 import core.data.prefs.TapAction
 import core.data.prefs.isUnset
 import core.ui.R as CoreUiR
@@ -46,6 +51,8 @@ import core.ui.composables.SettingsActionRow
 import core.ui.composables.SettingsDestructiveRow
 import core.ui.composables.SettingsEmptyState
 import core.ui.composables.SettingsSectionTitle
+import core.ui.composables.SettingsSegmentedRow
+import core.ui.composables.SettingsSliderRow
 import core.ui.composables.SettingsSnackbarHost
 import core.ui.composables.SettingsSwitchDependency
 import core.ui.composables.SettingsSwitchRow
@@ -53,6 +60,11 @@ import core.ui.composables.SheetTitle
 import core.ui.composables.settingsContentPadding
 import core.ui.composables.sheetContainerColor
 import core.ui.homerole.rememberHomeRoleRequest
+import core.ui.layout.clampFloatingButtonOffsetDp
+import core.ui.layout.floatingButtonContentHeightDp
+import core.ui.layout.floatingButtonCorner
+import core.ui.layout.floatingButtonMaxOffsetDp
+import core.ui.layout.rememberDisplaySafeHeightDp
 import core.ui.popups.FolderDeleteHost
 import core.ui.popups.FolderRenameHost
 import core.ui.popups.IIconPicker
@@ -65,6 +77,7 @@ import core.ui.popups.PopupEditorHost
 import core.ui.popups.ShortcutPickerMode
 import core.ui.popups.ShortcutPickerSheet
 import core.ui.popups.showFolderSnackbars
+import core.ui.util.formatDpLabel
 import core.ui.widgets.FloatingButtonFixedChoice
 import core.ui.widgets.NotificationAccessDialog
 import core.ui.widgets.TapActionFixedChoice
@@ -73,6 +86,7 @@ import core.ui.widgets.TapActionPickerState
 import core.ui.widgets.TapActionPickerUi
 import core.ui.widgets.TapActionShortcutEntry
 import core.ui.widgets.openRailNotificationListenerSettings
+import kotlin.math.roundToInt
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
@@ -99,6 +113,19 @@ fun SettingsPopupsScreen(
     val floatingButtonShortcutPicker: FloatingButtonShortcutPickerState by
         settingsViewModel.floatingButtonShortcutPicker.collectAsState()
     val context: Context = LocalContext.current
+    val isRtl: Boolean = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val orientation: Int = LocalConfiguration.current.orientation
+    val displayHeightDp: Int = rememberDisplaySafeHeightDp()
+    val contentHeightDp: Int = floatingButtonContentHeightDp(
+        reportedHeight = settingsUiState.floatingButtonContentHeight,
+        displayHeightDp = displayHeightDp,
+        orientation = orientation
+    )
+    val maxVerticalOffsetDp: Int = floatingButtonMaxOffsetDp(contentHeightDp = contentHeightDp)
+    val currentOffsetDp: Int = clampFloatingButtonOffsetDp(
+        offsetDp = settingsUiState.floatingButtonVerticalOffsetDp,
+        contentHeightDp = contentHeightDp
+    )
     val onRequestHomeRole: () -> Unit = rememberHomeRoleRequest(homeRoleSource)
     val snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
     var showNotificationAccessDialog: Boolean by remember { mutableStateOf(false) }
@@ -134,6 +161,13 @@ fun SettingsPopupsScreen(
                 floatingButtonEnabled = settingsUiState.floatingButtonEnabled,
                 floatingButtonTapActionLabel = settingsUiState.floatingButtonTapActionLabel,
                 floatingButtonSwipeUpActionLabel = settingsUiState.floatingButtonSwipeUpActionLabel,
+                floatingButtonCorner = floatingButtonCorner(
+                    chosenCorner = settingsUiState.floatingButtonCorner,
+                    railSide = settingsUiState.railSide,
+                    isRtl = isRtl
+                ),
+                floatingButtonVerticalOffsetDp = currentOffsetDp,
+                floatingButtonMaxOffsetDp = maxVerticalOffsetDp,
                 onOpenSearchOnSwipeUpChange = settingsViewModel::setOpenSearchOnSwipeUp,
                 onExpandNotificationsOnSwipeDownChange = settingsViewModel::setExpandNotificationsOnSwipeDown,
                 onDoubleTapToSleepChange = { enabled: Boolean ->
@@ -150,7 +184,9 @@ fun SettingsPopupsScreen(
                 },
                 onFloatingButtonSwipeUpActionClick = {
                     settingsViewModel.openFloatingButtonActionPicker(slot = FloatingButtonActionSlot.SwipeUp)
-                }
+                },
+                onFloatingButtonCornerChange = settingsViewModel::setFloatingButtonCorner,
+                onFloatingButtonVerticalOffsetChange = settingsViewModel::setFloatingButtonVerticalOffset
             ),
             homeNotificationsEnabled = uiState.homeNotificationsEnabled,
             showNotificationsInAppList = uiState.showNotificationsInAppList,
@@ -260,13 +296,18 @@ private data class GestureSettings(
     val floatingButtonEnabled: Boolean,
     val floatingButtonTapActionLabel: TapActionLabel?,
     val floatingButtonSwipeUpActionLabel: TapActionLabel?,
+    val floatingButtonCorner: FloatingButtonCorner,
+    val floatingButtonVerticalOffsetDp: Int,
+    val floatingButtonMaxOffsetDp: Int,
     val onOpenSearchOnSwipeUpChange: (Boolean) -> Unit,
     val onExpandNotificationsOnSwipeDownChange: (Boolean) -> Unit,
     val onDoubleTapToSleepChange: (Boolean) -> Unit,
     val onDoubleTapToSleepSetupClick: () -> Unit,
     val onFloatingButtonEnabledChange: (Boolean) -> Unit,
     val onFloatingButtonTapActionClick: () -> Unit,
-    val onFloatingButtonSwipeUpActionClick: () -> Unit
+    val onFloatingButtonSwipeUpActionClick: () -> Unit,
+    val onFloatingButtonCornerChange: (FloatingButtonCorner) -> Unit,
+    val onFloatingButtonVerticalOffsetChange: (Int) -> Unit
 )
 
 private fun LazyListScope.gestureSettingsRows(gestures: GestureSettings) {
@@ -325,7 +366,33 @@ private fun LazyListScope.gestureSettingsRows(gestures: GestureSettings) {
                 onClick = gestures.onFloatingButtonSwipeUpActionClick
             )
         }
+        item {
+            SettingsSegmentedRow(
+                title = stringResource(R.string.floating_button_corner),
+                options = FloatingButtonCorner.entries,
+                selected = gestures.floatingButtonCorner,
+                onSelect = gestures.onFloatingButtonCornerChange,
+                label = { corner -> stringResource(corner.labelResource()) }
+            )
+        }
+        item {
+            SettingsSliderRow(
+                title = stringResource(R.string.floating_button_height),
+                valueLabel = formatDpLabel(dp = gestures.floatingButtonVerticalOffsetDp),
+                value = gestures.floatingButtonVerticalOffsetDp.toFloat(),
+                onValueChange = { value -> gestures.onFloatingButtonVerticalOffsetChange(value.roundToInt()) },
+                valueRange = 0f..gestures.floatingButtonMaxOffsetDp.coerceAtLeast(1).toFloat(),
+                steps = 0,
+                enabled = gestures.floatingButtonMaxOffsetDp > 0
+            )
+        }
     }
+}
+
+@StringRes
+private fun FloatingButtonCorner.labelResource(): Int = when (this) {
+    FloatingButtonCorner.BOTTOM_LEFT -> R.string.floating_button_bottom_left
+    FloatingButtonCorner.BOTTOM_RIGHT -> R.string.floating_button_bottom_right
 }
 
 @Composable

@@ -28,6 +28,7 @@ import core.data.launchables.model.LaunchableGroup
 import core.data.launchables.model.RecentlyInstalledSection
 import core.data.notifications.NotificationIdentity
 import core.data.notifications.NotificationPreview
+import core.data.prefs.FloatingButtonCorner
 import core.data.prefs.RailSide
 import core.data.prefs.ScrubEdges
 import core.data.prefs.SearchEngine
@@ -42,6 +43,7 @@ import core.ui.composables.scrollrail.RailBounds
 import core.ui.composables.setLauncherRowTestContent
 import core.ui.gestures.EmptyAreaActions
 import core.ui.layout.HomeEditMode
+import core.ui.layout.HomeHeightState
 import core.ui.notifications.NotificationPreviews
 import core.ui.popups.PopupButtonAnchor
 import core.ui.popups.PopupPlacementAnchor
@@ -116,7 +118,8 @@ fun ComposeContentTestRule.setLauncherContent(
     wallpaperScrimAlpha: Float = 0f,
     widgetAreaLayout: WidgetAreaLayout = WidgetAreaLayout.Uncapped,
     isArmed: Boolean = true,
-    scrubEdges: ScrubEdges = ScrubEdges.BOTH
+    scrubEdges: ScrubEdges = ScrubEdges.BOTH,
+    homeHeightState: HomeHeightState = HomeHeightState()
 ) {
     val mockWidgetAreaViewModel: WidgetAreaViewModel = createWidgetAreaViewModelMock(
         createTestWidgetAreaUi(
@@ -135,6 +138,7 @@ fun ComposeContentTestRule.setLauncherContent(
                     railBounds = railBounds,
                     railSide = RailSide.DEFAULT,
                     showRail = showRail,
+                    homeHeightState = homeHeightState,
                     onItemLaunch = onItemLaunch,
                     onRowTap = onRowTap,
                     onOpenAgenda = onOpenAgenda,
@@ -263,7 +267,9 @@ fun createHomeState(
     nowMillis: Long = 0L,
     folderSummaryLines: Map<String, String> = emptyMap(),
     floatingButton: FloatingButtonUi? = null,
-    floatingButtonSwipeUp: FloatingButtonUi? = null
+    floatingButtonSwipeUp: FloatingButtonUi? = null,
+    floatingButtonCorner: FloatingButtonCorner? = null,
+    floatingButtonVerticalOffsetDp: Int = 0
 ): LauncherUiState.Home = LauncherUiState.Home(
     lazyListState = lazyListState,
     favorites = favorites,
@@ -280,7 +286,9 @@ fun createHomeState(
     ),
     folderSummaryLines = folderSummaryLines,
     floatingButton = floatingButton,
-    floatingButtonSwipeUp = floatingButtonSwipeUp
+    floatingButtonSwipeUp = floatingButtonSwipeUp,
+    floatingButtonCorner = floatingButtonCorner,
+    floatingButtonVerticalOffsetDp = floatingButtonVerticalOffsetDp
 )
 
 /** An App List state browsing [groups], as App List tests compose it. */
@@ -372,6 +380,8 @@ fun LauncherHomeTestContent(
     scrollToPlaceId: Long? = null,
     onScrolledToPlace: () -> Unit = {},
     railSide: RailSide = RailSide.DEFAULT,
+    showRail: Boolean = true,
+    homeHeightState: HomeHeightState = HomeHeightState(),
     layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     isHomeVisible: Boolean = true,
     homeEditMode: HomeEditMode = HomeEditMode.None,
@@ -397,6 +407,8 @@ fun LauncherHomeTestContent(
             home = home,
             widgetArea = widgetArea,
             railSide = railSide,
+            showRail = showRail,
+            homeHeightState = homeHeightState,
             itemActions = itemActions,
             defaultLauncherPromptActions = defaultLauncherPromptActions,
             onFavoriteIconSettled = onFavoriteIconSettled,

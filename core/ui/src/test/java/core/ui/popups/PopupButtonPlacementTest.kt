@@ -116,6 +116,19 @@ class PopupButtonPlacementTest {
     }
 
     @Test
+    fun `places the card above a button at its highest reachable vertical offset`() {
+        val actualFrame: PopupFrame = placePopupFrame(
+            anchor = PopupButtonAnchor(bounds = IntRect(left = 16, top = 992, right = 72, bottom = 1048)),
+            contentHeightPx = 400
+        )
+
+        assertEquals(16, actualFrame.offsetX)
+        assertEquals(576, actualFrame.offsetY)
+        assertEquals(400, actualFrame.width)
+        assertEquals(860, actualFrame.maxHeight)
+    }
+
+    @Test
     fun `grows from the button's centre below the card`() {
         val inputFrame: PopupFrame = PopupFrame(offsetX = 16, offsetY = 1332, width = 400, maxHeight = 1616)
 

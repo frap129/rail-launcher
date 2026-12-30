@@ -45,6 +45,7 @@ import core.data.notifications.identity
 import core.data.popups.IPopupRepository
 import core.data.popups.PopupItem
 import core.data.prefs.FloatingButtonActionSlot
+import core.data.prefs.FloatingButtonCorner
 import core.data.prefs.FloatingButtonSettings
 import core.data.prefs.IFloatingButtonSettingsRepository
 import core.data.prefs.IFloatingButtonTargetResolver
@@ -6809,6 +6810,14 @@ class LauncherViewModelTest {
             inputSettings.value = createEnabledFloatingButtonSettings(key = inputApp.key)
             awaitFirstMatching { state ->
                 (state as? LauncherUiState.Home)?.floatingButton == FloatingButtonUi.Target(launchable = inputApp)
+            }
+            inputSettings.value = createEnabledFloatingButtonSettings(key = inputApp.key).copy(
+                corner = FloatingButtonCorner.BOTTOM_RIGHT,
+                verticalOffsetDp = 64
+            )
+            awaitFirstMatching { state ->
+                val home: LauncherUiState.Home? = state as? LauncherUiState.Home
+                home?.floatingButtonCorner == FloatingButtonCorner.BOTTOM_RIGHT && home.floatingButtonVerticalOffsetDp == 64
             }
         }
     }

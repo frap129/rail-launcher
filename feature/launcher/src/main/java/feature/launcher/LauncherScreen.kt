@@ -75,6 +75,7 @@ import core.ui.composables.scrollrail.RailBounds
 import core.ui.gestures.revealStatusBarOnHold
 import core.ui.homerole.rememberHomeRoleRequest
 import core.ui.layout.HomeEditMode
+import core.ui.layout.HomeHeightState
 import core.ui.model.data.Destination
 import core.ui.model.data.LAUNCHER_ROUTE
 import core.ui.model.data.LauncherInputState
@@ -186,6 +187,7 @@ fun LauncherScreen(
     val launcherInputState: LauncherInputState = koinInject()
     val homeIconsDrawn: IHomeIconsDrawn = koinInject()
     val clockSource: IClockSource = koinInject()
+    val homeHeightState: HomeHeightState = koinInject()
     val onRequestHomeRole: () -> Unit = rememberHomeRoleRequest(homeRoleSource)
     val uiState: LauncherUiState by viewModel.uiState.collectAsState()
     val agendaState: AgendaUiState by agendaViewModel.uiState.collectAsState()
@@ -501,6 +503,7 @@ fun LauncherScreen(
                 railBounds = railBounds,
                 railSide = railSide,
                 showRail = showRail,
+                homeHeightState = homeHeightState,
                 onItemLaunch = launchLaunchable,
                 onRowTap = openRow,
                 onOpenAgenda = requestOpenAgenda,
