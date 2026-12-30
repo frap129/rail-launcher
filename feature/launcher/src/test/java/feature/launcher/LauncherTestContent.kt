@@ -10,12 +10,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import core.data.launchables.model.Launchable
 import core.data.launchables.model.LaunchableGroup
@@ -84,6 +86,7 @@ fun ComposeContentTestRule.setLauncherContent(
     onOpenSearchRow: (SearchResult.ExternalRow) -> Unit = {},
     onContactRowAction: (SearchResult.ContactRow, ContactRowAction) -> Unit = { _, _ -> },
     onOpenSearchSettings: () -> Unit = {},
+    onOpenFloatingButtonSettings: () -> Unit = {},
     isResizing: Boolean = false,
     isEditingWidgets: Boolean = false,
     homeEditMode: HomeEditMode = HomeEditMode.None,
@@ -120,6 +123,7 @@ fun ComposeContentTestRule.setLauncherContent(
                     onOpenSearchRow = onOpenSearchRow,
                     onContactRowAction = onContactRowAction,
                     onOpenSearchSettings = onOpenSearchSettings,
+                    onOpenFloatingButtonSettings = onOpenFloatingButtonSettings,
                     homeIconsDrawn = mockHomeIconsDrawn,
                     isResizing = isResizing,
                     isEditingWidgets = isEditingWidgets,
@@ -234,7 +238,8 @@ fun createHomeState(
     notificationPreviews: Map<String, NotificationPreview> = emptyMap(),
     sentNotifications: Set<NotificationIdentity> = emptySet(),
     nowMillis: Long = 0L,
-    folderSummaryLines: Map<String, String> = emptyMap()
+    folderSummaryLines: Map<String, String> = emptyMap(),
+    floatingButton: FloatingButtonUi? = null
 ): LauncherUiState.Home = LauncherUiState.Home(
     lazyListState = lazyListState,
     favorites = favorites,
@@ -249,7 +254,8 @@ fun createHomeState(
         sentNotifications = sentNotifications,
         nowMillis = nowMillis
     ),
-    folderSummaryLines = folderSummaryLines
+    folderSummaryLines = folderSummaryLines,
+    floatingButton = floatingButton
 )
 
 /** An App List state browsing [groups], as App List tests compose it. */
@@ -339,7 +345,12 @@ fun LauncherHomeTestContent(
     widgetAreaState: WidgetAreaState = WidgetAreaState(isLoaded = true, layout = layout, listState = LazyListState()),
     widgetAreaActions: WidgetAreaActions = widgetAreaActions(),
     scrollToPlaceId: Long? = null,
-    onScrolledToPlace: () -> Unit = {}
+    onScrolledToPlace: () -> Unit = {},
+    railSide: RailSide = RailSide.DEFAULT,
+    layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    isHomeVisible: Boolean = true,
+    homeEditMode: HomeEditMode = HomeEditMode.None,
+    onOpenFloatingButtonSettings: () -> Unit = {}
 ) {
     val widgetArea: WidgetAreaUi = remember(layout, widgetAreaState, widgetAreaActions, scrollToPlaceId, onScrolledToPlace) {
         createTestWidgetAreaUi(
@@ -349,26 +360,31 @@ fun LauncherHomeTestContent(
         )
     }
     ProvideLauncherTestAppearance {
-        LauncherHome(
-            modifier = modifier,
-            home = home,
-            widgetArea = widgetArea,
-            railSide = RailSide.DEFAULT,
-            itemActions = itemActions,
-            defaultLauncherPromptActions = defaultLauncherPromptActions,
-            onFavoriteIconSettled = onFavoriteIconSettled,
-            onFavoriteMoved = onFavoriteMoved,
-            emptyAreaActions = emptyAreaActions,
-            onSwipeUp = {},
-            isSwipeUpEnabled = false,
-            onSwipeDown = {},
-            isSwipeDownEnabled = false,
-            isResizing = isResizing,
-            isEditingWidgets = isEditingWidgets,
-            isRowFocusEnabled = isRowFocusEnabled,
-            isPopupSwipeEnabled = isPopupSwipeEnabled,
-            onResizeOutsideTap = {}
-        )
+        CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+            LauncherHome(
+                modifier = modifier,
+                home = home,
+                widgetArea = widgetArea,
+                railSide = railSide,
+                itemActions = itemActions,
+                defaultLauncherPromptActions = defaultLauncherPromptActions,
+                onFavoriteIconSettled = onFavoriteIconSettled,
+                onFavoriteMoved = onFavoriteMoved,
+                emptyAreaActions = emptyAreaActions,
+                onSwipeUp = {},
+                isSwipeUpEnabled = false,
+                onSwipeDown = {},
+                isSwipeDownEnabled = false,
+                isResizing = isResizing,
+                isEditingWidgets = isEditingWidgets,
+                isRowFocusEnabled = isRowFocusEnabled,
+                isPopupSwipeEnabled = isPopupSwipeEnabled,
+                onResizeOutsideTap = {},
+                isHomeVisible = isHomeVisible,
+                homeEditMode = homeEditMode,
+                onOpenFloatingButtonSettings = onOpenFloatingButtonSettings
+            )
+        }
     }
 }
 

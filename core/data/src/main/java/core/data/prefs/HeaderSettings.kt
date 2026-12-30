@@ -84,9 +84,6 @@ fun HeaderSettings.withoutTapTargets(keys: Set<String>): HeaderSettings = copy(
     dateTapTarget = dateTapTarget.withoutTapTargets(keys = keys)
 )
 
-private fun TapAction?.withoutTapTargets(keys: Set<String>): TapAction? =
-    takeUnless { setting -> setting is TapAction.Launchable && setting.key in keys }
-
 /**
  * Reports whether [visibility] can be selected without hiding the Header's last standing part.
  * A conditional battery only stands in when the Clock, Date or Weekday is visible.

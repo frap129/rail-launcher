@@ -43,12 +43,15 @@ import core.data.notifications.NotificationTraits
 import core.data.notifications.identity
 import core.data.popups.IPopupRepository
 import core.data.popups.PopupItem
+import core.data.prefs.FloatingButtonSettings
+import core.data.prefs.IFloatingButtonSettingsRepository
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.ISearchSettings
 import core.data.prefs.RailSide
 import core.data.prefs.ScrubEdges
 import core.data.prefs.SearchEngine
 import core.data.prefs.Settings
+import core.data.prefs.TapAction
 import core.data.profiles.IPrivateSpaceLock
 import core.data.profiles.IPrivateSpaceStatus
 import core.data.profiles.IProfileSource
@@ -56,6 +59,7 @@ import core.data.profiles.PrivateSpaceStatus
 import core.data.profiles.ProfileInfo
 import core.data.profiles.ProfileKind
 import core.data.profiles.QuietRequestResult
+import core.data.profiles.toProfileToken
 import core.data.room.AppDatabase
 import core.data.search.HOME_ROW_TARGET
 import core.data.search.HOME_SUGGESTION_MINIMUM_LAUNCH_COUNT
@@ -107,6 +111,7 @@ import core.data.testing.createClockReading
 import core.data.testing.createClockSourceMock
 import core.data.testing.createContactSearchSourceMock
 import core.data.testing.createFavoritesRepositoryFixture
+import core.data.testing.createFloatingButtonSettingsRepositoryMock
 import core.data.testing.createFolderRepositoryMock
 import core.data.testing.createInMemoryDatabase
 import core.data.testing.createIntentSender
@@ -6453,6 +6458,112 @@ class LauncherViewModelTest {
         verify(exactly = 0) { mockNotificationShade.expand() }
     }
 
+    @Test
+    fun `hides the Floating button while its setting is off`() = runTest {
+        val viewModel: LauncherViewModel = createViewModel()
+
+        viewModel.uiState.test {
+            assertNull(expectHome().floatingButton)
+        }
+    }
+
+    @Test
+    fun `shows the resolved Floating button target on Home`() = runTest {
+        val inputApp: App = createApp(name = "Maps", packageName = "com.example.maps")
+        inputLaunchableState.value = createLoadedLaunchableState(launchables = listOf(inputApp))
+        val viewModel: LauncherViewModel = createViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                FloatingButtonSettings(enabled = true, tapAction = TapAction.Launchable(key = inputApp.key))
+            )
+        )
+
+        viewModel.uiState.test {
+            assertEquals(FloatingButtonUi.Target(launchable = inputApp), expectHome().floatingButton)
+        }
+    }
+
+    @Test
+    fun `shows the Floating button placeholder with no Tap action`() = runTest {
+        val viewModel: LauncherViewModel = createViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                FloatingButtonSettings(enabled = true)
+            )
+        )
+
+        viewModel.uiState.test {
+            assertEquals(FloatingButtonUi.Placeholder, expectHome().floatingButton)
+        }
+    }
+
+    @Test
+    fun `shows the Floating button placeholder when its target is gone`() = runTest {
+        inputLaunchableState.value = createLoadedLaunchableState(launchables = listOf(createApp(name = "Maps")))
+        val viewModel: LauncherViewModel = createViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                FloatingButtonSettings(enabled = true, tapAction = TapAction.Launchable(key = "uninstalled"))
+            )
+        )
+
+        viewModel.uiState.test {
+            assertEquals(FloatingButtonUi.Placeholder, expectHome().floatingButton)
+        }
+    }
+
+    @Test
+    fun `shows the Floating button placeholder while a Kept private App is Locked`() = runTest {
+        val inputPrivateApp: App = createPrivateApp(name = "Secret")
+        inputLaunchableState.value = createLoadedLaunchableState(
+            launchables = emptyList(),
+            keptKeys = setOf(inputPrivateApp.profile.toProfileToken())
+        )
+        val viewModel: LauncherViewModel = createViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                FloatingButtonSettings(enabled = true, tapAction = TapAction.Launchable(key = inputPrivateApp.key))
+            )
+        )
+
+        viewModel.uiState.test {
+            assertEquals(FloatingButtonUi.Placeholder, expectHome().floatingButton)
+        }
+    }
+
+    @Test
+    fun `does not flash a Floating button placeholder while Launchables load`() = runTest {
+        inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = LaunchableReadiness.Loading)
+        val viewModel: LauncherViewModel = createViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                FloatingButtonSettings(enabled = true)
+            )
+        )
+
+        viewModel.uiState.test {
+            assertNull(expectHome().floatingButton)
+            inputLaunchableState.value = createLoadedLaunchableState(launchables = listOf(createApp(name = "Maps")))
+            awaitFirstMatching { state -> (state as? LauncherUiState.Home)?.floatingButton == FloatingButtonUi.Placeholder }
+        }
+    }
+
+    @Test
+    fun `follows Floating button settings changes on Home`() = runTest {
+        val inputApp: App = createApp(name = "Maps", packageName = "com.example.maps")
+        inputLaunchableState.value = createLoadedLaunchableState(launchables = listOf(inputApp))
+        val inputSettings: MutableStateFlow<FloatingButtonSettings> = MutableStateFlow(FloatingButtonSettings())
+        val viewModel: LauncherViewModel = createViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(settingsFlow = inputSettings)
+        )
+
+        viewModel.uiState.test {
+            assertNull(expectHome().floatingButton)
+            inputSettings.value = FloatingButtonSettings(
+                enabled = true,
+                tapAction = TapAction.Launchable(key = inputApp.key)
+            )
+            awaitFirstMatching { state ->
+                (state as? LauncherUiState.Home)?.floatingButton == FloatingButtonUi.Target(launchable = inputApp)
+            }
+        }
+    }
+
     // Creates the ViewModel and lets its eager settings subscription read the saved entries.
     private fun TestScope.createViewModelWithSettings(
         settings: Settings,
@@ -6719,6 +6830,7 @@ class LauncherViewModelTest {
         inputHomeEditState: HomeEditState = HomeEditState(),
         mockPopupRepository: IPopupRepository = this@LauncherViewModelTest.mockPopupRepository,
         mockPreferencesRepository: IPreferencesRepository = this@LauncherViewModelTest.mockPreferencesRepository,
+        mockFloatingButtonSettingsRepository: IFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(),
         mockNotificationSource: INotificationSource = createNotificationSource(
             mockPopupRepository = mockPopupRepository,
             mockPreferencesRepository = mockPreferencesRepository
@@ -6755,6 +6867,7 @@ class LauncherViewModelTest {
         listOffsets = ListOffsets(startPx = START_OFFSET_PX, endPx = END_OFFSET_PX),
         launcherItemRepo = mockLaunchableRepository,
         prefsRepo = mockPreferencesRepository,
+        floatingButtonSettingsRepository = mockFloatingButtonSettingsRepository,
         homeRoleSource = mockHomeRoleSource,
         defaultLauncherPromptState = inputDefaultLauncherPromptState,
         favoritesRepo = mockFavoritesRepository,

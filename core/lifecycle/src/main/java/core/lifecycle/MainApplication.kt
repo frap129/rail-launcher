@@ -38,6 +38,7 @@ import core.data.calendar.ICalendarEventSource
 import core.data.calendar.ICalendarEventSourceImpl
 import core.data.calendar.ICalendarPermissionGate
 import core.data.calendar.ICalendarPermissionGateImpl
+import core.data.cleanup.FloatingButtonTapTargetCleanupRow
 import core.data.cleanup.HeaderTapTargetCleanupRow
 import core.data.cleanup.IStaleKeyCleanup
 import core.data.cleanup.IStaleKeyCleanupImpl
@@ -96,6 +97,8 @@ import core.data.notifications.INotificationSource
 import core.data.notifications.INotificationSourceImpl
 import core.data.popups.IPopupRepository
 import core.data.popups.IPopupRepositoryImpl
+import core.data.prefs.IFloatingButtonSettingsRepository
+import core.data.prefs.IFloatingButtonSettingsRepositoryImpl
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.IPreferencesRepositoryImpl
 import core.data.prefs.ISearchSettings
@@ -113,6 +116,7 @@ import core.data.room.dao.AppearanceSettingsDao
 import core.data.room.dao.CustomIconPackDao
 import core.data.room.dao.EventSettingsDao
 import core.data.room.dao.FavoriteDao
+import core.data.room.dao.FloatingButtonSettingsDao
 import core.data.room.dao.FolderDao
 import core.data.room.dao.HeaderSettingsDao
 import core.data.room.dao.LastKnownAppDao
@@ -343,6 +347,7 @@ class MainApplication :
         single<SettingsDao> { database.getSettingsDao() }
         single<AppearanceSettingsDao> { database.getAppearanceSettingsDao() }
         single<HeaderSettingsDao> { database.getHeaderSettingsDao() }
+        single<FloatingButtonSettingsDao> { database.getFloatingButtonSettingsDao() }
         single<EventSettingsDao> { database.getEventSettingsDao() }
         single<FavoriteDao> { database.getFavoriteDao() }
         single<LastKnownAppDao> { lastKnownAppDatabase.getLastKnownAppDao() }
@@ -435,6 +440,9 @@ class MainApplication :
                 preferencesRepository = get(),
                 scope = get(named(APP_SCOPE_QUALIFIER))
             )
+        }
+        single<IFloatingButtonSettingsRepository> {
+            IFloatingButtonSettingsRepositoryImpl(floatingButtonSettingsDao = get())
         }
         single<IPreferencesRepository> {
             IPreferencesRepositoryImpl(
@@ -599,6 +607,7 @@ class MainApplication :
                 shortcutPlaceholderMarkDao = get(),
                 favoriteDao = get(),
                 headerSettingsDao = get(),
+                floatingButtonSettingsDao = get(),
                 preferencesRepository = get(),
                 shortcutSource = get(),
                 profileSource = get(),
@@ -792,6 +801,7 @@ class MainApplication :
                 listOffsets = get(),
                 launcherItemRepo = get(),
                 prefsRepo = get(),
+                floatingButtonSettingsRepository = get(),
                 homeRoleSource = get(),
                 defaultLauncherPromptState = get(),
                 favoritesRepo = get(),
@@ -850,6 +860,7 @@ class MainApplication :
         viewModel {
             SettingsViewModel(
                 prefsRepo = get(),
+                floatingButtonSettingsRepository = get(),
                 iconRepo = get(),
                 privateSpaceStatus = get(),
                 searchSettings = get(),
@@ -980,6 +991,7 @@ class MainApplication :
         )
         cleanup.register(popupItemCleanupRow(popupDao = get(), popupRepository = get()))
         cleanup.register(HeaderTapTargetCleanupRow(headerSettingsDao = get()))
+        cleanup.register(FloatingButtonTapTargetCleanupRow(floatingButtonSettingsDao = get()))
         cleanup.register(searchHistoryCleanupRow(searchHistoryDao = get()))
         cleanup.register(launchCountCleanupRow(launchCountDao = get()))
         cleanup.register(stoppedSuggestionCleanupRow(stoppedSuggestionDao = get()))

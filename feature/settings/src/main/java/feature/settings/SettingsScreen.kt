@@ -39,16 +39,13 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SheetState
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -127,7 +124,6 @@ import core.ui.composables.WarningRow
 import core.ui.composables.dialogListMaxHeight
 import core.ui.composables.rememberPermissionRequestState
 import core.ui.composables.settingsContentPadding
-import core.ui.composables.sheetContainerColor
 import core.ui.files.ReceiveOpenRequestEffect
 import core.ui.files.ShareFileRequests
 import core.ui.files.shareFile
@@ -154,7 +150,7 @@ import core.ui.widgets.IAppWidgetViewCache
 import core.ui.widgets.MoveWidgetAreaSlider
 import core.ui.widgets.NotificationAccessDialog
 import core.ui.widgets.TapActionFixedChoice
-import core.ui.widgets.TapActionPickerContent
+import core.ui.widgets.TapActionPickerSheet
 import core.ui.widgets.TapActionPickerState
 import core.ui.widgets.TapActionPickerUi
 import core.ui.widgets.labelResource
@@ -793,10 +789,23 @@ fun SettingsWidgetsScreen(section: String?, onAddWidget: () -> Unit, viewModel: 
         }
     }
     tapActionPicker?.let { picker ->
+        val pickerUi: TapActionPickerUi = when (picker.target) {
+            HeaderTapTargetPart.Time -> TapActionPickerUi(
+                selected = uiState.timeTapAction.setting,
+                fixedChoices = headerTapActionFixedChoices(leadingIcon = FontAwesomeIcons.Solid.Clock),
+                onSelect = viewModel::setTimeTapTarget
+            )
+
+            HeaderTapTargetPart.Date -> TapActionPickerUi(
+                selected = uiState.dateTapAction.setting,
+                fixedChoices = headerTapActionFixedChoices(leadingIcon = FontAwesomeIcons.Solid.Calendar),
+                onSelect = viewModel::setDateTapTarget
+            )
+        }
         TapActionPickerSheet(
             state = picker,
-            uiState = uiState,
-            viewModel = viewModel,
+            pickerUi = pickerUi,
+            onQueryChange = viewModel::setTapActionQuery,
             onDismiss = viewModel::closeTapActionPicker
         )
     }
@@ -1142,39 +1151,8 @@ private fun headerTapActionFixedChoices(leadingIcon: ImageVector): List<TapActio
     TapActionFixedChoice(action = TapAction.OpenAgenda, label = CoreUiR.string.open_agenda)
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TapActionPickerSheet(
-    state: TapActionPickerState<HeaderTapTargetPart>,
-    uiState: WidgetSettingsUiState,
-    viewModel: WidgetSettingsViewModel,
-    onDismiss: () -> Unit
-) {
-    val sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val pickerUi: TapActionPickerUi = when (state.target) {
-        HeaderTapTargetPart.Time -> TapActionPickerUi(
-            selected = uiState.timeTapAction.setting,
-            fixedChoices = headerTapActionFixedChoices(leadingIcon = FontAwesomeIcons.Solid.Clock),
-            onSelect = viewModel::setTimeTapTarget
-        )
-
-        HeaderTapTargetPart.Date -> TapActionPickerUi(
-            selected = uiState.dateTapAction.setting,
-            fixedChoices = headerTapActionFixedChoices(leadingIcon = FontAwesomeIcons.Solid.Calendar),
-            onSelect = viewModel::setDateTapTarget
-        )
-    }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = sheetContainerColor) {
-        TapActionPickerContent(
-            state = state,
-            pickerUi = pickerUi,
-            onQueryChange = viewModel::setTapActionQuery
-        )
-    }
-}
-
-@Composable
-private fun TapActionLabel.resolve(): String = when (this) {
+internal fun TapActionLabel.resolve(): String = when (this) {
     is TapActionLabel.Resource -> stringResource(id)
     is TapActionLabel.Launchable -> name
 }

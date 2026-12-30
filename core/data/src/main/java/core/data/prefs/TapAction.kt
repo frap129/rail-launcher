@@ -15,6 +15,10 @@ sealed interface TapAction {
     data class Launchable(val key: String) : TapAction
 }
 
+/** This Tap action, or null when it names a Launchable whose key is in [keys]. */
+fun TapAction?.withoutTapTargets(keys: Set<String>): TapAction? =
+    takeUnless { action -> action is TapAction.Launchable && action.key in keys }
+
 /** The Launchable this Tap action names in [state], or null when it names none or its Launchable is gone. */
 fun TapAction?.resolveLaunchable(state: LaunchableState): Launchable? =
     (this as? TapAction.Launchable)?.let { setting -> state.launchableFor(key = setting.key) }

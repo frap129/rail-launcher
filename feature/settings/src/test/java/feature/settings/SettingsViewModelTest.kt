@@ -19,19 +19,25 @@ import core.data.backup.BackupRestoreState
 import core.data.backup.BackupState
 import core.data.backup.IBackupRepository
 import core.data.files.FileShareRequest
+import core.data.folders.Folder
 import core.data.fonts.FontImportResult
 import core.data.fonts.IImportedFontStore
 import core.data.fonts.ImportedFont
 import core.data.launchables.LaunchableReadiness
+import core.data.launchables.LaunchableState
 import core.data.launchables.model.Launchable
 import core.data.prefs.AppListOrder
+import core.data.prefs.FloatingButtonSettings
+import core.data.prefs.IFloatingButtonSettingsRepository
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.RailSide
 import core.data.prefs.ScrubEdges
 import core.data.prefs.SearchEngine
 import core.data.prefs.Settings
+import core.data.prefs.TapAction
 import core.data.profiles.PrivateSpaceStatus
 import core.data.profiles.ProfileKind
+import core.data.profiles.toProfileToken
 import core.data.search.IStoppedSuggestionRepository
 import core.data.testing.FakeLockScreenSource
 import core.data.testing.MainDispatcherRule
@@ -49,15 +55,21 @@ import core.data.testing.createApp
 import core.data.testing.createAppearanceSettingsRepositoryMock
 import core.data.testing.createBackupRepositoryMock
 import core.data.testing.createContactSearchSourceMock
+import core.data.testing.createFloatingButtonSettingsRepositoryMock
 import core.data.testing.createImportedFontImporterMock
 import core.data.testing.createImportedFontStoreMock
 import core.data.testing.createLaunchableRepositoryMock
+import core.data.testing.createLoadedLaunchableState
 import core.data.testing.createPreferencesRepositoryMock
+import core.data.testing.createPrivateApp
 import core.data.testing.createPrivateSpaceStatusMock
 import core.data.testing.createProfileInfo
+import core.data.testing.createRailLaunchable
+import core.data.testing.createShortcut
 import core.data.testing.createStoppedSuggestionRepositoryMock
 import core.ui.settings.ChosenFont
 import core.ui.settings.FontImportFailure
+import core.ui.widgets.TapActionPickerState
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.verify
@@ -66,6 +78,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -1644,6 +1657,141 @@ class SettingsViewModelTest {
                 BackupPreviewResult.Rejected(rejection = BackupRejection.MADE_BY_NEWER_RAIL),
                 awaitItem()
             )
+        }
+    }
+
+    @Test
+    fun `exposes the Floating button settings off with no Tap action by default`() = runTest {
+        val viewModel: SettingsViewModel = createSettingsViewModel()
+
+        viewModel.uiState.test {
+            val actualState: SettingsUiState = expectMostRecentItem()
+            assertFalse(actualState.floatingButtonEnabled)
+            assertNull(actualState.floatingButtonTapAction)
+            assertEquals(TapActionLabel.Resource(R.string.none), actualState.floatingButtonTapActionLabel)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `exposes the stored Floating button setting and resolved Tap action`() = runTest {
+        val inputApp = createApp(name = "Maps", packageName = "com.example.maps")
+        val inputAction: TapAction = TapAction.Launchable(key = inputApp.key)
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                FloatingButtonSettings(enabled = true, tapAction = inputAction)
+            ),
+            mockLaunchableRepository = createLaunchableRepositoryMock(launchables = listOf(inputApp))
+        )
+
+        viewModel.uiState.test {
+            val actualState: SettingsUiState = expectMostRecentItem()
+            assertTrue(actualState.floatingButtonEnabled)
+            assertEquals(inputAction, actualState.floatingButtonTapAction)
+            assertEquals(TapActionLabel.Launchable(name = "Maps"), actualState.floatingButtonTapActionLabel)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `labels a gone Floating button Tap action as None`() = runTest {
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                FloatingButtonSettings(enabled = true, tapAction = TapAction.Launchable(key = "uninstalled"))
+            ),
+            mockLaunchableRepository = createLaunchableRepositoryMock(launchables = listOf(createApp(name = "Maps")))
+        )
+
+        viewModel.uiState.test {
+            assertEquals(TapActionLabel.Resource(R.string.none), expectMostRecentItem().floatingButtonTapActionLabel)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `does not name a Locked private App in the Floating button Tap action label`() = runTest {
+        val inputPrivateApp = createPrivateApp(name = "Secret")
+        val inputState: LaunchableState = createLoadedLaunchableState(
+            launchables = emptyList(),
+            keptKeys = setOf(inputPrivateApp.profile.toProfileToken())
+        )
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                FloatingButtonSettings(enabled = true, tapAction = TapAction.Launchable(key = inputPrivateApp.key))
+            ),
+            mockLaunchableRepository = createLaunchableRepositoryMock(state = MutableStateFlow(inputState))
+        )
+
+        viewModel.uiState.test {
+            assertEquals(TapActionLabel.Resource(R.string.none), expectMostRecentItem().floatingButtonTapActionLabel)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `persists the Floating button switch`() = runTest {
+        val mockFloatingButtonSettingsRepository: IFloatingButtonSettingsRepository =
+            createFloatingButtonSettingsRepositoryMock()
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockFloatingButtonSettingsRepository = mockFloatingButtonSettingsRepository
+        )
+
+        viewModel.setFloatingButtonEnabled(true)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { mockFloatingButtonSettingsRepository.setEnabled(true) }
+    }
+
+    @Test
+    fun `opens the Floating button Tap action picker with Apps and Standalone shortcuts only`() = runTest {
+        val inputApp = createApp(name = "Maps", packageName = "com.example.maps")
+        val inputShortcut = createShortcut(packageName = "com.example.messages", longLabel = "New message")
+        val inputFolder = Folder(folderId = 1L)
+        val inputRailLaunchable = createRailLaunchable(name = "Rail Settings")
+        val inputState: LaunchableState = createLoadedLaunchableState(
+            launchables = listOf(inputApp, inputShortcut, inputRailLaunchable),
+            folders = listOf(inputFolder)
+        )
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockLaunchableRepository = createLaunchableRepositoryMock(state = MutableStateFlow(inputState))
+        )
+
+        viewModel.floatingButtonTapActionPicker.test {
+            assertNull(expectMostRecentItem())
+            viewModel.openFloatingButtonTapActionPicker()
+            val actualPicker: TapActionPickerState<FloatingButtonTapActionTarget> = awaitItem()
+                ?: error("Expected an open Floating button picker")
+            assertTrue(actualPicker.isLoaded)
+            assertEquals(listOf("Maps", "New message"), actualPicker.launchables.map { row -> row.name })
+            viewModel.setFloatingButtonTapActionQuery("map")
+            val actualFiltered: TapActionPickerState<FloatingButtonTapActionTarget> = awaitItem()
+                ?: error("Expected an open Floating button picker")
+            assertEquals("map", actualFiltered.query)
+            assertEquals(listOf("Maps"), actualFiltered.launchables.map { row -> row.name })
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `saves a Floating button Tap action and closes its picker`() = runTest {
+        val inputApp = createApp(name = "Maps", packageName = "com.example.maps")
+        val inputAction: TapAction = TapAction.Launchable(key = inputApp.key)
+        val mockFloatingButtonSettingsRepository: IFloatingButtonSettingsRepository =
+            createFloatingButtonSettingsRepositoryMock()
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockFloatingButtonSettingsRepository = mockFloatingButtonSettingsRepository,
+            mockLaunchableRepository = createLaunchableRepositoryMock(launchables = listOf(inputApp))
+        )
+
+        viewModel.floatingButtonTapActionPicker.test {
+            assertNull(expectMostRecentItem())
+            viewModel.openFloatingButtonTapActionPicker()
+            assertEquals(FloatingButtonTapActionTarget, awaitItem()?.target)
+            viewModel.setFloatingButtonTapAction(inputAction)
+            advanceUntilIdle()
+            coVerify(exactly = 1) { mockFloatingButtonSettingsRepository.setTapAction(inputAction) }
+            assertNull(expectMostRecentItem())
+            cancelAndIgnoreRemainingEvents()
         }
     }
 

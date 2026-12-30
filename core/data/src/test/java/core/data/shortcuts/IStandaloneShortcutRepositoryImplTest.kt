@@ -12,6 +12,7 @@ import core.data.launchables.ILaunchableRepository
 import core.data.launchables.LaunchableState
 import core.data.popups.IPopupRepository
 import core.data.popups.PopupItemRecord
+import core.data.prefs.FloatingButtonSettings
 import core.data.prefs.HeaderSettings
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.TapAction
@@ -346,13 +347,16 @@ class IStandaloneShortcutRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
-    fun `removes the row, Favorite and Header tap actions of a Standalone shortcut`() = databaseTest {
+    fun `removes the row, Favorite, Header and Floating button tap actions of a Standalone shortcut`() = databaseTest {
         val inputOtherKey: String = "com.example.other"
         val inputTarget: TapAction = TapAction.Launchable(key = inputKey.format())
         val inputOtherTarget: TapAction = TapAction.Launchable(key = inputOtherKey)
         seedFavorite(key = inputKey.format(), position = 0)
         seedFavorite(key = inputOtherKey, position = 1)
         database.getHeaderSettingsDao().upsert(HeaderSettings(timeTapTarget = inputTarget, dateTapTarget = inputOtherTarget))
+        database.getFloatingButtonSettingsDao().upsert(
+            FloatingButtonSettings(enabled = true, tapAction = inputTarget)
+        )
         val repositories: StandaloneShortcutRepositories = createRepositories(
             mockShortcutSource = createShortcutSourceMock()
         )
@@ -365,6 +369,10 @@ class IStandaloneShortcutRepositoryImplTest : InMemoryDatabaseTest() {
         assertEquals(listOf(FavoriteRecord(key = inputOtherKey, position = 1)), favoriteRecords())
         assertEquals(TapAction.SystemDefault, database.getHeaderSettingsDao().getRow()?.timeTapTarget)
         assertEquals(inputOtherTarget, database.getHeaderSettingsDao().getRow()?.dateTapTarget)
+        assertEquals(
+            FloatingButtonSettings(enabled = true, tapAction = TapAction.SystemDefault),
+            database.getFloatingButtonSettingsDao().getRow()
+        )
     }
 
     @Test
@@ -573,6 +581,7 @@ class IStandaloneShortcutRepositoryImplTest : InMemoryDatabaseTest() {
                 standaloneShortcutDao = standaloneShortcutDao,
                 favoriteDao = database.getFavoriteDao(),
                 headerSettingsDao = database.getHeaderSettingsDao(),
+                floatingButtonSettingsDao = database.getFloatingButtonSettingsDao(),
                 preferencesRepository = preferencesRepository,
                 shortcutSource = mockShortcutSource,
                 shortcutPinCoordinator = coordinator,

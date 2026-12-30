@@ -36,6 +36,8 @@ import core.data.notifications.notificationPreviews
 import core.data.notifications.notificationsWhileEnabled
 import core.data.popups.IPopupRepository
 import core.data.popups.PopupItem
+import core.data.prefs.FloatingButtonSettings
+import core.data.prefs.IFloatingButtonSettingsRepository
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.ISearchSettings
 import core.data.prefs.RailSide
@@ -43,6 +45,7 @@ import core.data.prefs.ScrubEdges
 import core.data.prefs.Settings
 import core.data.prefs.homeNotificationsEnabled
 import core.data.prefs.isContactResultsEnabled
+import core.data.prefs.resolveFloatingButtonLaunchable
 import core.data.prefs.showNotificationsInAppList
 import core.data.profiles.IPrivateSpaceLock
 import core.data.profiles.IPrivateSpaceStatus
@@ -115,6 +118,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
 
+/** The Floating button Home shows: its resolved Tap action Launchable, or the placeholder that opens its settings. */
+sealed interface FloatingButtonUi {
+    data class Target(val launchable: Launchable) : FloatingButtonUi
+
+    data object Placeholder : FloatingButtonUi
+}
+
 sealed class LauncherUiState {
     data object Loading : LauncherUiState()
 
@@ -130,7 +140,9 @@ sealed class LauncherUiState {
         /** Home's Notification previews, delivered replies and the clock their ages are read at. */
         val notifications: NotificationPreviews = NotificationPreviews(),
         /** Home's Folder rows' summary lines, keyed by the Folder key. */
-        val folderSummaryLines: Map<String, String> = emptyMap()
+        val folderSummaryLines: Map<String, String> = emptyMap(),
+        /** The Floating button Home shows, or null while it is off or its Launchables are still loading. */
+        val floatingButton: FloatingButtonUi? = null
     ) : LauncherUiState()
 
     sealed class AppList : LauncherUiState() {
@@ -236,7 +248,8 @@ private data class SearchState(val origin: LauncherMode, val query: String = "",
 private data class LauncherContentInputs(
     val home: HomeContent,
     val notifications: NotificationPreviews,
-    val folderSummaryLines: Map<String, String>
+    val folderSummaryLines: Map<String, String>,
+    val floatingButtonSettings: FloatingButtonSettings
 )
 
 /** The shown surface's previews, the Notifications they come from and the Sent marks, before Sent is folded in. */
@@ -409,7 +422,8 @@ private fun toLauncherUiState(
     state: LaunchableState,
     contentInputs: LauncherContentInputs,
     isEditingFavorites: Boolean,
-    settings: Settings
+    settings: Settings,
+    floatingButton: FloatingButtonUi?
 ): LauncherUiState {
     if (navigation.mode == LauncherMode.Home) {
         return LauncherUiState.Home(
@@ -422,7 +436,8 @@ private fun toLauncherUiState(
             isEditingFavorites = isEditingFavorites,
             isDefaultLauncherPromptShown = contentInputs.home.isDefaultLauncherPromptShown,
             notifications = contentInputs.notifications,
-            folderSummaryLines = contentInputs.folderSummaryLines
+            folderSummaryLines = contentInputs.folderSummaryLines,
+            floatingButton = floatingButton
         )
     }
     if (!state.canShowAppList) {
@@ -455,6 +470,15 @@ private fun toLauncherUiState(
         notifications = contentInputs.notifications,
         folderSummaryLines = contentInputs.folderSummaryLines
     )
+}
+
+/** The Floating button this stored setup shows on Home, or null while the button is off or Launchables are still loading. */
+private fun FloatingButtonSettings.toFloatingButtonUi(state: LaunchableState): FloatingButtonUi? = when {
+    !enabled || !state.isHomeReady -> null
+
+    else -> tapAction.resolveFloatingButtonLaunchable(state = state)
+        ?.let { launchable: Launchable -> FloatingButtonUi.Target(launchable = launchable) }
+        ?: FloatingButtonUi.Placeholder
 }
 
 /** The OpenLaunchable targets for [this] list, in its shown order. */
@@ -514,6 +538,7 @@ class LauncherViewModel(
     listOffsets: ListOffsets,
     private val launcherItemRepo: ILaunchableRepository,
     private val prefsRepo: IPreferencesRepository,
+    private val floatingButtonSettingsRepository: IFloatingButtonSettingsRepository,
     homeRoleSource: IHomeRoleSource,
     private val defaultLauncherPromptState: DefaultLauncherPromptState,
     private val favoritesRepo: IFavoritesRepository,
@@ -855,9 +880,15 @@ class LauncherViewModel(
     private val launcherContentInputs: Flow<LauncherContentInputs> = combine(
         homeContent,
         notificationState,
-        folderSummaryLines
-    ) { home, notifications, summaryLines ->
-        LauncherContentInputs(home = home, notifications = notifications, folderSummaryLines = summaryLines)
+        folderSummaryLines,
+        floatingButtonSettingsRepository.settings
+    ) { home, notifications, summaryLines, floatingButtonSettings ->
+        LauncherContentInputs(
+            home = home,
+            notifications = notifications,
+            folderSummaryLines = summaryLines,
+            floatingButtonSettings = floatingButtonSettings
+        )
     }
 
     // Home and the App List never read the Search projection; only the Search state collects it.
@@ -874,7 +905,8 @@ class LauncherViewModel(
                 state = state,
                 contentInputs = contentInputs,
                 isEditingFavorites = isEditingFavorites,
-                settings = settings
+                settings = settings,
+                floatingButton = contentInputs.floatingButtonSettings.toFloatingButtonUi(state = state)
             )
         } else {
             null

@@ -82,6 +82,7 @@ import core.ui.model.data.LauncherSignal
 import core.ui.model.data.LauncherSignalRequest
 import core.ui.model.data.LauncherSystemBars
 import core.ui.model.data.OneShotValueRequest
+import core.ui.model.data.POPUPS_SETTINGS_ROUTE
 import core.ui.model.data.SEARCH_SETTINGS_ROUTE
 import core.ui.model.data.SETTINGS_MAIN_ROUTE
 import core.ui.model.data.WIDGETS_MEDIA_SETTINGS_ROUTE
@@ -517,6 +518,7 @@ fun LauncherScreen(
                 onOpenSearchRow = openSearchRow,
                 onContactRowAction = openContactRowAction,
                 onOpenSearchSettings = { navController.navigate(route = SEARCH_SETTINGS_ROUTE) },
+                onOpenFloatingButtonSettings = { navController.navigate(route = POPUPS_SETTINGS_ROUTE) },
                 homeIconsDrawn = homeIconsDrawn,
                 isResizing = isResizing,
                 isEditingWidgets = isEditingWidgets,

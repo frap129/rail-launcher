@@ -51,7 +51,7 @@ data class TapActionPickerState<Target>(
 )
 
 /** The open picker's current selection, fixed choices and how to change it. */
-data class TapActionPickerUi(val selected: TapAction, val fixedChoices: List<TapActionFixedChoice>, val onSelect: (TapAction) -> Unit)
+data class TapActionPickerUi(val selected: TapAction?, val fixedChoices: List<TapActionFixedChoice>, val onSelect: (TapAction) -> Unit)
 
 data class TapActionLaunchable(val action: TapAction.Launchable, val name: String, val icon: Icon)
 
@@ -94,17 +94,19 @@ fun TapActionPickerContent(state: TapActionPickerState<*>, pickerUi: TapActionPi
             singleLine = true
         )
         LazyColumn(modifier = Modifier.weight(1f)) {
-            items(items = pickerUi.fixedChoices) { choice: TapActionFixedChoice ->
-                TapActionRow(
-                    label = stringResource(choice.label),
-                    selected = pickerUi.selected == choice.action,
-                    icon = choice.leadingIcon?.let { leadingIcon: ImageVector ->
-                        { RowLeadingIcon(imageVector = leadingIcon) }
-                    },
-                    onClick = { pickerUi.onSelect(choice.action) }
-                )
+            if (pickerUi.fixedChoices.isNotEmpty()) {
+                items(items = pickerUi.fixedChoices) { choice: TapActionFixedChoice ->
+                    TapActionRow(
+                        label = stringResource(choice.label),
+                        selected = pickerUi.selected == choice.action,
+                        icon = choice.leadingIcon?.let { leadingIcon: ImageVector ->
+                            { RowLeadingIcon(imageVector = leadingIcon) }
+                        },
+                        onClick = { pickerUi.onSelect(choice.action) }
+                    )
+                }
+                item { HorizontalDivider() }
             }
-            item { HorizontalDivider() }
             if (!state.isLoaded) {
                 item {
                     Box(modifier = Modifier.fillMaxWidth().padding(tapActionLoadingPadding), contentAlignment = Alignment.Center) {

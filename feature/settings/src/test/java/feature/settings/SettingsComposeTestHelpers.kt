@@ -22,10 +22,29 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import core.data.folders.IFolderRepository
+import core.data.homerole.IHomeRoleSource
+import core.data.launchables.ILaunchableRepository
+import core.data.popups.IPopupRepository
+import core.data.prefs.FloatingButtonSettings
+import core.data.prefs.IFloatingButtonSettingsRepository
+import core.data.prefs.IPreferencesRepository
+import core.data.prefs.Settings
+import core.data.testing.FakeLockScreenSource
+import core.data.testing.createFavoritesRepositoryMock
+import core.data.testing.createFloatingButtonSettingsRepositoryMock
+import core.data.testing.createLaunchableRepositoryMock
+import core.data.testing.createPreferencesRepositoryMock
 import core.ui.R as CoreUiR
 import core.ui.composables.getString
+import core.ui.popups.IPopupCollaborators
+import core.ui.popups.IPopupSession
+import core.ui.popups.IPopupSessionImpl
 import core.ui.testing.UI_WAIT_TIMEOUT_MILLIS
 import core.util.IRailProcess
+import io.mockk.mockk
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
 
 /** Scrolls the Settings list to [label] and asserts it is shown. */
 fun ComposeContentTestRule.showSettingsLabel(label: String): SemanticsNodeInteraction {
@@ -74,4 +93,58 @@ fun ComposeContentTestRule.setSettingsScreenContent(
             }
         }
     }
+}
+
+/** The repositories a composed Settings Gestures and Pop-ups screen stores its settings through. */
+internal data class SettingsPopupsContent(
+    val mockPreferencesRepository: IPreferencesRepository,
+    val mockFloatingButtonSettingsRepository: IFloatingButtonSettingsRepository
+)
+
+/** Composes the Gestures and Pop-ups Settings screen over the given preferences, Launchables and collaborators. */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun ComposeContentTestRule.setSettingsPopupsContent(
+    testScope: TestScope,
+    accessGranted: Boolean = true,
+    inputSettings: Settings = Settings(),
+    floatingButtonSettings: FloatingButtonSettings = FloatingButtonSettings(),
+    mockLockScreenSource: FakeLockScreenSource = FakeLockScreenSource(),
+    mockFolderRepository: IFolderRepository,
+    mockPopupRepository: IPopupRepository,
+    mockLaunchableRepository: ILaunchableRepository = createLaunchableRepositoryMock(),
+    collaborators: IPopupCollaborators
+): SettingsPopupsContent {
+    val mockPreferencesRepository: IPreferencesRepository = createPreferencesRepositoryMock(settings = inputSettings)
+    val mockFloatingButtonSettingsRepository: IFloatingButtonSettingsRepository =
+        createFloatingButtonSettingsRepositoryMock(floatingButtonSettings)
+    val inputPopupSettingsViewModel: PopupSettingsViewModel = createPopupSettingsViewModel(
+        scope = testScope.backgroundScope,
+        collaborators = collaborators,
+        mockPreferencesRepository = mockPreferencesRepository,
+        accessCheck = { accessGranted },
+        mockFolderRepository = mockFolderRepository,
+        mockPopupRepository = mockPopupRepository,
+        mockFavoritesRepository = createFavoritesRepositoryMock()
+    )
+    val inputSettingsViewModel: SettingsViewModel = createSettingsViewModel(
+        mockPreferencesRepository = mockPreferencesRepository,
+        mockFloatingButtonSettingsRepository = mockFloatingButtonSettingsRepository,
+        mockLaunchableRepository = mockLaunchableRepository,
+        mockLockScreenSource = mockLockScreenSource
+    )
+    val mockHomeRoleSource: IHomeRoleSource = mockk(relaxed = true)
+    val inputPopupSession: IPopupSession = IPopupSessionImpl()
+    setContent {
+        SettingsPopupsScreen(
+            settingsViewModel = inputSettingsViewModel,
+            popupSession = inputPopupSession,
+            homeRoleSource = mockHomeRoleSource,
+            lockScreenSource = mockLockScreenSource,
+            viewModel = inputPopupSettingsViewModel
+        )
+    }
+    return SettingsPopupsContent(
+        mockPreferencesRepository = mockPreferencesRepository,
+        mockFloatingButtonSettingsRepository = mockFloatingButtonSettingsRepository
+    )
 }

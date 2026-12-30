@@ -279,6 +279,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             shortcutPlaceholderMarkDao = database.getShortcutPlaceholderMarkDao(),
             favoriteDao = database.getFavoriteDao(),
             headerSettingsDao = database.getHeaderSettingsDao(),
+            floatingButtonSettingsDao = database.getFloatingButtonSettingsDao(),
             preferencesRepository = preferencesRepository,
             shortcutSource = mockShortcutSource,
             profileSource = mockProfileSource,
@@ -879,6 +880,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
                 standaloneShortcutDao = database.getStandaloneShortcutDao(),
                 favoriteDao = database.getFavoriteDao(),
                 headerSettingsDao = database.getHeaderSettingsDao(),
+                floatingButtonSettingsDao = database.getFloatingButtonSettingsDao(),
                 preferencesRepository = preferencesRepository,
                 shortcutSource = mockShortcutSource,
                 shortcutPinCoordinator = createShortcutPinCoordinator(

@@ -13,18 +13,14 @@ import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import core.data.homerole.IHomeRoleSource
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.Settings
 import core.data.testing.FakeLockScreenSource
 import core.data.testing.TEST_LOCK_SCREEN_SERVICE_COMPONENT
 import core.data.testing.TEST_SDK
-import core.data.testing.createPreferencesRepositoryMock
 import core.ui.R as CoreUiR
 import core.ui.composables.getString
-import core.ui.popups.IPopupSessionImpl
 import core.ui.popups.PopupTestBase
-import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -238,32 +234,13 @@ class SettingsPopupsNotificationsTest : PopupTestBase() {
         accessGranted: Boolean,
         inputSettings: Settings = Settings(),
         lockScreenServiceEnabled: Boolean = false
-    ): IPreferencesRepository {
-        val mockSettingsPreferencesRepository: IPreferencesRepository = createPreferencesRepositoryMock(settings = inputSettings)
-        val inputPopupSettingsViewModel: PopupSettingsViewModel = createPopupSettingsViewModel(
-            scope = testScope.backgroundScope,
-            collaborators = testScope.createCollaborators(),
-            mockPreferencesRepository = mockSettingsPreferencesRepository,
-            accessCheck = { accessGranted },
-            mockFolderRepository = mockFolderRepository,
-            mockPopupRepository = mockPopupRepository
-        )
-        val mockLockScreenSource: FakeLockScreenSource = FakeLockScreenSource(isServiceEnabled = lockScreenServiceEnabled)
-        val inputSettingsViewModel: SettingsViewModel = createSettingsViewModel(
-            mockPreferencesRepository = mockSettingsPreferencesRepository,
-            mockLockScreenSource = mockLockScreenSource
-        )
-        val mockHomeRoleSource: IHomeRoleSource = mockk(relaxed = true)
-        val inputPopupSession: IPopupSessionImpl = IPopupSessionImpl()
-        composeRule.setContent {
-            SettingsPopupsScreen(
-                settingsViewModel = inputSettingsViewModel,
-                popupSession = inputPopupSession,
-                homeRoleSource = mockHomeRoleSource,
-                lockScreenSource = mockLockScreenSource,
-                viewModel = inputPopupSettingsViewModel
-            )
-        }
-        return mockSettingsPreferencesRepository
-    }
+    ): IPreferencesRepository = composeRule.setSettingsPopupsContent(
+        testScope = testScope,
+        accessGranted = accessGranted,
+        inputSettings = inputSettings,
+        mockLockScreenSource = FakeLockScreenSource(isServiceEnabled = lockScreenServiceEnabled),
+        mockFolderRepository = mockFolderRepository,
+        mockPopupRepository = mockPopupRepository,
+        collaborators = testScope.createCollaborators()
+    ).mockPreferencesRepository
 }

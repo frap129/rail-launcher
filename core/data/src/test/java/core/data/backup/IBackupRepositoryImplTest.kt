@@ -22,9 +22,11 @@ import core.data.icons.model.CustomIcon
 import core.data.popups.PopupHiddenShortcut
 import core.data.popups.PopupItemRecord
 import core.data.popups.PopupSettingsRecord
+import core.data.prefs.FloatingButtonSettings
 import core.data.prefs.LaunchableCustomization
 import core.data.prefs.LaunchablePackCustomIconRecord
 import core.data.prefs.Settings
+import core.data.prefs.TapAction
 import core.data.room.APP_DATABASE_MIGRATIONS
 import core.data.room.APP_DATABASE_SCHEMA_VERSION
 import core.data.room.AppDatabase
@@ -1621,6 +1623,38 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
     }
 
     @Test
+    fun `restores the Floating button setup`() = databaseTest {
+        val inputFloatingButtonSettings: FloatingButtonSettings = FloatingButtonSettings(
+            enabled = true,
+            tapAction = TapAction.Launchable(key = TEST_FAVORITE_KEY)
+        )
+        database.getFloatingButtonSettingsDao().upsert(inputFloatingButtonSettings)
+        exportBackup(storedDisplayName = INPUT_REQUESTED_FILE_NAME)
+        val inputBackupFile: ByteArray = output.toByteArray()
+        wipeLiveDatabase()
+        val liveDatabase: AppDatabase = openLiveDatabase()
+        stubBackupFile(bytes = inputBackupFile)
+        val actualRepository: IBackupRepositoryImpl = createRepository(
+            restoreSwapper = createSwapper(database = liveDatabase)
+        )
+
+        actualRepository.restoreBackup(uri = inputBackupUri)
+        finishPendingWork()
+
+        assertEquals(BackupRestoreState.Restored, actualRepository.restoreState.value)
+        val actualRestoredDatabase: AppDatabase = openRestoredDatabase()
+        try {
+            assertEquals(
+                inputFloatingButtonSettings,
+                actualRestoredDatabase.getFloatingButtonSettingsDao().getRow()
+            )
+        } finally {
+            actualRestoredDatabase.close()
+            context.deleteDatabase(AppDatabase.DATABASE_NAME)
+        }
+    }
+
+    @Test
     fun `swaps the database before the asset directories`() = databaseTest {
         val liveDatabase: AppDatabase = openRestoredDatabase()
         liveDatabase.getFavoriteDao().add(TEST_FAVORITE_KEY)
@@ -2663,6 +2697,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
             getLaunchablePackCustomIconDao().getAll()
         )
         assertEquals(emptyList<LaunchableCustomization>(), getLaunchableCustomizationDao().getAll())
+        assertEquals(FloatingButtonSettings(), getFloatingButtonSettingsDao().observe().first())
     }
 
     /** Asserts the Pop-up rows, Standalone shortcut and Shortcut placeholder marks [this] restored database holds. */

@@ -1,5 +1,6 @@
 package feature.launcher
 
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,12 +11,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Card
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,32 +30,49 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import compose.icons.FontAwesomeIcons
+import compose.icons.fontawesomeicons.Solid
+import compose.icons.fontawesomeicons.solid.Plus
 import core.data.launchables.model.Launchable
 import core.data.prefs.RailSide
 import core.ui.R as CoreUiR
 import core.ui.composables.HomeItem
 import core.ui.composables.HomeSuggestionRow
+import core.ui.composables.LaunchableIcon
 import core.ui.composables.LauncherItemActions
 import core.ui.composables.MenuSuggestion
 import core.ui.composables.OutlinedText
 import core.ui.composables.rememberFavoriteKeys
 import core.ui.composables.scrollrail.RailDragHandle
+import core.ui.composables.unavailableAlpha
 import core.ui.gestures.EmptyAreaActions
 import core.ui.gestures.LocalWidgetSwipeState
 import core.ui.gestures.WidgetSwipeState
 import core.ui.gestures.emptyAreaGestures
 import core.ui.gestures.homeSwipes
 import core.ui.layout.DragHandlePlacement
+import core.ui.layout.HomeEditMode
 import core.ui.layout.HomeReorder
 import core.ui.layout.dragHandlePlacement
 import core.ui.layout.favoritesContentPadding
+import core.ui.layout.floatingButtonAlignment
+import core.ui.layout.floatingButtonInset
+import core.ui.layout.floatingButtonSize
+import core.ui.layout.homeBottomPadding
 import core.ui.layout.homeContentPaddingValues
 import core.ui.layout.homeEdgePadding
 import core.ui.layout.homeSafeDrawingPadding
@@ -58,9 +80,11 @@ import core.ui.layout.resolveHomeReorder
 import core.ui.model.data.FAVORITES_EMPTY_HINT_KEY
 import core.ui.model.data.favoriteKey
 import core.ui.model.data.suggestionKey
+import core.ui.theme.LaunchableIconMetrics
 import core.ui.theme.LocalResolvedAppearance
 import core.ui.theme.ResolvedAppearance
 import core.ui.util.consumeTouches
+import core.ui.util.performLongPressHaptic
 import core.ui.widgets.CappedWidgetArea
 import core.ui.widgets.EditMergeState
 import core.ui.widgets.RESIZE_DIMMED_ALPHA
@@ -78,9 +102,17 @@ import sh.calvin.reorderable.ReorderableLazyListState
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
 internal const val LAUNCHER_HOME_TEST_TAG: String = "launcherHome"
+internal const val FLOATING_BUTTON_TEST_TAG: String = "floatingButton"
 private const val DEFAULT_LAUNCHER_PROMPT_KEY: String = "defaultLauncherPrompt"
 private val defaultLauncherPromptPadding: Dp = 16.dp
 private val defaultLauncherPromptSpacing: Dp = 8.dp
+private val floatingButtonIconPadding: Dp = 12.dp
+private val floatingButtonPlaceholderIconSize: Dp = 24.dp
+private val floatingButtonShadowElevation: Dp = 3.dp
+private val floatingButtonIconMetrics: LaunchableIconMetrics = LaunchableIconMetrics(
+    slot = floatingButtonSize,
+    padding = floatingButtonIconPadding
+)
 
 /** What the default launcher prompt asks Home to request, dismiss or turn off. */
 data class DefaultLauncherPromptActions(val onRequestHomeRole: () -> Unit, val onDismiss: () -> Unit, val onTurnOff: () -> Unit)
@@ -111,7 +143,10 @@ fun LauncherHome(
     isEditingWidgets: Boolean,
     isRowFocusEnabled: Boolean,
     isPopupSwipeEnabled: Boolean,
-    onResizeOutsideTap: () -> Unit
+    onResizeOutsideTap: () -> Unit,
+    isHomeVisible: Boolean,
+    homeEditMode: HomeEditMode,
+    onOpenFloatingButtonSettings: () -> Unit
 ) {
     val widgetSwipeState: WidgetSwipeState = remember { WidgetSwipeState() }
     val layout: WidgetAreaLayout = widgetArea.state.layout
@@ -124,6 +159,10 @@ fun LauncherHome(
         isEditingWidgets = isEditingWidgets,
         onResizeOutsideTap = onResizeOutsideTap
     )
+    val shownFloatingButton: FloatingButtonUi? = home.floatingButton?.takeIf {
+        isHomeVisible && !home.isEditingFavorites && !isResizing && !isEditingWidgets && homeEditMode == HomeEditMode.None
+    }
+    val contentBottomPadding: Dp = homeBottomPadding(floatingButtonShown = shownFloatingButton != null)
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
@@ -167,7 +206,8 @@ fun LauncherHome(
                             emptyAreaActions = emptyAreaActions,
                             isRowFocusEnabled = isRowFocusEnabled,
                             isPopupSwipeEnabled = isPopupSwipeEnabled,
-                            interaction = interaction
+                            interaction = interaction,
+                            bottomPadding = contentBottomPadding
                         )
                     }
                 }
@@ -209,7 +249,7 @@ fun LauncherHome(
                             start = homeEdgePadding,
                             top = homeEdgePadding,
                             end = homeEdgePadding,
-                            bottom = homeEdgePadding
+                            bottom = contentBottomPadding
                         )
                     ) {
                         defaultLauncherPromptItem(
@@ -244,6 +284,86 @@ fun LauncherHome(
                         listPrefix = widgetAreaListPrefix
                     )
                 }
+            }
+            shownFloatingButton?.let { floatingButton: FloatingButtonUi ->
+                LauncherFloatingButton(
+                    button = floatingButton,
+                    onClick = {
+                        when (floatingButton) {
+                            is FloatingButtonUi.Target -> itemActions.onItemTap(floatingButton.launchable, null)
+                            FloatingButtonUi.Placeholder -> onOpenFloatingButtonSettings()
+                        }
+                    },
+                    onOpenSettings = onOpenFloatingButtonSettings,
+                    modifier = Modifier
+                        .align(floatingButtonAlignment(railSide = railSide))
+                        .padding(floatingButtonInset)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LauncherFloatingButton(
+    button: FloatingButtonUi,
+    onClick: () -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val hapticFeedback: HapticFeedback = LocalHapticFeedback.current
+    val settingsLabel: String = stringResource(R.string.floating_button_settings)
+    val description: String = when (button) {
+        is FloatingButtonUi.Target -> stringResource(
+            R.string.floating_button_action_description,
+            button.launchable.accessibilityName
+        )
+
+        FloatingButtonUi.Placeholder -> stringResource(R.string.floating_button_placeholder_description)
+    }
+    val onLongClick: () -> Unit = {
+        hapticFeedback.performLongPressHaptic()
+        onOpenSettings()
+    }
+    Surface(
+        modifier = modifier
+            .size(floatingButtonSize)
+            .clip(CircleShape)
+            .combinedClickable(
+                role = Role.Button,
+                onClick = onClick,
+                onLongClickLabel = settingsLabel,
+                onLongClick = onLongClick
+            )
+            .semantics(mergeDescendants = true) {
+                contentDescription = description
+                customActions = listOf(
+                    CustomAccessibilityAction(label = settingsLabel) {
+                        onOpenSettings()
+                        true
+                    }
+                )
+            }
+            .testTag(FLOATING_BUTTON_TEST_TAG),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shadowElevation = floatingButtonShadowElevation
+    ) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            when (button) {
+                is FloatingButtonUi.Target -> LaunchableIcon(
+                    launchable = button.launchable,
+                    modifier = Modifier.alpha(button.launchable.unavailableAlpha()),
+                    contentDescription = null,
+                    metrics = floatingButtonIconMetrics
+                )
+
+                FloatingButtonUi.Placeholder -> Icon(
+                    imageVector = FontAwesomeIcons.Solid.Plus,
+                    contentDescription = null,
+                    modifier = Modifier.size(floatingButtonPlaceholderIconSize)
+                )
             }
         }
     }
@@ -308,7 +428,8 @@ private fun FavoritesBottomArea(
     emptyAreaActions: EmptyAreaActions,
     isRowFocusEnabled: Boolean,
     isPopupSwipeEnabled: Boolean,
-    interaction: HomeInteraction
+    interaction: HomeInteraction,
+    bottomPadding: Dp
 ) {
     val favoriteKeys: List<String> = rememberFavoriteKeys(home.favorites)
     val reorderState: ReorderableLazyListState = rememberHomeReorderState(
@@ -339,7 +460,7 @@ private fun FavoritesBottomArea(
                 .testTag(LAUNCHER_HOME_TEST_TAG),
             state = home.lazyListState,
             verticalArrangement = Arrangement.Top,
-            contentPadding = PaddingValues(start = homeEdgePadding, end = homeEdgePadding, bottom = homeEdgePadding)
+            contentPadding = PaddingValues(start = homeEdgePadding, end = homeEdgePadding, bottom = bottomPadding)
         ) {
             defaultLauncherPromptItem(
                 home = home,

@@ -30,15 +30,21 @@ import core.data.icons.model.IconShape
 import core.data.icons.model.IconStyle
 import core.data.icons.model.selectedIconPack
 import core.data.launchables.ILaunchableRepository
+import core.data.launchables.LaunchableState
 import core.data.launchables.model.Launchable
 import core.data.prefs.AppListOrder
+import core.data.prefs.FloatingButtonSettings
+import core.data.prefs.IFloatingButtonSettingsRepository
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.ISearchSettings
 import core.data.prefs.RailSide
 import core.data.prefs.ScrubEdges
 import core.data.prefs.SearchEngine
 import core.data.prefs.Settings
+import core.data.prefs.TapAction
 import core.data.prefs.isContactResultsEnabled
+import core.data.prefs.isFloatingButtonTapActionTarget
+import core.data.prefs.resolveFloatingButtonLaunchable
 import core.data.profiles.IPrivateSpaceStatus
 import core.data.search.IStoppedSuggestionRepository
 import core.ui.model.data.POPUPS_SETTINGS_KEY
@@ -52,6 +58,8 @@ import core.ui.settings.FontsUiState
 import core.ui.settings.IAppearanceActions
 import core.ui.settings.createFontsUiState
 import core.ui.settings.importFont
+import core.ui.widgets.TapActionPickerState
+import core.ui.widgets.TapActionPickerStateHolder
 import core.util.WHILE_SUBSCRIBED_TIMEOUT_MS
 import core.util.launchLogged
 import kotlinx.coroutines.Job
@@ -83,6 +91,9 @@ enum class SettingsScreen(val key: String) {
  * Imported fonts load and the last import failure.
  */
 data class AppearanceUiState(val settings: AppearanceSettings, val fonts: FontsUiState?, val fontImportFailure: FontImportFailure?)
+
+/** The Floating button's single Tap action picker target. */
+data object FloatingButtonTapActionTarget
 
 data class SettingsUiState(
     val iconPacks: Set<IconPack>,
@@ -119,7 +130,10 @@ data class SettingsUiState(
     val searchContacts: Boolean,
     val searchEngine: SearchEngine,
     val searchEngineTemplate: String?,
-    val doubleTapToSleep: DoubleTapToSleepState
+    val doubleTapToSleep: DoubleTapToSleepState,
+    val floatingButtonEnabled: Boolean = false,
+    val floatingButtonTapAction: TapAction? = null,
+    val floatingButtonTapActionLabel: TapActionLabel = TapActionLabel.Resource(R.string.none)
 )
 
 /** The icon packs the Appearance screen offers and the selected one. */
@@ -132,8 +146,13 @@ private data class SettingsAppearanceInputs(
     val fontImportFailure: FontImportFailure?
 )
 
-/** The stored Gesture settings with Double-tap to sleep's armed state. */
-private data class GestureInputs(val settings: Settings, val doubleTapToSleep: DoubleTapToSleepState)
+/** The stored Gesture settings with Double-tap to sleep's armed state and the Floating button settings. */
+private data class GestureInputs(
+    val settings: Settings,
+    val doubleTapToSleep: DoubleTapToSleepState,
+    val floatingButtonSettings: FloatingButtonSettings,
+    val launchableState: LaunchableState
+)
 
 /** These Settings as the screen state, with the icon packs, Private Space status and Contacts permission the screen also shows. */
 private fun Settings.toSettingsUiState(
@@ -141,7 +160,9 @@ private fun Settings.toSettingsUiState(
     appearanceInputs: SettingsAppearanceInputs,
     isPrivateSpaceAvailable: Boolean,
     hasContactPermission: Boolean,
-    doubleTapToSleep: DoubleTapToSleepState
+    doubleTapToSleep: DoubleTapToSleepState,
+    floatingButtonSettings: FloatingButtonSettings,
+    launchableState: LaunchableState
 ): SettingsUiState = SettingsUiState(
     iconPacks = iconPacks.iconPacks,
     selectedIconPack = iconPacks.selectedIconPack,
@@ -177,8 +198,16 @@ private fun Settings.toSettingsUiState(
     searchContacts = isContactResultsEnabled(hasContactsPermission = hasContactPermission),
     searchEngine = searchEngine,
     searchEngineTemplate = searchEngineTemplate,
-    doubleTapToSleep = doubleTapToSleep
+    doubleTapToSleep = doubleTapToSleep,
+    floatingButtonEnabled = floatingButtonSettings.enabled,
+    floatingButtonTapAction = floatingButtonSettings.tapAction,
+    floatingButtonTapActionLabel = floatingButtonSettings.tapAction.toFloatingButtonTapActionLabel(state = launchableState)
 )
+
+private fun TapAction?.toFloatingButtonTapActionLabel(state: LaunchableState): TapActionLabel =
+    resolveFloatingButtonLaunchable(state = state)
+        ?.let { launchable: Launchable -> TapActionLabel.Launchable(name = launchable.name) }
+        ?: TapActionLabel.Resource(R.string.none)
 
 /** These inputs as the Appearance screen state, or null until the Appearance settings load. */
 private fun SettingsAppearanceInputs.toAppearanceUiState(): AppearanceUiState? = appearanceSettings?.let { settings ->
@@ -197,6 +226,7 @@ private fun SettingsAppearanceInputs.toAppearanceUiState(): AppearanceUiState? =
 
 class SettingsViewModel(
     private val prefsRepo: IPreferencesRepository,
+    private val floatingButtonSettingsRepository: IFloatingButtonSettingsRepository,
     private val iconRepo: IIconRepository,
     private val privateSpaceStatus: IPrivateSpaceStatus,
     private val searchSettings: ISearchSettings,
@@ -264,6 +294,17 @@ class SettingsViewModel(
             false
         )
 
+    private val floatingButtonTapActionPickerHolder: TapActionPickerStateHolder<FloatingButtonTapActionTarget> =
+        TapActionPickerStateHolder(
+            launchableState = launchableRepo.launchableState,
+            offers = { launchable -> launchable.isFloatingButtonTapActionTarget() },
+            scope = viewModelScope
+        )
+
+    /** The open Floating button Tap action picker, listing Apps and Standalone shortcuts. */
+    val floatingButtonTapActionPicker: StateFlow<TapActionPickerState<FloatingButtonTapActionTarget>?> =
+        floatingButtonTapActionPickerHolder.state
+
     private val selectedIconPack: Flow<IconPack> = iconRepo.iconPacks.combine(prefsRepo.settings) { iconPacks, settings ->
         iconPacks.selectedIconPack(packageName = settings.iconPack)
     }
@@ -287,8 +328,16 @@ class SettingsViewModel(
     private val gestureInputs: Flow<GestureInputs> = combine(
         prefsRepo.settings,
         lockScreenSource.doubleTapToSleepState(settings = prefsRepo.settings),
-        ::GestureInputs
-    )
+        floatingButtonSettingsRepository.settings,
+        launchableRepo.launchableState
+    ) { settings, doubleTapToSleep, floatingButtonSettings, launchableState ->
+        GestureInputs(
+            settings = settings,
+            doubleTapToSleep = doubleTapToSleep,
+            floatingButtonSettings = floatingButtonSettings,
+            launchableState = launchableState
+        )
+    }
 
     val uiState: StateFlow<SettingsUiState> = combine(
         iconPacksInputs,
@@ -302,7 +351,9 @@ class SettingsViewModel(
             appearanceInputs = appearance,
             isPrivateSpaceAvailable = status.profile != null,
             hasContactPermission = hasContactPermission,
-            doubleTapToSleep = gestures.doubleTapToSleep
+            doubleTapToSleep = gestures.doubleTapToSleep,
+            floatingButtonSettings = gestures.floatingButtonSettings,
+            launchableState = gestures.launchableState
         )
     }.stateIn(
         viewModelScope,
@@ -316,7 +367,9 @@ class SettingsViewModel(
             ),
             isPrivateSpaceAvailable = privateSpaceStatus.currentStatus().profile != null,
             hasContactPermission = searchSettings.hasContactsPermission.value,
-            doubleTapToSleep = DoubleTapToSleepState.INITIAL
+            doubleTapToSleep = DoubleTapToSleepState.INITIAL,
+            floatingButtonSettings = FloatingButtonSettings(),
+            launchableState = launchableRepo.launchableState.value
         )
     )
 
@@ -468,6 +521,36 @@ class SettingsViewModel(
 
     /** Persists whether double-tapping the Rail, a Rail scrub strip or an empty area of Home, the App List or Search locks the screen. */
     fun setDoubleTapToSleep(enabled: Boolean) = prefsRepo.setDoubleTapToSleep(enabled)
+
+    /** Persists whether Home shows the Floating button. */
+    fun setFloatingButtonEnabled(enabled: Boolean) {
+        viewModelScope.launchLogged(message = "Failed to change whether the Floating button shows") {
+            floatingButtonSettingsRepository.setEnabled(enabled)
+        }
+    }
+
+    /** Opens the Floating button Tap action picker with an empty query. */
+    fun openFloatingButtonTapActionPicker() {
+        floatingButtonTapActionPickerHolder.open(target = FloatingButtonTapActionTarget)
+    }
+
+    /** Closes the Floating button Tap action picker. */
+    fun closeFloatingButtonTapActionPicker() {
+        floatingButtonTapActionPickerHolder.close()
+    }
+
+    /** Updates the Floating button Tap action picker query. */
+    fun setFloatingButtonTapActionQuery(query: String) {
+        floatingButtonTapActionPickerHolder.setQuery(query)
+    }
+
+    /** Persists the Floating button's Tap action and closes its picker. */
+    fun setFloatingButtonTapAction(action: TapAction) {
+        viewModelScope.launchLogged(message = "Failed to change the Floating button Tap action") {
+            floatingButtonSettingsRepository.setTapAction(action)
+        }
+        closeFloatingButtonTapActionPicker()
+    }
 
     /** Persists whether Home shows the Home suggestions. */
     fun setSuggestOftenUsedApps(enabled: Boolean) = prefsRepo.setSuggestOftenUsedApps(enabled)

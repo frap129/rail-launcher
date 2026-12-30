@@ -17,6 +17,7 @@ import core.data.icons.model.IconStyle
 import core.data.icons.model.SYSTEM_ICON_PACK_KEY
 import core.data.launches.LaunchCountRecord
 import core.data.prefs.AppListOrder
+import core.data.prefs.FloatingButtonSettings
 import core.data.prefs.LaunchableCustomization
 import core.data.prefs.LaunchablePackCustomIconRecord
 import core.data.prefs.RailSide
@@ -547,6 +548,21 @@ val MIGRATION_54_55: Migration = object : Migration(54, 55) {
     }
 }
 
+/**
+ * Adds the Floating button settings table, defaulting to off with no Tap action so Home looks
+ * the same until the user turns the button on.
+ */
+val MIGRATION_55_56: Migration = object : Migration(55, 56) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS ${FloatingButtonSettings.TABLE_NAME} " +
+                "(id INTEGER NOT NULL, " +
+                "${FloatingButtonSettings.COLUMN_ENABLED} INTEGER NOT NULL DEFAULT ${BooleanColumnDefault.FALSE}, " +
+                "${FloatingButtonSettings.COLUMN_TAP_ACTION} TEXT, PRIMARY KEY(id))"
+        )
+    }
+}
+
 /** Every migration Rail applies, so [core.data.room.AppDatabase] can open any database Rail shipped. */
 val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_11_12,
@@ -592,7 +608,8 @@ val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_51_52,
     MIGRATION_52_53,
     MIGRATION_53_54,
-    MIGRATION_54_55
+    MIGRATION_54_55,
+    MIGRATION_55_56
 )
 
 /** Adds [column] to [table] with [definition], keeping every other column. */

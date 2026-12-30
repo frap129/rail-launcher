@@ -15,6 +15,15 @@ suspend fun <T> ISingleRowDao<T>.updateRow(defaultRow: T, transform: (T) -> T) {
     upsert(transform(getRow() ?: defaultRow))
 }
 
+/** Applies [transform] to the stored row, or to [defaultRow] when the table is empty, storing it only when it changed. */
+suspend fun <T> ISingleRowDao<T>.updateRowIfChanged(defaultRow: T, transform: (T) -> T) {
+    val current: T = getRow() ?: defaultRow
+    val updated: T = transform(current)
+    if (updated != current) {
+        upsert(updated)
+    }
+}
+
 /** Emits [defaultRow] while the table has no row. */
 fun <T> Flow<T?>.orDefault(defaultRow: T): Flow<T> = map { row -> row ?: defaultRow }
 

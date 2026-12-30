@@ -28,10 +28,6 @@ abstract class HeaderSettingsDao : ISingleRowDao<HeaderSettings> {
 
     @Transaction
     open suspend fun updateIfChanged(transform: (HeaderSettings) -> HeaderSettings) {
-        val current: HeaderSettings = getRow() ?: HeaderSettings()
-        val updated: HeaderSettings = transform(current)
-        if (updated != current) {
-            upsert(updated)
-        }
+        updateRowIfChanged(defaultRow = HeaderSettings(), transform = transform)
     }
 }

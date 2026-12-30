@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -21,6 +22,21 @@ val homeEdgePadding: Dp = 32.dp
 
 /** The inset that keeps Home content clear of the Rail's touch column (64dp Rail plus the 16dp offset). */
 val homeRailTouchInset: Dp = 80.dp
+
+/** The Floating button's circular size. */
+val floatingButtonSize: Dp = 56.dp
+
+/** The gap between the Floating button and Home's safe edges. */
+val floatingButtonInset: Dp = 16.dp
+
+/** The bottom padding Home's lists use while the Floating button shows, so their last content scrolls clear of it. */
+private val floatingButtonContentBottomPadding: Dp = floatingButtonSize + floatingButtonInset + homeEdgePadding
+
+/** The bottom corner opposite the Rail, resolving start and end in the layout direction. */
+fun floatingButtonAlignment(railSide: RailSide): Alignment = if (railSide.isStart) Alignment.BottomEnd else Alignment.BottomStart
+
+/** The bottom padding Home's lists use: [floatingButtonContentBottomPadding] while the Floating button shows, else [homeEdgePadding]. */
+fun homeBottomPadding(floatingButtonShown: Boolean): Dp = if (floatingButtonShown) floatingButtonContentBottomPadding else homeEdgePadding
 
 /** The start inset that keeps Home content clear of the Rail's touch column on [railSide]. */
 fun homeRailStartInset(railSide: RailSide): Dp = if (railSide.isStart) homeRailTouchInset else homeEdgePadding

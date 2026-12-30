@@ -1,6 +1,7 @@
 package core.ui.layout
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import core.data.prefs.RailSide
@@ -57,6 +58,18 @@ class HomeInsetsTest {
             expected = HorizontalPadding(start = 80.dp, end = 32.dp)
         )
         assertEquals(16.dp, actualPadding.calculateBottomPadding())
+    }
+
+    @Test
+    fun `grows Home's bottom padding while the Floating button shows`() {
+        assertEquals(32.dp, homeBottomPadding(floatingButtonShown = false))
+        assertEquals(104.dp, homeBottomPadding(floatingButtonShown = true))
+    }
+
+    @Test
+    fun `puts the Floating button in the bottom corner opposite the Rail`() {
+        assertEquals(Alignment.BottomEnd, floatingButtonAlignment(railSide = RailSide.START))
+        assertEquals(Alignment.BottomStart, floatingButtonAlignment(railSide = RailSide.END))
     }
 
     private fun assertInsets(expected: ExpectedHomeInsets) {
