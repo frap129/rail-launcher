@@ -19,10 +19,11 @@ import core.data.prefs.EventSettings
 import core.data.prefs.HeaderAlignment
 import core.data.prefs.HeaderSettings
 import core.data.prefs.HeaderSize
-import core.data.prefs.HeaderTapSetting
+import core.data.prefs.TapAction
 import core.data.prefs.TimeFormat
 import core.data.prefs.canShowAmPm
-import core.data.search.filterLaunchables
+import core.data.prefs.isHeaderTapActionTarget
+import core.data.prefs.resolveLaunchable
 import core.data.time.IClockSource
 import core.data.widgets.AppWidgetId
 import core.data.widgets.IAppWidgetHostSource
@@ -48,10 +49,9 @@ import core.ui.settings.dateFormatOptions
 import core.ui.widgets.HeaderFormatter
 import core.ui.widgets.HeaderModel
 import core.ui.widgets.HeaderTapTarget
-import core.ui.widgets.HeaderTapTargetPart
 import core.ui.widgets.IHeaderTapTargetResolver
-import core.ui.widgets.TapActionLaunchable
 import core.ui.widgets.TapActionPickerState
+import core.ui.widgets.createTapActionPickerState
 import core.ui.widgets.dateDefaultTapTarget
 import core.util.EventChannel
 import core.util.SearchQuery
@@ -76,7 +76,12 @@ sealed interface TapActionLabel {
     data class Launchable(val name: String) : TapActionLabel
 }
 
-data class TapActionSummary(val setting: HeaderTapSetting, val label: TapActionLabel)
+data class TapActionSummary(val setting: TapAction, val label: TapActionLabel)
+
+enum class HeaderTapTargetPart {
+    Time,
+    Date
+}
 
 /** One app offered in the Media Player exclusion list. */
 data class ExcludableApp(val packageName: String, val label: String, val icon: Icon, val isExcluded: Boolean)
@@ -112,11 +117,11 @@ data class WidgetSettingsUiState(
     val clockStylePreviews: List<HeaderModel> = emptyList(),
     val dateFormatOptions: List<DateFormatOption> = emptyList(),
     val timeTapAction: TapActionSummary = TapActionSummary(
-        setting = HeaderTapSetting.SystemDefault,
+        setting = TapAction.SystemDefault,
         label = TapActionLabel.Resource(R.string.tap_action_clock_default)
     ),
     val dateTapAction: TapActionSummary = TapActionSummary(
-        setting = HeaderTapSetting.SystemDefault,
+        setting = TapAction.SystemDefault,
         label = TapActionLabel.Resource(R.string.tap_action_calendar_default)
     ),
     val calendarAccess: Boolean = false,
@@ -260,11 +265,11 @@ class WidgetSettingsViewModel(
         eventSettingsState
     ) { rows, settings, reading, launchableState, eventSettingsState ->
         val places: List<WidgetPlace> = rows.places
-        val timeTapTarget: HeaderTapSetting = tapTargetResolver.resolveSetting(
+        val timeTapTarget: TapAction = tapTargetResolver.resolveSetting(
             setting = settings.resolvedTimeTapTarget,
             launchableState = launchableState
         )
-        val dateTapTarget: HeaderTapSetting = tapTargetResolver.resolveSetting(
+        val dateTapTarget: TapAction = tapTargetResolver.resolveSetting(
             setting = settings.resolvedDateTapTarget,
             launchableState = launchableState
         )
@@ -324,26 +329,17 @@ class WidgetSettingsViewModel(
         initialValue = WidgetSettingsUiState()
     )
 
-    val tapActionPicker: StateFlow<TapActionPickerState?> = combine(
+    val tapActionPicker: StateFlow<TapActionPickerState<HeaderTapTargetPart>?> = combine(
         pickerPart,
         pickerQuery,
         launchableRepository.launchableState
     ) { part, query, launchableState ->
-        part?.let {
-            TapActionPickerState(
-                part = it,
+        part?.let { target ->
+            createTapActionPickerState(
+                target = target,
+                state = launchableState,
                 query = query,
-                isLoaded = launchableState.isAppListReady,
-                launchables = filterLaunchables(
-                    launchables = launchableState.launchables,
-                    query = query
-                ).map { launchable ->
-                    TapActionLaunchable(
-                        setting = HeaderTapSetting.Launchable(key = launchable.key),
-                        name = launchable.name,
-                        icon = launchable.icon
-                    )
-                }
+                offers = { launchable -> launchable.isHeaderTapActionTarget() }
             )
         }
     }.stateIn(
@@ -444,12 +440,12 @@ class WidgetSettingsViewModel(
         pickerQuery.value = query
     }
 
-    fun setTimeTapTarget(target: HeaderTapSetting) {
+    fun setTimeTapTarget(target: TapAction) {
         updateHeaderSettings { settings -> settings.copy(timeTapTarget = target.toStoredTapTarget()) }
         closeTapActionPicker()
     }
 
-    fun setDateTapTarget(target: HeaderTapSetting) {
+    fun setDateTapTarget(target: TapAction) {
         updateHeaderSettings { settings -> settings.copy(dateTapTarget = target.toStoredTapTarget()) }
         closeTapActionPicker()
     }
@@ -648,7 +644,7 @@ internal fun filterExcludableApps(apps: List<ExcludableApp>, query: String): Lis
         )
 }
 
-private fun HeaderTapSetting.toSummary(defaultResource: Int, launchableState: LaunchableState): TapActionSummary = TapActionSummary(
+private fun TapAction.toSummary(defaultResource: Int, launchableState: LaunchableState): TapActionSummary = TapActionSummary(
     setting = this,
     label = toLabel(defaultResource = defaultResource, launchableState = launchableState)
 )
@@ -657,16 +653,16 @@ private fun HeaderTapSetting.toSummary(defaultResource: Int, launchableState: La
 private fun HeaderTapTarget.dateDefaultLabelResource(): Int =
     if (this is HeaderTapTarget.SystemCalendar) R.string.tap_action_calendar_default else R.string.tap_action_clock_default
 
-private fun HeaderTapSetting.toLabel(defaultResource: Int, launchableState: LaunchableState): TapActionLabel = when (this) {
-    HeaderTapSetting.SystemDefault -> TapActionLabel.Resource(defaultResource)
+private fun TapAction.toLabel(defaultResource: Int, launchableState: LaunchableState): TapActionLabel = when (this) {
+    TapAction.SystemDefault -> TapActionLabel.Resource(defaultResource)
 
-    HeaderTapSetting.Nothing -> TapActionLabel.Resource(CoreUiR.string.tap_action_nothing)
+    TapAction.Nothing -> TapActionLabel.Resource(CoreUiR.string.tap_action_nothing)
 
-    HeaderTapSetting.OpenAgenda -> TapActionLabel.Resource(CoreUiR.string.open_agenda)
+    TapAction.OpenAgenda -> TapActionLabel.Resource(CoreUiR.string.open_agenda)
 
-    is HeaderTapSetting.Launchable -> launchableState.launchableFor(key = key)
+    is TapAction.Launchable -> resolveLaunchable(state = launchableState)
         ?.let { launchable -> TapActionLabel.Launchable(name = launchable.name) }
         ?: TapActionLabel.Resource(defaultResource)
 }
 
-private fun HeaderTapSetting.toStoredTapTarget(): HeaderTapSetting? = if (this == HeaderTapSetting.SystemDefault) null else this
+private fun TapAction.toStoredTapTarget(): TapAction? = if (this == TapAction.SystemDefault) null else this

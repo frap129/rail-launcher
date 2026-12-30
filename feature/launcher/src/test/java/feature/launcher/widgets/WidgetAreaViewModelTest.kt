@@ -25,7 +25,7 @@ import core.data.prefs.EventSettings
 import core.data.prefs.HeaderAlignment
 import core.data.prefs.HeaderSettings
 import core.data.prefs.HeaderSize
-import core.data.prefs.HeaderTapSetting
+import core.data.prefs.TapAction
 import core.data.prefs.TimeFormat
 import core.data.testing.AppWidgetHostFixture
 import core.data.testing.MainDispatcherRule
@@ -267,8 +267,8 @@ class WidgetAreaViewModelTest {
         val inputLaunchable: RailLaunchable = testLaunchable(name = "Maps", deeplink = "rail://maps")
         val mockSettingsRepository: IWidgetSettingsRepository = createWidgetSettingsRepositoryMock(
             HeaderSettings(
-                timeTapTarget = HeaderTapSetting.Launchable(key = inputLaunchable.key),
-                dateTapTarget = HeaderTapSetting.Nothing
+                timeTapTarget = TapAction.Launchable(key = inputLaunchable.key),
+                dateTapTarget = TapAction.Nothing
             )
         )
         val viewModel: WidgetAreaViewModel = createViewModel(
@@ -291,7 +291,7 @@ class WidgetAreaViewModelTest {
     @Test
     fun `resolves Nothing for the time`() = runTest {
         val mockSettingsRepository: IWidgetSettingsRepository = createWidgetSettingsRepositoryMock(
-            HeaderSettings(timeTapTarget = HeaderTapSetting.Nothing)
+            HeaderSettings(timeTapTarget = TapAction.Nothing)
         )
         val viewModel: WidgetAreaViewModel = createViewModel(mockSettingsRepository = mockSettingsRepository)
         viewModel.widgetAreaState.test {
@@ -307,7 +307,7 @@ class WidgetAreaViewModelTest {
     fun `resolves a chosen Launchable for the date`() = runTest {
         val inputLaunchable: RailLaunchable = testLaunchable(name = "Maps", deeplink = "rail://maps")
         val mockSettingsRepository: IWidgetSettingsRepository = createWidgetSettingsRepositoryMock(
-            HeaderSettings(dateTapTarget = HeaderTapSetting.Launchable(key = inputLaunchable.key))
+            HeaderSettings(dateTapTarget = TapAction.Launchable(key = inputLaunchable.key))
         )
         val viewModel: WidgetAreaViewModel = createViewModel(
             mockSettingsRepository = mockSettingsRepository,
@@ -332,8 +332,8 @@ class WidgetAreaViewModelTest {
         val mockLaunchableRepository: ILaunchableRepository = createLaunchableRepositoryMock(inputLaunchableState)
         val mockSettingsRepository: IWidgetSettingsRepository = createWidgetSettingsRepositoryMock(
             HeaderSettings(
-                timeTapTarget = HeaderTapSetting.Launchable(key = "uninstalled-clock"),
-                dateTapTarget = HeaderTapSetting.Launchable(key = "uninstalled-calendar")
+                timeTapTarget = TapAction.Launchable(key = "uninstalled-clock"),
+                dateTapTarget = TapAction.Launchable(key = "uninstalled-calendar")
             )
         )
         val viewModel: WidgetAreaViewModel = createViewModel(
@@ -363,7 +363,7 @@ class WidgetAreaViewModelTest {
         )
         val mockLaunchableRepository: ILaunchableRepository = createLaunchableRepositoryMock(inputLaunchableState)
         val mockSettingsRepository: IWidgetSettingsRepository = createWidgetSettingsRepositoryMock(
-            HeaderSettings(timeTapTarget = HeaderTapSetting.Launchable(key = inputLaunchable.key))
+            HeaderSettings(timeTapTarget = TapAction.Launchable(key = inputLaunchable.key))
         )
         val viewModel: WidgetAreaViewModel = createViewModel(
             mockSettingsRepository = mockSettingsRepository,

@@ -21,8 +21,8 @@ import core.data.prefs.DateFormatPreset
 import core.data.prefs.HeaderAlignment
 import core.data.prefs.HeaderSettings
 import core.data.prefs.HeaderSize
-import core.data.prefs.HeaderTapSetting
 import core.data.prefs.Settings
+import core.data.prefs.TapAction
 import core.data.prefs.TimeFormat
 import core.data.room.AppDatabase
 import core.data.testing.MainDispatcherRule
@@ -88,8 +88,8 @@ private val INPUT_LIVE_HEADER: HeaderSettings = HeaderSettings(
     dateFormat = DateFormatPreset.DAY_AND_MONTH,
     alignment = HeaderAlignment.CENTER,
     size = HeaderSize.LARGE,
-    timeTapTarget = HeaderTapSetting.SystemDefault,
-    dateTapTarget = HeaderTapSetting.SystemDefault,
+    timeTapTarget = TapAction.SystemDefault,
+    dateTapTarget = TapAction.SystemDefault,
     batteryVisibility = BatteryVisibility.ALWAYS
 )
 private val INPUT_LIVE_SNAPSHOT: ThemeSnapshot = TEST_EDITOR_SAVED_SNAPSHOT.copy(

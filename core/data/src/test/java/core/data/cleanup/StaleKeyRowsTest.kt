@@ -6,11 +6,11 @@ import core.data.icons.model.CustomIcon
 import core.data.popups.IPopupRepository
 import core.data.popups.PopupItemRecord
 import core.data.prefs.HeaderSettings
-import core.data.prefs.HeaderTapSetting
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.LaunchableCustomization
 import core.data.prefs.LaunchableCustomizations
 import core.data.prefs.LaunchablePackCustomIconRecord
+import core.data.prefs.TapAction
 import core.data.room.dao.FavoriteDao
 import core.data.room.dao.HeaderSettingsDao
 import core.data.room.dao.PopupDao
@@ -117,8 +117,8 @@ class StaleKeyRowsTest {
     fun `maps and clears Header tap actions`() = runTest {
         val mockHeaderSettingsDao = FakeHeaderSettingsDao(
             HeaderSettings(
-                timeTapTarget = HeaderTapSetting.Launchable(key = "gone"),
-                dateTapTarget = HeaderTapSetting.Launchable(key = "kept")
+                timeTapTarget = TapAction.Launchable(key = "gone"),
+                dateTapTarget = TapAction.Launchable(key = "kept")
             )
         )
         val row = HeaderTapTargetCleanupRow(headerSettingsDao = mockHeaderSettingsDao)
@@ -127,7 +127,7 @@ class StaleKeyRowsTest {
         row.delete(setOf("gone"))
 
         assertNull(mockHeaderSettingsDao.settings.value.timeTapTarget)
-        assertEquals(HeaderTapSetting.Launchable(key = "kept"), mockHeaderSettingsDao.settings.value.dateTapTarget)
+        assertEquals(TapAction.Launchable(key = "kept"), mockHeaderSettingsDao.settings.value.dateTapTarget)
     }
 
     @Test

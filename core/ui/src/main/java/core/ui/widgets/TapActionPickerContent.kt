@@ -1,5 +1,6 @@
 package core.ui.widgets
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -26,7 +27,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import core.data.icons.model.Icon
-import core.data.prefs.HeaderTapSetting
+import core.data.launchables.LaunchableState
+import core.data.launchables.model.Launchable
+import core.data.prefs.TapAction
+import core.data.search.filterLaunchables
 import core.ui.R as CoreUiR
 import core.ui.composables.RowLeadingIcon
 import core.ui.composables.SheetRow
@@ -35,26 +39,52 @@ import core.ui.composables.sheetRowContentInset
 private val tapActionLoadingPadding: Dp = 24.dp
 private val tapActionLaunchableIconSize: Dp = 40.dp
 
-/** The selected tap action, its leading icon and how to change it for one Header part. */
-data class TapActionPartUi(val selected: HeaderTapSetting, val icon: ImageVector, val onSelect: (HeaderTapSetting) -> Unit)
+/** One fixed Tap action an owner's picker lists above its Launchables. */
+data class TapActionFixedChoice(val action: TapAction, @StringRes val label: Int, val leadingIcon: ImageVector? = null)
 
-enum class HeaderTapTargetPart {
-    Time,
-    Date
-}
-
-data class TapActionLaunchable(val setting: HeaderTapSetting.Launchable, val name: String, val icon: Icon)
-
-data class TapActionPickerState(
-    val part: HeaderTapTargetPart,
+/** The open picker's owner-specific target, Search query and the Launchables its owner offers. */
+data class TapActionPickerState<Target>(
+    val target: Target,
     val query: String = "",
     val isLoaded: Boolean = false,
     val launchables: List<TapActionLaunchable> = emptyList()
 )
 
-/** The Search field and tap action rows of the Header tap action picker, on the sheet's container colour. */
+/** The open picker's current selection, fixed choices and how to change it. */
+data class TapActionPickerUi(val selected: TapAction, val fixedChoices: List<TapActionFixedChoice>, val onSelect: (TapAction) -> Unit)
+
+data class TapActionLaunchable(val action: TapAction.Launchable, val name: String, val icon: Icon)
+
+/** The open picker state for [target] with the Launchables [state] offers that match [query]. */
+fun <Target> createTapActionPickerState(
+    target: Target,
+    state: LaunchableState,
+    query: String,
+    offers: (Launchable) -> Boolean
+): TapActionPickerState<Target> = TapActionPickerState(
+    target = target,
+    query = query,
+    isLoaded = state.isAppListReady,
+    launchables = createTapActionPickerLaunchables(state = state, query = query, offers = offers)
+)
+
+/** The picker rows for the Launchables in [state] that [offers] accepts and that match [query]. */
+private fun createTapActionPickerLaunchables(
+    state: LaunchableState,
+    query: String,
+    offers: (Launchable) -> Boolean
+): List<TapActionLaunchable> =
+    filterLaunchables(launchables = state.launchables.filter(offers), query = query).map { launchable: Launchable ->
+        TapActionLaunchable(
+            action = TapAction.Launchable(key = launchable.key),
+            name = launchable.name,
+            icon = launchable.icon
+        )
+    }
+
+/** The Search field and tap action rows an owner offers, on the sheet's container colour. */
 @Composable
-fun TapActionPickerContent(state: TapActionPickerState, partUi: TapActionPartUi, onQueryChange: (String) -> Unit) {
+fun TapActionPickerContent(state: TapActionPickerState<*>, pickerUi: TapActionPickerUi, onQueryChange: (String) -> Unit) {
     Column(modifier = Modifier.fillMaxHeight()) {
         OutlinedTextField(
             value = state.query,
@@ -64,28 +94,14 @@ fun TapActionPickerContent(state: TapActionPickerState, partUi: TapActionPartUi,
             singleLine = true
         )
         LazyColumn(modifier = Modifier.weight(1f)) {
-            item {
+            items(items = pickerUi.fixedChoices) { choice: TapActionFixedChoice ->
                 TapActionRow(
-                    label = stringResource(CoreUiR.string.system_default),
-                    selected = partUi.selected == HeaderTapSetting.SystemDefault,
-                    icon = {
-                        RowLeadingIcon(imageVector = partUi.icon)
+                    label = stringResource(choice.label),
+                    selected = pickerUi.selected == choice.action,
+                    icon = choice.leadingIcon?.let { leadingIcon: ImageVector ->
+                        { RowLeadingIcon(imageVector = leadingIcon) }
                     },
-                    onClick = { partUi.onSelect(HeaderTapSetting.SystemDefault) }
-                )
-            }
-            item {
-                TapActionRow(
-                    label = stringResource(CoreUiR.string.tap_action_nothing),
-                    selected = partUi.selected == HeaderTapSetting.Nothing,
-                    onClick = { partUi.onSelect(HeaderTapSetting.Nothing) }
-                )
-            }
-            item {
-                TapActionRow(
-                    label = stringResource(CoreUiR.string.open_agenda),
-                    selected = partUi.selected == HeaderTapSetting.OpenAgenda,
-                    onClick = { partUi.onSelect(HeaderTapSetting.OpenAgenda) }
+                    onClick = { pickerUi.onSelect(choice.action) }
                 )
             }
             item { HorizontalDivider() }
@@ -96,10 +112,10 @@ fun TapActionPickerContent(state: TapActionPickerState, partUi: TapActionPartUi,
                     }
                 }
             } else {
-                items(items = state.launchables, key = { launchable -> launchable.setting.key }) { launchable ->
+                items(items = state.launchables, key = { launchable: TapActionLaunchable -> launchable.action.key }) { launchable ->
                     TapActionRow(
                         label = launchable.name,
-                        selected = partUi.selected == launchable.setting,
+                        selected = pickerUi.selected == launchable.action,
                         icon = {
                             AsyncImage(
                                 modifier = Modifier.size(tapActionLaunchableIconSize),
@@ -107,7 +123,7 @@ fun TapActionPickerContent(state: TapActionPickerState, partUi: TapActionPartUi,
                                 contentDescription = null
                             )
                         },
-                        onClick = { partUi.onSelect(launchable.setting) }
+                        onClick = { pickerUi.onSelect(launchable.action) }
                     )
                 }
             }

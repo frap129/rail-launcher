@@ -14,10 +14,10 @@ import core.data.prefs.ClockStyle
 import core.data.prefs.DateFormatPreset
 import core.data.prefs.HeaderAlignment
 import core.data.prefs.HeaderSize
-import core.data.prefs.HeaderTapSetting
 import core.data.prefs.RailSide
 import core.data.prefs.ScrubEdges
 import core.data.prefs.SearchEngine
+import core.data.prefs.TapAction
 import core.data.prefs.TimeFormat
 import core.data.testing.TimberLogRecorder
 import core.data.widgets.MediaPlayerPlacement
@@ -77,29 +77,29 @@ class ConvertersTest {
 
     @Test
     fun `encodes the system default as a null Header tap target`() {
-        assertNull(converters.fromHeaderTapSettingToString(HeaderTapSetting.SystemDefault))
-        assertNull(converters.fromHeaderTapSettingToString(null))
-        assertEquals(HeaderTapSetting.SystemDefault, converters.fromStringToHeaderTapSetting(null))
+        assertNull(converters.fromTapActionToString(TapAction.SystemDefault))
+        assertNull(converters.fromTapActionToString(null))
+        assertEquals(TapAction.SystemDefault, converters.fromStringToTapAction(null))
     }
 
     @Test
     fun `round trips every Header tap setting encoding`() {
-        val inputSettings: List<HeaderTapSetting> = listOf(
-            HeaderTapSetting.Nothing,
-            HeaderTapSetting.OpenAgenda,
-            HeaderTapSetting.Launchable(key = "com.example.app_UserHandle{0}"),
-            HeaderTapSetting.Launchable(key = "launchable:com.example/thing:extra")
+        val inputSettings: List<TapAction> = listOf(
+            TapAction.Nothing,
+            TapAction.OpenAgenda,
+            TapAction.Launchable(key = "com.example.app_UserHandle{0}"),
+            TapAction.Launchable(key = "launchable:com.example/thing:extra")
         )
-        assertEquals("none", converters.fromHeaderTapSettingToString(HeaderTapSetting.Nothing))
-        assertEquals("agenda", converters.fromHeaderTapSettingToString(HeaderTapSetting.OpenAgenda))
+        assertEquals("none", converters.fromTapActionToString(TapAction.Nothing))
+        assertEquals("agenda", converters.fromTapActionToString(TapAction.OpenAgenda))
         inputSettings.forEach { setting ->
-            assertEquals(setting, converters.fromStringToHeaderTapSetting(converters.fromHeaderTapSettingToString(setting)))
+            assertEquals(setting, converters.fromStringToTapAction(converters.fromTapActionToString(setting)))
         }
     }
 
     @Test
     fun `falls back to the system default for an unknown Header tap target`() {
-        assertEquals(HeaderTapSetting.SystemDefault, converters.fromStringToHeaderTapSetting("unexpected"))
+        assertEquals(TapAction.SystemDefault, converters.fromStringToTapAction("unexpected"))
     }
 
     @Test

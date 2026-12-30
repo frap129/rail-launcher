@@ -60,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -96,6 +97,7 @@ import core.data.backup.BackupState
 import core.data.calendar.CalendarInfo
 import core.data.calendar.ICalendarPermissionGate
 import core.data.prefs.EventSettings
+import core.data.prefs.TapAction
 import core.data.widgets.MediaPlayerPlacement
 import core.data.widgets.WidgetAreaHeightLimit
 import core.data.widgets.WidgetAreaSettings
@@ -148,13 +150,13 @@ import core.ui.settings.HeaderLayoutRows
 import core.ui.settings.HeaderPartVisibilityRows
 import core.ui.settings.IconsSectionSettings
 import core.ui.util.formatDpLabel
-import core.ui.widgets.HeaderTapTargetPart
 import core.ui.widgets.IAppWidgetViewCache
 import core.ui.widgets.MoveWidgetAreaSlider
 import core.ui.widgets.NotificationAccessDialog
-import core.ui.widgets.TapActionPartUi
+import core.ui.widgets.TapActionFixedChoice
 import core.ui.widgets.TapActionPickerContent
 import core.ui.widgets.TapActionPickerState
+import core.ui.widgets.TapActionPickerUi
 import core.ui.widgets.labelResource
 import core.ui.widgets.openRailNotificationListenerSettings
 import core.util.IRailProcess
@@ -732,7 +734,7 @@ private fun BackupRejection.messageResource(): Int = when (this) {
 @Composable
 fun SettingsWidgetsScreen(section: String?, onAddWidget: () -> Unit, viewModel: WidgetSettingsViewModel = koinViewModel()) {
     val uiState: WidgetSettingsUiState by viewModel.uiState.collectAsState()
-    val tapActionPicker: TapActionPickerState? by viewModel.tapActionPicker.collectAsState()
+    val tapActionPicker: TapActionPickerState<HeaderTapTargetPart>? by viewModel.tapActionPicker.collectAsState()
     val mediaPlayerExclusions: MediaPlayerExclusionsState? by viewModel.mediaPlayerExclusions.collectAsState()
     val context: Context = LocalContext.current
     val appWidgetViewCache: IAppWidgetViewCache = koinInject()
@@ -1134,32 +1136,38 @@ private fun HeaderTapActionRows(uiState: WidgetSettingsUiState, onTapActionClick
     }
 }
 
+private fun headerTapActionFixedChoices(leadingIcon: ImageVector): List<TapActionFixedChoice> = listOf(
+    TapActionFixedChoice(action = TapAction.SystemDefault, label = CoreUiR.string.system_default, leadingIcon = leadingIcon),
+    TapActionFixedChoice(action = TapAction.Nothing, label = CoreUiR.string.tap_action_nothing),
+    TapActionFixedChoice(action = TapAction.OpenAgenda, label = CoreUiR.string.open_agenda)
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TapActionPickerSheet(
-    state: TapActionPickerState,
+    state: TapActionPickerState<HeaderTapTargetPart>,
     uiState: WidgetSettingsUiState,
     viewModel: WidgetSettingsViewModel,
     onDismiss: () -> Unit
 ) {
     val sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val partUi: TapActionPartUi = when (state.part) {
-        HeaderTapTargetPart.Time -> TapActionPartUi(
+    val pickerUi: TapActionPickerUi = when (state.target) {
+        HeaderTapTargetPart.Time -> TapActionPickerUi(
             selected = uiState.timeTapAction.setting,
-            icon = FontAwesomeIcons.Solid.Clock,
+            fixedChoices = headerTapActionFixedChoices(leadingIcon = FontAwesomeIcons.Solid.Clock),
             onSelect = viewModel::setTimeTapTarget
         )
 
-        HeaderTapTargetPart.Date -> TapActionPartUi(
+        HeaderTapTargetPart.Date -> TapActionPickerUi(
             selected = uiState.dateTapAction.setting,
-            icon = FontAwesomeIcons.Solid.Calendar,
+            fixedChoices = headerTapActionFixedChoices(leadingIcon = FontAwesomeIcons.Solid.Calendar),
             onSelect = viewModel::setDateTapTarget
         )
     }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = sheetContainerColor) {
         TapActionPickerContent(
             state = state,
-            partUi = partUi,
+            pickerUi = pickerUi,
             onQueryChange = viewModel::setTapActionQuery
         )
     }

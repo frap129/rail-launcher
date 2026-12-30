@@ -20,10 +20,10 @@ import core.data.prefs.ClockStyle
 import core.data.prefs.DateFormatPreset
 import core.data.prefs.HeaderAlignment
 import core.data.prefs.HeaderSize
-import core.data.prefs.HeaderTapSetting
 import core.data.prefs.RailSide
 import core.data.prefs.ScrubEdges
 import core.data.prefs.SearchEngine
+import core.data.prefs.TapAction
 import core.data.prefs.TimeFormat
 import core.data.widgets.MediaPlayerPlacement
 import core.data.widgets.WidgetAreaHeightLimit
@@ -32,9 +32,9 @@ import core.data.widgets.WidgetSpacing
 import core.util.WarnOnce
 import timber.log.Timber
 
-private const val TAP_TARGET_NONE: String = "none"
-private const val TAP_TARGET_OPEN_AGENDA: String = "agenda"
-private const val TAP_TARGET_LAUNCHABLE_PREFIX: String = "launchable:"
+private const val TAP_ACTION_NONE: String = "none"
+private const val TAP_ACTION_OPEN_AGENDA: String = "agenda"
+private const val TAP_ACTION_LAUNCHABLE_PREFIX: String = "launchable:"
 
 class Converters {
     /** Logs each unknown stored enum name once, so a query Room re-runs on every write does not log it on every read. */
@@ -162,20 +162,20 @@ class Converters {
         parseStoredEnum(name = visibility, default = BatteryVisibility.NEVER)
 
     @TypeConverter
-    fun fromHeaderTapSettingToString(setting: HeaderTapSetting?): String? = when (setting) {
-        null, HeaderTapSetting.SystemDefault -> null
-        HeaderTapSetting.Nothing -> TAP_TARGET_NONE
-        HeaderTapSetting.OpenAgenda -> TAP_TARGET_OPEN_AGENDA
-        is HeaderTapSetting.Launchable -> "$TAP_TARGET_LAUNCHABLE_PREFIX${setting.key}"
+    fun fromTapActionToString(setting: TapAction?): String? = when (setting) {
+        null, TapAction.SystemDefault -> null
+        TapAction.Nothing -> TAP_ACTION_NONE
+        TapAction.OpenAgenda -> TAP_ACTION_OPEN_AGENDA
+        is TapAction.Launchable -> "$TAP_ACTION_LAUNCHABLE_PREFIX${setting.key}"
     }
 
     @TypeConverter
-    fun fromStringToHeaderTapSetting(value: String?): HeaderTapSetting = when {
-        value == null -> HeaderTapSetting.SystemDefault
-        value == TAP_TARGET_NONE -> HeaderTapSetting.Nothing
-        value == TAP_TARGET_OPEN_AGENDA -> HeaderTapSetting.OpenAgenda
-        value.startsWith(TAP_TARGET_LAUNCHABLE_PREFIX) -> HeaderTapSetting.Launchable(value.removePrefix(TAP_TARGET_LAUNCHABLE_PREFIX))
-        else -> HeaderTapSetting.SystemDefault
+    fun fromStringToTapAction(value: String?): TapAction = when {
+        value == null -> TapAction.SystemDefault
+        value == TAP_ACTION_NONE -> TapAction.Nothing
+        value == TAP_ACTION_OPEN_AGENDA -> TapAction.OpenAgenda
+        value.startsWith(TAP_ACTION_LAUNCHABLE_PREFIX) -> TapAction.Launchable(value.removePrefix(TAP_ACTION_LAUNCHABLE_PREFIX))
+        else -> TapAction.SystemDefault
     }
 
     @TypeConverter

@@ -56,7 +56,7 @@ class LaunchableSearchTest {
         assertEquals(listOf(inputCafe), filterLaunchables(inputLaunchables, "cafe"))
         assertEquals(listOf(inputCafe), filterLaunchables(inputLaunchables, "CAFÉ"))
         assertEquals(listOf(inputMaps), filterLaunchables(inputLaunchables, "map"))
-        assertEquals(listOf(inputCafe, inputMaps, inputPhotos), filterLaunchables(inputLaunchables, ""))
+        assertEquals(listOf(inputCafe, inputMaps, inputPhotos, inputFolder), filterLaunchables(inputLaunchables, ""))
     }
 
     @Test

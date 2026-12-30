@@ -29,11 +29,11 @@ import core.data.prefs.DateFormatPreset
 import core.data.prefs.HeaderAlignment
 import core.data.prefs.HeaderSettings
 import core.data.prefs.HeaderSize
-import core.data.prefs.HeaderTapSetting
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.LaunchableCustomization
 import core.data.prefs.LaunchablePackCustomIconRecord
 import core.data.prefs.Settings
+import core.data.prefs.TapAction
 import core.data.prefs.TimeFormat
 import core.data.prefs.canSetBatteryVisibility
 import core.data.room.dao.ThemeDao
@@ -117,8 +117,8 @@ private val INPUT_ALL_HIDDEN_HEADER: HeaderSettings = HeaderSettings(
     clockVisible = false,
     dateVisible = false,
     clockStyle = ClockStyle.BOLD,
-    timeTapTarget = HeaderTapSetting.OpenAgenda,
-    dateTapTarget = HeaderTapSetting.Nothing,
+    timeTapTarget = TapAction.OpenAgenda,
+    dateTapTarget = TapAction.Nothing,
     batteryVisibility = BatteryVisibility.CHARGING_OR_LOW
 )
 private val INPUT_CUSTOM_ICON: CustomIcon = CustomIcon.PackDrawable(
@@ -180,8 +180,8 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
             dateFormat = DateFormatPreset.DAY_AND_MONTH,
             alignment = HeaderAlignment.CENTER,
             size = HeaderSize.LARGE,
-            timeTapTarget = HeaderTapSetting.OpenAgenda,
-            dateTapTarget = HeaderTapSetting.Nothing,
+            timeTapTarget = TapAction.OpenAgenda,
+            dateTapTarget = TapAction.Nothing,
             batteryVisibility = BatteryVisibility.ALWAYS
         )
         seedThemeLook(database = database, appearance = inputAppearance, settings = inputSettings, header = inputHeader)
@@ -192,8 +192,8 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
             dateVisible = false,
             clockStyle = ClockStyle.CLASSIC,
             size = HeaderSize.SMALL,
-            timeTapTarget = HeaderTapSetting.Launchable(key = "com.example.other/.Main"),
-            dateTapTarget = HeaderTapSetting.OpenAgenda
+            timeTapTarget = TapAction.Launchable(key = "com.example.other/.Main"),
+            dateTapTarget = TapAction.OpenAgenda
         )
         seedThemeLook(
             database = database,
@@ -246,8 +246,8 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         val repository: IThemeRepository = createRepository()
         repository.saveTheme(name = TEST_THEME_NAME)
         val inputHeader: HeaderSettings = HeaderSettings(
-            timeTapTarget = HeaderTapSetting.Launchable(key = "com.example.live/.Main"),
-            dateTapTarget = HeaderTapSetting.OpenAgenda
+            timeTapTarget = TapAction.Launchable(key = "com.example.live/.Main"),
+            dateTapTarget = TapAction.OpenAgenda
         )
         seedThemeLook(database = database, appearance = AppearanceSettings(), settings = Settings(), header = inputHeader)
         seedFavorite(key = TEST_FAVORITE_KEY, position = 0)
@@ -300,8 +300,8 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         val inputSettings: Settings = Settings(iconShape = IconShape.CIRCLE)
         val inputHeader: HeaderSettings = HeaderSettings(
             clockStyle = ClockStyle.BOLD,
-            timeTapTarget = HeaderTapSetting.SystemDefault,
-            dateTapTarget = HeaderTapSetting.SystemDefault
+            timeTapTarget = TapAction.SystemDefault,
+            dateTapTarget = TapAction.SystemDefault
         )
         seedThemeLook(database = database, appearance = inputAppearance, settings = inputSettings, header = inputHeader)
         val repository: IThemeRepository = createRepository()
@@ -311,8 +311,8 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         val inputPreviousHeader: HeaderSettings = HeaderSettings(
             clockStyle = ClockStyle.COMPACT,
             alignment = HeaderAlignment.END,
-            timeTapTarget = HeaderTapSetting.SystemDefault,
-            dateTapTarget = HeaderTapSetting.SystemDefault
+            timeTapTarget = TapAction.SystemDefault,
+            dateTapTarget = TapAction.SystemDefault
         )
         seedThemeLook(
             database = database,
@@ -341,8 +341,8 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         val inputHeader: HeaderSettings = HeaderSettings(
             clockStyle = ClockStyle.BOLD,
             alignment = HeaderAlignment.CENTER,
-            timeTapTarget = HeaderTapSetting.SystemDefault,
-            dateTapTarget = HeaderTapSetting.SystemDefault
+            timeTapTarget = TapAction.SystemDefault,
+            dateTapTarget = TapAction.SystemDefault
         )
         seedThemeLook(database = database, appearance = inputAppearance, settings = inputSettings, header = inputHeader)
         val repository: IThemeRepository = createRepository()
@@ -351,8 +351,8 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         val inputLiveSettings: Settings = Settings(iconShape = IconShape.SQUARE, showRail = false)
         val inputLiveHeader: HeaderSettings = HeaderSettings(
             clockStyle = ClockStyle.COMPACT,
-            timeTapTarget = HeaderTapSetting.SystemDefault,
-            dateTapTarget = HeaderTapSetting.SystemDefault
+            timeTapTarget = TapAction.SystemDefault,
+            dateTapTarget = TapAction.SystemDefault
         )
         seedThemeLook(database = database, appearance = inputLiveAppearance, settings = inputLiveSettings, header = inputLiveHeader)
         val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
@@ -409,8 +409,8 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         val inputPreviousHeader: HeaderSettings = HeaderSettings(
             clockStyle = ClockStyle.COMPACT,
             alignment = HeaderAlignment.END,
-            timeTapTarget = HeaderTapSetting.SystemDefault,
-            dateTapTarget = HeaderTapSetting.SystemDefault
+            timeTapTarget = TapAction.SystemDefault,
+            dateTapTarget = TapAction.SystemDefault
         )
         seedThemeLook(
             database = database,
@@ -426,8 +426,8 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         assertEquals(Settings(iconShape = IconShape.SQUIRCLE), database.getSettingsDao().getRow())
         assertEquals(
             HeaderSettings(
-                timeTapTarget = HeaderTapSetting.SystemDefault,
-                dateTapTarget = HeaderTapSetting.SystemDefault
+                timeTapTarget = TapAction.SystemDefault,
+                dateTapTarget = TapAction.SystemDefault
             ),
             database.getHeaderSettingsDao().getRow()
         )
@@ -802,8 +802,8 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         val inputLiveSettings: Settings = Settings(iconShape = IconShape.SQUARE, showRail = false)
         val inputLiveHeader: HeaderSettings = HeaderSettings(
             clockStyle = ClockStyle.COMPACT,
-            timeTapTarget = HeaderTapSetting.SystemDefault,
-            dateTapTarget = HeaderTapSetting.SystemDefault
+            timeTapTarget = TapAction.SystemDefault,
+            dateTapTarget = TapAction.SystemDefault
         )
         seedThemeLook(database = database, appearance = inputLiveAppearance, settings = inputLiveSettings, header = inputLiveHeader)
         val inputTheme: Theme = repository.themes.first().single()
@@ -1034,8 +1034,8 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         val inputHeader: HeaderSettings = HeaderSettings(
             clockStyle = ClockStyle.BOLD,
             alignment = HeaderAlignment.CENTER,
-            timeTapTarget = HeaderTapSetting.SystemDefault,
-            dateTapTarget = HeaderTapSetting.SystemDefault
+            timeTapTarget = TapAction.SystemDefault,
+            dateTapTarget = TapAction.SystemDefault
         )
         seedThemeLook(database = database, appearance = inputAppearance, settings = inputSettings, header = inputHeader)
         val repository: IThemeRepository = createRepository()
@@ -1143,8 +1143,8 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         val inputLiveSettings: Settings = Settings(iconShape = IconShape.CIRCLE)
         val inputLiveHeader: HeaderSettings = HeaderSettings(
             clockStyle = ClockStyle.BOLD,
-            timeTapTarget = HeaderTapSetting.SystemDefault,
-            dateTapTarget = HeaderTapSetting.SystemDefault
+            timeTapTarget = TapAction.SystemDefault,
+            dateTapTarget = TapAction.SystemDefault
         )
         seedThemeLook(database = database, appearance = inputLiveAppearance, settings = inputLiveSettings, header = inputLiveHeader)
         val inputSnapshot: ThemeSnapshot = ThemeSnapshot(
@@ -1207,8 +1207,8 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         val inputLiveHeader: HeaderSettings = HeaderSettings(
             clockStyle = ClockStyle.COMPACT,
             alignment = HeaderAlignment.END,
-            timeTapTarget = HeaderTapSetting.SystemDefault,
-            dateTapTarget = HeaderTapSetting.SystemDefault
+            timeTapTarget = TapAction.SystemDefault,
+            dateTapTarget = TapAction.SystemDefault
         )
         seedThemeLook(database = database, appearance = inputLiveAppearance, settings = inputLiveSettings, header = inputLiveHeader)
         val inputSnapshot: ThemeSnapshot = ThemeSnapshot(
@@ -1237,8 +1237,8 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         val inputSettings: Settings = Settings(iconShape = IconShape.CIRCLE)
         val inputHeader: HeaderSettings = HeaderSettings(
             clockStyle = ClockStyle.BOLD,
-            timeTapTarget = HeaderTapSetting.SystemDefault,
-            dateTapTarget = HeaderTapSetting.SystemDefault
+            timeTapTarget = TapAction.SystemDefault,
+            dateTapTarget = TapAction.SystemDefault
         )
         seedThemeLook(database = database, appearance = inputAppearance, settings = inputSettings, header = inputHeader)
         val repository: IThemeRepository = createRepository()
@@ -1267,8 +1267,8 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         val inputLiveSettings: Settings = Settings(iconShape = IconShape.CIRCLE, showRail = false)
         val inputLiveHeader: HeaderSettings = HeaderSettings(
             clockStyle = ClockStyle.BOLD,
-            timeTapTarget = HeaderTapSetting.SystemDefault,
-            dateTapTarget = HeaderTapSetting.SystemDefault
+            timeTapTarget = TapAction.SystemDefault,
+            dateTapTarget = TapAction.SystemDefault
         )
         seedThemeLook(
             database = database,

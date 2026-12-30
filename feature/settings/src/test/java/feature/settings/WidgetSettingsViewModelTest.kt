@@ -19,7 +19,7 @@ import core.data.prefs.EventSettings
 import core.data.prefs.HeaderAlignment
 import core.data.prefs.HeaderSettings
 import core.data.prefs.HeaderSize
-import core.data.prefs.HeaderTapSetting
+import core.data.prefs.TapAction
 import core.data.prefs.TimeFormat
 import core.data.profiles.ProfileKind
 import core.data.profiles.toProfileToken
@@ -57,7 +57,6 @@ import core.ui.R as CoreUiR
 import core.ui.layout.HomeHeightState
 import core.ui.widgets.HeaderFormatter
 import core.ui.widgets.HeaderModel
-import core.ui.widgets.HeaderTapTargetPart
 import core.ui.widgets.IHeaderTapTargetResolverImpl
 import core.ui.widgets.TapActionPickerState
 import io.mockk.coVerify
@@ -323,8 +322,8 @@ class WidgetSettingsViewModelTest {
 
         viewModel.uiState.test {
             val actualState: WidgetSettingsUiState = expectMostRecentItem()
-            assertEquals(HeaderTapSetting.SystemDefault, actualState.timeTapAction.setting)
-            assertEquals(HeaderTapSetting.SystemDefault, actualState.dateTapAction.setting)
+            assertEquals(TapAction.SystemDefault, actualState.timeTapAction.setting)
+            assertEquals(TapAction.SystemDefault, actualState.dateTapAction.setting)
             assertEquals(TapActionLabel.Resource(R.string.tap_action_clock_default), actualState.timeTapAction.label)
             assertEquals(TapActionLabel.Resource(R.string.tap_action_calendar_default), actualState.dateTapAction.label)
             cancelAndIgnoreRemainingEvents()
@@ -353,8 +352,8 @@ class WidgetSettingsViewModelTest {
         val viewModel: WidgetSettingsViewModel = createViewModel(
             mockSettingsRepository = createWidgetSettingsRepositoryMock(
                 headerSettings = HeaderSettings(
-                    timeTapTarget = HeaderTapSetting.Launchable(key = inputLaunchable.key),
-                    dateTapTarget = HeaderTapSetting.Nothing
+                    timeTapTarget = TapAction.Launchable(key = inputLaunchable.key),
+                    dateTapTarget = TapAction.Nothing
                 )
             ),
             mockLaunchableRepository = createLaunchableRepositoryMock(
@@ -364,7 +363,7 @@ class WidgetSettingsViewModelTest {
 
         viewModel.uiState.test {
             val actualState: WidgetSettingsUiState = expectMostRecentItem()
-            assertEquals(HeaderTapSetting.Launchable(key = inputLaunchable.key), actualState.timeTapAction.setting)
+            assertEquals(TapAction.Launchable(key = inputLaunchable.key), actualState.timeTapAction.setting)
             assertEquals("Café Maps", (actualState.timeTapAction.label as TapActionLabel.Launchable).name)
             assertEquals(TapActionLabel.Resource(CoreUiR.string.tap_action_nothing), actualState.dateTapAction.label)
             cancelAndIgnoreRemainingEvents()
@@ -375,7 +374,7 @@ class WidgetSettingsViewModelTest {
     fun `resolves an uninstalled tap action to the system default`() = runTest {
         val viewModel: WidgetSettingsViewModel = createViewModel(
             mockSettingsRepository = createWidgetSettingsRepositoryMock(
-                headerSettings = HeaderSettings(timeTapTarget = HeaderTapSetting.Launchable(key = "uninstalled"))
+                headerSettings = HeaderSettings(timeTapTarget = TapAction.Launchable(key = "uninstalled"))
             ),
             mockLaunchableRepository = createLaunchableRepositoryMock(
                 groups = listOf(LaunchableGroup.Builtin(items = listOf(createRailLaunchable(name = "Maps"))))
@@ -384,7 +383,7 @@ class WidgetSettingsViewModelTest {
 
         viewModel.uiState.test {
             val actualState: WidgetSettingsUiState = expectMostRecentItem()
-            assertEquals(HeaderTapSetting.SystemDefault, actualState.timeTapAction.setting)
+            assertEquals(TapAction.SystemDefault, actualState.timeTapAction.setting)
             assertEquals(TapActionLabel.Resource(R.string.tap_action_clock_default), actualState.timeTapAction.label)
             cancelAndIgnoreRemainingEvents()
         }
@@ -402,8 +401,8 @@ class WidgetSettingsViewModelTest {
         viewModel.tapActionPicker.test {
             assertNull(awaitItem())
             viewModel.openTapActionPicker(HeaderTapTargetPart.Date)
-            val actualLoading: TapActionPickerState = awaitItem() ?: error("Expected a picker state")
-            assertEquals(HeaderTapTargetPart.Date, actualLoading.part)
+            val actualLoading: TapActionPickerState<HeaderTapTargetPart> = awaitItem() ?: error("Expected a picker state")
+            assertEquals(HeaderTapTargetPart.Date, actualLoading.target)
             assertFalse(actualLoading.isLoaded)
             assertTrue(actualLoading.launchables.isEmpty())
 
@@ -411,12 +410,12 @@ class WidgetSettingsViewModelTest {
                 groups = listOf(LaunchableGroup.Builtin(items = listOf(inputLaunchable))),
                 folders = listOf(Folder(folderId = 1L))
             )
-            val actualLoaded: TapActionPickerState = awaitItem() ?: error("Expected a picker state")
+            val actualLoaded: TapActionPickerState<HeaderTapTargetPart> = awaitItem() ?: error("Expected a picker state")
             assertTrue(actualLoaded.isLoaded)
             assertEquals(listOf("Maps"), actualLoaded.launchables.map { row -> row.name })
 
             viewModel.setTapActionQuery("map")
-            val actualFiltered: TapActionPickerState = awaitItem() ?: error("Expected a picker state")
+            val actualFiltered: TapActionPickerState<HeaderTapTargetPart> = awaitItem() ?: error("Expected a picker state")
             assertEquals("map", actualFiltered.query)
             assertEquals(listOf("Maps"), actualFiltered.launchables.map { row -> row.name })
             cancelAndIgnoreRemainingEvents()
@@ -447,7 +446,7 @@ class WidgetSettingsViewModelTest {
         viewModel.tapActionPicker.test {
             assertNull(awaitItem())
             viewModel.openTapActionPicker(HeaderTapTargetPart.Time)
-            val actualUnlocked: TapActionPickerState = awaitItem() ?: error("Expected a picker state")
+            val actualUnlocked: TapActionPickerState<HeaderTapTargetPart> = awaitItem() ?: error("Expected a picker state")
             assertEquals(listOf("Secret"), actualUnlocked.launchables.map { row -> row.name })
 
             inputLaunchableState.value = createLaunchableState(
@@ -458,7 +457,7 @@ class WidgetSettingsViewModelTest {
                 ),
                 keptKeys = setOf(inputPrivateProfile.user.toProfileToken())
             )
-            val actualLocked: TapActionPickerState = awaitItem() ?: error("Expected a picker state")
+            val actualLocked: TapActionPickerState<HeaderTapTargetPart> = awaitItem() ?: error("Expected a picker state")
             assertTrue(actualLocked.launchables.isEmpty())
             cancelAndIgnoreRemainingEvents()
         }
@@ -470,22 +469,22 @@ class WidgetSettingsViewModelTest {
         val mockSettingsRepository: IWidgetSettingsRepository =
             createWidgetSettingsRepositoryMock(headerSettings = inputHeaderSettings)
         val viewModel: WidgetSettingsViewModel = createViewModel(mockSettingsRepository = mockSettingsRepository)
-        val inputTimeTarget: HeaderTapSetting = HeaderTapSetting.Launchable(key = "rail://maps")
+        val inputTimeTarget: TapAction = TapAction.Launchable(key = "rail://maps")
 
         viewModel.tapActionPicker.test {
             assertNull(awaitItem())
             viewModel.openTapActionPicker(HeaderTapTargetPart.Time)
-            assertEquals(HeaderTapTargetPart.Time, awaitItem()?.part)
+            assertEquals(HeaderTapTargetPart.Time, awaitItem()?.target)
             viewModel.setTimeTapTarget(inputTimeTarget)
             advanceUntilIdle()
             assertEquals(inputTimeTarget, inputHeaderSettings.value.timeTapTarget)
             assertNull(expectMostRecentItem())
 
             viewModel.openTapActionPicker(HeaderTapTargetPart.Date)
-            assertEquals(HeaderTapTargetPart.Date, awaitItem()?.part)
-            viewModel.setDateTapTarget(HeaderTapSetting.Nothing)
+            assertEquals(HeaderTapTargetPart.Date, awaitItem()?.target)
+            viewModel.setDateTapTarget(TapAction.Nothing)
             advanceUntilIdle()
-            assertEquals(HeaderTapSetting.Nothing, inputHeaderSettings.value.dateTapTarget)
+            assertEquals(TapAction.Nothing, inputHeaderSettings.value.dateTapTarget)
             assertNull(expectMostRecentItem())
             cancelAndIgnoreRemainingEvents()
         }
