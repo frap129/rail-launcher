@@ -144,6 +144,50 @@ class IStoredKeyClassifierImplTest {
     }
 
     @Test
+    fun `does not emit null again after the first classification`() = runTest {
+        val inputApp = createApp(packageName = APP_PACKAGE_NAME)
+        val inputState: MutableStateFlow<LaunchableState> =
+            MutableStateFlow(createLoadedLaunchableState(launchables = listOf(inputApp)))
+        val classifier: IStoredKeyClassifier = createClassifier(state = inputState)
+
+        classifier.observe(flowOf(setOf(inputApp.key))).test {
+            assertEquals(StoredKeyState.Present(launchable = inputApp), awaitItem()?.get(inputApp.key))
+            inputState.value = createLaunchableState(groups = emptyList(), readiness = LaunchableReadiness.Loading)
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `classifies a Locked private Shortcut as Kept`() = runTest {
+        val inputPrivateProfile = createProfileInfo(userId = PRIVATE_USER_ID, kind = ProfileKind.Private)
+        val inputPrivateShortcut = ShortcutKey(
+            packageName = PRIVATE_PACKAGE_NAME,
+            id = FIRST_SHORTCUT_ID,
+            profile = inputPrivateProfile.user
+        )
+        val inputShortcut: ShortcutLaunchable = createShortcut(
+            packageName = PRIVATE_PACKAGE_NAME,
+            profile = inputPrivateProfile.user
+        )
+        val classifier: IStoredKeyClassifier = createClassifier(
+            state = MutableStateFlow(
+                createLoadedLaunchableState(
+                    launchables = emptyList(),
+                    keptKeys = setOf(inputPrivateProfile.user.toProfileToken())
+                )
+            ),
+            resolution = MutableStateFlow(ShortcutResolution(shortcuts = mapOf(inputPrivateShortcut to inputShortcut)))
+        )
+
+        val actualStates: Map<String, StoredKeyState> = requireNotNull(
+            classifier.observe(flowOf(setOf(inputPrivateShortcut.format()))).first()
+        )
+
+        assertEquals(StoredKeyState.Kept, actualStates[inputPrivateShortcut.format()])
+    }
+
+    @Test
     fun `classifies a stored Shortcut with the Launchable its Custom icon resolved to`() = runTest {
         val inputShortcutKey = ShortcutKey(packageName = APP_PACKAGE_NAME, id = FIRST_SHORTCUT_ID, profile = inputProfile)
         val inputShortcut = createShortcut(packageName = APP_PACKAGE_NAME, profile = inputProfile)

@@ -34,7 +34,7 @@ fun PopupEditorHost(editor: IPopupEditor, picker: IPopupPicker, onRequestHomeRol
         ShortcutPickerSheet(
             state = shortcutPickerState as ShortcutPickerState.Picking,
             onRequestHomeRole = onRequestHomeRole,
-            onConfirm = picker::confirmShortcuts,
+            mode = ShortcutPickerMode.Multiple(onConfirm = picker::confirmShortcuts),
             onDismiss = picker::cancelShortcutPicking
         )
     }

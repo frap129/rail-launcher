@@ -1,5 +1,6 @@
 package feature.settings
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -28,19 +29,25 @@ import core.data.launchables.ILaunchableRepository
 import core.data.popups.IPopupRepository
 import core.data.prefs.FloatingButtonSettings
 import core.data.prefs.IFloatingButtonSettingsRepository
+import core.data.prefs.IFloatingButtonTargetResolver
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.Settings
+import core.data.shortcuts.IShortcutPickerSource
 import core.data.testing.FakeLockScreenSource
 import core.data.testing.createFavoritesRepositoryMock
 import core.data.testing.createFloatingButtonSettingsRepositoryMock
+import core.data.testing.createFloatingButtonTargetResolver
 import core.data.testing.createLaunchableRepositoryMock
 import core.data.testing.createPreferencesRepositoryMock
+import core.data.testing.createShortcutPickerSourceMock
 import core.ui.R as CoreUiR
 import core.ui.composables.getString
 import core.ui.popups.IPopupCollaborators
 import core.ui.popups.IPopupSession
 import core.ui.popups.IPopupSessionImpl
 import core.ui.testing.UI_WAIT_TIMEOUT_MILLIS
+import core.ui.testing.createResolvedAppearance
+import core.ui.theme.LocalResolvedAppearance
 import core.util.IRailProcess
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -112,6 +119,10 @@ internal fun ComposeContentTestRule.setSettingsPopupsContent(
     mockFolderRepository: IFolderRepository,
     mockPopupRepository: IPopupRepository,
     mockLaunchableRepository: ILaunchableRepository = createLaunchableRepositoryMock(),
+    mockFloatingButtonTargetResolver: IFloatingButtonTargetResolver =
+        createFloatingButtonTargetResolver(launchableRepository = mockLaunchableRepository),
+    mockShortcutPickerSource: IShortcutPickerSource = createShortcutPickerSourceMock(),
+    mockHomeRoleSource: IHomeRoleSource = mockk(relaxed = true),
     collaborators: IPopupCollaborators
 ): SettingsPopupsContent {
     val mockPreferencesRepository: IPreferencesRepository = createPreferencesRepositoryMock(settings = inputSettings)
@@ -130,18 +141,21 @@ internal fun ComposeContentTestRule.setSettingsPopupsContent(
         mockPreferencesRepository = mockPreferencesRepository,
         mockFloatingButtonSettingsRepository = mockFloatingButtonSettingsRepository,
         mockLaunchableRepository = mockLaunchableRepository,
+        mockFloatingButtonTargetResolver = mockFloatingButtonTargetResolver,
+        mockShortcutPickerSource = mockShortcutPickerSource,
         mockLockScreenSource = mockLockScreenSource
     )
-    val mockHomeRoleSource: IHomeRoleSource = mockk(relaxed = true)
     val inputPopupSession: IPopupSession = IPopupSessionImpl()
     setContent {
-        SettingsPopupsScreen(
-            settingsViewModel = inputSettingsViewModel,
-            popupSession = inputPopupSession,
-            homeRoleSource = mockHomeRoleSource,
-            lockScreenSource = mockLockScreenSource,
-            viewModel = inputPopupSettingsViewModel
-        )
+        CompositionLocalProvider(LocalResolvedAppearance provides createResolvedAppearance()) {
+            SettingsPopupsScreen(
+                settingsViewModel = inputSettingsViewModel,
+                popupSession = inputPopupSession,
+                homeRoleSource = mockHomeRoleSource,
+                lockScreenSource = mockLockScreenSource,
+                viewModel = inputPopupSettingsViewModel
+            )
+        }
     }
     return SettingsPopupsContent(
         mockPreferencesRepository = mockPreferencesRepository,

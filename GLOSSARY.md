@@ -193,7 +193,7 @@ A shared UI component, not a ViewModel, that a Pop-up host attaches to its Pop-u
 _Avoid_: Pop-up ViewModel, popup component
 
 **Shortcut**:
-A quick action published by an app, shown in a Pop-up and run without opening the app's main screen.
+A quick action published by an app, shown in a Pop-up or chosen as the Floating button's Tap action and run without opening the app's main screen.
 _Avoid_: Deep link, quick action
 
 **Shortcut listener**:
@@ -221,12 +221,16 @@ A Shortcut another app asked Rail to add through a Pin request. Rail lists it in
 _Avoid_: Pinned shortcut (when meaning a Standalone shortcut), home screen shortcut
 
 **Shortcut placeholder**:
-A stored Shortcut kept so its places are not lost while it cannot resolve: a Standalone shortcut whose Paused or Locked Profile, or a Restore in a Profile Rail still sees, cannot resolve it yet, or a Shortcut item a Restore in a Profile Rail still sees cannot resolve yet. A Standalone shortcut placeholder appears in the App List and its Favorite or Folder places; a Shortcut item placeholder appears in its Folder or Pop-up. Rail shows it under its Package representative's name, or its package name when no Package representative exists, until the Profile resumes or the Shortcut resolves. A placeholder from a Restore stays until it resolves, or the user removes it with Remove shortcut in the App List or its Favorite or with Remove from Pop-up in a Folder or Pop-up, which clears its Shortcut placeholder mark, and pins or adds the Shortcut again; one whose Profile is gone is removed by stale-key cleanup.
+A stored Shortcut kept so its places are not lost while it cannot resolve: a Standalone shortcut whose Paused or Locked Profile, or a Restore in a Profile Rail still sees, cannot resolve it yet, a Shortcut item a Restore in a Profile Rail still sees cannot resolve yet, or the Floating button's Tap action a Restore in a Profile Rail still sees cannot resolve yet. A Standalone shortcut placeholder appears in the App List and its Favorite or Folder places; a Shortcut item placeholder appears in its Folder or Pop-up; a Shortcut placeholder that is the Floating button's Tap action appears as the button's target. Rail shows it under its Package representative's name, or its package name when no Package representative exists, until the Profile resumes or the Shortcut resolves. A placeholder from a Restore stays until it resolves, or the user removes it with Remove shortcut in the App List or its Favorite or with Remove from Pop-up in a Folder or Pop-up, or changes the Floating button's Tap action, which clears its Shortcut placeholder mark when no other place still holds the Shortcut, and pins or adds the Shortcut again; one whose Profile is gone is removed by stale-key cleanup.
 _Avoid_: Paused shortcut, empty shortcut
 
 **Shortcut placeholder mark**:
-The mark a Restore leaves on a stored Shortcut key, whether a Standalone shortcut or a Shortcut item, so it shows as a Shortcut placeholder while this device cannot resolve it. Rail clears it once the Shortcut resolves, the user removes the placeholder, or its Profile is gone.
+The mark a Restore leaves on a stored Shortcut key, whether a Standalone shortcut, a Shortcut item or the Floating button's Tap action, so it shows as a Shortcut placeholder while this device cannot resolve it. Rail clears it once the Shortcut resolves, the user removes the placeholder, or its Profile is gone.
 _Avoid_: Restored shortcut record, restored mark
+
+**Shortcut pin**:
+Keeping a Shortcut pinned with the system so it still opens after its App stops publishing it. Rail pins every Shortcut stored as a Shortcut item, a Standalone shortcut or the Floating button's Tap action, even while the Floating button is off, and releases it only once no stored place still names it; a Locked Profile keeps its Shortcut pins too.
+_Avoid_: Pinned shortcut (when meaning the pin), pinned set
 
 **Pin request**:
 The system's confirm-pin-shortcut request another app sends to the default launcher, asking it to add a Shortcut.
@@ -301,7 +305,7 @@ The launcher's default state, showing the Widget Area and Favorites.
 _Avoid_: Favorites screen, home page, dashboard
 
 **Floating button**:
-The optional, off-by-default button in a bottom corner of Home, on the side opposite the Rail and inside Home's insets, whose Tap action opens an App or Standalone shortcut through the existing launch path or Open Search, Open App List or the Agenda through the existing entry point for that surface. Its icon is the Launchable's icon, following the Appearance settings, or the fixed choice's own icon; a fixed choice needs no Launchable, so it shows as soon as Home does. It shows on Home only, hidden in the App List, Search, Edit Favorites, widget editing, Resize and Move Widget Area, and its settings sit in the Gestures section of Rail Settings. With no Tap action set, or when its target is gone or a Kept key held by a Locked Profile, it stays on as a placeholder whose tap opens its settings without naming the private App, and long-pressing it opens its settings directly. TalkBack announces it with its Tap action and offers its settings as an accessibility action.
+The optional, off-by-default button in a bottom corner of Home, on the side opposite the Rail and inside Home's insets, whose Tap action opens an App, Shortcut or Standalone shortcut through the existing launch path or Open Search, Open App List or the Agenda through the existing entry point for that surface. Its icon is the target's icon, following the Appearance settings, or the fixed choice's own icon; a fixed choice needs no Launchable, so it shows as soon as Home does. Its Shortcut Tap action is chosen through the Shortcut picker, is named in its Tap action row in Rail Settings, and stays pinned while stored even while the button is off. It shows on Home only, hidden in the App List, Search, Edit Favorites, widget editing, Resize and Move Widget Area, and its settings sit in the Gestures section of Rail Settings. With no Tap action set, or when its target is gone, unresolved or a Kept key held by a Locked Profile, it stays on as a placeholder whose tap opens its settings without naming the private App, and long-pressing it opens its settings directly; a disabled Shortcut shows as unavailable, and a restored Shortcut shows its Shortcut placeholder. TalkBack announces it with its Tap action and offers its settings as an accessibility action.
 _Avoid_: Home button, Floating home button, FAB
 
 **Appearance screen**:
@@ -766,7 +770,7 @@ The Header style that shows the weekday prominently above the time and date. Its
 _Avoid_: Day clock
 
 **Tap action**:
-What tapping a tappable launcher target opens: one of its fixed choices or a chosen Launchable. Each tappable target chooses which fixed choices and Launchables its picker offers. The Header's fixed choices are the system default, the Agenda and nothing, its offered Launchables exclude Folders, and a removed Launchable or an action it does not offer falls back to the system default. The Floating button's fixed choices are Open Search, Open App List and the Agenda, its offered Launchables are Apps and Standalone shortcuts, and a removed Launchable leaves it as a placeholder.
+What tapping a tappable launcher target opens: one of its fixed choices or a chosen Launchable. Each tappable target chooses which fixed choices and Launchables its picker offers. The Header's fixed choices are the system default, the Agenda and nothing, its offered Launchables exclude Folders, and a removed Launchable or an action it does not offer falls back to the system default. The Floating button's fixed choices are Open Search, Open App List and the Agenda, its offered Launchables are Apps and Standalone shortcuts, and its picker alone opens the Shortcut picker for any App's Shortcut; a removed Launchable leaves it as a placeholder.
 _Avoid_: Shortcut, click action, gesture
 
 **Agenda**:

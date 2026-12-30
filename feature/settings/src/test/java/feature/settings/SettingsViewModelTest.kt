@@ -39,6 +39,12 @@ import core.data.profiles.PrivateSpaceStatus
 import core.data.profiles.ProfileKind
 import core.data.profiles.toProfileToken
 import core.data.search.IStoppedSuggestionRepository
+import core.data.shortcuts.AppShortcuts
+import core.data.shortcuts.IShortcutSource
+import core.data.shortcuts.ShortcutKey
+import core.data.shortcuts.ShortcutResolution
+import core.data.shortcuts.ShortcutsResult
+import core.data.shortcuts.shortcutsOrEmpty
 import core.data.testing.FakeLockScreenSource
 import core.data.testing.MainDispatcherRule
 import core.data.testing.PRIVATE_USER_ID
@@ -56,7 +62,9 @@ import core.data.testing.createApp
 import core.data.testing.createAppearanceSettingsRepositoryMock
 import core.data.testing.createBackupRepositoryMock
 import core.data.testing.createContactSearchSourceMock
+import core.data.testing.createEnabledFloatingButtonSettings
 import core.data.testing.createFloatingButtonSettingsRepositoryMock
+import core.data.testing.createFloatingButtonTargetResolver
 import core.data.testing.createImportedFontImporterMock
 import core.data.testing.createImportedFontStoreMock
 import core.data.testing.createLaunchableRepositoryMock
@@ -67,18 +75,24 @@ import core.data.testing.createPrivateSpaceStatusMock
 import core.data.testing.createProfileInfo
 import core.data.testing.createRailLaunchable
 import core.data.testing.createShortcut
+import core.data.testing.createShortcutPickerSourceMock
+import core.data.testing.createShortcutSourceMock
 import core.data.testing.createStoppedSuggestionRepositoryMock
 import core.ui.R as CoreUiR
+import core.ui.popups.ShortcutPickerState
 import core.ui.settings.ChosenFont
 import core.ui.settings.FontImportFailure
 import core.ui.widgets.TapActionPickerState
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -1721,7 +1735,7 @@ class SettingsViewModelTest {
     fun `labels a gone Floating button Tap action as None`() = runTest {
         val viewModel: SettingsViewModel = createSettingsViewModel(
             mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
-                FloatingButtonSettings(enabled = true, tapAction = TapAction.Launchable(key = "uninstalled"))
+                createEnabledFloatingButtonSettings(key = "uninstalled")
             ),
             mockLaunchableRepository = createLaunchableRepositoryMock(launchables = listOf(createApp(name = "Maps")))
         )
@@ -1741,7 +1755,7 @@ class SettingsViewModelTest {
         )
         val viewModel: SettingsViewModel = createSettingsViewModel(
             mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
-                FloatingButtonSettings(enabled = true, tapAction = TapAction.Launchable(key = inputPrivateApp.key))
+                createEnabledFloatingButtonSettings(key = inputPrivateApp.key)
             ),
             mockLaunchableRepository = createLaunchableRepositoryMock(state = MutableStateFlow(inputState))
         )
@@ -1815,6 +1829,183 @@ class SettingsViewModelTest {
             advanceUntilIdle()
             coVerify(exactly = 1) { mockFloatingButtonSettingsRepository.setTapAction(inputAction) }
             assertNull(expectMostRecentItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `names the chosen Shortcut in the Floating button Tap action label`() = runTest {
+        val inputApp = createApp(name = "Messages", packageName = "com.example.messages")
+        val inputShortcut = createShortcut(packageName = inputApp.packageName, longLabel = "New message")
+        val inputShortcutKey: ShortcutKey = checkNotNull(ShortcutKey.parse(inputShortcut.key))
+        val inputAction: TapAction = TapAction.Launchable(key = inputShortcut.key)
+        val mockLaunchableRepository = createLaunchableRepositoryMock(launchables = listOf(inputApp))
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                FloatingButtonSettings(enabled = true, tapAction = inputAction)
+            ),
+            mockLaunchableRepository = mockLaunchableRepository,
+            mockFloatingButtonTargetResolver = createFloatingButtonTargetResolver(
+                launchableRepository = mockLaunchableRepository,
+                shortcutSource = createShortcutSourceMock(
+                    resolution = MutableStateFlow(ShortcutResolution(shortcuts = mapOf(inputShortcutKey to inputShortcut)))
+                )
+            )
+        )
+
+        viewModel.uiState.test {
+            assertEquals(TapActionLabel.Launchable(name = "New message"), expectMostRecentItem().floatingButtonTapActionLabel)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `does not name a Locked private App's Shortcut in the Floating button Tap action label`() = runTest {
+        val inputPrivateApp = createPrivateApp(name = "Secret")
+        val inputShortcut = createShortcut(
+            packageName = inputPrivateApp.packageName,
+            profile = inputPrivateApp.profile,
+            longLabel = "Secret action"
+        )
+        val inputShortcutKey: ShortcutKey = checkNotNull(ShortcutKey.parse(inputShortcut.key))
+        val inputState: LaunchableState = createLoadedLaunchableState(
+            launchables = emptyList(),
+            keptKeys = setOf(inputPrivateApp.profile.toProfileToken())
+        )
+        val mockLaunchableRepository = createLaunchableRepositoryMock(state = MutableStateFlow(inputState))
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                createEnabledFloatingButtonSettings(key = inputShortcut.key)
+            ),
+            mockLaunchableRepository = mockLaunchableRepository,
+            mockFloatingButtonTargetResolver = createFloatingButtonTargetResolver(
+                launchableRepository = mockLaunchableRepository,
+                shortcutSource = createShortcutSourceMock(
+                    resolution = MutableStateFlow(ShortcutResolution(shortcuts = mapOf(inputShortcutKey to inputShortcut)))
+                )
+            )
+        )
+
+        viewModel.uiState.test {
+            assertEquals(TapActionLabel.Resource(R.string.none), expectMostRecentItem().floatingButtonTapActionLabel)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `opens the Floating button Shortcut picker from its Tap action picker`() = runTest {
+        val inputApp = createApp(name = "Messages", packageName = "com.example.messages")
+        val inputShortcut = createShortcut(packageName = inputApp.packageName, longLabel = "New message")
+        val mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+            FloatingButtonSettings(enabled = true, tapAction = TapAction.OpenSearch)
+        )
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockFloatingButtonSettingsRepository = mockFloatingButtonSettingsRepository,
+            mockLaunchableRepository = createLaunchableRepositoryMock(launchables = listOf(inputApp)),
+            mockShortcutPickerSource = createShortcutPickerSourceMock(
+                appsWithShortcuts = MutableStateFlow(
+                    listOf(
+                        AppShortcuts(
+                            app = inputApp,
+                            result = ShortcutsResult.Available(shortcuts = listOf(inputShortcut))
+                        )
+                    )
+                )
+            )
+        )
+
+        viewModel.floatingButtonShortcutPicker.test {
+            assertEquals(ShortcutPickerState.Closed, awaitItem())
+            viewModel.openFloatingButtonTapActionPicker()
+            viewModel.openFloatingButtonShortcutPicker()
+            val actualPicking: ShortcutPickerState.Picking =
+                expectMostRecentItem() as? ShortcutPickerState.Picking ?: error("Expected an open Shortcut picker")
+            assertEquals(
+                listOf("New message"),
+                actualPicking.groups.flatMap { group -> group.apps }
+                    .flatMap { appShortcuts -> appShortcuts.result.shortcutsOrEmpty() }
+                    .map { shortcut -> shortcut.longLabel }
+            )
+            viewModel.setFloatingButtonTapAction(TapAction.Launchable(key = inputShortcut.key))
+            advanceUntilIdle()
+            coVerify(exactly = 1) { mockFloatingButtonSettingsRepository.setTapAction(TapAction.Launchable(key = inputShortcut.key)) }
+            assertEquals(ShortcutPickerState.Closed, expectMostRecentItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `keeps the Floating button Tap action picker while its Shortcut picker is pending and cancels it on close`() = runTest {
+        val inputApp = createApp(name = "Messages", packageName = "com.example.messages")
+        val inputShortcut = createShortcut(packageName = inputApp.packageName, longLabel = "New message")
+        val inputAppsWithShortcuts: MutableSharedFlow<List<AppShortcuts>> = MutableSharedFlow(replay = 1)
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                FloatingButtonSettings(enabled = true, tapAction = TapAction.OpenSearch)
+            ),
+            mockLaunchableRepository = createLaunchableRepositoryMock(launchables = listOf(inputApp)),
+            mockShortcutPickerSource = createShortcutPickerSourceMock(appsWithShortcuts = inputAppsWithShortcuts)
+        )
+        backgroundScope.launch { viewModel.floatingButtonTapActionPicker.collect {} }
+        backgroundScope.launch { viewModel.floatingButtonShortcutPicker.collect {} }
+        runCurrent()
+        viewModel.openFloatingButtonTapActionPicker()
+        runCurrent()
+        viewModel.openFloatingButtonShortcutPicker()
+        runCurrent()
+
+        assertEquals(FloatingButtonTapActionTarget, viewModel.floatingButtonTapActionPicker.value?.target)
+        assertEquals(ShortcutPickerState.Closed, viewModel.floatingButtonShortcutPicker.value)
+
+        viewModel.closeFloatingButtonTapActionPicker()
+        runCurrent()
+        assertNull(viewModel.floatingButtonTapActionPicker.value)
+        inputAppsWithShortcuts.emit(
+            listOf(AppShortcuts(app = inputApp, result = ShortcutsResult.Available(shortcuts = listOf(inputShortcut))))
+        )
+        runCurrent()
+        assertEquals(ShortcutPickerState.Closed, viewModel.floatingButtonShortcutPicker.value)
+
+        viewModel.openFloatingButtonTapActionPicker()
+        runCurrent()
+        viewModel.openFloatingButtonShortcutPicker()
+        runCurrent()
+        assertTrue(viewModel.floatingButtonShortcutPicker.value is ShortcutPickerState.Picking)
+        assertNull(viewModel.floatingButtonTapActionPicker.value)
+    }
+
+    @Test
+    fun `leaves the Floating button Tap action label blank while its Shortcut resolves`() = runTest {
+        val inputShortcut = createShortcut(packageName = "com.example.messages", longLabel = "New message")
+        val inputKey: ShortcutKey = checkNotNull(ShortcutKey.parse(inputShortcut.key))
+        val inputResolution: MutableSharedFlow<ShortcutResolution> = MutableSharedFlow()
+        val mockShortcutSource: IShortcutSource = mockk()
+        every { mockShortcutSource.resolve(any()) } returns inputResolution
+        val mockLaunchableRepository = createLaunchableRepositoryMock(
+            launchables = listOf(createApp(packageName = inputShortcut.packageName))
+        )
+        val viewModel: SettingsViewModel = createSettingsViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                createEnabledFloatingButtonSettings(key = inputShortcut.key)
+            ),
+            mockLaunchableRepository = mockLaunchableRepository,
+            mockFloatingButtonTargetResolver = createFloatingButtonTargetResolver(
+                launchableRepository = mockLaunchableRepository,
+                shortcutSource = mockShortcutSource
+            )
+        )
+
+        viewModel.uiState.test {
+            var actualState: SettingsUiState = awaitItem()
+            while (actualState.floatingButtonTapAction != TapAction.Launchable(key = inputShortcut.key)) {
+                actualState = awaitItem()
+            }
+            assertNull(actualState.floatingButtonTapActionLabel)
+            inputResolution.emit(ShortcutResolution(shortcuts = mapOf(inputKey to inputShortcut)))
+            while (actualState.floatingButtonTapActionLabel != TapActionLabel.Launchable(name = "New message")) {
+                actualState = awaitItem()
+            }
+            assertEquals(TapActionLabel.Launchable(name = "New message"), actualState.floatingButtonTapActionLabel)
             cancelAndIgnoreRemainingEvents()
         }
     }

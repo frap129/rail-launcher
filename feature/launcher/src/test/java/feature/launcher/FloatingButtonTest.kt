@@ -174,6 +174,41 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
     }
 
     @Test
+    fun `announces a Shortcut Floating button target with its label`() {
+        val inputShortcut: ShortcutLaunchable = createShortcut(
+            packageName = "com.example.site",
+            longLabel = "New message"
+        )
+        setHomeContent(floatingButton = FloatingButtonUi.Target(launchable = inputShortcut))
+
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).assertContentDescriptionEquals("Floating button, open New message")
+    }
+
+    @Test
+    fun `tapping a Shortcut Floating button target launches it through the system`() {
+        val inputContext: Application = RuntimeEnvironment.getApplication()
+        val inputShortcut: ShortcutLaunchable = createShortcut(
+            packageName = "com.example.site",
+            longLabel = "Site",
+            isEnabled = true
+        )
+        val mockLauncherApps: LauncherApps = installLauncherApps(context = inputContext)
+        every { mockViewModel.requestLaunch(inputShortcut) } returns true
+        setHomeContent(
+            floatingButton = FloatingButtonUi.Target(launchable = inputShortcut),
+            itemActions = launchingItemActions(context = inputContext)
+        )
+
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performClick()
+        composeRule.waitForIdle()
+
+        verify(exactly = 1) {
+            mockLauncherApps.startShortcut(inputShortcut.packageName, inputShortcut.shortcutId, null, null, inputShortcut.profile)
+        }
+        verify(exactly = 1) { mockViewModel.onLaunched(inputShortcut) }
+    }
+
+    @Test
     fun `tapping a disabled Floating button target reports the disabled message`() {
         val inputDisabledShortcut: ShortcutLaunchable = createShortcut(packageName = "com.example.site", isEnabled = false)
         var actualDisabledMessages: Int = 0

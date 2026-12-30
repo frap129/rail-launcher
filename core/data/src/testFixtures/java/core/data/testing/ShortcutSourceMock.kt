@@ -17,6 +17,9 @@ import kotlinx.coroutines.flow.update
 /** One pin call made through an [IShortcutSource] test double. */
 data class PinCall(val packageName: String, val profile: UserHandle, val ids: Set<String>)
 
+/** A [PinCall] for [ids] published by this Shortcut key's package in its Profile. */
+fun ShortcutKey.createPinCall(ids: Set<String>): PinCall = PinCall(packageName = packageName, profile = profile, ids = ids)
+
 /** A MockK [IShortcutSource] over [resolution] and [shortcutsResult], recording every pin in [pinCalls]. */
 fun createShortcutSourceMock(
     resolution: StateFlow<ShortcutResolution?> = MutableStateFlow(ShortcutResolution()),

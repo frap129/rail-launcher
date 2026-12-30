@@ -1,6 +1,5 @@
 package core.ui.popups
 
-import core.data.apps.model.App
 import core.data.folders.Folder
 import core.data.launchables.ILaunchableRepository
 import core.data.launchables.LaunchableState
@@ -12,12 +11,9 @@ import core.data.popups.PopupItem
 import core.data.popups.ShortcutTarget
 import core.data.popups.addedItems
 import core.data.popups.findLaunchable
-import core.data.popups.resolveLaunchables
 import core.data.popups.targetFor
-import core.data.shortcuts.AppShortcuts
 import core.data.shortcuts.IShortcutPickerSource
 import core.data.shortcuts.ShortcutLaunchable
-import core.data.shortcuts.ShortcutsResult
 import core.ui.layout.HomeEditMode
 import core.ui.layout.HomeEditState
 import core.util.WHILE_SUBSCRIBED_TIMEOUT_MS
@@ -109,24 +105,13 @@ class IPopupPickerImpl(
                 flowOf(ShortcutPickerState.Closed)
             } else {
                 shortcutPickerSource.appsWithShortcuts().map { apps ->
-                    val resolvedApps: List<AppShortcuts> = apps.map { appShortcuts ->
-                        appShortcuts.copy(
-                            result = appShortcuts.result.resolveLaunchables(launchables = pickerRequest.launchableState.launchables)
-                        )
-                    }
-                    ShortcutPickerState.Picking(
-                        groups = shortcutPickerGroups(
-                            groups = pickerRequest.launchableState.pickerGroups,
-                            apps = resolvedApps,
-                            owner = request
-                        ),
+                    createShortcutPickerState(
+                        launchableState = pickerRequest.launchableState,
+                        appsWithShortcuts = apps,
+                        ownerKey = request.ownerKey,
                         selectedKeys = pickerRequest.items.items
                             .filterIsInstance<PopupItem.Shortcut>()
-                            .mapTo(mutableSetOf()) { item -> item.launchable.key },
-                        shortcutsUnavailable = resolvedApps.isNotEmpty() &&
-                            resolvedApps.all { appShortcuts ->
-                                appShortcuts.result is ShortcutsResult.Unavailable
-                            }
+                            .mapTo(mutableSetOf()) { item -> item.launchable.key }
                     )
                 }
             }
@@ -253,30 +238,6 @@ class IPopupPickerImpl(
                 group.withItems(items = candidates)
             }
         }
-
-    private fun shortcutPickerGroups(
-        groups: List<LaunchableGroup.Listed>,
-        apps: List<AppShortcuts>,
-        owner: ShortcutTarget
-    ): List<ShortcutPickerGroup> {
-        val appsByKey: Map<String, AppShortcuts> = apps.associateBy { appShortcuts -> appShortcuts.app.key }
-        return groups.mapNotNull { group ->
-            val candidates: List<AppShortcuts> = group.items
-                .filterIsInstance<App>()
-                .filterNot { app -> app.key == owner.ownerKey }
-                .mapNotNull { app -> appsByKey[app.key] }
-                .filter { appShortcuts ->
-                    val result: ShortcutsResult = appShortcuts.result
-                    result is ShortcutsResult.ProfilePaused ||
-                        (result is ShortcutsResult.Available && result.shortcuts.isNotEmpty())
-                }
-            if (candidates.isEmpty()) {
-                null
-            } else {
-                ShortcutPickerGroup(launchableGroup = group, apps = candidates)
-            }
-        }
-    }
 
     override fun release() {
         collaboratorScope.release()

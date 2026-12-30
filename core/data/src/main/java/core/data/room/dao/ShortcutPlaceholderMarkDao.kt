@@ -5,6 +5,8 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import core.data.popups.PopupItemRecord
+import core.data.prefs.FloatingButtonSettings
+import core.data.prefs.TAP_ACTION_LAUNCHABLE_PREFIX
 import core.data.shortcuts.ShortcutPlaceholderMark
 import core.data.shortcuts.StandaloneShortcutRecord
 import kotlinx.coroutines.flow.Flow
@@ -32,7 +34,7 @@ interface ShortcutPlaceholderMarkDao {
 
     /**
      * Deletes the marks of [keys] that no stored Shortcut place still holds: neither a Standalone
-     * shortcut nor a Pop-up item in any Pop-up.
+     * shortcut, a Pop-up item nor the Floating button's Tap action.
      */
     @Query(
         "DELETE FROM ${ShortcutPlaceholderMark.TABLE_NAME} " +
@@ -40,7 +42,10 @@ interface ShortcutPlaceholderMarkDao {
             "AND ${ShortcutPlaceholderMark.COLUMN_KEY} NOT IN " +
             "(SELECT ${StandaloneShortcutRecord.COLUMN_KEY} FROM ${StandaloneShortcutRecord.TABLE_NAME}) " +
             "AND ${ShortcutPlaceholderMark.COLUMN_KEY} NOT IN " +
-            "(SELECT ${PopupItemRecord.COLUMN_ITEM_KEY} FROM ${PopupItemRecord.TABLE_NAME})"
+            "(SELECT ${PopupItemRecord.COLUMN_ITEM_KEY} FROM ${PopupItemRecord.TABLE_NAME}) " +
+            "AND NOT EXISTS (SELECT 1 FROM ${FloatingButtonSettings.TABLE_NAME} " +
+            "WHERE ${FloatingButtonSettings.COLUMN_TAP_ACTION} = '$TAP_ACTION_LAUNCHABLE_PREFIX' || " +
+            "${ShortcutPlaceholderMark.COLUMN_KEY})"
     )
     suspend fun clearMarksWithoutStoredShortcuts(keys: List<String>)
 }

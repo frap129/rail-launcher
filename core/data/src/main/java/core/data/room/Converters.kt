@@ -23,6 +23,7 @@ import core.data.prefs.HeaderSize
 import core.data.prefs.RailSide
 import core.data.prefs.ScrubEdges
 import core.data.prefs.SearchEngine
+import core.data.prefs.TAP_ACTION_LAUNCHABLE_PREFIX
 import core.data.prefs.TapAction
 import core.data.prefs.TimeFormat
 import core.data.widgets.MediaPlayerPlacement
@@ -36,7 +37,6 @@ private const val TAP_ACTION_NONE: String = "none"
 private const val TAP_ACTION_OPEN_AGENDA: String = "agenda"
 private const val TAP_ACTION_OPEN_SEARCH: String = "search"
 private const val TAP_ACTION_OPEN_APP_LIST: String = "app_list"
-private const val TAP_ACTION_LAUNCHABLE_PREFIX: String = "launchable:"
 
 class Converters {
     /** Logs each unknown stored enum name once, so a query Room re-runs on every write does not log it on every read. */

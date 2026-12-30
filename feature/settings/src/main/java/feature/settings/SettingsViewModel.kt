@@ -30,11 +30,13 @@ import core.data.icons.model.IconShape
 import core.data.icons.model.IconStyle
 import core.data.icons.model.selectedIconPack
 import core.data.launchables.ILaunchableRepository
-import core.data.launchables.LaunchableState
 import core.data.launchables.model.Launchable
 import core.data.prefs.AppListOrder
+import core.data.prefs.FloatingButtonResolution
 import core.data.prefs.FloatingButtonSettings
+import core.data.prefs.FloatingButtonTarget
 import core.data.prefs.IFloatingButtonSettingsRepository
+import core.data.prefs.IFloatingButtonTargetResolver
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.ISearchSettings
 import core.data.prefs.RailSide
@@ -44,13 +46,16 @@ import core.data.prefs.Settings
 import core.data.prefs.TapAction
 import core.data.prefs.isContactResultsEnabled
 import core.data.prefs.isFloatingButtonTapActionTarget
-import core.data.prefs.resolveFloatingButtonLaunchable
+import core.data.prefs.shortcutKey
 import core.data.profiles.IPrivateSpaceStatus
 import core.data.search.IStoppedSuggestionRepository
+import core.data.shortcuts.IShortcutPickerSource
 import core.ui.model.data.POPUPS_SETTINGS_KEY
 import core.ui.model.data.SEARCH_SETTINGS_KEY
 import core.ui.model.data.SETTINGS_MAIN_KEY
 import core.ui.model.data.THEMES_SETTINGS_KEY
+import core.ui.popups.ShortcutPickerState
+import core.ui.popups.createShortcutPickerState
 import core.ui.search.SearchContactsUiEvent
 import core.ui.search.SearchContactsUiEvents
 import core.ui.settings.FontImportFailure
@@ -63,6 +68,7 @@ import core.ui.widgets.TapActionPickerStateHolder
 import core.ui.widgets.fixedChoiceLabelResource
 import core.util.WHILE_SUBSCRIBED_TIMEOUT_MS
 import core.util.launchLogged
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,7 +76,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import timber.log.Timber
 
@@ -134,7 +143,7 @@ data class SettingsUiState(
     val doubleTapToSleep: DoubleTapToSleepState,
     val floatingButtonEnabled: Boolean = false,
     val floatingButtonTapAction: TapAction? = null,
-    val floatingButtonTapActionLabel: TapActionLabel = TapActionLabel.Resource(R.string.none)
+    val floatingButtonTapActionLabel: TapActionLabel? = null
 )
 
 /** The icon packs the Appearance screen offers and the selected one. */
@@ -147,12 +156,11 @@ private data class SettingsAppearanceInputs(
     val fontImportFailure: FontImportFailure?
 )
 
-/** The stored Gesture settings with Double-tap to sleep's armed state and the Floating button settings. */
+/** The stored Gesture settings with Double-tap to sleep's armed state and the Floating button resolution. */
 private data class GestureInputs(
     val settings: Settings,
     val doubleTapToSleep: DoubleTapToSleepState,
-    val floatingButtonSettings: FloatingButtonSettings,
-    val launchableState: LaunchableState
+    val floatingButtonResolution: FloatingButtonResolution
 )
 
 /** These Settings as the screen state, with the icon packs, Private Space status and Contacts permission the screen also shows. */
@@ -162,8 +170,7 @@ private fun Settings.toSettingsUiState(
     isPrivateSpaceAvailable: Boolean,
     hasContactPermission: Boolean,
     doubleTapToSleep: DoubleTapToSleepState,
-    floatingButtonSettings: FloatingButtonSettings,
-    launchableState: LaunchableState
+    floatingButtonResolution: FloatingButtonResolution
 ): SettingsUiState = SettingsUiState(
     iconPacks = iconPacks.iconPacks,
     selectedIconPack = iconPacks.selectedIconPack,
@@ -200,15 +207,16 @@ private fun Settings.toSettingsUiState(
     searchEngine = searchEngine,
     searchEngineTemplate = searchEngineTemplate,
     doubleTapToSleep = doubleTapToSleep,
-    floatingButtonEnabled = floatingButtonSettings.enabled,
-    floatingButtonTapAction = floatingButtonSettings.tapAction,
-    floatingButtonTapActionLabel = floatingButtonSettings.tapAction.toFloatingButtonTapActionLabel(state = launchableState)
+    floatingButtonEnabled = floatingButtonResolution.settings.enabled,
+    floatingButtonTapAction = floatingButtonResolution.settings.tapAction,
+    floatingButtonTapActionLabel = floatingButtonResolution.toTapActionLabel()
 )
 
-private fun TapAction?.toFloatingButtonTapActionLabel(state: LaunchableState): TapActionLabel =
-    resolveFloatingButtonLaunchable(state = state)
-        ?.let { launchable: Launchable -> TapActionLabel.Launchable(name = launchable.name) }
-        ?: TapActionLabel.Resource(fixedChoiceLabelResource(defaultResource = R.string.none))
+private fun FloatingButtonResolution.toTapActionLabel(): TapActionLabel? = when (val resolved: FloatingButtonTarget = target) {
+    is FloatingButtonTarget.LaunchableTarget -> TapActionLabel.Launchable(name = resolved.launchable.name)
+    FloatingButtonTarget.Loading -> null
+    else -> TapActionLabel.Resource(settings.tapAction.fixedChoiceLabelResource(defaultResource = R.string.none))
+}
 
 /** These inputs as the Appearance screen state, or null until the Appearance settings load. */
 private fun SettingsAppearanceInputs.toAppearanceUiState(): AppearanceUiState? = appearanceSettings?.let { settings ->
@@ -225,9 +233,12 @@ private fun SettingsAppearanceInputs.toAppearanceUiState(): AppearanceUiState? =
     )
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModel(
     private val prefsRepo: IPreferencesRepository,
     private val floatingButtonSettingsRepository: IFloatingButtonSettingsRepository,
+    private val floatingButtonTargetResolver: IFloatingButtonTargetResolver,
+    private val shortcutPickerSource: IShortcutPickerSource,
     private val iconRepo: IIconRepository,
     private val privateSpaceStatus: IPrivateSpaceStatus,
     private val searchSettings: ISearchSettings,
@@ -302,9 +313,46 @@ class SettingsViewModel(
             scope = viewModelScope
         )
 
-    /** The open Floating button Tap action picker, listing Apps and Standalone shortcuts. */
+    /** The open Floating button Tap action picker, listing fixed choices, Apps, Standalone shortcuts and the Shortcut picker entry. */
     val floatingButtonTapActionPicker: StateFlow<TapActionPickerState<FloatingButtonTapActionTarget>?> =
         floatingButtonTapActionPickerHolder.state
+
+    private val isFloatingButtonShortcutPickerOpen: MutableStateFlow<Boolean> = MutableStateFlow(false)
+
+    /** The Floating button's Shortcut picker, open from its Tap action picker and listing every App's Shortcuts. */
+    val floatingButtonShortcutPicker: StateFlow<ShortcutPickerState> = isFloatingButtonShortcutPickerOpen
+        .flatMapLatest { isOpen: Boolean ->
+            if (!isOpen) {
+                flowOf(ShortcutPickerState.Closed)
+            } else {
+                combine(
+                    launchableRepo.launchableState,
+                    shortcutPickerSource.appsWithShortcuts(),
+                    floatingButtonSettingsRepository.settings
+                ) { state, apps, settings ->
+                    if (!state.isAppListReady) {
+                        ShortcutPickerState.Closed
+                    } else {
+                        createShortcutPickerState(
+                            launchableState = state,
+                            appsWithShortcuts = apps,
+                            ownerKey = null,
+                            selectedKeys = settings.tapAction.shortcutKey?.format()?.let { key -> setOf(key) }.orEmpty()
+                        )
+                    }
+                }
+            }
+        }
+        .onEach { picker ->
+            if (picker is ShortcutPickerState.Picking) {
+                floatingButtonTapActionPickerHolder.close()
+            }
+        }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(WHILE_SUBSCRIBED_TIMEOUT_MS),
+            ShortcutPickerState.Closed
+        )
 
     private val selectedIconPack: Flow<IconPack> = iconRepo.iconPacks.combine(prefsRepo.settings) { iconPacks, settings ->
         iconPacks.selectedIconPack(packageName = settings.iconPack)
@@ -326,17 +374,18 @@ class SettingsViewModel(
         )
     }
 
+    private val floatingButtonResolution: Flow<FloatingButtonResolution> =
+        floatingButtonTargetResolver.observe(settings = floatingButtonSettingsRepository.settings)
+
     private val gestureInputs: Flow<GestureInputs> = combine(
         prefsRepo.settings,
         lockScreenSource.doubleTapToSleepState(settings = prefsRepo.settings),
-        floatingButtonSettingsRepository.settings,
-        launchableRepo.launchableState
-    ) { settings, doubleTapToSleep, floatingButtonSettings, launchableState ->
+        floatingButtonResolution
+    ) { settings, doubleTapToSleep, floatingButtonResolution ->
         GestureInputs(
             settings = settings,
             doubleTapToSleep = doubleTapToSleep,
-            floatingButtonSettings = floatingButtonSettings,
-            launchableState = launchableState
+            floatingButtonResolution = floatingButtonResolution
         )
     }
 
@@ -353,8 +402,7 @@ class SettingsViewModel(
             isPrivateSpaceAvailable = status.profile != null,
             hasContactPermission = hasContactPermission,
             doubleTapToSleep = gestures.doubleTapToSleep,
-            floatingButtonSettings = gestures.floatingButtonSettings,
-            launchableState = gestures.launchableState
+            floatingButtonResolution = gestures.floatingButtonResolution
         )
     }.stateIn(
         viewModelScope,
@@ -369,8 +417,10 @@ class SettingsViewModel(
             isPrivateSpaceAvailable = privateSpaceStatus.currentStatus().profile != null,
             hasContactPermission = searchSettings.hasContactsPermission.value,
             doubleTapToSleep = DoubleTapToSleepState.INITIAL,
-            floatingButtonSettings = FloatingButtonSettings(),
-            launchableState = launchableRepo.launchableState.value
+            floatingButtonResolution = FloatingButtonResolution(
+                settings = FloatingButtonSettings(),
+                target = FloatingButtonTarget.NotLaunchable
+            )
         )
     )
 
@@ -532,12 +582,25 @@ class SettingsViewModel(
 
     /** Opens the Floating button Tap action picker with an empty query. */
     fun openFloatingButtonTapActionPicker() {
+        isFloatingButtonShortcutPickerOpen.value = false
         floatingButtonTapActionPickerHolder.open(target = FloatingButtonTapActionTarget)
     }
 
-    /** Closes the Floating button Tap action picker. */
+    /** Requests the Floating button Shortcut picker, keeping the Tap action picker up until it is ready. */
+    fun openFloatingButtonShortcutPicker() {
+        isFloatingButtonShortcutPickerOpen.value = true
+    }
+
+    /** Closes the Floating button Tap action picker and cancels any pending Shortcut picker. */
     fun closeFloatingButtonTapActionPicker() {
+        isFloatingButtonShortcutPickerOpen.value = false
         floatingButtonTapActionPickerHolder.close()
+    }
+
+    /** Closes the Floating button Shortcut picker and returns to its Tap action picker. */
+    fun dismissFloatingButtonShortcutPicker() {
+        isFloatingButtonShortcutPickerOpen.value = false
+        floatingButtonTapActionPickerHolder.open(target = FloatingButtonTapActionTarget)
     }
 
     /** Updates the Floating button Tap action picker query. */
@@ -545,7 +608,7 @@ class SettingsViewModel(
         floatingButtonTapActionPickerHolder.setQuery(query)
     }
 
-    /** Persists the Floating button's Tap action and closes its picker. */
+    /** Persists the Floating button's Tap action and closes its pickers. */
     fun setFloatingButtonTapAction(action: TapAction) {
         viewModelScope.launchLogged(message = "Failed to change the Floating button Tap action") {
             floatingButtonSettingsRepository.setTapAction(action)

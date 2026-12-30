@@ -10,7 +10,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,26 +44,71 @@ import core.ui.layout.compactIconSize
 
 private val pickerShortcutRowStartPadding = sheetHorizontalPadding + pickerRowIconSize + pickerRowIconGap
 
-/** The full-height sheet for choosing which Shortcuts a Pop-up shows. */
+/** Whether the Shortcut picker collects several Shortcuts to confirm or chooses one at once. */
+sealed interface ShortcutPickerMode {
+    /** Toggles Shortcuts and confirms the chosen ones together. */
+    data class Multiple(val onConfirm: (selectedInOrder: List<String>) -> Unit) : ShortcutPickerMode
+
+    /** Chooses one Shortcut as soon as it is tapped. */
+    data class Single(val onSelect: (shortcutKey: String) -> Unit) : ShortcutPickerMode
+}
+
+/** The full-height sheet for choosing Shortcuts, shared by Pop-up editing and Tap action selection. */
 @Composable
 fun ShortcutPickerSheet(
     state: ShortcutPickerState.Picking,
     onRequestHomeRole: () -> Unit,
-    onConfirm: (selectedInOrder: List<String>) -> Unit,
+    mode: ShortcutPickerMode,
     onDismiss: () -> Unit
 ) {
-    val checkedKeys: SnapshotStateList<String> = remember(state.selectedKeys) {
-        mutableStateListOf<String>().apply { addAll(state.selectedKeys) }
+    val presentation: ShortcutPickerPresentation = when (mode) {
+        is ShortcutPickerMode.Multiple -> {
+            val checkedKeys: SnapshotStateList<String> = remember(state.selectedKeys) {
+                mutableStateListOf<String>().apply { addAll(state.selectedKeys) }
+            }
+            ShortcutPickerPresentation(
+                title = stringResource(R.string.add_shortcuts),
+                titleAction = PopupSheetTitleAction(
+                    label = stringResource(R.string.add),
+                    onClick = { mode.onConfirm(checkedKeys.toList()) }
+                ),
+                selection = ShortcutPickerSelection(
+                    isSelected = { key -> key in checkedKeys },
+                    onShortcutClick = { key ->
+                        if (key in checkedKeys) {
+                            checkedKeys.remove(key)
+                        } else {
+                            checkedKeys.add(key)
+                        }
+                    },
+                    rowModifier = { isSelected, onClick ->
+                        Modifier.toggleable(value = isSelected, role = Role.Checkbox, onValueChange = { onClick() })
+                    },
+                    trailingContent = { isSelected -> Checkbox(checked = isSelected, onCheckedChange = null) }
+                )
+            )
+        }
+
+        is ShortcutPickerMode.Single -> ShortcutPickerPresentation(
+            title = stringResource(R.string.shortcuts),
+            titleAction = null,
+            selection = ShortcutPickerSelection(
+                isSelected = { key -> key in state.selectedKeys },
+                onShortcutClick = mode.onSelect,
+                rowModifier = { isSelected, onClick ->
+                    Modifier.selectable(selected = isSelected, role = Role.RadioButton, onClick = onClick)
+                },
+                trailingContent = { isSelected ->
+                    if (isSelected) {
+                        Icon(imageVector = Icons.Default.Check, contentDescription = null, modifier = Modifier.size(compactIconSize))
+                    }
+                }
+            )
+        )
     }
     val expandedApps: SnapshotStateList<String> = remember { mutableStateListOf() }
     PopupFullHeightSheet(onDismissRequest = onDismiss) {
-        PopupSheetTitleRow(
-            title = stringResource(R.string.add_shortcuts),
-            action = PopupSheetTitleAction(
-                label = stringResource(R.string.add),
-                onClick = { onConfirm(checkedKeys.toList()) }
-            )
-        )
+        PopupSheetTitleRow(title = presentation.title, action = presentation.titleAction)
         if (state.shortcutsUnavailable) {
             PopupEmptyState(
                 messageResId = R.string.set_rail_as_home_to_add_shortcuts,
@@ -75,7 +123,7 @@ fun ShortcutPickerSheet(
                     items(items = group.apps, key = { appShortcuts -> "shortcut-picker-app:${appShortcuts.app.key}" }) { appShortcuts ->
                         PickerAppSection(
                             appShortcuts = appShortcuts,
-                            checkedKeys = checkedKeys,
+                            selection = presentation.selection,
                             isExpanded = appShortcuts.app.key in expandedApps,
                             onToggleExpanded = {
                                 if (appShortcuts.app.key in expandedApps) {
@@ -92,10 +140,19 @@ fun ShortcutPickerSheet(
     }
 }
 
+private class ShortcutPickerPresentation(val title: String, val titleAction: PopupSheetTitleAction?, val selection: ShortcutPickerSelection)
+
+private class ShortcutPickerSelection(
+    val isSelected: (String) -> Boolean,
+    val onShortcutClick: (String) -> Unit,
+    val rowModifier: (isSelected: Boolean, onClick: () -> Unit) -> Modifier,
+    val trailingContent: @Composable (isSelected: Boolean) -> Unit
+)
+
 @Composable
 private fun PickerAppSection(
     appShortcuts: AppShortcuts,
-    checkedKeys: SnapshotStateList<String>,
+    selection: ShortcutPickerSelection,
     isExpanded: Boolean,
     onToggleExpanded: () -> Unit
 ) {
@@ -139,34 +196,19 @@ private fun PickerAppSection(
             }
         }
         if (isExpanded && result is ShortcutsResult.Available) {
-            result.shortcuts.forEach { shortcut ->
-                PickerShortcutRow(
-                    shortcut = shortcut,
-                    isChecked = shortcut.key in checkedKeys,
-                    onCheckedChange = { isChecked ->
-                        if (isChecked) {
-                            checkedKeys.add(shortcut.key)
-                        } else {
-                            checkedKeys.remove(shortcut.key)
-                        }
-                    }
-                )
-            }
+            result.shortcuts.forEach { shortcut -> PickerShortcutRow(shortcut = shortcut, selection = selection) }
         }
     }
 }
 
 @Composable
-private fun PickerShortcutRow(shortcut: ShortcutLaunchable, isChecked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+private fun PickerShortcutRow(shortcut: ShortcutLaunchable, selection: ShortcutPickerSelection) {
+    val isSelected: Boolean = selection.isSelected(shortcut.key)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .toggleable(
-                value = isChecked,
-                role = Role.Checkbox,
-                onValueChange = onCheckedChange
-            )
+            .then(selection.rowModifier(isSelected) { selection.onShortcutClick(shortcut.key) })
             .padding(
                 start = pickerShortcutRowStartPadding,
                 end = sheetHorizontalPadding,
@@ -181,6 +223,6 @@ private fun PickerShortcutRow(shortcut: ShortcutLaunchable, isChecked: Boolean, 
         )
         Spacer(Modifier.width(pickerRowIconGap))
         PopupShortcutLabel(shortcut = shortcut, modifier = Modifier.weight(1f))
-        Checkbox(checked = isChecked, onCheckedChange = null)
+        selection.trailingContent(isSelected)
     }
 }

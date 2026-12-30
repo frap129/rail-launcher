@@ -2,13 +2,11 @@ package core.data.prefs
 
 import core.data.apps.model.App
 import core.data.folders.Folder
-import core.data.launchables.LaunchableState
 import core.data.launchables.model.Launchable
 import core.data.launchables.model.RailLaunchable
 import core.data.shortcuts.ShortcutLaunchable
 import core.data.testing.TEST_SDK
 import core.data.testing.createApp
-import core.data.testing.createLoadedLaunchableState
 import core.data.testing.createRailLaunchable
 import core.data.testing.createShortcut
 import org.junit.Assert.assertEquals
@@ -40,32 +38,11 @@ class FloatingButtonSettingsTest {
     }
 
     @Test
-    fun `offers only Apps and Standalone shortcuts as Tap action targets`() {
+    fun `offers only Apps and Shortcuts as Tap action targets`() {
         assertTrue(inputApp.isFloatingButtonTapActionTarget())
         assertTrue(inputShortcut.isFloatingButtonTapActionTarget())
         assertFalse(inputFolder.isFloatingButtonTapActionTarget())
         assertFalse(inputRailLaunchable.isFloatingButtonTapActionTarget())
-    }
-
-    @Test
-    fun `resolves a Floating button Tap action only to an offered Launchable`() {
-        val inputState: LaunchableState = createLoadedLaunchableState(
-            launchables = listOf(inputApp, inputShortcut, inputRailLaunchable),
-            folders = listOf(inputFolder)
-        )
-
-        assertEquals(inputApp, TapAction.Launchable(key = inputApp.key).resolveFloatingButtonLaunchable(state = inputState))
-        assertEquals(inputShortcut, TapAction.Launchable(key = inputShortcut.key).resolveFloatingButtonLaunchable(state = inputState))
-        assertNull(TapAction.Launchable(key = inputFolder.key).resolveFloatingButtonLaunchable(state = inputState))
-        assertNull(TapAction.Launchable(key = inputRailLaunchable.key).resolveFloatingButtonLaunchable(state = inputState))
-        assertNull(TapAction.Launchable(key = "uninstalled").resolveFloatingButtonLaunchable(state = inputState))
-        assertNull(TapAction.Nothing.resolveFloatingButtonLaunchable(state = inputState))
-        assertNull(TapAction.SystemDefault.resolveFloatingButtonLaunchable(state = inputState))
-        assertNull(TapAction.OpenAgenda.resolveFloatingButtonLaunchable(state = inputState))
-        assertNull(TapAction.OpenSearch.resolveFloatingButtonLaunchable(state = inputState))
-        assertNull(TapAction.OpenAppList.resolveFloatingButtonLaunchable(state = inputState))
-        val inputNullAction: TapAction? = null
-        assertNull(inputNullAction.resolveFloatingButtonLaunchable(state = inputState))
     }
 
     @Test
