@@ -301,7 +301,7 @@ The launcher's default state, showing the Widget Area and Favorites.
 _Avoid_: Favorites screen, home page, dashboard
 
 **Floating button**:
-The optional, off-by-default button in a bottom corner of Home, on the side opposite the Rail and inside Home's insets, whose Tap action opens an App or Standalone shortcut through the existing launch path while its icon follows the Appearance settings. It shows on Home only, hidden in the App List, Search, Edit Favorites, widget editing, Resize and Move Widget Area, and its settings sit in the Gestures section of Rail Settings. With no Tap action set, or when its target is gone or a Kept key held by a Locked Profile, it stays on as a placeholder whose tap opens its settings without naming the private App, and long-pressing it opens its settings directly. TalkBack announces it with its Tap action and offers its settings as an accessibility action.
+The optional, off-by-default button in a bottom corner of Home, on the side opposite the Rail and inside Home's insets, whose Tap action opens an App or Standalone shortcut through the existing launch path or Open Search, Open App List or the Agenda through the existing entry point for that surface. Its icon is the Launchable's icon, following the Appearance settings, or the fixed choice's own icon; a fixed choice needs no Launchable, so it shows as soon as Home does. It shows on Home only, hidden in the App List, Search, Edit Favorites, widget editing, Resize and Move Widget Area, and its settings sit in the Gestures section of Rail Settings. With no Tap action set, or when its target is gone or a Kept key held by a Locked Profile, it stays on as a placeholder whose tap opens its settings without naming the private App, and long-pressing it opens its settings directly. TalkBack announces it with its Tap action and offers its settings as an accessibility action.
 _Avoid_: Home button, Floating home button, FAB
 
 **Appearance screen**:
@@ -766,11 +766,11 @@ The Header style that shows the weekday prominently above the time and date. Its
 _Avoid_: Day clock
 
 **Tap action**:
-What tapping a tappable launcher target opens: one of its fixed choices or a chosen Launchable. Each tappable target chooses which fixed choices and Launchables its picker offers; the Header's fixed choices are the system default, the Agenda and nothing, its offered Launchables exclude Folders, and a removed Launchable falls back to the system default.
+What tapping a tappable launcher target opens: one of its fixed choices or a chosen Launchable. Each tappable target chooses which fixed choices and Launchables its picker offers. The Header's fixed choices are the system default, the Agenda and nothing, its offered Launchables exclude Folders, and a removed Launchable or an action it does not offer falls back to the system default. The Floating button's fixed choices are Open Search, Open App List and the Agenda, its offered Launchables are Apps and Standalone shortcuts, and a removed Launchable leaves it as a placeholder.
 _Avoid_: Shortcut, click action, gesture
 
 **Agenda**:
-The bottom sheet listing the upcoming events the Event settings select, grouped by local day: Today, Tomorrow, then dates. A Header time or date Tap action opens it through a Launcher signal; tapping an event opens it in the calendar App.
+The bottom sheet listing the upcoming events the Event settings select, grouped by local day: Today, Tomorrow, then dates. A Header or Floating button Tap action or a Keyboard shortcut opens it through a Launcher signal; tapping an event opens it in the calendar App.
 _Avoid_: Calendar sheet, schedule, event list
 
 **Media Player**:

@@ -42,6 +42,9 @@ class TapActionTest {
         val inputNullAction: TapAction? = null
 
         assertNull(TapAction.Nothing.resolveLaunchable(state = inputState))
+        assertNull(TapAction.OpenAgenda.resolveLaunchable(state = inputState))
+        assertNull(TapAction.OpenSearch.resolveLaunchable(state = inputState))
+        assertNull(TapAction.OpenAppList.resolveLaunchable(state = inputState))
         assertNull(inputNullAction.resolveLaunchable(state = inputState))
         assertNull(TapAction.Launchable(key = "rail://uninstalled").resolveLaunchable(state = inputState))
     }
@@ -67,11 +70,13 @@ class TapActionTest {
     }
 
     @Test
-    fun `always displays fixed Tap action choices`() {
+    fun `always displays fixed choices`() {
         val inputEmptyState: LaunchableState = createLoadedLaunchableState(launchables = emptyList())
 
         assertTrue(TapAction.SystemDefault.isDisplayable(state = inputEmptyState, offers = { false }))
         assertTrue(TapAction.Nothing.isDisplayable(state = inputEmptyState, offers = { false }))
         assertTrue(TapAction.OpenAgenda.isDisplayable(state = inputEmptyState, offers = { false }))
+        assertTrue(TapAction.OpenSearch.isDisplayable(state = inputEmptyState, offers = { false }))
+        assertTrue(TapAction.OpenAppList.isDisplayable(state = inputEmptyState, offers = { false }))
     }
 }

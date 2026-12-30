@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -87,6 +88,7 @@ import core.ui.util.consumeTouches
 import core.ui.util.performLongPressHaptic
 import core.ui.widgets.CappedWidgetArea
 import core.ui.widgets.EditMergeState
+import core.ui.widgets.FloatingButtonFixedChoice
 import core.ui.widgets.RESIZE_DIMMED_ALPHA
 import core.ui.widgets.WIDGET_AREA_OFFSET_KEY
 import core.ui.widgets.WidgetAreaLayout
@@ -107,7 +109,7 @@ private const val DEFAULT_LAUNCHER_PROMPT_KEY: String = "defaultLauncherPrompt"
 private val defaultLauncherPromptPadding: Dp = 16.dp
 private val defaultLauncherPromptSpacing: Dp = 8.dp
 private val floatingButtonIconPadding: Dp = 12.dp
-private val floatingButtonPlaceholderIconSize: Dp = 24.dp
+private val floatingButtonContentIconSize: Dp = 24.dp
 private val floatingButtonShadowElevation: Dp = 3.dp
 private val floatingButtonIconMetrics: LaunchableIconMetrics = LaunchableIconMetrics(
     slot = floatingButtonSize,
@@ -116,6 +118,23 @@ private val floatingButtonIconMetrics: LaunchableIconMetrics = LaunchableIconMet
 
 /** What the default launcher prompt asks Home to request, dismiss or turn off. */
 data class DefaultLauncherPromptActions(val onRequestHomeRole: () -> Unit, val onDismiss: () -> Unit, val onTurnOff: () -> Unit)
+
+/** What the Floating button asks Home to run: one of its fixed choices or its settings. */
+data class FloatingButtonActions(
+    val onOpenSearch: () -> Unit,
+    val onOpenAppList: () -> Unit,
+    val onOpenAgenda: () -> Unit,
+    val onOpenSettings: () -> Unit
+) {
+    /** Runs the action of [choice]. */
+    fun open(choice: FloatingButtonFixedChoice) {
+        when (choice) {
+            FloatingButtonFixedChoice.OpenSearch -> onOpenSearch()
+            FloatingButtonFixedChoice.OpenAppList -> onOpenAppList()
+            FloatingButtonFixedChoice.OpenAgenda -> onOpenAgenda()
+        }
+    }
+}
 
 private data class HomeInteraction(
     val menuEnabled: Boolean,
@@ -146,7 +165,7 @@ fun LauncherHome(
     onResizeOutsideTap: () -> Unit,
     isHomeVisible: Boolean,
     homeEditMode: HomeEditMode,
-    onOpenFloatingButtonSettings: () -> Unit
+    floatingButtonActions: FloatingButtonActions
 ) {
     val widgetSwipeState: WidgetSwipeState = remember { WidgetSwipeState() }
     val layout: WidgetAreaLayout = widgetArea.state.layout
@@ -291,10 +310,11 @@ fun LauncherHome(
                     onClick = {
                         when (floatingButton) {
                             is FloatingButtonUi.Target -> itemActions.onItemTap(floatingButton.launchable, null)
-                            FloatingButtonUi.Placeholder -> onOpenFloatingButtonSettings()
+                            is FloatingButtonUi.FixedChoice -> floatingButtonActions.open(choice = floatingButton.choice)
+                            FloatingButtonUi.Placeholder -> floatingButtonActions.onOpenSettings()
                         }
                     },
-                    onOpenSettings = onOpenFloatingButtonSettings,
+                    onOpenSettings = floatingButtonActions.onOpenSettings,
                     modifier = Modifier
                         .align(floatingButtonAlignment(railSide = railSide))
                         .padding(floatingButtonInset)
@@ -317,6 +337,11 @@ private fun LauncherFloatingButton(
         is FloatingButtonUi.Target -> stringResource(
             R.string.floating_button_action_description,
             button.launchable.accessibilityName
+        )
+
+        is FloatingButtonUi.FixedChoice -> stringResource(
+            R.string.floating_button_fixed_choice_description,
+            stringResource(button.choice.label)
         )
 
         FloatingButtonUi.Placeholder -> stringResource(R.string.floating_button_placeholder_description)
@@ -359,14 +384,21 @@ private fun LauncherFloatingButton(
                     metrics = floatingButtonIconMetrics
                 )
 
-                FloatingButtonUi.Placeholder -> Icon(
-                    imageVector = FontAwesomeIcons.Solid.Plus,
-                    contentDescription = null,
-                    modifier = Modifier.size(floatingButtonPlaceholderIconSize)
-                )
+                is FloatingButtonUi.FixedChoice -> FloatingButtonGlyph(imageVector = button.choice.icon)
+
+                FloatingButtonUi.Placeholder -> FloatingButtonGlyph(imageVector = FontAwesomeIcons.Solid.Plus)
             }
         }
     }
+}
+
+@Composable
+private fun FloatingButtonGlyph(imageVector: ImageVector) {
+    Icon(
+        imageVector = imageVector,
+        contentDescription = null,
+        modifier = Modifier.size(floatingButtonContentIconSize)
+    )
 }
 
 @Composable

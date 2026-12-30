@@ -1,6 +1,7 @@
 package core.data.prefs
 
 import core.data.testing.InMemoryDatabaseTest
+import core.data.testing.TEST_FLOATING_BUTTON_FIXED_CHOICES
 import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -24,6 +25,20 @@ class IFloatingButtonSettingsRepositoryImplTest : InMemoryDatabaseTest() {
         val actualSettings: FloatingButtonSettings = repository.settings.first()
         assertEquals(FloatingButtonSettings(enabled = true, tapAction = inputAction), actualSettings)
         assertEquals(actualSettings, database.getFloatingButtonSettingsDao().getRow())
+    }
+
+    @Test
+    fun `persists every Floating button fixed choice through the stored row`() = databaseTest {
+        val repository: IFloatingButtonSettingsRepository = createRepository()
+        val inputActions: List<TapAction> = TEST_FLOATING_BUTTON_FIXED_CHOICES
+
+        inputActions.forEach { inputAction ->
+            repository.setTapAction(inputAction)
+
+            val actualSettings: FloatingButtonSettings = repository.settings.first()
+            assertEquals(FloatingButtonSettings(tapAction = inputAction), actualSettings)
+            assertEquals(actualSettings, database.getFloatingButtonSettingsDao().getRow())
+        }
     }
 
     @Test

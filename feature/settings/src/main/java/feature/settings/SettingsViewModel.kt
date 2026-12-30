@@ -60,6 +60,7 @@ import core.ui.settings.createFontsUiState
 import core.ui.settings.importFont
 import core.ui.widgets.TapActionPickerState
 import core.ui.widgets.TapActionPickerStateHolder
+import core.ui.widgets.fixedChoiceLabelResource
 import core.util.WHILE_SUBSCRIBED_TIMEOUT_MS
 import core.util.launchLogged
 import kotlinx.coroutines.Job
@@ -207,7 +208,7 @@ private fun Settings.toSettingsUiState(
 private fun TapAction?.toFloatingButtonTapActionLabel(state: LaunchableState): TapActionLabel =
     resolveFloatingButtonLaunchable(state = state)
         ?.let { launchable: Launchable -> TapActionLabel.Launchable(name = launchable.name) }
-        ?: TapActionLabel.Resource(R.string.none)
+        ?: TapActionLabel.Resource(fixedChoiceLabelResource(defaultResource = R.string.none))
 
 /** These inputs as the Appearance screen state, or null until the Appearance settings load. */
 private fun SettingsAppearanceInputs.toAppearanceUiState(): AppearanceUiState? = appearanceSettings?.let { settings ->

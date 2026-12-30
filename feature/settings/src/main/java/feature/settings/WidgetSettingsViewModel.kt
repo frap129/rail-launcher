@@ -53,6 +53,7 @@ import core.ui.widgets.IHeaderTapTargetResolver
 import core.ui.widgets.TapActionPickerState
 import core.ui.widgets.TapActionPickerStateHolder
 import core.ui.widgets.dateDefaultTapTarget
+import core.ui.widgets.fixedChoiceLabelResource
 import core.util.EventChannel
 import core.util.SearchQuery
 import core.util.WHILE_SUBSCRIBED_TIMEOUT_MS
@@ -638,16 +639,9 @@ private fun TapAction.toSummary(defaultResource: Int, launchableState: Launchabl
 private fun HeaderTapTarget.dateDefaultLabelResource(): Int =
     if (this is HeaderTapTarget.SystemCalendar) R.string.tap_action_calendar_default else R.string.tap_action_clock_default
 
-private fun TapAction.toLabel(defaultResource: Int, launchableState: LaunchableState): TapActionLabel = when (this) {
-    TapAction.SystemDefault -> TapActionLabel.Resource(defaultResource)
-
-    TapAction.Nothing -> TapActionLabel.Resource(CoreUiR.string.tap_action_nothing)
-
-    TapAction.OpenAgenda -> TapActionLabel.Resource(CoreUiR.string.open_agenda)
-
-    is TapAction.Launchable -> resolveLaunchable(state = launchableState)
+private fun TapAction.toLabel(defaultResource: Int, launchableState: LaunchableState): TapActionLabel =
+    resolveLaunchable(state = launchableState)
         ?.let { launchable -> TapActionLabel.Launchable(name = launchable.name) }
-        ?: TapActionLabel.Resource(defaultResource)
-}
+        ?: TapActionLabel.Resource(fixedChoiceLabelResource(defaultResource = defaultResource))
 
 private fun TapAction.toStoredTapTarget(): TapAction? = if (this == TapAction.SystemDefault) null else this

@@ -371,6 +371,27 @@ class WidgetSettingsViewModelTest {
     }
 
     @Test
+    fun `resolves a Floating button-only action stored on the Header to the system default`() = runTest {
+        val viewModel: WidgetSettingsViewModel = createViewModel(
+            mockSettingsRepository = createWidgetSettingsRepositoryMock(
+                headerSettings = HeaderSettings(
+                    timeTapTarget = TapAction.OpenSearch,
+                    dateTapTarget = TapAction.OpenAppList
+                )
+            )
+        )
+
+        viewModel.uiState.test {
+            val actualState: WidgetSettingsUiState = expectMostRecentItem()
+            assertEquals(TapAction.SystemDefault, actualState.timeTapAction.setting)
+            assertEquals(TapAction.SystemDefault, actualState.dateTapAction.setting)
+            assertEquals(TapActionLabel.Resource(R.string.tap_action_clock_default), actualState.timeTapAction.label)
+            assertEquals(TapActionLabel.Resource(R.string.tap_action_calendar_default), actualState.dateTapAction.label)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `resolves an uninstalled tap action to the system default`() = runTest {
         val viewModel: WidgetSettingsViewModel = createViewModel(
             mockSettingsRepository = createWidgetSettingsRepositoryMock(

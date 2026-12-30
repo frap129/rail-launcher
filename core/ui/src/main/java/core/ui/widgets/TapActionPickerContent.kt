@@ -39,7 +39,7 @@ import core.ui.composables.sheetRowContentInset
 private val tapActionLoadingPadding: Dp = 24.dp
 private val tapActionLaunchableIconSize: Dp = 40.dp
 
-/** One fixed Tap action an owner's picker lists above its Launchables. */
+/** One fixed choice an owner's picker lists above its Launchables. */
 data class TapActionFixedChoice(val action: TapAction, @StringRes val label: Int, val leadingIcon: ImageVector? = null)
 
 /** The open picker's owner-specific target, Search query and the Launchables its owner offers. */

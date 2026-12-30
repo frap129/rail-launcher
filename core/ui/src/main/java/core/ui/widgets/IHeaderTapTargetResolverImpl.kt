@@ -31,8 +31,10 @@ class IHeaderTapTargetResolverImpl : IHeaderTapTargetResolver {
         )
     )
 
-    override fun resolveSetting(setting: TapAction, launchableState: LaunchableState): TapAction =
-        if (setting.isDisplayable(state = launchableState)) setting else TapAction.SystemDefault
+    override fun resolveSetting(setting: TapAction, launchableState: LaunchableState): TapAction {
+        val isOfferedLaunchable: Boolean = setting is TapAction.Launchable && setting.isDisplayable(state = launchableState)
+        return if (setting in HEADER_FIXED_CHOICES || isOfferedLaunchable) setting else TapAction.SystemDefault
+    }
 
     private fun resolveTimeTapTarget(setting: TapAction?, launchableState: LaunchableState, clockStyle: ClockStyle): HeaderTapTarget =
         resolveTapTarget(
@@ -54,10 +56,10 @@ class IHeaderTapTargetResolverImpl : IHeaderTapTargetResolver {
 
     private fun resolveTapTarget(setting: TapAction?, launchableState: LaunchableState, fallback: HeaderTapTarget): HeaderTapTarget =
         when (setting) {
-            null, TapAction.SystemDefault -> fallback
+            is TapAction.Launchable -> launchableTarget(setting = setting, launchableState = launchableState) ?: fallback
             TapAction.Nothing -> HeaderTapTarget.None
             TapAction.OpenAgenda -> HeaderTapTarget.OpenAgenda
-            is TapAction.Launchable -> launchableTarget(setting = setting, launchableState = launchableState) ?: fallback
+            else -> fallback
         }
 
     private fun launchableTarget(setting: TapAction.Launchable, launchableState: LaunchableState): HeaderTapTarget? {

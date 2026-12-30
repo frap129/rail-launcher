@@ -61,6 +61,9 @@ class FloatingButtonSettingsTest {
         assertNull(TapAction.Launchable(key = "uninstalled").resolveFloatingButtonLaunchable(state = inputState))
         assertNull(TapAction.Nothing.resolveFloatingButtonLaunchable(state = inputState))
         assertNull(TapAction.SystemDefault.resolveFloatingButtonLaunchable(state = inputState))
+        assertNull(TapAction.OpenAgenda.resolveFloatingButtonLaunchable(state = inputState))
+        assertNull(TapAction.OpenSearch.resolveFloatingButtonLaunchable(state = inputState))
+        assertNull(TapAction.OpenAppList.resolveFloatingButtonLaunchable(state = inputState))
         val inputNullAction: TapAction? = null
         assertNull(inputNullAction.resolveFloatingButtonLaunchable(state = inputState))
     }

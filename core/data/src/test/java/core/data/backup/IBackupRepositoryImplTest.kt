@@ -40,6 +40,7 @@ import core.data.testing.TEST_BACKUP_PREVIEW
 import core.data.testing.TEST_CUSTOM_NAME
 import core.data.testing.TEST_DOWNLOADS_URI
 import core.data.testing.TEST_FAVORITE_KEY
+import core.data.testing.TEST_FLOATING_BUTTON_FIXED_CHOICES
 import core.data.testing.TEST_FONT_FILE_NAME
 import core.data.testing.TEST_ICON_FILE_NAME
 import core.data.testing.TEST_ICON_PACK_PACKAGE
@@ -1624,11 +1625,23 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
 
     @Test
     fun `restores the Floating button setup`() = databaseTest {
-        val inputFloatingButtonSettings: FloatingButtonSettings = FloatingButtonSettings(
-            enabled = true,
-            tapAction = TapAction.Launchable(key = TEST_FAVORITE_KEY)
+        assertRestoresFloatingButtonSettings(
+            FloatingButtonSettings(enabled = true, tapAction = TapAction.Launchable(key = TEST_FAVORITE_KEY))
         )
+    }
+
+    @Test
+    fun `restores the Floating button fixed choices`() = databaseTest {
+        val inputActions: List<TapAction> = TEST_FLOATING_BUTTON_FIXED_CHOICES
+
+        for (inputAction in inputActions) {
+            assertRestoresFloatingButtonSettings(FloatingButtonSettings(enabled = true, tapAction = inputAction))
+        }
+    }
+
+    private suspend fun TestScope.assertRestoresFloatingButtonSettings(inputFloatingButtonSettings: FloatingButtonSettings) {
         database.getFloatingButtonSettingsDao().upsert(inputFloatingButtonSettings)
+        output.reset()
         exportBackup(storedDisplayName = INPUT_REQUESTED_FILE_NAME)
         val inputBackupFile: ByteArray = output.toByteArray()
         wipeLiveDatabase()

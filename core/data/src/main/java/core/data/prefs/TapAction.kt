@@ -12,6 +12,10 @@ sealed interface TapAction {
 
     data object OpenAgenda : TapAction
 
+    data object OpenSearch : TapAction
+
+    data object OpenAppList : TapAction
+
     data class Launchable(val key: String) : TapAction
 }
 
