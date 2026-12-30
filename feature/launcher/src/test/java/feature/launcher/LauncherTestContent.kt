@@ -15,6 +15,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
@@ -78,14 +79,34 @@ internal const val FLOATING_BUTTON_SWIPE_STEP_DELAY_MILLIS: Long = 50L
 
 /** Swipes up on the Floating button past the shared swipe threshold. */
 internal fun ComposeContentTestRule.swipeUpFloatingButton() {
-    val dragPx: Float = with(density) { FLOATING_BUTTON_SWIPE_DRAG_DP.dp.toPx() }
-    onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performTouchInput {
-        down(center)
-        moveBy(delta = Offset(0f, -dragPx / 2f), delayMillis = FLOATING_BUTTON_SWIPE_STEP_DELAY_MILLIS)
-        moveBy(delta = Offset(0f, -dragPx / 2f), delayMillis = FLOATING_BUTTON_SWIPE_STEP_DELAY_MILLIS)
-        up()
-    }
+    onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performTouchInput { dragFloatingButton(steps = 2) }
     waitForIdle()
+}
+
+/**
+ * Drags on the Floating button from [start] (its center when null) by [drag] dp in [steps] equal
+ * moves after an optional [holdMillis], then returns to the start when [returnToStart] is set.
+ */
+internal fun TouchInjectionScope.dragFloatingButton(
+    start: Offset? = null,
+    drag: Offset = Offset(x = 0f, y = -FLOATING_BUTTON_SWIPE_DRAG_DP),
+    steps: Int = 1,
+    holdMillis: Long = 0L,
+    returnToStart: Boolean = false
+) {
+    down(position = start ?: center)
+    advanceEventTime(holdMillis)
+    val dragPx: Offset = Offset(x = drag.x.dp.toPx(), y = drag.y.dp.toPx())
+    repeat(steps) {
+        moveBy(
+            delta = Offset(x = dragPx.x / steps, y = dragPx.y / steps),
+            delayMillis = FLOATING_BUTTON_SWIPE_STEP_DELAY_MILLIS
+        )
+    }
+    if (returnToStart) {
+        moveBy(delta = -dragPx, delayMillis = FLOATING_BUTTON_SWIPE_STEP_DELAY_MILLIS)
+    }
+    up()
 }
 
 /** Composes [content] with the Appearance AppTheme provides, for launcher content tests. */
@@ -137,6 +158,7 @@ fun ComposeContentTestRule.setLauncherContent(
                     widgetViewModel = mockWidgetAreaViewModel,
                     railBounds = railBounds,
                     railSide = RailSide.DEFAULT,
+                    scrubEdges = scrubEdges,
                     showRail = showRail,
                     homeHeightState = homeHeightState,
                     onItemLaunch = onItemLaunch,
@@ -380,6 +402,7 @@ fun LauncherHomeTestContent(
     scrollToPlaceId: Long? = null,
     onScrolledToPlace: () -> Unit = {},
     railSide: RailSide = RailSide.DEFAULT,
+    scrubEdges: ScrubEdges = ScrubEdges.BOTH,
     showRail: Boolean = true,
     homeHeightState: HomeHeightState = HomeHeightState(),
     layoutDirection: LayoutDirection = LayoutDirection.Ltr,
@@ -407,6 +430,7 @@ fun LauncherHomeTestContent(
             home = home,
             widgetArea = widgetArea,
             railSide = railSide,
+            scrubEdges = scrubEdges,
             showRail = showRail,
             homeHeightState = homeHeightState,
             itemActions = itemActions,

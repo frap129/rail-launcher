@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import core.data.prefs.FloatingButtonCorner
 import core.data.prefs.RailSide
+import core.data.prefs.ScrubEdges
 import kotlin.math.roundToInt
 
 /** The 48dp touch target size, used as an exact size or as a minimum height. */
@@ -49,15 +50,22 @@ fun floatingButtonAlignment(corner: FloatingButtonCorner): Alignment =
 
 /**
  * The inset between the Floating button and the screen edge on [corner]'s side: the Rail's touch
- * column while the Rail shows there, the Rail's hidden scrub strip while it is hidden, or the
- * plain Floating button inset elsewhere.
+ * column while the Rail shows there, the Rail's hidden scrub strip while it is hidden, a Rail
+ * scrub strip on the button's side, or the plain Floating button inset elsewhere.
  */
-fun floatingButtonEdgeInset(corner: FloatingButtonCorner, railSide: RailSide, showRail: Boolean, isRtl: Boolean): Dp {
-    val isOnRailSide: Boolean = corner.isOnLeft == railSide.isOnLeft(isRtl = isRtl)
+fun floatingButtonEdgeInset(
+    corner: FloatingButtonCorner,
+    railSide: RailSide,
+    showRail: Boolean,
+    scrubEdges: ScrubEdges,
+    isRtl: Boolean
+): Dp {
+    val buttonSide: RailSide = RailSide.forLeft(isOnLeft = corner.isOnLeft, isRtl = isRtl)
+    val isOnRailSide: Boolean = buttonSide == railSide
     return when {
-        !isOnRailSide -> floatingButtonInset
-        showRail -> homeRailTouchInset
-        else -> homeEdgePadding
+        isOnRailSide && showRail -> homeRailTouchInset
+        isOnRailSide || scrubEdges.includes(buttonSide) -> homeEdgePadding
+        else -> floatingButtonInset
     }
 }
 

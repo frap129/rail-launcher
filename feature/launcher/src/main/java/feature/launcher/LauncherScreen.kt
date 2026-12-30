@@ -502,6 +502,7 @@ fun LauncherScreen(
                 widgetViewModel = widgetViewModel,
                 railBounds = railBounds,
                 railSide = railSide,
+                scrubEdges = scrubEdges,
                 showRail = showRail,
                 homeHeightState = homeHeightState,
                 onItemLaunch = launchLaunchable,
