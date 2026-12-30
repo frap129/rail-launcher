@@ -38,7 +38,7 @@ import core.data.calendar.ICalendarEventSource
 import core.data.calendar.ICalendarEventSourceImpl
 import core.data.calendar.ICalendarPermissionGate
 import core.data.calendar.ICalendarPermissionGateImpl
-import core.data.cleanup.FloatingButtonTapTargetCleanupRow
+import core.data.cleanup.FloatingButtonActionCleanupRow
 import core.data.cleanup.HeaderTapTargetCleanupRow
 import core.data.cleanup.IStaleKeyCleanup
 import core.data.cleanup.IStaleKeyCleanupImpl
@@ -1009,7 +1009,7 @@ class MainApplication :
         )
         cleanup.register(popupItemCleanupRow(popupDao = get(), popupRepository = get()))
         cleanup.register(HeaderTapTargetCleanupRow(headerSettingsDao = get()))
-        cleanup.register(FloatingButtonTapTargetCleanupRow(floatingButtonSettingsRepository = get()))
+        cleanup.register(FloatingButtonActionCleanupRow(floatingButtonSettingsRepository = get()))
         cleanup.register(searchHistoryCleanupRow(searchHistoryDao = get()))
         cleanup.register(launchCountCleanupRow(launchCountDao = get()))
         cleanup.register(stoppedSuggestionCleanupRow(stoppedSuggestionDao = get()))

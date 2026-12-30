@@ -8,6 +8,7 @@ import core.data.cleanup.StoredKeyState
 import core.data.folders.Folder
 import core.data.launchables.LaunchableReadiness
 import core.data.launchables.LaunchableState
+import core.data.launchables.model.Launchable
 import core.data.profiles.toProfileToken
 import core.data.shortcuts.IShortcutSource
 import core.data.shortcuts.ShortcutKey
@@ -58,7 +59,8 @@ class IFloatingButtonTargetResolverImplTest {
             assertEquals(
                 FloatingButtonResolution(
                     settings = inputSettings,
-                    target = FloatingButtonTarget.LaunchableTarget(launchable = inputApp)
+                    tapTarget = FloatingButtonTarget.LaunchableTarget(launchable = inputApp),
+                    swipeUpTarget = FloatingButtonTarget.NotLaunchable
                 ),
                 awaitItem()
             )
@@ -80,7 +82,8 @@ class IFloatingButtonTargetResolverImplTest {
             assertEquals(
                 FloatingButtonResolution(
                     settings = inputSettings,
-                    target = FloatingButtonTarget.LaunchableTarget(launchable = inputShortcut)
+                    tapTarget = FloatingButtonTarget.LaunchableTarget(launchable = inputShortcut),
+                    swipeUpTarget = FloatingButtonTarget.NotLaunchable
                 ),
                 awaitResolvedResolution()
             )
@@ -110,7 +113,8 @@ class IFloatingButtonTargetResolverImplTest {
             assertEquals(
                 FloatingButtonResolution(
                     settings = inputSettings,
-                    target = FloatingButtonTarget.LaunchableTarget(launchable = inputStandaloneShortcut)
+                    tapTarget = FloatingButtonTarget.LaunchableTarget(launchable = inputStandaloneShortcut),
+                    swipeUpTarget = FloatingButtonTarget.NotLaunchable
                 ),
                 awaitItem()
             )
@@ -131,7 +135,7 @@ class IFloatingButtonTargetResolverImplTest {
         resolver.observe(flowOf(inputSettings)).test {
             val actualResolution: FloatingButtonResolution = awaitResolvedResolution()
             val actualTarget: FloatingButtonTarget.LaunchableTarget =
-                actualResolution.target as? FloatingButtonTarget.LaunchableTarget ?: error("Expected a Shortcut target")
+                actualResolution.tapTarget as? FloatingButtonTarget.LaunchableTarget ?: error("Expected a Shortcut target")
             assertEquals(inputDisabledShortcut, actualTarget.launchable)
             assertTrue(actualTarget.launchable.isDisabled)
             cancelAndIgnoreRemainingEvents()
@@ -156,7 +160,7 @@ class IFloatingButtonTargetResolverImplTest {
 
         resolver.observe(flowOf(inputSettings)).test {
             val actualTarget: FloatingButtonTarget.LaunchableTarget =
-                awaitResolvedResolution().target as? FloatingButtonTarget.LaunchableTarget ?: error("Expected a Shortcut placeholder")
+                awaitResolvedResolution().tapTarget as? FloatingButtonTarget.LaunchableTarget ?: error("Expected a Shortcut placeholder")
             assertTrue((actualTarget.launchable as? ShortcutLaunchable)?.isPlaceholder == true)
             cancelAndIgnoreRemainingEvents()
         }
@@ -170,7 +174,7 @@ class IFloatingButtonTargetResolverImplTest {
             createFloatingButtonTargetResolver(launchableRepository = mockLaunchableRepository)
 
         resolver.observe(flowOf(inputSettings)).test {
-            assertEquals(FloatingButtonTarget.Placeholder, awaitResolvedResolution().target)
+            assertEquals(FloatingButtonTarget.Placeholder, awaitResolvedResolution().tapTarget)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -187,7 +191,7 @@ class IFloatingButtonTargetResolverImplTest {
         )
 
         resolver.observe(flowOf(inputSettings)).test {
-            assertEquals(FloatingButtonTarget.Placeholder, awaitResolvedResolution().target)
+            assertEquals(FloatingButtonTarget.Placeholder, awaitResolvedResolution().tapTarget)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -218,7 +222,7 @@ class IFloatingButtonTargetResolverImplTest {
         )
 
         resolver.observe(flowOf(inputSettings)).test {
-            assertEquals(FloatingButtonTarget.Placeholder, awaitItem().target)
+            assertEquals(FloatingButtonTarget.Placeholder, awaitItem().tapTarget)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -235,12 +239,20 @@ class IFloatingButtonTargetResolverImplTest {
         )
 
         resolver.observe(flowOf(inputSettings)).test {
-            assertEquals(FloatingButtonResolution(settings = inputSettings, target = FloatingButtonTarget.Loading), awaitItem())
+            assertEquals(
+                FloatingButtonResolution(
+                    settings = inputSettings,
+                    tapTarget = FloatingButtonTarget.Loading,
+                    swipeUpTarget = FloatingButtonTarget.NotLaunchable
+                ),
+                awaitItem()
+            )
             resolutionFlow.emit(ShortcutResolution(shortcuts = mapOf(inputShortcutKey to inputShortcut)))
             assertEquals(
                 FloatingButtonResolution(
                     settings = inputSettings,
-                    target = FloatingButtonTarget.LaunchableTarget(launchable = inputShortcut)
+                    tapTarget = FloatingButtonTarget.LaunchableTarget(launchable = inputShortcut),
+                    swipeUpTarget = FloatingButtonTarget.NotLaunchable
                 ),
                 awaitItem()
             )
@@ -271,12 +283,20 @@ class IFloatingButtonTargetResolverImplTest {
                 createFloatingButtonTargetResolver(launchableRepository = createLaunchableRepositoryMock(inputState))
 
             resolver.observe(flowOf(inputSettings)).test {
-                assertEquals(FloatingButtonResolution(settings = inputSettings, target = FloatingButtonTarget.Loading), awaitItem())
+                assertEquals(
+                    FloatingButtonResolution(
+                        settings = inputSettings,
+                        tapTarget = FloatingButtonTarget.Loading,
+                        swipeUpTarget = FloatingButtonTarget.NotLaunchable
+                    ),
+                    awaitItem()
+                )
                 inputState.value = inputLoadedState
                 assertEquals(
                     FloatingButtonResolution(
                         settings = inputSettings,
-                        target = FloatingButtonTarget.LaunchableTarget(launchable = inputTarget)
+                        tapTarget = FloatingButtonTarget.LaunchableTarget(launchable = inputTarget),
+                        swipeUpTarget = FloatingButtonTarget.NotLaunchable
                     ),
                     awaitItem()
                 )
@@ -296,7 +316,11 @@ class IFloatingButtonTargetResolverImplTest {
 
         resolver.observe(flowOf(inputSettings)).test {
             assertEquals(
-                FloatingButtonResolution(settings = inputSettings, target = FloatingButtonTarget.NotLaunchable),
+                FloatingButtonResolution(
+                    settings = inputSettings,
+                    tapTarget = FloatingButtonTarget.NotLaunchable,
+                    swipeUpTarget = FloatingButtonTarget.NotLaunchable
+                ),
                 awaitItem()
             )
             cancelAndIgnoreRemainingEvents()
@@ -313,10 +337,21 @@ class IFloatingButtonTargetResolverImplTest {
             createFloatingButtonTargetResolver(launchableRepository = createLaunchableRepositoryMock(inputState))
 
         resolver.observe(flowOf(inputSettings)).test {
-            assertEquals(FloatingButtonResolution(settings = inputSettings, target = FloatingButtonTarget.Loading), awaitItem())
+            assertEquals(
+                FloatingButtonResolution(
+                    settings = inputSettings,
+                    tapTarget = FloatingButtonTarget.Loading,
+                    swipeUpTarget = FloatingButtonTarget.NotLaunchable
+                ),
+                awaitItem()
+            )
             inputState.value = createLoadedLaunchableState(launchables = emptyList())
             assertEquals(
-                FloatingButtonResolution(settings = inputSettings, target = FloatingButtonTarget.NotLaunchable),
+                FloatingButtonResolution(
+                    settings = inputSettings,
+                    tapTarget = FloatingButtonTarget.NotLaunchable,
+                    swipeUpTarget = FloatingButtonTarget.NotLaunchable
+                ),
                 awaitItem()
             )
             cancelAndIgnoreRemainingEvents()
@@ -340,7 +375,8 @@ class IFloatingButtonTargetResolverImplTest {
             assertEquals(
                 FloatingButtonResolution(
                     settings = inputSettings,
-                    target = FloatingButtonTarget.LaunchableTarget(launchable = inputFolder)
+                    tapTarget = FloatingButtonTarget.LaunchableTarget(launchable = inputFolder),
+                    swipeUpTarget = FloatingButtonTarget.NotLaunchable
                 ),
                 awaitItem()
             )
@@ -366,7 +402,8 @@ class IFloatingButtonTargetResolverImplTest {
             assertEquals(
                 FloatingButtonResolution(
                     settings = inputSettings,
-                    target = FloatingButtonTarget.LaunchableTarget(launchable = inputShortcut)
+                    tapTarget = FloatingButtonTarget.LaunchableTarget(launchable = inputShortcut),
+                    swipeUpTarget = FloatingButtonTarget.NotLaunchable
                 ),
                 awaitResolvedResolution()
             )
@@ -377,7 +414,8 @@ class IFloatingButtonTargetResolverImplTest {
             assertEquals(
                 FloatingButtonResolution(
                     settings = inputSettings,
-                    target = FloatingButtonTarget.LaunchableTarget(launchable = inputUpdatedShortcut)
+                    tapTarget = FloatingButtonTarget.LaunchableTarget(launchable = inputUpdatedShortcut),
+                    swipeUpTarget = FloatingButtonTarget.NotLaunchable
                 ),
                 awaitItem()
             )
@@ -401,12 +439,20 @@ class IFloatingButtonTargetResolverImplTest {
         resolver.observe(inputSettings).test {
             val expectedTarget: FloatingButtonTarget = FloatingButtonTarget.LaunchableTarget(launchable = inputShortcut)
             assertEquals(
-                FloatingButtonResolution(settings = inputSettings.value, target = expectedTarget),
+                FloatingButtonResolution(
+                    settings = inputSettings.value,
+                    tapTarget = expectedTarget,
+                    swipeUpTarget = FloatingButtonTarget.NotLaunchable
+                ),
                 awaitResolvedResolution()
             )
             inputSettings.value = inputSettings.value.copy(enabled = false)
             assertEquals(
-                FloatingButtonResolution(settings = inputSettings.value, target = expectedTarget),
+                FloatingButtonResolution(
+                    settings = inputSettings.value,
+                    tapTarget = expectedTarget,
+                    swipeUpTarget = FloatingButtonTarget.NotLaunchable
+                ),
                 awaitItem()
             )
             verify(exactly = 1) { mockShortcutSource.resolve(any()) }
@@ -438,7 +484,8 @@ class IFloatingButtonTargetResolverImplTest {
             assertEquals(
                 FloatingButtonResolution(
                     settings = inputSettings,
-                    target = FloatingButtonTarget.LaunchableTarget(launchable = inputPrivateShortcut)
+                    tapTarget = FloatingButtonTarget.LaunchableTarget(launchable = inputPrivateShortcut),
+                    swipeUpTarget = FloatingButtonTarget.NotLaunchable
                 ),
                 awaitResolvedResolution()
             )
@@ -447,7 +494,256 @@ class IFloatingButtonTargetResolverImplTest {
                 keptKeys = setOf(inputPrivateApp.profile.toProfileToken())
             )
             assertEquals(
-                FloatingButtonResolution(settings = inputSettings, target = FloatingButtonTarget.Placeholder),
+                FloatingButtonResolution(
+                    settings = inputSettings,
+                    tapTarget = FloatingButtonTarget.Placeholder,
+                    swipeUpTarget = FloatingButtonTarget.NotLaunchable
+                ),
+                awaitItem()
+            )
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `resolves every Launchable kind for the Swipe-up action`() = runTest {
+        val inputFolder: Folder = Folder(folderId = 1L, name = "Work")
+        val inputStandaloneShortcut: ShortcutLaunchable = inputShortcut.copy(longLabel = "Standalone", name = "Standalone")
+        val inputLaunchables: List<Launchable> = listOf(inputApp, inputFolder, inputStandaloneShortcut)
+        val inputState: MutableStateFlow<LaunchableState> = MutableStateFlow(
+            createLoadedLaunchableState(launchables = inputLaunchables, folders = listOf(inputFolder))
+        )
+        val resolver: IFloatingButtonTargetResolver = createFloatingButtonTargetResolver(
+            launchableRepository = createLaunchableRepositoryMock(inputState),
+            shortcutSource = createShortcutSourceMock(
+                resolution = MutableStateFlow(ShortcutResolution(shortcuts = mapOf(inputShortcutKey to inputShortcut)))
+            )
+        )
+
+        for (inputTarget in inputLaunchables) {
+            val inputSettings: FloatingButtonSettings = FloatingButtonSettings(
+                enabled = true,
+                tapAction = TapAction.OpenSearch,
+                swipeUpAction = TapAction.Launchable(key = inputTarget.key)
+            )
+            resolver.observe(flowOf(inputSettings)).test {
+                assertEquals(
+                    FloatingButtonResolution(
+                        settings = inputSettings,
+                        tapTarget = FloatingButtonTarget.NotLaunchable,
+                        swipeUpTarget = FloatingButtonTarget.LaunchableTarget(launchable = inputTarget)
+                    ),
+                    awaitItem()
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `resolves an unset, None or fixed-choice Swipe-up action as not a Launchable without loading`() = runTest {
+        val inputState: MutableStateFlow<LaunchableState> = MutableStateFlow(
+            createLoadedLaunchableState(launchables = emptyList(), readiness = LaunchableReadiness.Loading)
+        )
+        val resolver: IFloatingButtonTargetResolver = createFloatingButtonTargetResolver(
+            launchableRepository = createLaunchableRepositoryMock(inputState)
+        )
+        val inputSwipeUpActions: List<TapAction?> =
+            listOf(null, TapAction.SystemDefault, TapAction.Nothing, TapAction.OpenSearch, TapAction.OpenAgenda)
+
+        for (inputSwipeUpAction in inputSwipeUpActions) {
+            val inputSettings: FloatingButtonSettings = FloatingButtonSettings(
+                enabled = true,
+                tapAction = TapAction.OpenSearch,
+                swipeUpAction = inputSwipeUpAction
+            )
+            resolver.observe(flowOf(inputSettings)).test {
+                assertEquals(
+                    FloatingButtonResolution(
+                        settings = inputSettings,
+                        tapTarget = FloatingButtonTarget.NotLaunchable,
+                        swipeUpTarget = FloatingButtonTarget.NotLaunchable
+                    ),
+                    awaitItem()
+                )
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+    }
+
+    @Test
+    fun `shows a Swipe-up placeholder when its target is gone or Locked`() = runTest {
+        val inputPrivateApp: App = createPrivateApp(name = "Secret")
+        val inputCases: List<Pair<String, LaunchableState>> = listOf(
+            "gone" to createLoadedLaunchableState(launchables = listOf(inputApp)),
+            "Locked" to createLoadedLaunchableState(
+                launchables = emptyList(),
+                keptKeys = setOf(inputPrivateApp.profile.toProfileToken())
+            )
+        )
+        for ((inputKey, inputState) in inputCases) {
+            val inputSettings: FloatingButtonSettings = FloatingButtonSettings(
+                enabled = true,
+                tapAction = TapAction.OpenSearch,
+                swipeUpAction = TapAction.Launchable(key = inputKey)
+            )
+            val resolver: IFloatingButtonTargetResolver = createFloatingButtonTargetResolver(
+                launchableRepository = createLaunchableRepositoryMock(MutableStateFlow(inputState))
+            )
+            resolver.observe(flowOf(inputSettings)).test {
+                assertEquals(
+                    FloatingButtonResolution(
+                        settings = inputSettings,
+                        tapTarget = FloatingButtonTarget.NotLaunchable,
+                        swipeUpTarget = FloatingButtonTarget.Placeholder
+                    ),
+                    awaitItem()
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `emits Loading until a Swipe-up Shortcut resolves`() = runTest {
+        val inputSettings: FloatingButtonSettings = FloatingButtonSettings(
+            enabled = true,
+            tapAction = TapAction.OpenSearch,
+            swipeUpAction = TapAction.Launchable(key = inputShortcut.key)
+        )
+        val resolutionFlow: MutableSharedFlow<ShortcutResolution> = MutableSharedFlow()
+        val mockShortcutSource: IShortcutSource = mockk()
+        every { mockShortcutSource.resolve(any()) } returns resolutionFlow
+        val resolver: IFloatingButtonTargetResolver = createFloatingButtonTargetResolver(
+            launchableRepository = createLaunchableRepositoryMock(launchables = listOf(inputApp)),
+            shortcutSource = mockShortcutSource
+        )
+
+        resolver.observe(flowOf(inputSettings)).test {
+            assertEquals(
+                FloatingButtonResolution(
+                    settings = inputSettings,
+                    tapTarget = FloatingButtonTarget.NotLaunchable,
+                    swipeUpTarget = FloatingButtonTarget.Loading
+                ),
+                awaitItem()
+            )
+            resolutionFlow.emit(ShortcutResolution(shortcuts = mapOf(inputShortcutKey to inputShortcut)))
+            assertEquals(
+                FloatingButtonResolution(
+                    settings = inputSettings,
+                    tapTarget = FloatingButtonTarget.NotLaunchable,
+                    swipeUpTarget = FloatingButtonTarget.LaunchableTarget(launchable = inputShortcut)
+                ),
+                awaitItem()
+            )
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `does not return the Tap target to Loading when the Swipe-up action changes`() = runTest {
+        val inputSettings: MutableStateFlow<FloatingButtonSettings> = MutableStateFlow(
+            FloatingButtonSettings(
+                enabled = true,
+                tapAction = TapAction.Launchable(key = inputApp.key),
+                swipeUpAction = TapAction.OpenSearch
+            )
+        )
+        val resolver: IFloatingButtonTargetResolver = createFloatingButtonTargetResolver(
+            launchableRepository = createLaunchableRepositoryMock(launchables = listOf(inputApp))
+        )
+
+        resolver.observe(inputSettings).test {
+            assertEquals(
+                FloatingButtonResolution(
+                    settings = inputSettings.value,
+                    tapTarget = FloatingButtonTarget.LaunchableTarget(launchable = inputApp),
+                    swipeUpTarget = FloatingButtonTarget.NotLaunchable
+                ),
+                awaitItem()
+            )
+            inputSettings.value = inputSettings.value.copy(swipeUpAction = TapAction.OpenAgenda)
+            assertEquals(
+                FloatingButtonResolution(
+                    settings = inputSettings.value,
+                    tapTarget = FloatingButtonTarget.LaunchableTarget(launchable = inputApp),
+                    swipeUpTarget = FloatingButtonTarget.NotLaunchable
+                ),
+                awaitItem()
+            )
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `does not return the Swipe-up target to Loading when the Tap action changes`() = runTest {
+        val inputSettings: MutableStateFlow<FloatingButtonSettings> = MutableStateFlow(
+            FloatingButtonSettings(
+                enabled = true,
+                tapAction = TapAction.OpenSearch,
+                swipeUpAction = TapAction.Launchable(key = inputApp.key)
+            )
+        )
+        val resolver: IFloatingButtonTargetResolver = createFloatingButtonTargetResolver(
+            launchableRepository = createLaunchableRepositoryMock(launchables = listOf(inputApp))
+        )
+
+        resolver.observe(inputSettings).test {
+            assertEquals(
+                FloatingButtonResolution(
+                    settings = inputSettings.value,
+                    tapTarget = FloatingButtonTarget.NotLaunchable,
+                    swipeUpTarget = FloatingButtonTarget.LaunchableTarget(launchable = inputApp)
+                ),
+                awaitItem()
+            )
+            inputSettings.value = inputSettings.value.copy(tapAction = TapAction.OpenAgenda)
+            assertEquals(
+                FloatingButtonResolution(
+                    settings = inputSettings.value,
+                    tapTarget = FloatingButtonTarget.NotLaunchable,
+                    swipeUpTarget = FloatingButtonTarget.LaunchableTarget(launchable = inputApp)
+                ),
+                awaitItem()
+            )
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `does not return either action to Loading when the Launchables change`() = runTest {
+        val inputFolder: Folder = Folder(folderId = 1L, name = "Work")
+        val inputSettings: FloatingButtonSettings = FloatingButtonSettings(
+            enabled = true,
+            tapAction = TapAction.Launchable(key = inputApp.key),
+            swipeUpAction = TapAction.Launchable(key = inputFolder.key)
+        )
+        val inputState: MutableStateFlow<LaunchableState> = MutableStateFlow(
+            createLoadedLaunchableState(launchables = listOf(inputApp), folders = listOf(inputFolder))
+        )
+        val resolver: IFloatingButtonTargetResolver = createFloatingButtonTargetResolver(
+            launchableRepository = createLaunchableRepositoryMock(inputState)
+        )
+
+        resolver.observe(flowOf(inputSettings)).test {
+            assertEquals(
+                FloatingButtonResolution(
+                    settings = inputSettings,
+                    tapTarget = FloatingButtonTarget.LaunchableTarget(launchable = inputApp),
+                    swipeUpTarget = FloatingButtonTarget.LaunchableTarget(launchable = inputFolder)
+                ),
+                awaitItem()
+            )
+            val inputUpdatedApp: App = inputApp.copy(name = "Maps Updated")
+            inputState.value = createLoadedLaunchableState(
+                launchables = listOf(inputUpdatedApp),
+                folders = listOf(inputFolder)
+            )
+            assertEquals(
+                FloatingButtonResolution(
+                    settings = inputSettings,
+                    tapTarget = FloatingButtonTarget.LaunchableTarget(launchable = inputUpdatedApp),
+                    swipeUpTarget = FloatingButtonTarget.LaunchableTarget(launchable = inputFolder)
+                ),
                 awaitItem()
             )
             cancelAndIgnoreRemainingEvents()
@@ -455,7 +751,13 @@ class IFloatingButtonTargetResolverImplTest {
     }
 
     private suspend fun TurbineTestContext<FloatingButtonResolution>.awaitResolvedResolution(): FloatingButtonResolution {
-        assertEquals(FloatingButtonTarget.Loading, awaitItem().target)
-        return awaitItem()
+        while (true) {
+            val actualResolution: FloatingButtonResolution = awaitItem()
+            if (actualResolution.tapTarget != FloatingButtonTarget.Loading &&
+                actualResolution.swipeUpTarget != FloatingButtonTarget.Loading
+            ) {
+                return actualResolution
+            }
+        }
     }
 }

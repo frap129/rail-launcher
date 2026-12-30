@@ -20,23 +20,37 @@ class IFloatingButtonTargetResolverImpl(
     private val launchableRepository: ILaunchableRepository,
     private val storedKeyClassifier: IStoredKeyClassifier
 ) : IFloatingButtonTargetResolver {
-    override fun observe(settings: Flow<FloatingButtonSettings>): Flow<FloatingButtonResolution> = settings
-        .map { current -> current.tapAction }
+    override fun observe(settings: Flow<FloatingButtonSettings>): Flow<FloatingButtonResolution> = combine(
+        settings,
+        observeAction(settings = settings, slot = FloatingButtonActionSlot.Tap),
+        observeAction(settings = settings, slot = FloatingButtonActionSlot.SwipeUp)
+    ) { currentSettings, tap, swipeUp ->
+        if (currentSettings.tapAction == tap.action && currentSettings.swipeUpAction == swipeUp.action) {
+            FloatingButtonResolution(
+                settings = currentSettings,
+                tapTarget = tap.target,
+                swipeUpTarget = swipeUp.target
+            )
+        } else {
+            null
+        }
+    }.filterNotNull()
+
+    private fun observeAction(settings: Flow<FloatingButtonSettings>, slot: FloatingButtonActionSlot): Flow<ActionResolution> = settings
+        .map { current -> current.actionFor(slot = slot) }
         .distinctUntilChanged()
         .flatMapLatest { action ->
-            resolve(action = action).combine(settings) { target, currentSettings ->
-                if (currentSettings.tapAction == action) {
-                    FloatingButtonResolution(settings = currentSettings, target = target)
-                } else {
-                    null
-                }
-            }
+            resolve(action = action, slot = slot).map { target -> ActionResolution(action = action, target = target) }
         }
-        .filterNotNull()
 
-    private fun resolve(action: TapAction?): Flow<FloatingButtonTarget> = when (action) {
+    private fun resolve(action: TapAction?, slot: FloatingButtonActionSlot): Flow<FloatingButtonTarget> = when (action) {
         is TapAction.Launchable -> resolveLaunchable(action = action)
-        null, TapAction.SystemDefault -> reportWhenHomeReady()
+
+        null, TapAction.SystemDefault -> when (slot) {
+            FloatingButtonActionSlot.Tap -> reportWhenHomeReady()
+            FloatingButtonActionSlot.SwipeUp -> flowOf(FloatingButtonTarget.NotLaunchable)
+        }
+
         else -> flowOf(FloatingButtonTarget.NotLaunchable)
     }
 
@@ -68,7 +82,7 @@ class IFloatingButtonTargetResolverImpl(
             .distinctUntilChanged()
     }
 
-    private fun Launchable?.toTarget(): FloatingButtonTarget = this?.takeIf { launchable -> launchable.isFloatingButtonTapActionTarget() }
+    private fun Launchable?.toTarget(): FloatingButtonTarget = this?.takeIf { launchable -> launchable.isFloatingButtonActionTarget() }
         ?.let { launchable -> FloatingButtonTarget.LaunchableTarget(launchable = launchable) }
         ?: FloatingButtonTarget.Placeholder
 
@@ -78,3 +92,5 @@ class IFloatingButtonTargetResolverImpl(
         StoredKeyState.Kept, StoredKeyState.Unresolved, StoredKeyState.Stale -> FloatingButtonTarget.Placeholder
     }
 }
+
+private data class ActionResolution(val action: TapAction?, val target: FloatingButtonTarget)

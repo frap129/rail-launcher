@@ -25,6 +25,12 @@ sealed interface TapAction {
 /** The Shortcut this Tap action names, or null when it names none or another Launchable. */
 val TapAction?.shortcutKey: ShortcutKey? get() = (this as? TapAction.Launchable)?.key?.let(ShortcutKey::parse)
 
+/** Whether this Tap action is unset or explicitly [TapAction.Nothing]. */
+fun TapAction?.isUnset(): Boolean = when (this) {
+    null, TapAction.SystemDefault, TapAction.Nothing -> true
+    is TapAction.Launchable, TapAction.OpenSearch, TapAction.OpenAppList, TapAction.OpenAgenda -> false
+}
+
 /** This Tap action, or null when it names a Launchable whose key is in [keys]. */
 fun TapAction?.withoutTapTargets(keys: Set<String>): TapAction? =
     takeUnless { action -> action is TapAction.Launchable && action.key in keys }

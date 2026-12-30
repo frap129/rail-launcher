@@ -34,7 +34,7 @@ interface ShortcutPlaceholderMarkDao {
 
     /**
      * Deletes the marks of [keys] that no stored Shortcut place still holds: neither a Standalone
-     * shortcut, a Pop-up item nor the Floating button's Tap action.
+     * shortcut, a Pop-up item nor a Floating button Tap or Swipe-up action.
      */
     @Query(
         "DELETE FROM ${ShortcutPlaceholderMark.TABLE_NAME} " +
@@ -44,8 +44,9 @@ interface ShortcutPlaceholderMarkDao {
             "AND ${ShortcutPlaceholderMark.COLUMN_KEY} NOT IN " +
             "(SELECT ${PopupItemRecord.COLUMN_ITEM_KEY} FROM ${PopupItemRecord.TABLE_NAME}) " +
             "AND NOT EXISTS (SELECT 1 FROM ${FloatingButtonSettings.TABLE_NAME} " +
-            "WHERE ${FloatingButtonSettings.COLUMN_TAP_ACTION} = '$TAP_ACTION_LAUNCHABLE_PREFIX' || " +
-            "${ShortcutPlaceholderMark.COLUMN_KEY})"
+            "WHERE (${FloatingButtonSettings.COLUMN_TAP_ACTION} = '$TAP_ACTION_LAUNCHABLE_PREFIX' || " +
+            "${ShortcutPlaceholderMark.COLUMN_KEY} OR ${FloatingButtonSettings.COLUMN_SWIPE_UP_ACTION} = " +
+            "'$TAP_ACTION_LAUNCHABLE_PREFIX' || ${ShortcutPlaceholderMark.COLUMN_KEY}))"
     )
     suspend fun clearMarksWithoutStoredShortcuts(keys: List<String>)
 }

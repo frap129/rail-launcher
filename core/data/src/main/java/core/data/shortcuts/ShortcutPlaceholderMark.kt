@@ -5,7 +5,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 
 /**
- * A stored Shortcut key a Restore marked, whether it is a Standalone shortcut or a Shortcut item.
+ * A stored Shortcut key a Restore marked, whether it is a Standalone shortcut, a Shortcut item or a Floating button action.
  *
  * The mark is cleared once this device resolves the Shortcut, the user removes it, or its
  * Profile is gone, so a Shortcut the Restore could not resolve shows as a Shortcut placeholder

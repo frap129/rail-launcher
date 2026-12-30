@@ -76,14 +76,17 @@ internal suspend fun AwaitPointerEventScope.trackDrag(
 }
 
 /**
- * Tracks the drag that began with [down], claiming it once [classify] returns [SwipeClaim.Claimed].
- * A claimed drag consumes every pressed change and reports the cumulative deltas to [onDrag] with
- * whether it is claimed now; a drag that is not claimed leaves its changes unconsumed, so a
- * scrolling list underneath keeps moving. [onEnd] receives the outcome and the final claim.
+ * Tracks the drag that began with [down] on [pass], claiming it once [classify] returns
+ * [SwipeClaim.Claimed]. [classify] sees the event being classified, so a caller can reject a
+ * claim by its timing. A claimed drag consumes every pressed change and reports the cumulative
+ * deltas to [onDrag] with whether it is claimed now; a drag that is not claimed leaves its
+ * changes unconsumed, so a scrolling list underneath keeps moving. [onEnd] receives the outcome
+ * and the final claim.
  */
 internal suspend fun AwaitPointerEventScope.trackClaimingDrag(
     down: PointerInputChange,
-    classify: (totalDx: Float, totalDy: Float) -> SwipeClaim,
+    pass: PointerEventPass = PointerEventPass.Main,
+    classify: (change: PointerInputChange, totalDx: Float, totalDy: Float) -> SwipeClaim,
     isBlocked: () -> Boolean,
     onDrag: (change: PointerInputChange, totalDx: Float, totalDy: Float, isClaimed: Boolean) -> Unit,
     onEnd: (end: DragEnd, claim: SwipeClaim) -> Unit
@@ -91,11 +94,12 @@ internal suspend fun AwaitPointerEventScope.trackClaimingDrag(
     var claim: SwipeClaim = SwipeClaim.Pending
     trackDrag(
         down = down,
+        pass = pass,
         isBlocked = isBlocked,
         onEvent = { change, totalDx, totalDy ->
             if (change.pressed) {
                 if (claim == SwipeClaim.Pending) {
-                    claim = classify(totalDx, totalDy)
+                    claim = classify(change, totalDx, totalDy)
                 }
                 if (claim == SwipeClaim.Claimed) {
                     change.consume()
@@ -111,7 +115,7 @@ internal suspend fun AwaitPointerEventScope.trackClaimingDrag(
 internal fun isHorizontalDominant(dx: Float, dy: Float): Boolean = abs(dx) > abs(dy)
 
 /** Whether a cumulative drag has passed touch slop. */
-internal fun isPastSlop(dx: Float, slopPx: Float): Boolean = abs(dx) > slopPx
+internal fun isPastSlop(distance: Float, slopPx: Float): Boolean = abs(distance) > slopPx
 
 /** Whether a released swipe travelled far enough, or fast enough, past its threshold. */
 internal fun isPastSwipeThreshold(distancePx: Float, velocityPx: Float, thresholdPx: Float, velocityThresholdPx: Float): Boolean =

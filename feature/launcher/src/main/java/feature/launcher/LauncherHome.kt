@@ -71,6 +71,7 @@ import core.ui.gestures.LocalWidgetSwipeState
 import core.ui.gestures.WidgetSwipeState
 import core.ui.gestures.emptyAreaGestures
 import core.ui.gestures.homeSwipes
+import core.ui.gestures.swipeUpAction
 import core.ui.layout.DragHandlePlacement
 import core.ui.layout.HomeEditMode
 import core.ui.layout.HomeReorder
@@ -314,15 +315,17 @@ fun LauncherHome(
                 }
             }
             shownFloatingButton?.let { floatingButton: FloatingButtonUi ->
+                val runFloatingButtonAction: (FloatingButtonUi) -> Unit = { action ->
+                    when (action) {
+                        is FloatingButtonUi.Target -> itemActions.onItemTap(action.launchable, floatingButtonAnchor)
+                        is FloatingButtonUi.FixedChoice -> floatingButtonActions.open(choice = action.choice)
+                        FloatingButtonUi.Placeholder -> floatingButtonActions.onOpenSettings()
+                    }
+                }
                 LauncherFloatingButton(
                     button = floatingButton,
-                    onClick = {
-                        when (floatingButton) {
-                            is FloatingButtonUi.Target -> itemActions.onItemTap(floatingButton.launchable, floatingButtonAnchor)
-                            is FloatingButtonUi.FixedChoice -> floatingButtonActions.open(choice = floatingButton.choice)
-                            FloatingButtonUi.Placeholder -> floatingButtonActions.onOpenSettings()
-                        }
-                    },
+                    swipeUp = home.floatingButtonSwipeUp,
+                    onAction = runFloatingButtonAction,
                     onOpenSettings = floatingButtonActions.onOpenSettings,
                     onAnchorChanged = { anchor: PopupButtonAnchor ->
                         if (floatingButtonAnchor != anchor) {
@@ -340,9 +343,17 @@ fun LauncherHome(
 }
 
 @Composable
+private fun describeFloatingButtonAction(button: FloatingButtonUi): String = when (button) {
+    is FloatingButtonUi.Target -> button.launchable.accessibilityName
+    is FloatingButtonUi.FixedChoice -> stringResource(button.choice.label)
+    FloatingButtonUi.Placeholder -> stringResource(R.string.floating_button_settings)
+}
+
+@Composable
 private fun LauncherFloatingButton(
     button: FloatingButtonUi,
-    onClick: () -> Unit,
+    swipeUp: FloatingButtonUi?,
+    onAction: (FloatingButtonUi) -> Unit,
     onOpenSettings: () -> Unit,
     onAnchorChanged: (PopupButtonAnchor) -> Unit,
     modifier: Modifier = Modifier
@@ -352,16 +363,25 @@ private fun LauncherFloatingButton(
     val description: String = when (button) {
         is FloatingButtonUi.Target -> stringResource(
             R.string.floating_button_action_description,
-            button.launchable.accessibilityName
+            describeFloatingButtonAction(button)
         )
 
         is FloatingButtonUi.FixedChoice -> stringResource(
             R.string.floating_button_fixed_choice_description,
-            stringResource(button.choice.label)
+            describeFloatingButtonAction(button)
         )
 
         FloatingButtonUi.Placeholder -> stringResource(R.string.floating_button_placeholder_description)
     }
+    val swipeUpAccessibilityAction: CustomAccessibilityAction? = swipeUp?.let { action ->
+        CustomAccessibilityAction(
+            label = stringResource(R.string.floating_button_swipe_up_action, describeFloatingButtonAction(action))
+        ) {
+            onAction(action)
+            true
+        }
+    }
+    val onSwipeUpCallback: (() -> Unit)? = swipeUp?.let { action -> { onAction(action) } }
     val onLongClick: () -> Unit = {
         hapticFeedback.performLongPressHaptic()
         onOpenSettings()
@@ -372,17 +392,19 @@ private fun LauncherFloatingButton(
             .clip(CircleShape)
             .combinedClickable(
                 role = Role.Button,
-                onClick = onClick,
+                onClick = { onAction(button) },
                 onLongClickLabel = settingsLabel,
                 onLongClick = onLongClick
             )
+            .swipeUpAction(onSwipeUp = onSwipeUpCallback)
             .semantics(mergeDescendants = true) {
                 contentDescription = description
-                customActions = listOf(
+                customActions = listOfNotNull(
                     CustomAccessibilityAction(label = settingsLabel) {
                         onOpenSettings()
                         true
-                    }
+                    },
+                    swipeUpAccessibilityAction
                 )
             }
             .testTag(FLOATING_BUTTON_TEST_TAG),

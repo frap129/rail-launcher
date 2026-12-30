@@ -215,6 +215,7 @@
     <string name="floating_button">Floating button</string>
     <string name="floating_button_summary">Show a button in Home\'s bottom corner</string>
     <string name="floating_button_tap_action">Tap action</string>
+    <string name="floating_button_swipe_up_action">Swipe-up action</string>
     <string name="hide_private_space_when_locked">Hide Private Space when locked</string>
     <string name="hide_private_space_when_locked_summary">Unlocking Private Space shows it again</string>
     <string name="advanced">Advanced</string>

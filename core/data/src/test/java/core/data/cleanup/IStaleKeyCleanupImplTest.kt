@@ -9,6 +9,7 @@ import core.data.launchables.model.Launchable
 import core.data.prefs.FloatingButtonSettings
 import core.data.prefs.IFloatingButtonSettingsRepository
 import core.data.prefs.TapAction
+import core.data.prefs.withAction
 import core.data.profiles.ProfileInfo
 import core.data.profiles.ProfileKind
 import core.data.profiles.toProfileToken
@@ -24,6 +25,7 @@ import core.data.testing.PERSONAL_USER_ID
 import core.data.testing.PRIVATE_USER_ID
 import core.data.testing.PinCall
 import core.data.testing.StaleKeyCleanupOutcome
+import core.data.testing.TEST_FLOATING_BUTTON_ACTION_SLOT_PAIRS
 import core.data.testing.TEST_FLOATING_BUTTON_FIXED_CHOICES
 import core.data.testing.afterActivityAliasSwap
 import core.data.testing.awaitPin
@@ -151,20 +153,71 @@ class IStaleKeyCleanupImplTest : InMemoryDatabaseTest() {
         database.getFloatingButtonSettingsDao().upsert(
             createEnabledFloatingButtonSettings(key = "gone")
         )
-        val row = FloatingButtonTapTargetCleanupRow(floatingButtonSettingsRepository = createFloatingButtonRepository())
+        val row = FloatingButtonActionCleanupRow(floatingButtonSettingsRepository = createFloatingButtonRepository())
 
         assertEquals(setOf("gone"), row.keys.first())
         row.delete(setOf("gone"))
 
         assertEquals(
-            FloatingButtonSettings(enabled = true, tapAction = TapAction.SystemDefault),
+            FloatingButtonSettings(enabled = true, tapAction = TapAction.SystemDefault, swipeUpAction = TapAction.SystemDefault),
+            database.getFloatingButtonSettingsDao().getRow()
+        )
+    }
+
+    @Test
+    fun `clears only the stale Floating button action and keeps the other`() = databaseTest {
+        val inputPresentApp: App = createApp(packageName = "com.example.present")
+        val inputStaleAction: TapAction = TapAction.Launchable(key = "com.example.gone/.MainActivity_UserHandle{0}")
+        val inputKeptAction: TapAction = TapAction.Launchable(key = inputPresentApp.key)
+        for ((inputStaleSlot, inputKeptSlot) in TEST_FLOATING_BUTTON_ACTION_SLOT_PAIRS) {
+            val inputSettings: FloatingButtonSettings = FloatingButtonSettings(enabled = true)
+                .withAction(slot = inputStaleSlot, action = inputStaleAction)
+                .withAction(slot = inputKeptSlot, action = inputKeptAction)
+            database.getFloatingButtonSettingsDao().upsert(inputSettings)
+            createStaleKeyCleanup(
+                launchableRepository = createLaunchableRepositoryMock(
+                    state = MutableStateFlow(createLoadedLaunchableState(launchables = listOf(inputPresentApp)))
+                ),
+                shortcutSource = createShortcutSourceMock(),
+                rows = listOf(FloatingButtonActionCleanupRow(floatingButtonSettingsRepository = createFloatingButtonRepository())),
+                scope = backgroundScope
+            )
+            finishPendingWork()
+
+            assertEquals(
+                FloatingButtonSettings(enabled = true)
+                    .withAction(slot = inputStaleSlot, action = TapAction.SystemDefault)
+                    .withAction(slot = inputKeptSlot, action = inputKeptAction),
+                database.getFloatingButtonSettingsDao().getRow()
+            )
+        }
+    }
+
+    @Test
+    fun `clears both Floating button actions when both name the stale key`() = databaseTest {
+        val inputStaleAction: TapAction = TapAction.Launchable(key = "com.example.gone/.MainActivity_UserHandle{0}")
+        database.getFloatingButtonSettingsDao().upsert(
+            FloatingButtonSettings(enabled = true, tapAction = inputStaleAction, swipeUpAction = inputStaleAction)
+        )
+        createStaleKeyCleanup(
+            launchableRepository = createLaunchableRepositoryMock(
+                state = MutableStateFlow(createLoadedLaunchableState(launchables = listOf(createApp(packageName = "com.example.present"))))
+            ),
+            shortcutSource = createShortcutSourceMock(),
+            rows = listOf(FloatingButtonActionCleanupRow(floatingButtonSettingsRepository = createFloatingButtonRepository())),
+            scope = backgroundScope
+        )
+        finishPendingWork()
+
+        assertEquals(
+            FloatingButtonSettings(enabled = true, tapAction = TapAction.SystemDefault, swipeUpAction = TapAction.SystemDefault),
             database.getFloatingButtonSettingsDao().getRow()
         )
     }
 
     @Test
     fun `treats a Floating button Tap action to a Rail Launchable as stale`() = databaseTest {
-        val row = FloatingButtonTapTargetCleanupRow(floatingButtonSettingsRepository = createFloatingButtonRepository())
+        val row = FloatingButtonActionCleanupRow(floatingButtonSettingsRepository = createFloatingButtonRepository())
 
         assertFalse(row.isStale(StoredKeyState.Present(launchable = Folder(folderId = 1L))))
         assertTrue(row.isStale(StoredKeyState.Present(launchable = createRailLaunchable(name = "Settings"))))
@@ -177,6 +230,7 @@ class IStaleKeyCleanupImplTest : InMemoryDatabaseTest() {
     fun `keeps a Floating button Folder action while the Folder loads or exists and clears it once deleted`() = databaseTest {
         val inputFolder: Folder = Folder(folderId = 1L, name = "Work")
         val inputSettings: FloatingButtonSettings = createEnabledFloatingButtonSettings(key = inputFolder.key)
+            .copy(swipeUpAction = TapAction.SystemDefault)
         database.getFloatingButtonSettingsDao().upsert(inputSettings)
         val inputLaunchableState: MutableStateFlow<LaunchableState> = MutableStateFlow(
             createLoadedLaunchableState(launchables = emptyList(), readiness = LaunchableReadiness.Loading)
@@ -185,7 +239,7 @@ class IStaleKeyCleanupImplTest : InMemoryDatabaseTest() {
         createStaleKeyCleanup(
             launchableRepository = mockLaunchableRepository,
             shortcutSource = createShortcutSourceMock(),
-            rows = listOf(FloatingButtonTapTargetCleanupRow(floatingButtonSettingsRepository = createFloatingButtonRepository())),
+            rows = listOf(FloatingButtonActionCleanupRow(floatingButtonSettingsRepository = createFloatingButtonRepository())),
             scope = backgroundScope
         )
 
@@ -199,7 +253,7 @@ class IStaleKeyCleanupImplTest : InMemoryDatabaseTest() {
         inputLaunchableState.value = createLoadedLaunchableState(launchables = emptyList())
         finishPendingWork()
         assertEquals(
-            FloatingButtonSettings(enabled = true, tapAction = TapAction.SystemDefault),
+            FloatingButtonSettings(enabled = true, tapAction = TapAction.SystemDefault, swipeUpAction = TapAction.SystemDefault),
             database.getFloatingButtonSettingsDao().getRow()
         )
     }
@@ -209,10 +263,14 @@ class IStaleKeyCleanupImplTest : InMemoryDatabaseTest() {
         val inputActions: List<TapAction> = TEST_FLOATING_BUTTON_FIXED_CHOICES
 
         for (inputAction in inputActions) {
-            val inputSettings: FloatingButtonSettings = FloatingButtonSettings(enabled = true, tapAction = inputAction)
+            val inputSettings: FloatingButtonSettings = FloatingButtonSettings(
+                enabled = true,
+                tapAction = inputAction,
+                swipeUpAction = inputAction
+            )
             database.getFloatingButtonSettingsDao().upsert(inputSettings)
-            val row: FloatingButtonTapTargetCleanupRow =
-                FloatingButtonTapTargetCleanupRow(floatingButtonSettingsRepository = createFloatingButtonRepository())
+            val row: FloatingButtonActionCleanupRow =
+                FloatingButtonActionCleanupRow(floatingButtonSettingsRepository = createFloatingButtonRepository())
             assertEquals(emptySet<String>(), row.keys.first())
 
             row.delete(setOf("anything"))
@@ -235,13 +293,16 @@ class IStaleKeyCleanupImplTest : InMemoryDatabaseTest() {
         createStaleKeyCleanup(
             launchableRepository = mockLaunchableRepository,
             shortcutSource = createShortcutSourceMock(),
-            rows = listOf(FloatingButtonTapTargetCleanupRow(floatingButtonSettingsRepository = createFloatingButtonRepository())),
+            rows = listOf(FloatingButtonActionCleanupRow(floatingButtonSettingsRepository = createFloatingButtonRepository())),
             scope = backgroundScope
         )
         finishPendingWork()
 
         val actualSettings: FloatingButtonSettings? = database.getFloatingButtonSettingsDao().getRow()
-        assertEquals(FloatingButtonSettings(enabled = true, tapAction = TapAction.SystemDefault), actualSettings)
+        assertEquals(
+            FloatingButtonSettings(enabled = true, tapAction = TapAction.SystemDefault, swipeUpAction = TapAction.SystemDefault),
+            actualSettings
+        )
     }
 
     @Test
@@ -262,13 +323,16 @@ class IStaleKeyCleanupImplTest : InMemoryDatabaseTest() {
         createStaleKeyCleanup(
             launchableRepository = mockLaunchableRepository,
             shortcutSource = createShortcutSourceMock(),
-            rows = listOf(FloatingButtonTapTargetCleanupRow(floatingButtonSettingsRepository = createFloatingButtonRepository())),
+            rows = listOf(FloatingButtonActionCleanupRow(floatingButtonSettingsRepository = createFloatingButtonRepository())),
             scope = backgroundScope
         )
         finishPendingWork()
 
         val actualSettings: FloatingButtonSettings? = database.getFloatingButtonSettingsDao().getRow()
-        assertEquals(FloatingButtonSettings(enabled = true, tapAction = inputKeptAction), actualSettings)
+        assertEquals(
+            FloatingButtonSettings(enabled = true, tapAction = inputKeptAction, swipeUpAction = TapAction.SystemDefault),
+            actualSettings
+        )
     }
 
     @Test
@@ -300,13 +364,16 @@ class IStaleKeyCleanupImplTest : InMemoryDatabaseTest() {
         createStaleKeyCleanup(
             launchableRepository = mockLaunchableRepository,
             shortcutSource = mockShortcutSource,
-            rows = listOf(FloatingButtonTapTargetCleanupRow(floatingButtonSettingsRepository = repository)),
+            rows = listOf(FloatingButtonActionCleanupRow(floatingButtonSettingsRepository = repository)),
             scope = backgroundScope
         )
         finishPendingWork()
 
         val actualSettings: FloatingButtonSettings? = database.getFloatingButtonSettingsDao().getRow()
-        assertEquals(FloatingButtonSettings(enabled = true, tapAction = TapAction.SystemDefault), actualSettings)
+        assertEquals(
+            FloatingButtonSettings(enabled = true, tapAction = TapAction.SystemDefault, swipeUpAction = TapAction.SystemDefault),
+            actualSettings
+        )
         pinCalls.awaitPin(
             PinCall(
                 packageName = inputShortcutKey.packageName,
@@ -330,24 +397,24 @@ class IStaleKeyCleanupImplTest : InMemoryDatabaseTest() {
             isEnabled = false
         )
         val inputAction: TapAction = TapAction.Launchable(key = inputShortcutKey.format())
-        database.getFloatingButtonSettingsDao().upsert(
-            FloatingButtonSettings(enabled = true, tapAction = inputAction)
+        val inputSettings: FloatingButtonSettings = FloatingButtonSettings(
+            enabled = true,
+            tapAction = inputAction,
+            swipeUpAction = TapAction.SystemDefault
         )
+        database.getFloatingButtonSettingsDao().upsert(inputSettings)
         val mockShortcutSource: IShortcutSource = createShortcutSourceMock(
             resolution = MutableStateFlow(ShortcutResolution(shortcuts = mapOf(inputShortcutKey to inputDisabledShortcut)))
         )
         createStaleKeyCleanup(
             launchableRepository = createLaunchableRepositoryMock(),
             shortcutSource = mockShortcutSource,
-            rows = listOf(FloatingButtonTapTargetCleanupRow(floatingButtonSettingsRepository = createFloatingButtonRepository())),
+            rows = listOf(FloatingButtonActionCleanupRow(floatingButtonSettingsRepository = createFloatingButtonRepository())),
             scope = backgroundScope
         )
         finishPendingWork()
 
-        assertEquals(
-            FloatingButtonSettings(enabled = true, tapAction = inputAction),
-            database.getFloatingButtonSettingsDao().getRow()
-        )
+        assertEquals(inputSettings, database.getFloatingButtonSettingsDao().getRow())
     }
 
     @Test
@@ -372,23 +439,23 @@ class IStaleKeyCleanupImplTest : InMemoryDatabaseTest() {
         val mockLaunchableRepository: ILaunchableRepository = createLaunchableRepositoryMock(inputLaunchableState)
         for (inputKey in listOf(inputKeptShortcutKey, inputUnresolvedShortcutKey)) {
             val inputAction: TapAction = TapAction.Launchable(key = inputKey.format())
-            database.getFloatingButtonSettingsDao().upsert(
-                FloatingButtonSettings(enabled = true, tapAction = inputAction)
+            val inputSettings: FloatingButtonSettings = FloatingButtonSettings(
+                enabled = true,
+                tapAction = inputAction,
+                swipeUpAction = TapAction.SystemDefault
             )
+            database.getFloatingButtonSettingsDao().upsert(inputSettings)
             createStaleKeyCleanup(
                 launchableRepository = mockLaunchableRepository,
                 shortcutSource = createShortcutSourceMock(),
                 rows = listOf(
-                    FloatingButtonTapTargetCleanupRow(floatingButtonSettingsRepository = createFloatingButtonRepository())
+                    FloatingButtonActionCleanupRow(floatingButtonSettingsRepository = createFloatingButtonRepository())
                 ),
                 scope = backgroundScope
             )
             finishPendingWork()
 
-            assertEquals(
-                FloatingButtonSettings(enabled = true, tapAction = inputAction),
-                database.getFloatingButtonSettingsDao().getRow()
-            )
+            assertEquals(inputSettings, database.getFloatingButtonSettingsDao().getRow())
         }
     }
 

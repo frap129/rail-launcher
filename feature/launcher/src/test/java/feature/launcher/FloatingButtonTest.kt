@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -16,6 +17,8 @@ import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -34,6 +37,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import coil3.SingletonImageLoader
 import core.data.apps.model.App
 import core.data.folders.Folder
@@ -63,6 +67,7 @@ import core.ui.testing.isCloseTo
 import core.ui.widgets.FloatingButtonFixedChoice
 import core.ui.widgets.ResizeState
 import core.ui.widgets.WidgetAreaLayout
+import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -82,7 +87,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 private const val FAVORITE_COUNT: Int = 12
+private const val HOME_SWIPE_UP_DRAG_DP: Float = 250f
 private const val SUGGESTION_NAME: String = "Suggestion"
+private const val LONG_PRESS_ADVANCE_MILLIS: Long = 1000L
 private const val CHROMA_TOLERANCE: Float = 0.1f
 private const val BOUNDS_TOLERANCE_PX: Float = 1f
 private const val ICON_CONTRAST_TOLERANCE: Float = 0.02f
@@ -422,21 +429,47 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
     }
 
     @Test
-    fun `tapping the Floating button dispatches its Launchable with the button's measured anchor`() {
-        val inputApp = createRailLaunchable(name = "Maps")
-        val actualTaps: MutableList<Pair<Launchable, PopupPlacementAnchor?>> = mutableListOf()
-        setHomeContent(
-            floatingButton = FloatingButtonUi.Target(launchable = inputApp),
-            itemActions = createLauncherItemActions().copy(onItemTap = { launchable, anchor ->
-                actualTaps += launchable to anchor
-            })
+    fun `tapping or swiping up the Floating button dispatches each Launchable kind with the button's measured anchor`() {
+        val inputLaunchables: List<Launchable> = listOf(
+            createApp(name = "Maps", packageName = "com.example.maps"),
+            createShortcut(packageName = "com.example.standalone", longLabel = "Standalone"),
+            createShortcut(packageName = "com.example.messages", longLabel = "New message"),
+            inputFolder
         )
+        val actualTaps: MutableList<Pair<Launchable, PopupPlacementAnchor?>> = mutableListOf()
+        val inputButton: MutableState<FloatingButtonUi> = mutableStateOf(
+            FloatingButtonUi.Target(launchable = inputLaunchables.first())
+        )
+        composeRule.setContent {
+            LauncherHomeTestContent(
+                home = createHomeState(
+                    favorites = emptyList(),
+                    floatingButton = inputButton.value,
+                    floatingButtonSwipeUp = inputButton.value
+                ),
+                itemActions = createLauncherItemActions().copy(onItemTap = { launchable, anchor ->
+                    actualTaps += launchable to anchor
+                }),
+                isPopupSwipeEnabled = false
+            )
+        }
 
-        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performClick()
+        for (inputLaunchable in inputLaunchables) {
+            composeRule.runOnIdle { inputButton.value = FloatingButtonUi.Target(launchable = inputLaunchable) }
+            composeRule.waitForIdle()
 
-        val actualTap: Pair<Launchable, PopupPlacementAnchor?> = actualTaps.single()
-        assertEquals(inputApp, actualTap.first)
-        assertButtonAnchor(actualAnchor = actualTap.second)
+            composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performClick()
+            val actualTap: Pair<Launchable, PopupPlacementAnchor?> = actualTaps.single()
+            assertEquals(inputLaunchable, actualTap.first)
+            assertButtonAnchor(actualAnchor = actualTap.second)
+            actualTaps.clear()
+
+            composeRule.swipeUpFloatingButton()
+            val actualSwipe: Pair<Launchable, PopupPlacementAnchor?> = actualTaps.single()
+            assertEquals(inputLaunchable, actualSwipe.first)
+            assertButtonAnchor(actualAnchor = actualSwipe.second)
+            actualTaps.clear()
+        }
     }
 
     @Test
@@ -461,13 +494,14 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
     }
 
     @Test
-    fun `tapping a Folder Floating button opens its Pop-up through the existing path`() {
+    fun `tapping or swiping up a Folder Floating button opens its Pop-up anchored to the button`() {
         val mockPopupCard: PopupCardViewModel = mockk(relaxed = true)
         every { mockPopupCard.open(any(), any()) } returns true
         val mockLauncherViewModel: LauncherViewModel = mockk(relaxed = true)
         val actualOpens: MutableList<Pair<Launchable, PopupPlacementAnchor?>> = mutableListOf()
         setHomeContent(
             floatingButton = FloatingButtonUi.Target(launchable = inputFolder),
+            floatingButtonSwipeUp = FloatingButtonUi.Target(launchable = inputFolder),
             itemActions = createLauncherItemActions().copy(onItemTap = { launchable, anchor ->
                 actualOpens += launchable to anchor
                 openLauncherItemPopup(
@@ -478,14 +512,22 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
                 )
             })
         )
+        val inputGestures: List<() -> Unit> = listOf(
+            { composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performClick() },
+            { composeRule.swipeUpFloatingButton() }
+        )
 
-        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performClick()
-
-        val actualOpen: Pair<Launchable, PopupPlacementAnchor?> = actualOpens.single()
-        assertEquals(inputFolder, actualOpen.first)
-        assertButtonAnchor(actualAnchor = actualOpen.second)
-        verify(exactly = 1) { mockPopupCard.open(inputFolder, any()) }
-        verify(exactly = 1) { mockLauncherViewModel.onFolderPopupOpened(inputFolder) }
+        for (inputGesture in inputGestures) {
+            inputGesture()
+            val actualOpen: Pair<Launchable, PopupPlacementAnchor?> = actualOpens.single()
+            assertEquals(inputFolder, actualOpen.first)
+            assertButtonAnchor(actualAnchor = actualOpen.second)
+            verify(exactly = 1) { mockPopupCard.open(inputFolder, any()) }
+            verify(exactly = 1) { mockLauncherViewModel.onFolderPopupOpened(inputFolder) }
+            actualOpens.clear()
+            clearMocks(mockPopupCard, mockLauncherViewModel)
+            every { mockPopupCard.open(any(), any()) } returns true
+        }
     }
 
     @Test
@@ -622,6 +664,319 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
         assertLastSuggestionClearsButton(layout = WidgetAreaLayout.Capped(fraction = 0.5f), lastIndex = FAVORITE_COUNT)
     }
 
+    @Test
+    fun `swiping up the Floating button runs each fixed choice`() {
+        val actualChoices: MutableList<String> = mutableListOf()
+        val inputSwipeUp: MutableState<FloatingButtonUi> = mutableStateOf(inputFixedChoices.first())
+        composeRule.setContent {
+            LauncherHomeTestContent(
+                home = createHomeState(
+                    favorites = emptyList(),
+                    floatingButton = inputFixedChoices.first(),
+                    floatingButtonSwipeUp = inputSwipeUp.value
+                ),
+                itemActions = createLauncherItemActions(),
+                isPopupSwipeEnabled = false,
+                onFloatingButtonSearch = { actualChoices += "search" },
+                onFloatingButtonAppList = { actualChoices += "app list" },
+                onFloatingButtonAgenda = { actualChoices += "agenda" }
+            )
+        }
+
+        for ((inputChoice, expectedChoice) in inputFixedChoices.zip(listOf("search", "app list", "agenda"))) {
+            composeRule.runOnIdle { inputSwipeUp.value = inputChoice }
+            composeRule.waitForIdle()
+
+            composeRule.swipeUpFloatingButton()
+
+            assertEquals(listOf(expectedChoice), actualChoices)
+            actualChoices.clear()
+        }
+    }
+
+    @Test
+    fun `swiping up the Floating button placeholder opens its settings`() {
+        var actualSettingsOpened: Int = 0
+        var actualSearchOpens: Int = 0
+        val actualTaps: MutableList<Launchable> = mutableListOf()
+        setHomeContent(
+            floatingButton = FloatingButtonUi.FixedChoice(choice = FloatingButtonFixedChoice.OpenSearch),
+            floatingButtonSwipeUp = FloatingButtonUi.Placeholder,
+            itemActions = createLauncherItemActions().copy(onItemTap = { launchable, _ -> actualTaps += launchable }),
+            onFloatingButtonSearch = { actualSearchOpens++ },
+            onOpenFloatingButtonSettings = { actualSettingsOpened++ }
+        )
+
+        composeRule.swipeUpFloatingButton()
+
+        composeRule.runOnIdle {
+            assertEquals(1, actualSettingsOpened)
+            assertEquals(0, actualSearchOpens)
+            assertTrue(actualTaps.isEmpty())
+        }
+    }
+
+    @Test
+    fun `offers the Swipe-up action by name beside the settings action and invokes it`() {
+        val inputApp = createRailLaunchable(name = "Maps")
+        var actualSearchOpens: Int = 0
+        var actualSettingsOpened: Int = 0
+        setHomeContent(
+            floatingButton = FloatingButtonUi.Target(launchable = inputApp),
+            floatingButtonSwipeUp = FloatingButtonUi.FixedChoice(choice = FloatingButtonFixedChoice.OpenSearch),
+            onFloatingButtonSearch = { actualSearchOpens++ },
+            onOpenFloatingButtonSettings = { actualSettingsOpened++ }
+        )
+
+        val actualActions: List<CustomAccessibilityAction> = customAccessibilityActions()
+        assertEquals(listOf("Floating button settings", "Swipe up: Open Search"), actualActions.map { action -> action.label })
+        val actualSwipeUpAction: CustomAccessibilityAction = actualActions.single { action -> action.label == "Swipe up: Open Search" }
+
+        assertTrue(actualSwipeUpAction.action())
+        composeRule.runOnIdle {
+            assertEquals(1, actualSearchOpens)
+            assertEquals(0, actualSettingsOpened)
+        }
+    }
+
+    @Test
+    fun `does not offer a Swipe-up accessibility action when none is set`() {
+        setHomeContent(
+            floatingButton = FloatingButtonUi.Target(launchable = createRailLaunchable(name = "Maps")),
+            floatingButtonSwipeUp = null
+        )
+
+        val actualLabels: List<String> = customAccessibilityActions().map { action -> action.label }
+
+        assertEquals(listOf("Floating button settings"), actualLabels)
+    }
+
+    @Test
+    fun `labels a placeholder Swipe-up accessibility action as the button settings action`() {
+        setHomeContent(
+            floatingButton = FloatingButtonUi.Target(launchable = createRailLaunchable(name = "Maps")),
+            floatingButtonSwipeUp = FloatingButtonUi.Placeholder
+        )
+
+        val actualLabels: List<String> = customAccessibilityActions().map { action -> action.label }
+
+        assertEquals(listOf("Floating button settings", "Swipe up: Floating button settings"), actualLabels)
+    }
+
+    @Test
+    fun `swiping up the Floating button plays one swipe tick haptic and never a long press`() {
+        val inputApp = createRailLaunchable(name = "Maps")
+        val mockHapticFeedback: HapticFeedback = mockk(relaxed = true)
+        var actualSearchOpens: Int = 0
+        var actualSettingsOpened: Int = 0
+        setHomeContent(
+            floatingButton = FloatingButtonUi.FixedChoice(choice = FloatingButtonFixedChoice.OpenSearch),
+            floatingButtonSwipeUp = FloatingButtonUi.Target(launchable = inputApp),
+            onFloatingButtonSearch = { actualSearchOpens++ },
+            onOpenFloatingButtonSettings = { actualSettingsOpened++ },
+            hapticFeedback = mockHapticFeedback
+        )
+
+        composeRule.swipeUpFloatingButton()
+
+        composeRule.runOnIdle {
+            assertEquals(0, actualSearchOpens)
+            assertEquals(0, actualSettingsOpened)
+        }
+        verify(exactly = 1) { mockHapticFeedback.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+        verify(exactly = 0) { mockHapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress) }
+    }
+
+    @Test
+    fun `a swipe that returns below the threshold runs neither the Swipe-up action nor a tap`() {
+        val inputApp = createRailLaunchable(name = "Maps")
+        var actualSearchOpens: Int = 0
+        var actualSwipeTaps: Int = 0
+        setHomeContent(
+            floatingButton = FloatingButtonUi.FixedChoice(choice = FloatingButtonFixedChoice.OpenSearch),
+            floatingButtonSwipeUp = FloatingButtonUi.Target(launchable = inputApp),
+            itemActions = createLauncherItemActions().copy(onItemTap = { _, _ -> actualSwipeTaps++ }),
+            onFloatingButtonSearch = { actualSearchOpens++ }
+        )
+        val inputDragPx: Float = with(composeRule.density) { FLOATING_BUTTON_SWIPE_BELOW_THRESHOLD_DP.dp.toPx() }
+
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performTouchInput {
+            down(center)
+            moveBy(delta = Offset(0f, -inputDragPx), delayMillis = FLOATING_BUTTON_SWIPE_STEP_DELAY_MILLIS)
+            moveBy(delta = Offset(0f, inputDragPx), delayMillis = FLOATING_BUTTON_SWIPE_STEP_DELAY_MILLIS)
+            up()
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            assertEquals(0, actualSearchOpens)
+            assertEquals(0, actualSwipeTaps)
+        }
+    }
+
+    @Test
+    fun `a downward or sideways drag on the Floating button never runs the Swipe-up action or a tap`() {
+        val inputApp = createRailLaunchable(name = "Maps")
+        var actualSearchOpens: Int = 0
+        var actualSwipeTaps: Int = 0
+        var actualSettingsOpened: Int = 0
+        setHomeContent(
+            floatingButton = FloatingButtonUi.FixedChoice(choice = FloatingButtonFixedChoice.OpenSearch),
+            floatingButtonSwipeUp = FloatingButtonUi.Target(launchable = inputApp),
+            itemActions = createLauncherItemActions().copy(onItemTap = { _, _ -> actualSwipeTaps++ }),
+            onFloatingButtonSearch = { actualSearchOpens++ },
+            onOpenFloatingButtonSettings = { actualSettingsOpened++ }
+        )
+        val inputDragPx: Float = with(composeRule.density) { FLOATING_BUTTON_SWIPE_DRAG_DP.dp.toPx() }
+
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performTouchInput {
+            down(center)
+            moveBy(delta = Offset(0f, inputDragPx), delayMillis = FLOATING_BUTTON_SWIPE_STEP_DELAY_MILLIS)
+            up()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performTouchInput {
+            down(center)
+            moveBy(delta = Offset(inputDragPx, 0f), delayMillis = FLOATING_BUTTON_SWIPE_STEP_DELAY_MILLIS)
+            up()
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            assertEquals(0, actualSearchOpens)
+            assertEquals(0, actualSwipeTaps)
+            assertEquals(0, actualSettingsOpened)
+        }
+    }
+
+    @Test
+    fun `a swipe that starts after a long press fires never runs the Swipe-up action`() {
+        val inputApp = createRailLaunchable(name = "Maps")
+        val mockHapticFeedback: HapticFeedback = mockk(relaxed = true)
+        var actualSearchOpens: Int = 0
+        var actualSwipeTaps: Int = 0
+        var actualSettingsOpened: Int = 0
+        setHomeContent(
+            floatingButton = FloatingButtonUi.FixedChoice(choice = FloatingButtonFixedChoice.OpenSearch),
+            floatingButtonSwipeUp = FloatingButtonUi.Target(launchable = inputApp),
+            itemActions = createLauncherItemActions().copy(onItemTap = { _, _ -> actualSwipeTaps++ }),
+            onFloatingButtonSearch = { actualSearchOpens++ },
+            onOpenFloatingButtonSettings = { actualSettingsOpened++ },
+            hapticFeedback = mockHapticFeedback
+        )
+        val inputDragPx: Float = with(composeRule.density) { FLOATING_BUTTON_SWIPE_DRAG_DP.dp.toPx() }
+
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performTouchInput {
+            down(center)
+            advanceEventTime(LONG_PRESS_ADVANCE_MILLIS)
+            moveBy(delta = Offset(0f, -inputDragPx), delayMillis = FLOATING_BUTTON_SWIPE_STEP_DELAY_MILLIS)
+            up()
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            assertEquals(1, actualSettingsOpened)
+            assertEquals(0, actualSearchOpens)
+            assertEquals(0, actualSwipeTaps)
+        }
+        verify(exactly = 0) { mockHapticFeedback.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+    }
+
+    @Test
+    fun `swiping up on the Floating button never triggers Home's swipe up in the uncapped layout`() {
+        assertButtonSwipeDoesNotTriggerHomeSwipe(layout = WidgetAreaLayout.Uncapped, hasSwipeUpAction = true)
+    }
+
+    @Test
+    fun `swiping up on the Floating button without a Swipe-up action never triggers Home's swipe up in the uncapped layout`() {
+        assertButtonSwipeDoesNotTriggerHomeSwipe(layout = WidgetAreaLayout.Uncapped, hasSwipeUpAction = false)
+    }
+
+    @Test
+    fun `swiping up on the Floating button never triggers Home's swipe up in the capped layout`() {
+        assertButtonSwipeDoesNotTriggerHomeSwipe(layout = WidgetAreaLayout.Capped(fraction = 0.5f), hasSwipeUpAction = true)
+    }
+
+    @Test
+    fun `swiping up on the Floating button without a Swipe-up action never triggers Home's swipe up in the capped layout`() {
+        assertButtonSwipeDoesNotTriggerHomeSwipe(layout = WidgetAreaLayout.Capped(fraction = 0.5f), hasSwipeUpAction = false)
+    }
+
+    @Test
+    fun `swiping up elsewhere on Home still triggers Home's swipe up in the uncapped layout`() {
+        assertHomeSwipeUpStillWorks(layout = WidgetAreaLayout.Uncapped)
+    }
+
+    @Test
+    fun `swiping up elsewhere on Home still triggers Home's swipe up in the capped layout`() {
+        assertHomeSwipeUpStillWorks(layout = WidgetAreaLayout.Capped(fraction = 0.5f))
+    }
+
+    private fun assertButtonSwipeDoesNotTriggerHomeSwipe(layout: WidgetAreaLayout, hasSwipeUpAction: Boolean) {
+        val inputApp = createRailLaunchable(name = "Maps")
+        val inputFavorites: List<Launchable> = List(FAVORITE_COUNT) { index ->
+            createRailLaunchable(name = "Favorite $index", deeplink = "rail://favorite$index")
+        }
+        val inputListState: LazyListState = LazyListState()
+        val mockHapticFeedback: HapticFeedback = mockk(relaxed = true)
+        var actualHomeSwipeUps: Int = 0
+        var actualTaps: Int = 0
+        var actualSearchOpens: Int = 0
+        var actualSettingsOpened: Int = 0
+        setHomeContent(
+            floatingButton = FloatingButtonUi.FixedChoice(choice = FloatingButtonFixedChoice.OpenSearch),
+            floatingButtonSwipeUp = if (hasSwipeUpAction) FloatingButtonUi.Target(launchable = inputApp) else null,
+            favorites = inputFavorites,
+            lazyListState = inputListState,
+            itemActions = createLauncherItemActions().copy(onItemTap = { _, _ -> actualTaps++ }),
+            layout = layout,
+            onOpenFloatingButtonSettings = { actualSettingsOpened++ },
+            onSwipeUp = { actualHomeSwipeUps++ },
+            isSwipeUpEnabled = true,
+            onFloatingButtonSearch = { actualSearchOpens++ },
+            hapticFeedback = mockHapticFeedback
+        )
+
+        composeRule.swipeUpFloatingButton()
+
+        composeRule.runOnIdle {
+            assertEquals(0, actualHomeSwipeUps)
+            assertEquals(0, inputListState.firstVisibleItemIndex)
+            assertEquals(0, inputListState.firstVisibleItemScrollOffset)
+            assertEquals(0, actualSearchOpens)
+            assertEquals(0, actualSettingsOpened)
+            assertEquals(if (hasSwipeUpAction) 1 else 0, actualTaps)
+        }
+        verify(exactly = if (hasSwipeUpAction) 1 else 0) {
+            mockHapticFeedback.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        }
+    }
+
+    private fun assertHomeSwipeUpStillWorks(layout: WidgetAreaLayout) {
+        var actualHomeSwipeUps: Int = 0
+        setHomeContent(
+            floatingButton = FloatingButtonUi.FixedChoice(choice = FloatingButtonFixedChoice.OpenSearch),
+            favorites = listOf(createRailLaunchable(name = "Solo")),
+            layout = layout,
+            onSwipeUp = { actualHomeSwipeUps++ },
+            isSwipeUpEnabled = true
+        )
+        val inputDragPx: Float = with(composeRule.density) { HOME_SWIPE_UP_DRAG_DP.dp.toPx() }
+        composeRule.onNodeWithTag(LAUNCHER_HOME_TEST_TAG).performTouchInput {
+            val startY: Float = height * 0.8f
+            down(position = Offset(x = center.x, y = startY))
+            moveBy(delta = Offset(0f, -inputDragPx / 5f), delayMillis = FLOATING_BUTTON_SWIPE_STEP_DELAY_MILLIS)
+            moveBy(delta = Offset(0f, -inputDragPx / 5f), delayMillis = FLOATING_BUTTON_SWIPE_STEP_DELAY_MILLIS)
+            moveBy(delta = Offset(0f, -inputDragPx / 5f), delayMillis = FLOATING_BUTTON_SWIPE_STEP_DELAY_MILLIS)
+            moveBy(delta = Offset(0f, -inputDragPx / 5f), delayMillis = FLOATING_BUTTON_SWIPE_STEP_DELAY_MILLIS)
+            moveBy(delta = Offset(0f, -inputDragPx / 5f), delayMillis = FLOATING_BUTTON_SWIPE_STEP_DELAY_MILLIS)
+            up()
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle { assertEquals(1, actualHomeSwipeUps) }
+    }
+
     private fun assertDimmedTargetIcon(actualPixel: Color) {
         assertTrue("Expected a dimmed icon but drew $actualPixel", !actualPixel.isCloseTo(TARGET_ICON_COLOR))
         assertTrue(
@@ -630,10 +985,11 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
         )
     }
 
+    private fun customAccessibilityActions(): List<CustomAccessibilityAction> =
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+
     private fun assertInvokesSettingsAccessibilityAction() {
-        val actualActions: List<CustomAccessibilityAction> =
-            composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).fetchSemanticsNode().config[SemanticsActions.CustomActions]
-        val actualSettingsAction: CustomAccessibilityAction = actualActions.single { action ->
+        val actualSettingsAction: CustomAccessibilityAction = customAccessibilityActions().single { action ->
             action.label == getString(R.string.floating_button_settings)
         }
 
@@ -773,6 +1129,7 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
 
     private fun setHomeContent(
         floatingButton: FloatingButtonUi? = null,
+        floatingButtonSwipeUp: FloatingButtonUi? = null,
         favorites: List<Launchable> = emptyList(),
         suggestions: List<Launchable> = emptyList(),
         itemActions: LauncherItemActions = createLauncherItemActions(),
@@ -782,13 +1139,18 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         lazyListState: LazyListState = LazyListState(),
         onOpenFloatingButtonSettings: () -> Unit = {},
-        onFloatingButtonAnchorChanged: (PopupButtonAnchor) -> Unit = {}
+        onFloatingButtonAnchorChanged: (PopupButtonAnchor) -> Unit = {},
+        onSwipeUp: () -> Unit = {},
+        isSwipeUpEnabled: Boolean = false,
+        onFloatingButtonSearch: () -> Unit = {},
+        hapticFeedback: HapticFeedback? = null
     ) {
         val inputHome: LauncherUiState.Home = createHomeState(
             favorites = favorites,
             suggestions = suggestions,
             lazyListState = lazyListState,
-            floatingButton = floatingButton
+            floatingButton = floatingButton,
+            floatingButtonSwipeUp = floatingButtonSwipeUp
         )
         composeRule.setContent {
             LauncherHomeTestContent(
@@ -800,7 +1162,11 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
                 railSide = railSide,
                 layoutDirection = layoutDirection,
                 onOpenFloatingButtonSettings = onOpenFloatingButtonSettings,
-                onFloatingButtonAnchorChanged = onFloatingButtonAnchorChanged
+                onFloatingButtonAnchorChanged = onFloatingButtonAnchorChanged,
+                onSwipeUp = onSwipeUp,
+                isSwipeUpEnabled = isSwipeUpEnabled,
+                onFloatingButtonSearch = onFloatingButtonSearch,
+                hapticFeedback = hapticFeedback
             )
         }
     }

@@ -56,7 +56,7 @@ internal object PreviewSwipe {
      * horizontal-dominant drag in either direction is claimable.
      */
     fun onDrag(dx: Float, dy: Float, slopPx: Float): SwipeClaim {
-        if (!isPastSlop(dx = dx, slopPx = slopPx)) {
+        if (!isPastSlop(distance = dx, slopPx = slopPx)) {
             return SwipeClaim.Pending
         }
         return if (isHorizontalDominant(dx = dx, dy = dy)) SwipeClaim.Claimed else SwipeClaim.Rejected

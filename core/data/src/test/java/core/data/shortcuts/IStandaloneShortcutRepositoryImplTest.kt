@@ -372,7 +372,11 @@ class IStandaloneShortcutRepositoryImplTest : InMemoryDatabaseTest() {
         seedFavorite(key = inputKey.format(), position = 0)
         seedFavorite(key = inputOtherKey, position = 1)
         database.getHeaderSettingsDao().upsert(HeaderSettings(timeTapTarget = inputTarget, dateTapTarget = inputOtherTarget))
-        val inputFloatingButtonSettings: FloatingButtonSettings = FloatingButtonSettings(enabled = true, tapAction = inputTarget)
+        val inputFloatingButtonSettings: FloatingButtonSettings = FloatingButtonSettings(
+            enabled = true,
+            tapAction = inputTarget,
+            swipeUpAction = TapAction.SystemDefault
+        )
         database.getFloatingButtonSettingsDao().upsert(inputFloatingButtonSettings)
         val repositories: StandaloneShortcutRepositories = createRepositories(
             mockShortcutSource = createShortcutSourceMock()
@@ -615,7 +619,7 @@ class IStandaloneShortcutRepositoryImplTest : InMemoryDatabaseTest() {
         )
         finishPendingWork()
         val inputFloatingButtonSettings: FloatingButtonSettings =
-            createEnabledFloatingButtonSettings(key = inputKey.format())
+            createEnabledFloatingButtonSettings(key = inputKey.format()).copy(swipeUpAction = TapAction.SystemDefault)
         database.getFloatingButtonSettingsDao().upsert(inputFloatingButtonSettings)
         addShortcut(repositories)
         val expectedPin: PinCall = inputKey.createPinCall(ids = setOf(FIRST_SHORTCUT_ID))

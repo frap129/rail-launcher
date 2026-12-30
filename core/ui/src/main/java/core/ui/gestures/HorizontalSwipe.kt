@@ -47,7 +47,7 @@ internal fun <T> Modifier.horizontalSwipe(enabled: Boolean, isBlocked: () -> Boo
                 swipeOffsetState.beginDrag()
                 trackClaimingDrag(
                     down = down,
-                    classify = { totalDx, totalDy -> behavior.classify(totalDx, totalDy, viewConfiguration.touchSlop) },
+                    classify = { _, totalDx, totalDy -> behavior.classify(totalDx, totalDy, viewConfiguration.touchSlop) },
                     isBlocked = { currentIsBlocked() },
                     onDrag = { change, totalDx, _, isClaimed ->
                         behavior.onDrag(gesture, change, totalDx)

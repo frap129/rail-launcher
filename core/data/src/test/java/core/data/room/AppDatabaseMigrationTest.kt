@@ -1680,6 +1680,58 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
+    fun `adds the Floating button Swipe-up action column and keeps the Tap action`() {
+        withDatabase(
+            name = "migration-56-57-test",
+            version = 56,
+            createTables = { db: SupportSQLiteDatabase ->
+                db.execSQL(
+                    "CREATE TABLE ${FloatingButtonSettings.TABLE_NAME} " +
+                        "(id INTEGER NOT NULL, " +
+                        "${FloatingButtonSettings.COLUMN_ENABLED} INTEGER NOT NULL DEFAULT 0, " +
+                        "${FloatingButtonSettings.COLUMN_TAP_ACTION} TEXT, PRIMARY KEY(id))"
+                )
+                db.execSQL(
+                    "INSERT INTO ${FloatingButtonSettings.TABLE_NAME} " +
+                        "(id, ${FloatingButtonSettings.COLUMN_ENABLED}, ${FloatingButtonSettings.COLUMN_TAP_ACTION}) " +
+                        "VALUES (0, 1, 'search')"
+                )
+            }
+        ) { db: SupportSQLiteDatabase ->
+            MIGRATION_56_57.migrate(db)
+
+            assertEquals(
+                listOf(
+                    TableColumn(name = "id", type = "INTEGER", isNotNull = true, isPrimaryKey = true),
+                    TableColumn(name = FloatingButtonSettings.COLUMN_ENABLED, type = "INTEGER", isNotNull = true, isPrimaryKey = false),
+                    TableColumn(name = FloatingButtonSettings.COLUMN_TAP_ACTION, type = "TEXT", isNotNull = false, isPrimaryKey = false),
+                    TableColumn(
+                        name = FloatingButtonSettings.COLUMN_SWIPE_UP_ACTION,
+                        type = "TEXT",
+                        isNotNull = false,
+                        isPrimaryKey = false
+                    )
+                ),
+                db.tableColumns(table = FloatingButtonSettings.TABLE_NAME)
+            )
+            db.query(
+                "SELECT ${FloatingButtonSettings.COLUMN_ENABLED}, ${FloatingButtonSettings.COLUMN_TAP_ACTION}, " +
+                    "${FloatingButtonSettings.COLUMN_SWIPE_UP_ACTION} FROM ${FloatingButtonSettings.TABLE_NAME} WHERE id = 0"
+            ).use { cursor: Cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(1, cursor.getInt(0))
+                assertEquals("search", cursor.getString(1))
+                assertTrue(cursor.isNull(2))
+            }
+        }
+    }
+
+    @Test
+    fun `opens a version 56 database with Room after adding the Floating button Swipe-up action column`() {
+        assertOpensAfterMigration(version = 56)
+    }
+
+    @Test
     fun `opens a main database with Room after migrating it to the current version`() {
         assertOpensAfterMigration(version = SEARCH_ENTRIES_DATABASE_VERSION)
     }
