@@ -161,7 +161,7 @@ class LauncherContentPointerTest {
         val mockViewModel: LauncherViewModel = createLauncherViewModelMock(
             inputUiState = MutableStateFlow(createSearchState())
         )
-        composeRule.setLauncherContent(viewModel = mockViewModel, homeEditMode = HomeEditMode.Widgets)
+        composeRule.setLauncherContent(viewModel = mockViewModel, homeEditMode = { HomeEditMode.Widgets })
         clearMocks(mockViewModel, answers = false)
 
         composeRule.onNodeWithTag(SEARCH_RESULTS_TEST_TAG).performTouchInput { doubleClick() }

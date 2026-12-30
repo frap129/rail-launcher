@@ -41,6 +41,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
@@ -59,9 +60,11 @@ import core.data.shortcuts.ShortcutLaunchable
 import core.data.testing.TEST_FLOATING_BUTTON_FIXED_CHOICES
 import core.data.testing.TEST_SDK
 import core.data.testing.createApp
+import core.data.testing.createMediaSessionSnapshot
 import core.data.testing.createPausedWorkApp
 import core.data.testing.createRailLaunchable
 import core.data.testing.createShortcut
+import core.data.widgets.ResizeBounds
 import core.ui.GroupMark
 import core.ui.composables.LauncherItemActions
 import core.ui.composables.getString
@@ -77,11 +80,16 @@ import core.ui.popups.PopupButtonAnchor
 import core.ui.popups.PopupPlacementAnchor
 import core.ui.popups.TEST_INPUT_ANCHOR
 import core.ui.testing.createColorIconImageLoader
+import core.ui.testing.createFavorite
 import core.ui.testing.createLauncherItemActions
 import core.ui.testing.isCloseTo
 import core.ui.widgets.FloatingButtonFixedChoice
+import core.ui.widgets.MediaPlayerUiState
 import core.ui.widgets.ResizeState
 import core.ui.widgets.WidgetAreaLayout
+import core.ui.widgets.WidgetAreaState
+import core.ui.widgets.WidgetPlaceModel
+import core.ui.widgets.createHeaderModel
 import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
@@ -109,13 +117,187 @@ private const val SUGGESTION_NAME: String = "Suggestion"
 private const val LONG_PRESS_ADVANCE_MILLIS: Long = 1000L
 private const val CHROMA_TOLERANCE: Float = 0.1f
 private const val BOUNDS_TOLERANCE_PX: Float = 1f
+private const val MEDIA_FAVORITE_COUNT: Int = 5
+private const val LATE_RESIZE_FAVORITE_COUNT: Int = 4
+private const val LATE_MOVE_FAVORITE_COUNT: Int = 4
 private const val ICON_CONTRAST_TOLERANCE: Float = 0.02f
 private const val GREY_TOLERANCE: Float = 0.05f
 private const val SUSPENDED_GREY_LIMIT: Float = 0.8f
+private const val WIDGET_PLACE_ID: Long = 1L
+private const val WIDGET_FIRST_HEADER_ID: Long = 1L
+private const val WIDGET_SECOND_HEADER_ID: Long = 2L
+private const val WIDGET_START_HEIGHT_DP: Int = 48
+private const val WIDGET_RESIZED_HEIGHT_DP: Int = 176
+private const val WIDGET_MOVED_TOP_OFFSET_DP: Int = 96
+private const val WIDGET_FIRST_HEADER_TIME: String = "12:34"
+private const val WIDGET_SECOND_HEADER_TIME: String = "13:34"
 private val TARGET_ICON_COLOR: Color = Color.Magenta
 private val CAPPED_LAYOUT: WidgetAreaLayout = WidgetAreaLayout.Capped(fraction = 0.5f)
 private val TEST_LAYOUTS: List<WidgetAreaLayout> = listOf(WidgetAreaLayout.Uncapped, CAPPED_LAYOUT)
 private val LONG_RAIL_ITEMS: List<GroupMark> = List(LONG_RAIL_MARK_COUNT) { index -> GroupMark.Label(text = "Mark $index") }
+private val HOME_EDGE_BOTTOM_PADDING: Dp = 32.dp
+private val FLOATING_BUTTON_BOTTOM_PADDING: Dp = 104.dp
+private val TEST_FAVORITES: List<Launchable> = List(FAVORITE_COUNT, ::createFavorite)
+private val TEST_MEDIA_PLAYER: MediaPlayerUiState = MediaPlayerUiState.Visible(
+    session = createMediaSessionSnapshot(artist = null, actions = emptySet()),
+    showArtwork = false
+)
+
+private enum class CoveringSurface(val displayName: String, val enterState: () -> LauncherUiState) {
+    APP_LIST("App List", { createAppListBrowsingState() }),
+    SEARCH("Search", { createSearchState() })
+}
+
+private enum class EditingSurface(val displayName: String) {
+    EDIT_FAVORITES("Edit Favorites"),
+    WIDGET_EDITING("widget editing"),
+    RESIZE("Resize"),
+    MOVE_WIDGET_AREA("Move Widget Area")
+}
+
+private fun createTestWidgetAreaState(layout: WidgetAreaLayout): WidgetAreaState = WidgetAreaState(
+    places = listOf(
+        WidgetPlaceModel(
+            id = WIDGET_PLACE_ID,
+            heightDp = WIDGET_START_HEIGHT_DP,
+            widgets = listOf(
+                createHeaderModel(id = WIDGET_FIRST_HEADER_ID, timeText = WIDGET_FIRST_HEADER_TIME),
+                createHeaderModel(id = WIDGET_SECOND_HEADER_ID, timeText = WIDGET_SECOND_HEADER_TIME)
+            )
+        )
+    ),
+    isLoaded = true,
+    layout = layout,
+    listState = LazyListState()
+)
+
+private fun createTestResizeState(): ResizeState = ResizeState(
+    placeId = WIDGET_PLACE_ID,
+    bounds = ResizeBounds(minDp = WIDGET_START_HEIGHT_DP, maxDp = WIDGET_RESIZED_HEIGHT_DP),
+    defaultHeightDp = WIDGET_START_HEIGHT_DP,
+    draftHeightDp = WIDGET_RESIZED_HEIGHT_DP
+)
+
+private class MutableHomeFixture {
+    var inputListState: LazyListState = LazyListState()
+        private set
+    val inputHome: MutableState<LauncherUiState.Home> = mutableStateOf(
+        createTestHome(inputListState = inputListState, favoriteCount = MEDIA_FAVORITE_COUNT)
+    )
+    val inputIsResizing: MutableState<Boolean> = mutableStateOf(false)
+    val inputIsEditingWidgets: MutableState<Boolean> = mutableStateOf(false)
+    val inputHomeEditMode: MutableState<HomeEditMode> = mutableStateOf(HomeEditMode.None)
+    val inputWidgetAreaState: MutableState<WidgetAreaState> = mutableStateOf(
+        createTestWidgetAreaState(layout = WidgetAreaLayout.Uncapped)
+    )
+    val inputMediaPlayer: MutableState<MediaPlayerUiState> = mutableStateOf(TEST_MEDIA_PLAYER)
+    val inputResizeState: MutableState<ResizeState?> = mutableStateOf(null)
+    private var activeSurface: EditingSurface? = null
+    private var pendingWidgetHeightDp: Int? = null
+    private var pendingTopOffsetDp: Int? = null
+
+    fun reset(layout: WidgetAreaLayout, favoriteCount: Int = MEDIA_FAVORITE_COUNT) {
+        inputListState = LazyListState()
+        inputHome.value = createTestHome(inputListState = inputListState, favoriteCount = favoriteCount)
+        inputIsResizing.value = false
+        inputIsEditingWidgets.value = false
+        inputHomeEditMode.value = HomeEditMode.None
+        pendingWidgetHeightDp = null
+        pendingTopOffsetDp = null
+        inputWidgetAreaState.value = createTestWidgetAreaState(layout = layout)
+        inputMediaPlayer.value = TEST_MEDIA_PLAYER
+        inputResizeState.value = null
+        activeSurface = null
+    }
+
+    fun enter(surface: EditingSurface) {
+        activeSurface = surface
+        inputMediaPlayer.value = MediaPlayerUiState.Hidden
+        when (surface) {
+            EditingSurface.EDIT_FAVORITES -> {
+                inputHome.value = inputHome.value.copy(isEditingFavorites = true)
+                inputHomeEditMode.value = HomeEditMode.Favorites
+            }
+
+            EditingSurface.WIDGET_EDITING -> {
+                inputIsEditingWidgets.value = true
+                inputHomeEditMode.value = HomeEditMode.Widgets
+            }
+
+            EditingSurface.RESIZE -> {
+                inputIsResizing.value = true
+                inputHomeEditMode.value = HomeEditMode.Resizing(placeId = WIDGET_PLACE_ID)
+                inputResizeState.value = createTestResizeState()
+                pendingWidgetHeightDp = WIDGET_RESIZED_HEIGHT_DP
+            }
+
+            EditingSurface.MOVE_WIDGET_AREA -> {
+                inputHomeEditMode.value = HomeEditMode.MovingWidgetArea
+                inputWidgetAreaState.value = inputWidgetAreaState.value.copy(
+                    topOffsetDp = WIDGET_MOVED_TOP_OFFSET_DP
+                )
+                pendingTopOffsetDp = WIDGET_MOVED_TOP_OFFSET_DP
+            }
+        }
+    }
+
+    fun leave(restoreMedia: Boolean = true, commit: Boolean = true) {
+        val surface: EditingSurface? = activeSurface
+        inputHome.value = inputHome.value.copy(isEditingFavorites = false)
+        inputIsResizing.value = false
+        inputIsEditingWidgets.value = false
+        inputHomeEditMode.value = HomeEditMode.None
+        inputResizeState.value = null
+        when (surface) {
+            EditingSurface.RESIZE -> if (commit) {
+                commitPendingWidgetHeight()
+            }
+
+            EditingSurface.MOVE_WIDGET_AREA -> if (commit) {
+                commitPendingTopOffset()
+            } else {
+                inputWidgetAreaState.value = inputWidgetAreaState.value.copy(topOffsetDp = 0)
+            }
+
+            EditingSurface.EDIT_FAVORITES, EditingSurface.WIDGET_EDITING, null -> Unit
+        }
+        if (restoreMedia) {
+            restoreMedia()
+        }
+        activeSurface = null
+    }
+
+    fun commitPendingChanges() {
+        commitPendingWidgetHeight()
+        commitPendingTopOffset()
+    }
+
+    private fun commitPendingWidgetHeight() {
+        val widgetHeightDp: Int = pendingWidgetHeightDp ?: return
+        pendingWidgetHeightDp = null
+        inputWidgetAreaState.value = inputWidgetAreaState.value.copy(
+            places = inputWidgetAreaState.value.places.map { place ->
+                if (place.id == WIDGET_PLACE_ID) place.copy(heightDp = widgetHeightDp) else place
+            }
+        )
+    }
+
+    private fun commitPendingTopOffset() {
+        val topOffsetDp: Int = pendingTopOffsetDp ?: return
+        pendingTopOffsetDp = null
+        inputWidgetAreaState.value = inputWidgetAreaState.value.copy(topOffsetDp = topOffsetDp)
+    }
+
+    fun restoreMedia() {
+        inputMediaPlayer.value = TEST_MEDIA_PLAYER
+    }
+}
+
+private fun createTestHome(inputListState: LazyListState, favoriteCount: Int = FAVORITE_COUNT): LauncherUiState.Home = createHomeState(
+    favorites = List(favoriteCount, ::createFavorite),
+    lazyListState = inputListState,
+    floatingButton = FloatingButtonUi.Placeholder
+)
 
 private data class ExpectedPopupBounds(
     val inputLayoutDirection: LayoutDirection,
@@ -1052,6 +1234,179 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
     }
 
     @Test
+    fun `keeps Home's scroll and last Favorite clear after App List and Search in both layouts`() {
+        val inputUiState: MutableStateFlow<LauncherUiState> = MutableStateFlow(
+            createTestHome(inputListState = LazyListState())
+        )
+        val inputLayout: MutableState<WidgetAreaLayout> = mutableStateOf(WidgetAreaLayout.Uncapped)
+        composeRule.setLauncherContent(
+            viewModel = createLauncherViewModelMock(inputUiState = inputUiState),
+            widgetAreaLayout = { inputLayout.value }
+        )
+        for (layout in TEST_LAYOUTS) {
+            for (surface in CoveringSurface.entries) {
+                val inputListState: LazyListState = LazyListState()
+                val inputHome: LauncherUiState.Home = createTestHome(inputListState = inputListState)
+                composeRule.runOnIdle {
+                    inputUiState.value = inputHome
+                    inputLayout.value = layout
+                }
+                composeRule.waitForIdle()
+                assertHomeSurvivesSurface(
+                    inputListState = inputListState,
+                    caseName = "${surface.displayName} in $layout",
+                    expectsSamePosition = true,
+                    enterSurface = { inputUiState.value = surface.enterState() },
+                    leaveSurface = { inputUiState.value = inputHome }
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `keeps Home's scroll and last Favorite clear across editing surfaces in both layouts`() {
+        forEachEditingLayout { inputFixture, layout ->
+            for (surface in EditingSurface.entries) {
+                composeRule.runOnIdle { inputFixture.reset(layout = layout) }
+                composeRule.waitForIdle()
+                assertHomeSurvivesSurface(
+                    inputListState = inputFixture.inputListState,
+                    caseName = "${surface.displayName} in $layout",
+                    favoriteCount = MEDIA_FAVORITE_COUNT,
+                    enterSurface = { inputFixture.enter(surface = surface) },
+                    leaveSurface = { inputFixture.leave() }
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `holds Home at its end when Edit Favorites is finished from the App List in both layouts`() {
+        val inputUiState: MutableStateFlow<LauncherUiState> = MutableStateFlow(
+            createTestHome(inputListState = LazyListState(), favoriteCount = MEDIA_FAVORITE_COUNT)
+        )
+        val inputLayout: MutableState<WidgetAreaLayout> = mutableStateOf(WidgetAreaLayout.Uncapped)
+        val inputMediaPlayer: MutableState<MediaPlayerUiState> = mutableStateOf(TEST_MEDIA_PLAYER)
+        val inputHomeEditMode: MutableState<HomeEditMode> = mutableStateOf(HomeEditMode.None)
+        composeRule.setLauncherContent(
+            viewModel = createLauncherViewModelMock(inputUiState = inputUiState),
+            widgetAreaLayout = { inputLayout.value },
+            mediaPlayer = { inputMediaPlayer.value },
+            homeEditMode = { inputHomeEditMode.value }
+        )
+        for (layout in TEST_LAYOUTS) {
+            val caseName: String = "Edit Favorites finished from the App List in $layout"
+            val inputListState: LazyListState = LazyListState()
+            val inputHome: LauncherUiState.Home = createTestHome(
+                inputListState = inputListState,
+                favoriteCount = MEDIA_FAVORITE_COUNT
+            )
+            composeRule.runOnIdle {
+                inputUiState.value = inputHome
+                inputLayout.value = layout
+                inputMediaPlayer.value = TEST_MEDIA_PLAYER
+                inputHomeEditMode.value = HomeEditMode.None
+            }
+            composeRule.waitForIdle()
+            scrollHomeToEnd(inputListState = inputListState)
+            composeRule.runOnIdle {
+                inputUiState.value = inputHome.copy(isEditingFavorites = true)
+                inputHomeEditMode.value = HomeEditMode.Favorites
+                inputMediaPlayer.value = MediaPlayerUiState.Hidden
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle { inputUiState.value = createAppListBrowsingState(isEditingFavorites = true) }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle {
+                inputHomeEditMode.value = HomeEditMode.None
+                inputUiState.value = createAppListBrowsingState(isEditingFavorites = false)
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle { inputUiState.value = inputHome.copy(isEditingFavorites = false) }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle { inputMediaPlayer.value = TEST_MEDIA_PLAYER }
+            composeRule.waitForIdle()
+            assertLastFavoriteClearsButton(caseName = caseName, favoriteCount = MEDIA_FAVORITE_COUNT)
+        }
+    }
+
+    @Test
+    fun `re-anchors Home when the Media Player never returns after Resize in both layouts`() {
+        forEachEditingSurface(surface = EditingSurface.RESIZE) { inputFixture, layout ->
+            val caseName: String = "Resize without Media Player in $layout"
+            composeRule.runOnIdle { inputFixture.leave(restoreMedia = false) }
+            composeRule.waitForIdle()
+            assertLastFavoriteClearsButton(caseName = caseName)
+        }
+    }
+
+    @Test
+    fun `keeps holding Home when a Favorites reorder arrives after leaving in both layouts`() {
+        forEachEditingSurface(surface = EditingSurface.EDIT_FAVORITES) { inputFixture, layout ->
+            val caseName: String = "Favorites reorder after leaving in $layout"
+            composeRule.runOnIdle { inputFixture.leave(restoreMedia = false) }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle {
+                val inputFavorites: List<Launchable> = inputFixture.inputHome.value.favorites
+                inputFixture.inputHome.value = inputFixture.inputHome.value.copy(
+                    favorites = listOf(inputFavorites[1], inputFavorites[0]) + inputFavorites.drop(2)
+                )
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle { inputFixture.restoreMedia() }
+            composeRule.waitForIdle()
+            assertLastFavoriteClearsButton(caseName = caseName)
+        }
+    }
+
+    @Test
+    fun `re-anchors Home when Resize's new height arrives after leaving in both layouts`() {
+        forEachEditingSurface(surface = EditingSurface.RESIZE, favoriteCount = LATE_RESIZE_FAVORITE_COUNT) { inputFixture, layout ->
+            val caseName: String = "late Resize height in $layout"
+            composeRule.runOnIdle { inputFixture.leave(commit = false) }
+            composeRule.waitForIdle()
+            repeat(3) { composeRule.mainClock.advanceTimeByFrame() }
+            composeRule.runOnIdle { inputFixture.commitPendingChanges() }
+            composeRule.waitForIdle()
+            assertLastFavoriteClearsButton(caseName = caseName, favoriteCount = LATE_RESIZE_FAVORITE_COUNT)
+        }
+    }
+
+    @Test
+    fun `re-anchors Home when Move's new top offset arrives after leaving in both layouts`() {
+        forEachEditingSurface(surface = EditingSurface.MOVE_WIDGET_AREA, favoriteCount = LATE_MOVE_FAVORITE_COUNT) { inputFixture, layout ->
+            val caseName: String = "late Move top offset in $layout"
+            composeRule.runOnIdle { inputFixture.leave(commit = false) }
+            composeRule.waitForIdle()
+            repeat(3) { composeRule.mainClock.advanceTimeByFrame() }
+            composeRule.runOnIdle { inputFixture.commitPendingChanges() }
+            composeRule.waitForIdle()
+            assertLastFavoriteClearsButton(caseName = caseName, favoriteCount = LATE_MOVE_FAVORITE_COUNT)
+        }
+    }
+
+    @Test
+    fun `leaves Home's scroll alone when the button is off in both layouts`() {
+        forEachEditingLayout { inputFixture, layout ->
+            val caseName: String = "Floating button off in $layout"
+            val inputListState: LazyListState = inputFixture.inputListState
+            composeRule.runOnIdle {
+                inputFixture.inputHome.value = inputFixture.inputHome.value.copy(
+                    floatingButton = null,
+                    isFloatingButtonOn = false
+                )
+            }
+            composeRule.waitForIdle()
+            scrollHomeToEnd(inputListState = inputListState)
+            composeRule.runOnIdle { inputFixture.enter(surface = EditingSurface.EDIT_FAVORITES) }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle { inputFixture.leave() }
+            composeRule.waitForIdle()
+            assertTrue("$caseName: expected Home left away from its end", inputListState.canScrollForward)
+        }
+    }
+
+    @Test
     fun `pads Home so the last suggestion scrolls clear of the Floating button in the uncapped layout`() {
         assertLastSuggestionClearsButton(
             layout = WidgetAreaLayout.Uncapped,
@@ -1108,13 +1463,109 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
     }
 
     @Test
-    fun `keeps Home's bottom padding while the Floating button is hidden`() {
-        assertListBottomPadding(
-            floatingButton = null,
-            layout = WidgetAreaLayout.Uncapped,
-            floatingButtonVerticalOffsetDp = 40,
-            expectedPaddingDp = 32.dp
-        )
+    fun `keeps Home's bottom padding at the edge inset while the Floating button is off in both layouts`() {
+        val inputListState: LazyListState = LazyListState()
+        val inputLayout: MutableState<WidgetAreaLayout> = mutableStateOf(WidgetAreaLayout.Uncapped)
+        composeRule.setContent {
+            LauncherHomeTestContent(
+                home = createHomeState(
+                    favorites = emptyList(),
+                    lazyListState = inputListState,
+                    floatingButton = null,
+                    floatingButtonVerticalOffsetDp = 40
+                ),
+                itemActions = createLauncherItemActions(),
+                isPopupSwipeEnabled = false,
+                layout = inputLayout.value
+            )
+        }
+        for (layout in TEST_LAYOUTS) {
+            composeRule.runOnIdle { inputLayout.value = layout }
+            composeRule.waitForIdle()
+            assertHomeBottomPadding(
+                inputListState = inputListState,
+                expectedPaddingDp = HOME_EDGE_BOTTOM_PADDING,
+                caseName = "Floating button off in $layout"
+            )
+        }
+    }
+
+    @Test
+    fun `keeps the button padding without drawing a button while it is on in both layouts`() {
+        val inputListState: LazyListState = LazyListState()
+        val inputLayout: MutableState<WidgetAreaLayout> = mutableStateOf(WidgetAreaLayout.Uncapped)
+        composeRule.setContent {
+            LauncherHomeTestContent(
+                home = createHomeState(
+                    favorites = emptyList(),
+                    lazyListState = inputListState,
+                    floatingButton = null,
+                    isFloatingButtonOn = true
+                ),
+                itemActions = createLauncherItemActions(),
+                isPopupSwipeEnabled = false,
+                layout = inputLayout.value
+            )
+        }
+        for (layout in TEST_LAYOUTS) {
+            val caseName: String = "Floating button on without a resolved action in $layout"
+            composeRule.runOnIdle { inputLayout.value = layout }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).assertDoesNotExist()
+            assertHomeBottomPadding(
+                inputListState = inputListState,
+                expectedPaddingDp = FLOATING_BUTTON_BOTTOM_PADDING,
+                caseName = caseName
+            )
+        }
+    }
+
+    @Test
+    fun `changes Home's bottom padding live when the Floating button turns on and off in both layouts`() {
+        val inputListState: LazyListState = LazyListState()
+        val inputButton: MutableState<FloatingButtonUi?> = mutableStateOf(null)
+        val inputLayout: MutableState<WidgetAreaLayout> = mutableStateOf(WidgetAreaLayout.Uncapped)
+        composeRule.setContent {
+            LauncherHomeTestContent(
+                home = createHomeState(
+                    favorites = emptyList(),
+                    lazyListState = inputListState,
+                    floatingButton = inputButton.value
+                ),
+                itemActions = createLauncherItemActions(),
+                isPopupSwipeEnabled = false,
+                layout = inputLayout.value
+            )
+        }
+        for (layout in TEST_LAYOUTS) {
+            val caseName: String = "Floating button live toggle in $layout"
+            composeRule.runOnIdle {
+                inputLayout.value = layout
+                inputButton.value = null
+            }
+            composeRule.waitForIdle()
+            assertHomeBottomPadding(
+                inputListState = inputListState,
+                expectedPaddingDp = HOME_EDGE_BOTTOM_PADDING,
+                caseName = caseName
+            )
+
+            composeRule.runOnIdle { inputButton.value = FloatingButtonUi.Placeholder }
+            composeRule.waitForIdle()
+            assertHomeBottomPadding(
+                inputListState = inputListState,
+                expectedPaddingDp = FLOATING_BUTTON_BOTTOM_PADDING,
+                caseName = caseName
+            )
+
+            composeRule.runOnIdle { inputButton.value = null }
+            composeRule.waitForIdle()
+            assertHomeBottomPadding(
+                inputListState = inputListState,
+                expectedPaddingDp = HOME_EDGE_BOTTOM_PADDING,
+                caseName = caseName
+            )
+        }
     }
 
     @Test
@@ -1380,9 +1831,7 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
 
     private fun assertButtonSwipeDoesNotTriggerHomeSwipe(layout: WidgetAreaLayout, hasSwipeUpAction: Boolean) {
         val inputApp = createRailLaunchable(name = "Maps")
-        val inputFavorites: List<Launchable> = List(FAVORITE_COUNT) { index ->
-            createRailLaunchable(name = "Favorite $index", deeplink = "rail://favorite$index")
-        }
+        val inputFavorites: List<Launchable> = TEST_FAVORITES
         val inputListState: LazyListState = LazyListState()
         val mockHapticFeedback: HapticFeedback = mockk(relaxed = true)
         var actualHomeSwipeUps: Int = 0
@@ -1561,9 +2010,7 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
     }
 
     private fun assertLastSuggestionClearsButton(layout: WidgetAreaLayout, lastIndex: Int, floatingButtonVerticalOffsetDp: Int) {
-        val inputFavorites: List<Launchable> = List(FAVORITE_COUNT) { index ->
-            createRailLaunchable(name = "Favorite $index", deeplink = "rail://favorite$index")
-        }
+        val inputFavorites: List<Launchable> = TEST_FAVORITES
         val inputSuggestion: Launchable = createRailLaunchable(name = SUGGESTION_NAME, deeplink = "rail://suggestion")
         val inputListState: LazyListState = LazyListState()
         setHomeContent(
@@ -1578,14 +2025,9 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
         composeRule.runOnIdle { inputListState.requestScrollToItem(index = lastIndex) }
         composeRule.waitForIdle()
 
-        val actualButtonBounds: DpRect = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).getUnclippedBoundsInRoot()
         val actualSuggestionBounds: DpRect =
             composeRule.onAllNodesWithText(SUGGESTION_NAME).onFirst().getUnclippedBoundsInRoot()
-
-        assertTrue(
-            "Last row bottom ${actualSuggestionBounds.bottom} overlaps the Floating button top ${actualButtonBounds.top}",
-            actualSuggestionBounds.bottom <= actualButtonBounds.top
-        )
+        assertRowClearsFloatingButton(actualRowBounds = actualSuggestionBounds, label = "Last row")
     }
 
     private fun setLauncherHomeContent(
@@ -1600,7 +2042,7 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
             viewModel = createLauncherViewModelMock(inputUiState = inputUiState),
             isResizing = isResizing,
             isEditingWidgets = isEditingWidgets,
-            homeEditMode = homeEditMode
+            homeEditMode = { homeEditMode }
         )
         composeRule.waitForIdle()
     }
@@ -1817,8 +2259,137 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
         )
         composeRule.waitForIdle()
 
+        assertHomeBottomPadding(inputListState = inputListState, expectedPaddingDp = expectedPaddingDp)
+    }
+
+    private fun assertHomeSurvivesSurface(
+        inputListState: LazyListState,
+        caseName: String,
+        favoriteCount: Int = FAVORITE_COUNT,
+        expectsSamePosition: Boolean = false,
+        enterSurface: () -> Unit,
+        leaveSurface: () -> Unit
+    ) {
+        scrollHomeToEnd(inputListState = inputListState)
+        assertTrue("$caseName: expected Home to scroll to its last Favorite", inputListState.firstVisibleItemIndex > 0)
+        assertHomeBottomPadding(
+            inputListState = inputListState,
+            expectedPaddingDp = FLOATING_BUTTON_BOTTOM_PADDING,
+            caseName = caseName
+        )
+        val inputPosition: IntOffset = homePosition(inputListState = inputListState)
+        val initialBounds: DpRect = lastFavoriteBounds(favoriteCount = favoriteCount)
+        assertRowClearsFloatingButton(actualRowBounds = initialBounds, label = "$caseName last Favorite")
+
+        composeRule.runOnIdle { enterSurface() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).assertDoesNotExist()
+        assertHomeBottomPadding(
+            inputListState = inputListState,
+            expectedPaddingDp = FLOATING_BUTTON_BOTTOM_PADDING,
+            caseName = caseName
+        )
+
+        composeRule.runOnIdle { leaveSurface() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).assertIsDisplayed()
+        assertHomeBottomPadding(
+            inputListState = inputListState,
+            expectedPaddingDp = FLOATING_BUTTON_BOTTOM_PADDING,
+            caseName = caseName
+        )
+        val returnedBounds: DpRect = lastFavoriteBounds(favoriteCount = favoriteCount)
+        assertRowClearsFloatingButton(actualRowBounds = returnedBounds, label = "$caseName last Favorite")
+        if (expectsSamePosition) {
+            assertHomePosition(inputListState = inputListState, expectedPosition = inputPosition, caseName = caseName)
+            assertEquals(
+                "$caseName: last Favorite bottom",
+                initialBounds.bottom.value.toDouble(),
+                returnedBounds.bottom.value.toDouble(),
+                BOUNDS_TOLERANCE_PX.toDouble()
+            )
+        }
+    }
+
+    private fun scrollHomeToEnd(inputListState: LazyListState) {
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { inputListState.requestScrollToItem(index = inputListState.layoutInfo.totalItemsCount - 1) }
+        composeRule.waitForIdle()
+    }
+
+    private fun forEachEditingLayout(favoriteCount: Int = MEDIA_FAVORITE_COUNT, case: (MutableHomeFixture, WidgetAreaLayout) -> Unit) {
+        val inputFixture: MutableHomeFixture = MutableHomeFixture()
+        val inputLayout: MutableState<WidgetAreaLayout> = mutableStateOf(WidgetAreaLayout.Uncapped)
+        composeRule.setContent {
+            LauncherHomeTestContent(
+                home = inputFixture.inputHome.value,
+                itemActions = createLauncherItemActions(),
+                isPopupSwipeEnabled = false,
+                layout = inputLayout.value,
+                widgetAreaState = inputFixture.inputWidgetAreaState.value,
+                mediaPlayer = inputFixture.inputMediaPlayer.value,
+                resize = inputFixture.inputResizeState.value,
+                isResizing = inputFixture.inputIsResizing.value,
+                isEditingWidgets = inputFixture.inputIsEditingWidgets.value,
+                homeEditMode = inputFixture.inputHomeEditMode.value
+            )
+        }
+        for (layout in TEST_LAYOUTS) {
+            composeRule.runOnIdle {
+                inputFixture.reset(layout = layout, favoriteCount = favoriteCount)
+                inputLayout.value = layout
+            }
+            composeRule.waitForIdle()
+            case(inputFixture, layout)
+        }
+    }
+
+    private fun forEachEditingSurface(
+        surface: EditingSurface,
+        favoriteCount: Int = MEDIA_FAVORITE_COUNT,
+        scrollToEnd: Boolean = true,
+        case: (MutableHomeFixture, WidgetAreaLayout) -> Unit
+    ) {
+        forEachEditingLayout(favoriteCount = favoriteCount) { inputFixture, layout ->
+            if (scrollToEnd) {
+                scrollHomeToEnd(inputListState = inputFixture.inputListState)
+            }
+            composeRule.runOnIdle { inputFixture.enter(surface = surface) }
+            composeRule.waitForIdle()
+            case(inputFixture, layout)
+        }
+    }
+
+    private fun assertLastFavoriteClearsButton(caseName: String, favoriteCount: Int = MEDIA_FAVORITE_COUNT) {
+        assertRowClearsFloatingButton(
+            actualRowBounds = lastFavoriteBounds(favoriteCount = favoriteCount),
+            label = "$caseName last Favorite"
+        )
+    }
+
+    private fun homePosition(inputListState: LazyListState): IntOffset = IntOffset(
+        x = inputListState.firstVisibleItemIndex,
+        y = inputListState.firstVisibleItemScrollOffset
+    )
+
+    private fun assertHomePosition(inputListState: LazyListState, expectedPosition: IntOffset, caseName: String) {
+        assertEquals("$caseName: position", expectedPosition, homePosition(inputListState = inputListState))
+    }
+
+    private fun assertHomeBottomPadding(inputListState: LazyListState, expectedPaddingDp: Dp, caseName: String = "Home bottom padding") {
         val expectedPaddingPx: Int = with(composeRule.density) { expectedPaddingDp.roundToPx() }
-        assertEquals(expectedPaddingPx, inputListState.layoutInfo.afterContentPadding)
+        assertEquals("$caseName: afterContentPadding", expectedPaddingPx.toLong(), inputListState.layoutInfo.afterContentPadding.toLong())
+    }
+
+    private fun lastFavoriteBounds(favoriteCount: Int = FAVORITE_COUNT): DpRect =
+        composeRule.onAllNodesWithText(createFavorite(index = favoriteCount - 1).name).onFirst().getUnclippedBoundsInRoot()
+
+    private fun assertRowClearsFloatingButton(actualRowBounds: DpRect, label: String) {
+        val actualButtonBounds: DpRect = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).getUnclippedBoundsInRoot()
+        assertTrue(
+            "$label bottom ${actualRowBounds.bottom} overlaps the Floating button top ${actualButtonBounds.top}",
+            actualRowBounds.bottom <= actualButtonBounds.top
+        )
     }
 
     private fun ComposeContentTestRule.buttonCenterX(): Float {
