@@ -88,6 +88,7 @@ import core.ui.search.SearchContactsUiEvent
 import core.ui.search.SearchContactsUiEvents
 import core.ui.search.SearchOptions
 import core.ui.toGroupMark
+import core.ui.widgets.FloatingButtonFixedChoice
 import core.ui.widgets.WidgetEvent
 import core.util.EventChannel
 import core.util.WHILE_SUBSCRIBED_TIMEOUT_MS
@@ -118,9 +119,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
 
-/** The Floating button Home shows: its resolved Tap action Launchable, or the placeholder that opens its settings. */
+/** The Floating button Home shows: its resolved Tap action, or the placeholder that opens its settings. */
 sealed interface FloatingButtonUi {
     data class Target(val launchable: Launchable) : FloatingButtonUi
+
+    data class FixedChoice(val choice: FloatingButtonFixedChoice) : FloatingButtonUi
 
     data object Placeholder : FloatingButtonUi
 }
@@ -141,7 +144,7 @@ sealed class LauncherUiState {
         val notifications: NotificationPreviews = NotificationPreviews(),
         /** Home's Folder rows' summary lines, keyed by the Folder key. */
         val folderSummaryLines: Map<String, String> = emptyMap(),
-        /** The Floating button Home shows, or null while it is off or its Launchables are still loading. */
+        /** The Floating button Home shows, or null while off or while a Launchable or unset Tap action waits for Home to be ready. */
         val floatingButton: FloatingButtonUi? = null
     ) : LauncherUiState()
 
@@ -472,11 +475,19 @@ private fun toLauncherUiState(
     )
 }
 
-/** The Floating button this stored setup shows on Home, or null while the button is off or Launchables are still loading. */
-private fun FloatingButtonSettings.toFloatingButtonUi(state: LaunchableState): FloatingButtonUi? = when {
-    !enabled || !state.isHomeReady -> null
-
-    else -> tapAction.resolveFloatingButtonLaunchable(state = state)
+/** The Floating button shown on Home, or null while off or while a Launchable or unset Tap action waits for Home to be ready. */
+private fun FloatingButtonSettings.toFloatingButtonUi(state: LaunchableState): FloatingButtonUi? {
+    if (!enabled) {
+        return null
+    }
+    val fixedChoice: FloatingButtonFixedChoice? = FloatingButtonFixedChoice.from(action = tapAction)
+    if (fixedChoice != null) {
+        return FloatingButtonUi.FixedChoice(choice = fixedChoice)
+    }
+    if (!state.isHomeReady) {
+        return null
+    }
+    return tapAction.resolveFloatingButtonLaunchable(state = state)
         ?.let { launchable: Launchable -> FloatingButtonUi.Target(launchable = launchable) }
         ?: FloatingButtonUi.Placeholder
 }

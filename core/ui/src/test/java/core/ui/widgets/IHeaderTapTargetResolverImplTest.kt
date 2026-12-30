@@ -192,6 +192,36 @@ class IHeaderTapTargetResolverImplTest {
     }
 
     @Test
+    fun `falls back to the system default for actions the Header does not offer`() {
+        val inputSettings: HeaderSettings = HeaderSettings(
+            timeTapTarget = TapAction.OpenSearch,
+            dateTapTarget = TapAction.OpenAppList
+        )
+        val inputLaunchableState: LaunchableState = createLoadedLaunchableState(listOf(inputLaunchable))
+
+        val actualHeader: HeaderModel = resolver.applyTo(
+            header = header(),
+            settings = inputSettings,
+            launchableState = inputLaunchableState,
+            atEpochMillis = nowMillis
+        )
+        val actualTimeSetting: TapAction = resolver.resolveSetting(
+            setting = TapAction.OpenSearch,
+            launchableState = inputLaunchableState
+        )
+        val actualDateSetting: TapAction = resolver.resolveSetting(
+            setting = TapAction.OpenAppList,
+            launchableState = inputLaunchableState
+        )
+
+        assertTimeDefault(header = actualHeader)
+        assertEquals(HeaderTapTarget.SystemCalendar(atEpochMillis = nowMillis), actualHeader.date?.tapTarget)
+        assertEquals(R.string.open_calendar, actualHeader.date?.clickLabel)
+        assertEquals(TapAction.SystemDefault, actualTimeSetting)
+        assertEquals(TapAction.SystemDefault, actualDateSetting)
+    }
+
+    @Test
     fun `resolves a present Launchable, Nothing and the system default unchanged`() {
         val inputSetting: TapAction = TapAction.Launchable(key = inputLaunchable.key)
         val actualLaunchable: TapAction =

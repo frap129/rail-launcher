@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.viewModelScope
 import app.cash.turbine.TurbineTestContext
@@ -93,6 +94,7 @@ import core.data.testing.TEST_ALPHA_WEB_SUGGESTION_URL
 import core.data.testing.TEST_BETA_WEB_SUGGESTION
 import core.data.testing.TEST_BETA_WEB_SUGGESTION_URL
 import core.data.testing.TEST_CALCULATOR_QUERY
+import core.data.testing.TEST_FLOATING_BUTTON_FIXED_CHOICES
 import core.data.testing.TEST_GOOGLE_PLAY_STORE_SETTINGS
 import core.data.testing.TEST_GOOGLE_SETTINGS
 import core.data.testing.TEST_NOTIFICATION_KEY
@@ -162,6 +164,7 @@ import core.ui.notifications.NotificationPreviews
 import core.ui.notifications.NotificationReply
 import core.ui.search.SearchOptions
 import core.ui.testing.createFavorite
+import core.ui.widgets.FloatingButtonFixedChoice
 import core.ui.widgets.WidgetAreaLayout
 import core.ui.widgets.WidgetEvent
 import core.util.MILLIS_PER_MINUTE
@@ -354,6 +357,16 @@ class LauncherViewModelTest {
             )
         )
     )
+    private val inputFloatingButtonFixedChoiceTargets: List<Pair<TapAction, FloatingButtonUi.FixedChoice>> =
+        TEST_FLOATING_BUTTON_FIXED_CHOICES.zip(
+            listOf(
+                FloatingButtonFixedChoice.OpenSearch,
+                FloatingButtonFixedChoice.OpenAppList,
+                FloatingButtonFixedChoice.OpenAgenda
+            )
+        ).map { (inputAction, expectedChoice) ->
+            inputAction to FloatingButtonUi.FixedChoice(choice = expectedChoice)
+        }
     private val inputRailItems: List<GroupMark> = listOf(
         GroupMark.Label("★"),
         GroupMark.Label("A"),
@@ -6528,6 +6541,111 @@ class LauncherViewModelTest {
     }
 
     @Test
+    fun `shows the Floating button fixed choices`() = runTest {
+        for ((inputAction, expectedButton) in inputFloatingButtonFixedChoiceTargets) {
+            val viewModel: LauncherViewModel = createViewModel(
+                mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                    FloatingButtonSettings(enabled = true, tapAction = inputAction)
+                )
+            )
+
+            viewModel.uiState.test {
+                assertEquals(expectedButton, expectHome().floatingButton)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+    }
+
+    @Test
+    fun `shows the Floating button fixed choices while Launchables load`() = runTest {
+        inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = LaunchableReadiness.Loading)
+
+        for ((inputAction, expectedButton) in inputFloatingButtonFixedChoiceTargets) {
+            val viewModel: LauncherViewModel = createViewModel(
+                mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                    FloatingButtonSettings(enabled = true, tapAction = inputAction)
+                )
+            )
+
+            viewModel.uiState.test {
+                assertEquals(expectedButton, expectHome().floatingButton)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+    }
+
+    @Test
+    fun `does not flash a Floating button placeholder for a Launchable Tap action while Launchables load`() = runTest {
+        val inputApp: App = createApp(name = "Maps", packageName = "com.example.maps")
+        inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = LaunchableReadiness.Loading)
+        val viewModel: LauncherViewModel = createViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                FloatingButtonSettings(enabled = true, tapAction = TapAction.Launchable(key = inputApp.key))
+            )
+        )
+
+        viewModel.uiState.test {
+            assertNull(expectHome().floatingButton)
+            inputLaunchableState.value = createLoadedLaunchableState(launchables = listOf(inputApp))
+            awaitFirstMatching { state ->
+                (state as? LauncherUiState.Home)?.floatingButton == FloatingButtonUi.Target(launchable = inputApp)
+            }
+        }
+    }
+
+    @Test
+    fun `tapping the Floating button Open Search opens Search and Back returns Home`() = runTest {
+        val viewModel: LauncherViewModel = setFloatingButtonContent(inputAction = TapAction.OpenSearch)
+
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performClick()
+        runCurrent()
+        composeRule.waitForIdle()
+
+        assertTrue(viewModel.uiState.value is LauncherUiState.Search)
+        composeRule.onNodeWithTag(SEARCH_RESULTS_TEST_TAG).assertExists()
+
+        viewModel.onBack()
+        runCurrent()
+        composeRule.waitForIdle()
+
+        assertTrue(viewModel.uiState.value is LauncherUiState.Home)
+    }
+
+    @Test
+    fun `tapping the Floating button Open App List opens the App List with the Rail hidden and Back returns Home`() = runTest {
+        val viewModel: LauncherViewModel = setFloatingButtonContent(
+            inputAction = TapAction.OpenAppList,
+            settings = Settings(showRail = false)
+        )
+
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performClick()
+        runCurrent()
+        composeRule.waitForIdle()
+
+        assertTrue(viewModel.uiState.value is LauncherUiState.AppList.Browsing)
+        composeRule.onNodeWithTag(APP_LIST_TEST_TAG).assertExists()
+
+        viewModel.onBack()
+        runCurrent()
+        composeRule.waitForIdle()
+
+        assertTrue(viewModel.uiState.value is LauncherUiState.Home)
+    }
+
+    @Test
+    fun `tapping the Floating button Open Agenda opens the agenda through its callback`() = runTest {
+        var actualAgendaOpens: Int = 0
+        setFloatingButtonContent(
+            inputAction = TapAction.OpenAgenda,
+            onOpenAgenda = { actualAgendaOpens++ }
+        )
+
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performClick()
+
+        composeRule.runOnIdle { assertEquals(1, actualAgendaOpens) }
+    }
+
+    @Test
     fun `does not flash a Floating button placeholder while Launchables load`() = runTest {
         inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = LaunchableReadiness.Loading)
         val viewModel: LauncherViewModel = createViewModel(
@@ -6562,6 +6680,24 @@ class LauncherViewModelTest {
                 (state as? LauncherUiState.Home)?.floatingButton == FloatingButtonUi.Target(launchable = inputApp)
             }
         }
+    }
+
+    private fun TestScope.setFloatingButtonContent(
+        inputAction: TapAction,
+        settings: Settings = Settings(),
+        onOpenAgenda: () -> Unit = {}
+    ): LauncherViewModel {
+        inputLaunchableState.value = createLoadedLaunchableState(launchables = listOf(createRailLaunchable(name = "Alpha")))
+        val viewModel: LauncherViewModel = createViewModel(
+            mockPreferencesRepository = createPreferencesRepositoryMock(settings = settings),
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                FloatingButtonSettings(enabled = true, tapAction = inputAction)
+            )
+        )
+        composeRule.setLauncherContent(viewModel = viewModel, onOpenAgenda = onOpenAgenda)
+        runCurrent()
+        composeRule.waitForIdle()
+        return viewModel
     }
 
     // Creates the ViewModel and lets its eager settings subscription read the saved entries.

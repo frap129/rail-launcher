@@ -47,6 +47,7 @@ import core.data.testing.TEST_BACKUP_FILE_NAME
 import core.data.testing.TEST_BACKUP_PREVIEW
 import core.data.testing.TEST_BACKUP_URI
 import core.data.testing.TEST_CUSTOM_SEARCH_ENGINE_TEMPLATE
+import core.data.testing.TEST_FLOATING_BUTTON_FIXED_CHOICES
 import core.data.testing.TEST_IMPORTED_FONT
 import core.data.testing.TEST_IMPORTED_FONT_ID
 import core.data.testing.TEST_SDK
@@ -67,6 +68,7 @@ import core.data.testing.createProfileInfo
 import core.data.testing.createRailLaunchable
 import core.data.testing.createShortcut
 import core.data.testing.createStoppedSuggestionRepositoryMock
+import core.ui.R as CoreUiR
 import core.ui.settings.ChosenFont
 import core.ui.settings.FontImportFailure
 import core.ui.widgets.TapActionPickerState
@@ -1690,6 +1692,28 @@ class SettingsViewModelTest {
             assertEquals(inputAction, actualState.floatingButtonTapAction)
             assertEquals(TapActionLabel.Launchable(name = "Maps"), actualState.floatingButtonTapActionLabel)
             cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `labels the Floating button fixed choices`() = runTest {
+        val expectedLabels: List<TapActionLabel> = listOf(
+            TapActionLabel.Resource(CoreUiR.string.open_search),
+            TapActionLabel.Resource(CoreUiR.string.open_app_list),
+            TapActionLabel.Resource(CoreUiR.string.open_agenda)
+        )
+
+        for ((inputAction, expectedLabel) in TEST_FLOATING_BUTTON_FIXED_CHOICES.zip(expectedLabels)) {
+            val viewModel: SettingsViewModel = createSettingsViewModel(
+                mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                    FloatingButtonSettings(enabled = true, tapAction = inputAction)
+                )
+            )
+
+            viewModel.uiState.test {
+                assertEquals(expectedLabel, expectMostRecentItem().floatingButtonTapActionLabel)
+                cancelAndIgnoreRemainingEvents()
+            }
         }
     }
 

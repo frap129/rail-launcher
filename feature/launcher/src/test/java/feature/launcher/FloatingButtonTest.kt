@@ -4,8 +4,12 @@ import android.app.Application
 import android.content.Context
 import android.content.pm.LauncherApps
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -31,6 +35,7 @@ import core.data.apps.model.App
 import core.data.launchables.model.Launchable
 import core.data.prefs.RailSide
 import core.data.shortcuts.ShortcutLaunchable
+import core.data.testing.TEST_FLOATING_BUTTON_FIXED_CHOICES
 import core.data.testing.TEST_SDK
 import core.data.testing.createApp
 import core.data.testing.createPausedWorkApp
@@ -44,6 +49,7 @@ import core.ui.popups.PopupAnchor
 import core.ui.testing.createColorIconImageLoader
 import core.ui.testing.createLauncherItemActions
 import core.ui.testing.isCloseTo
+import core.ui.widgets.FloatingButtonFixedChoice
 import core.ui.widgets.WidgetAreaLayout
 import io.mockk.every
 import io.mockk.verify
@@ -51,6 +57,7 @@ import kotlin.math.abs
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -64,6 +71,7 @@ import org.robolectric.annotation.GraphicsMode
 private const val FAVORITE_COUNT: Int = 12
 private const val SUGGESTION_NAME: String = "Suggestion"
 private const val CHROMA_TOLERANCE: Float = 0.1f
+private const val ICON_CONTRAST_TOLERANCE: Float = 0.02f
 private const val GREY_TOLERANCE: Float = 0.05f
 private const val SUSPENDED_GREY_LIMIT: Float = 0.8f
 private val TARGET_ICON_COLOR: Color = Color.Magenta
@@ -74,6 +82,17 @@ private val TARGET_ICON_COLOR: Color = Color.Magenta
 class FloatingButtonTest : LauncherLaunchPathTestBase() {
     @get:Rule
     val composeRule: ComposeContentTestRule = createComposeRule()
+
+    private val inputFixedChoices: List<FloatingButtonUi.FixedChoice> =
+        TEST_FLOATING_BUTTON_FIXED_CHOICES.map { inputAction ->
+            FloatingButtonUi.FixedChoice(choice = checkNotNull(FloatingButtonFixedChoice.from(action = inputAction)))
+        }
+
+    private val inputFixedChoiceDescriptions: List<String> = listOf(
+        "Floating button, Open Search",
+        "Floating button, Open App List",
+        "Floating button, Open Agenda"
+    )
 
     @Before
     fun useColorIconLoader() {
@@ -206,9 +225,7 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
 
         val actualButton = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG)
         actualButton.assertIsDisplayed()
-        actualButton.assertContentDescriptionEquals(
-            getString(R.string.floating_button_action_description, inputApp.accessibilityName)
-        )
+        actualButton.assertContentDescriptionEquals("Floating button, open Maps")
 
         assertInvokesSettingsAccessibilityAction()
 
@@ -223,13 +240,63 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
             onOpenFloatingButtonSettings = { actualSettingsOpened++ }
         )
 
-        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).assertContentDescriptionEquals(
-            getString(R.string.floating_button_placeholder_description)
-        )
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).assertContentDescriptionEquals("Floating button, no Tap action")
 
         assertInvokesSettingsAccessibilityAction()
 
         composeRule.runOnIdle { assertEquals(1, actualSettingsOpened) }
+    }
+
+    @Test
+    fun `draws its own icon for each Floating button fixed choice and placeholder`() {
+        val inputButtons: List<FloatingButtonUi> = inputFixedChoices + FloatingButtonUi.Placeholder
+        val inputButton: MutableState<FloatingButtonUi> = mutableStateOf(inputFixedChoices.first())
+        composeRule.setContent {
+            LauncherHomeTestContent(
+                home = createHomeState(favorites = emptyList(), floatingButton = inputButton.value),
+                itemActions = createLauncherItemActions(),
+                isPopupSwipeEnabled = false,
+                emptyAreaActions = defaultEmptyAreaActions
+            )
+        }
+        val actualImages: MutableList<ImageBitmap> = mutableListOf()
+
+        for (inputCase in inputButtons) {
+            composeRule.runOnIdle { inputButton.value = inputCase }
+            composeRule.waitForIdle()
+            val actualImage: ImageBitmap = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).captureToImage()
+            assertTrue("Expected $inputCase to draw an icon", actualImage.hasIconContent())
+            actualImages += actualImage
+        }
+
+        for (firstIndex in actualImages.indices) {
+            for (secondIndex in firstIndex + 1 until actualImages.size) {
+                assertFalse(
+                    "Expected ${inputButtons[firstIndex]} and ${inputButtons[secondIndex]} to draw different icons",
+                    actualImages[firstIndex].asAndroidBitmap().sameAs(actualImages[secondIndex].asAndroidBitmap())
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `announces each Floating button fixed choice with its label`() {
+        val inputButton: MutableState<FloatingButtonUi> = mutableStateOf(inputFixedChoices.first())
+        composeRule.setContent {
+            LauncherHomeTestContent(
+                home = createHomeState(favorites = emptyList(), floatingButton = inputButton.value),
+                itemActions = createLauncherItemActions(),
+                isPopupSwipeEnabled = false,
+                emptyAreaActions = defaultEmptyAreaActions
+            )
+        }
+
+        for ((inputChoice, expectedDescription) in inputFixedChoices.zip(inputFixedChoiceDescriptions)) {
+            composeRule.runOnIdle { inputButton.value = inputChoice }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).assertContentDescriptionEquals(expectedDescription)
+        }
     }
 
     @Test
@@ -404,6 +471,23 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
         .captureToImage()
         .toPixelMap()
         .let { pixels: PixelMap -> pixels[pixels.width / 2, pixels.height / 2] }
+
+    private fun ImageBitmap.hasIconContent(): Boolean {
+        val pixels: PixelMap = toPixelMap()
+        val background: Color = pixels[pixels.width / 2, maxOf(1, pixels.height / 6)]
+        val startX: Int = (pixels.width * 3) / 10
+        val endX: Int = (pixels.width * 7) / 10
+        val startY: Int = (pixels.height * 3) / 10
+        val endY: Int = (pixels.height * 7) / 10
+        return (startY until endY).any { y ->
+            (startX until endX).any { x ->
+                val pixel: Color = pixels[x, y]
+                abs(pixel.red - background.red) > ICON_CONTRAST_TOLERANCE ||
+                    abs(pixel.green - background.green) > ICON_CONTRAST_TOLERANCE ||
+                    abs(pixel.blue - background.blue) > ICON_CONTRAST_TOLERANCE
+            }
+        }
+    }
 
     private fun launchingItemActions(context: Context = mockContext, onDisabledLaunch: () -> Unit = {}): LauncherItemActions =
         createLauncherItemActions().copy(

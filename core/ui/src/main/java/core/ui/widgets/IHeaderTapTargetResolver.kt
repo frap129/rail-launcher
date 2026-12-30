@@ -10,8 +10,9 @@ interface IHeaderTapTargetResolver {
     fun applyTo(header: HeaderModel, settings: HeaderSettings, launchableState: LaunchableState, atEpochMillis: Long): HeaderModel
 
     /**
-     * Resolves a stored Tap action for display: a Launchable that no longer exists, or one in a
-     * Locked Profile, falls back to the system default once Launchables have loaded.
+     * Resolves a stored Tap action for display: a fixed choice the Header does not offer falls
+     * back to the system default, and a Launchable that no longer exists or is in a Locked
+     * Profile falls back once Launchables have loaded.
      */
     fun resolveSetting(setting: TapAction, launchableState: LaunchableState): TapAction
 }

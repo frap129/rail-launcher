@@ -76,29 +76,40 @@ class ConvertersTest {
     }
 
     @Test
-    fun `encodes the system default as a null Header tap target`() {
+    fun `encodes the system default as a null Tap action`() {
         assertNull(converters.fromTapActionToString(TapAction.SystemDefault))
         assertNull(converters.fromTapActionToString(null))
         assertEquals(TapAction.SystemDefault, converters.fromStringToTapAction(null))
     }
 
     @Test
-    fun `round trips every Header tap setting encoding`() {
-        val inputSettings: List<TapAction> = listOf(
+    fun `round trips every Tap action encoding`() {
+        val inputActions: List<TapAction> = listOf(
             TapAction.Nothing,
             TapAction.OpenAgenda,
+            TapAction.OpenSearch,
+            TapAction.OpenAppList,
             TapAction.Launchable(key = "com.example.app_UserHandle{0}"),
             TapAction.Launchable(key = "launchable:com.example/thing:extra")
         )
         assertEquals("none", converters.fromTapActionToString(TapAction.Nothing))
         assertEquals("agenda", converters.fromTapActionToString(TapAction.OpenAgenda))
-        inputSettings.forEach { setting ->
-            assertEquals(setting, converters.fromStringToTapAction(converters.fromTapActionToString(setting)))
+        assertEquals("search", converters.fromTapActionToString(TapAction.OpenSearch))
+        assertEquals("app_list", converters.fromTapActionToString(TapAction.OpenAppList))
+        inputActions.forEach { action ->
+            assertEquals(action, converters.fromStringToTapAction(converters.fromTapActionToString(action)))
         }
     }
 
     @Test
-    fun `falls back to the system default for an unknown Header tap target`() {
+    fun `decodes existing stored Tap action values`() {
+        assertEquals(TapAction.Nothing, converters.fromStringToTapAction("none"))
+        assertEquals(TapAction.OpenAgenda, converters.fromStringToTapAction("agenda"))
+        assertEquals(TapAction.Launchable(key = "com.example.app"), converters.fromStringToTapAction("launchable:com.example.app"))
+    }
+
+    @Test
+    fun `falls back to the system default for an unknown Tap action`() {
         assertEquals(TapAction.SystemDefault, converters.fromStringToTapAction("unexpected"))
     }
 

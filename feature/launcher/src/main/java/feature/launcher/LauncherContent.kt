@@ -176,6 +176,14 @@ internal fun LauncherContent(
     val doubleTapOnlyEmptyAreaActions: EmptyAreaActions = remember(emptyAreaActions) {
         emptyAreaActions.copy(onLongPress = null)
     }
+    val floatingButtonActions: FloatingButtonActions = remember(viewModel, onOpenAgenda, onOpenFloatingButtonSettings) {
+        FloatingButtonActions(
+            onOpenSearch = { viewModel.openSearch() },
+            onOpenAppList = viewModel::toggleAppList,
+            onOpenAgenda = onOpenAgenda,
+            onOpenSettings = onOpenFloatingButtonSettings
+        )
+    }
     val itemActions: LauncherItemActions =
         remember(viewModel, onRowTap, onItemOpenPopup, onItemAnchorChanged, railBounds, railSide, context, privateSpaceSettingsIntent) {
             LauncherItemActions(
@@ -285,7 +293,7 @@ internal fun LauncherContent(
                 onResizeOutsideTap = widgetViewModel::finishResize,
                 isHomeVisible = isHomeVisible,
                 homeEditMode = homeEditMode,
-                onOpenFloatingButtonSettings = onOpenFloatingButtonSettings
+                floatingButtonActions = floatingButtonActions
             )
         }
         WallpaperScrim(alpha = wallpaperScrimAlphaState.value)

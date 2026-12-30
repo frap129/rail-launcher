@@ -66,5 +66,6 @@
     <string name="turn_off_default_launcher_prompt">Turn off prompt</string>
     <string name="floating_button_settings">Floating button settings</string>
     <string name="floating_button_action_description">Floating button, open %1$s</string>
+    <string name="floating_button_fixed_choice_description">Floating button, %1$s</string>
     <string name="floating_button_placeholder_description">Floating button, no Tap action</string>
 </resources>

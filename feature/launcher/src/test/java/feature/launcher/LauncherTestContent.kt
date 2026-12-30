@@ -382,7 +382,12 @@ fun LauncherHomeTestContent(
                 onResizeOutsideTap = {},
                 isHomeVisible = isHomeVisible,
                 homeEditMode = homeEditMode,
-                onOpenFloatingButtonSettings = onOpenFloatingButtonSettings
+                floatingButtonActions = FloatingButtonActions(
+                    onOpenSearch = {},
+                    onOpenAppList = {},
+                    onOpenAgenda = {},
+                    onOpenSettings = onOpenFloatingButtonSettings
+                )
             )
         }
     }

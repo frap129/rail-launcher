@@ -17,6 +17,7 @@ import core.data.testing.FIRST_SHORTCUT_ID
 import core.data.testing.InMemoryDatabaseTest
 import core.data.testing.PERSONAL_USER_ID
 import core.data.testing.StaleKeyCleanupOutcome
+import core.data.testing.TEST_FLOATING_BUTTON_FIXED_CHOICES
 import core.data.testing.afterActivityAliasSwap
 import core.data.testing.createApp
 import core.data.testing.createLaunchableRepositoryMock
@@ -159,6 +160,23 @@ class IStaleKeyCleanupImplTest : InMemoryDatabaseTest() {
         assertFalse(row.isStale(StoredKeyState.Present(launchable = createApp())))
         assertFalse(row.isStale(StoredKeyState.Present(launchable = createShortcut(packageName = "com.example.messages"))))
         assertTrue(row.isStale(StoredKeyState.Stale))
+    }
+
+    @Test
+    fun `leaves Floating button fixed choices alone`() = databaseTest {
+        val inputActions: List<TapAction> = TEST_FLOATING_BUTTON_FIXED_CHOICES
+
+        for (inputAction in inputActions) {
+            val inputSettings: FloatingButtonSettings = FloatingButtonSettings(enabled = true, tapAction = inputAction)
+            database.getFloatingButtonSettingsDao().upsert(inputSettings)
+            val row: FloatingButtonTapTargetCleanupRow =
+                FloatingButtonTapTargetCleanupRow(floatingButtonSettingsDao = database.getFloatingButtonSettingsDao())
+            assertEquals(emptySet<String>(), row.keys.first())
+
+            row.delete(setOf("anything"))
+
+            assertEquals(inputSettings, database.getFloatingButtonSettingsDao().getRow())
+        }
     }
 
     @Test

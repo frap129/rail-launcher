@@ -60,7 +60,9 @@ import core.ui.popups.IPopupSession
 import core.ui.popups.IconPickerHost
 import core.ui.popups.PopupEditorHost
 import core.ui.popups.showFolderSnackbars
+import core.ui.widgets.FloatingButtonFixedChoice
 import core.ui.widgets.NotificationAccessDialog
+import core.ui.widgets.TapActionFixedChoice
 import core.ui.widgets.TapActionPickerSheet
 import core.ui.widgets.TapActionPickerState
 import core.ui.widgets.TapActionPickerUi
@@ -190,7 +192,7 @@ fun SettingsPopupsScreen(
             state = picker,
             pickerUi = TapActionPickerUi(
                 selected = settingsUiState.floatingButtonTapAction,
-                fixedChoices = emptyList(),
+                fixedChoices = createFloatingButtonFixedChoices(),
                 onSelect = settingsViewModel::setFloatingButtonTapAction
             ),
             onQueryChange = settingsViewModel::setFloatingButtonTapActionQuery,
@@ -199,6 +201,10 @@ fun SettingsPopupsScreen(
     }
     PopupEditorHost(editor = popupEditor, picker = popupPicker, onRequestHomeRole = onRequestHomeRole)
     IconPickerHost(iconPicker = popupIconPicker)
+}
+
+private fun createFloatingButtonFixedChoices(): List<TapActionFixedChoice> = FloatingButtonFixedChoice.entries.map { choice ->
+    TapActionFixedChoice(action = choice.action, label = choice.label)
 }
 
 /** The Gesture switches and their changes. */

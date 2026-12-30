@@ -95,6 +95,8 @@
     <string name="couldnt_send">Couldn\'t send</string>
     <string name="open_alarms">Open alarms</string>
     <string name="open_calendar">Open calendar</string>
+    <string name="open_search">Open Search</string>
+    <string name="open_app_list">Open App List</string>
     <string name="open_agenda">Open Agenda</string>
     <string name="agenda">Agenda</string>
     <string name="agenda_empty">Nothing coming up</string>

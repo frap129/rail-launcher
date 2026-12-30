@@ -146,6 +146,7 @@ import core.ui.settings.HeaderLayoutRows
 import core.ui.settings.HeaderPartVisibilityRows
 import core.ui.settings.IconsSectionSettings
 import core.ui.util.formatDpLabel
+import core.ui.widgets.HEADER_FIXED_CHOICES
 import core.ui.widgets.IAppWidgetViewCache
 import core.ui.widgets.MoveWidgetAreaSlider
 import core.ui.widgets.NotificationAccessDialog
@@ -153,6 +154,7 @@ import core.ui.widgets.TapActionFixedChoice
 import core.ui.widgets.TapActionPickerSheet
 import core.ui.widgets.TapActionPickerState
 import core.ui.widgets.TapActionPickerUi
+import core.ui.widgets.fixedChoiceLabelResource
 import core.ui.widgets.labelResource
 import core.ui.widgets.openRailNotificationListenerSettings
 import core.util.IRailProcess
@@ -792,13 +794,13 @@ fun SettingsWidgetsScreen(section: String?, onAddWidget: () -> Unit, viewModel: 
         val pickerUi: TapActionPickerUi = when (picker.target) {
             HeaderTapTargetPart.Time -> TapActionPickerUi(
                 selected = uiState.timeTapAction.setting,
-                fixedChoices = headerTapActionFixedChoices(leadingIcon = FontAwesomeIcons.Solid.Clock),
+                fixedChoices = createHeaderFixedChoices(leadingIcon = FontAwesomeIcons.Solid.Clock),
                 onSelect = viewModel::setTimeTapTarget
             )
 
             HeaderTapTargetPart.Date -> TapActionPickerUi(
                 selected = uiState.dateTapAction.setting,
-                fixedChoices = headerTapActionFixedChoices(leadingIcon = FontAwesomeIcons.Solid.Calendar),
+                fixedChoices = createHeaderFixedChoices(leadingIcon = FontAwesomeIcons.Solid.Calendar),
                 onSelect = viewModel::setDateTapTarget
             )
         }
@@ -1145,11 +1147,13 @@ private fun HeaderTapActionRows(uiState: WidgetSettingsUiState, onTapActionClick
     }
 }
 
-private fun headerTapActionFixedChoices(leadingIcon: ImageVector): List<TapActionFixedChoice> = listOf(
-    TapActionFixedChoice(action = TapAction.SystemDefault, label = CoreUiR.string.system_default, leadingIcon = leadingIcon),
-    TapActionFixedChoice(action = TapAction.Nothing, label = CoreUiR.string.tap_action_nothing),
-    TapActionFixedChoice(action = TapAction.OpenAgenda, label = CoreUiR.string.open_agenda)
-)
+private fun createHeaderFixedChoices(leadingIcon: ImageVector): List<TapActionFixedChoice> = HEADER_FIXED_CHOICES.map { action ->
+    TapActionFixedChoice(
+        action = action,
+        label = action.fixedChoiceLabelResource(),
+        leadingIcon = leadingIcon.takeIf { action == TapAction.SystemDefault }
+    )
+}
 
 @Composable
 internal fun TapActionLabel.resolve(): String = when (this) {

@@ -34,6 +34,8 @@ import timber.log.Timber
 
 private const val TAP_ACTION_NONE: String = "none"
 private const val TAP_ACTION_OPEN_AGENDA: String = "agenda"
+private const val TAP_ACTION_OPEN_SEARCH: String = "search"
+private const val TAP_ACTION_OPEN_APP_LIST: String = "app_list"
 private const val TAP_ACTION_LAUNCHABLE_PREFIX: String = "launchable:"
 
 class Converters {
@@ -166,6 +168,8 @@ class Converters {
         null, TapAction.SystemDefault -> null
         TapAction.Nothing -> TAP_ACTION_NONE
         TapAction.OpenAgenda -> TAP_ACTION_OPEN_AGENDA
+        TapAction.OpenSearch -> TAP_ACTION_OPEN_SEARCH
+        TapAction.OpenAppList -> TAP_ACTION_OPEN_APP_LIST
         is TapAction.Launchable -> "$TAP_ACTION_LAUNCHABLE_PREFIX${setting.key}"
     }
 
@@ -174,6 +178,8 @@ class Converters {
         value == null -> TapAction.SystemDefault
         value == TAP_ACTION_NONE -> TapAction.Nothing
         value == TAP_ACTION_OPEN_AGENDA -> TapAction.OpenAgenda
+        value == TAP_ACTION_OPEN_SEARCH -> TapAction.OpenSearch
+        value == TAP_ACTION_OPEN_APP_LIST -> TapAction.OpenAppList
         value.startsWith(TAP_ACTION_LAUNCHABLE_PREFIX) -> TapAction.Launchable(value.removePrefix(TAP_ACTION_LAUNCHABLE_PREFIX))
         else -> TapAction.SystemDefault
     }
