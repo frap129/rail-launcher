@@ -29,12 +29,9 @@ import core.data.testing.TEST_CLOCK_READING_INSTANT
 import core.data.testing.TEST_SDK
 import core.data.testing.WidgetAreaRepositoryState
 import core.data.testing.createApp
-import core.data.testing.createAppWidgetHostMock
 import core.data.testing.createCalendarEventSourceMock
 import core.data.testing.createClockReading
 import core.data.testing.createClockSourceMock
-import core.data.testing.createDatePatternSourceMock
-import core.data.testing.createHeaderSettingsActions
 import core.data.testing.createLaunchableRepositoryMock
 import core.data.testing.createLaunchableState
 import core.data.testing.createMediaSessionSourceMock
@@ -46,18 +43,13 @@ import core.data.testing.createWidgetSettingsRepositoryMock
 import core.data.testing.headerPlace
 import core.data.testing.personalCalendar
 import core.data.testing.workCalendar
-import core.data.time.IClockSource
 import core.data.widgets.AppWidgetId
-import core.data.widgets.IAppWidgetHostSource
 import core.data.widgets.IRemoveAppWidget
 import core.data.widgets.IWidgetAreaRepository
 import core.data.widgets.IWidgetSettingsRepository
 import core.data.widgets.MediaPlayerPlacement
 import core.ui.R as CoreUiR
-import core.ui.layout.HomeHeightState
-import core.ui.widgets.HeaderFormatter
 import core.ui.widgets.HeaderModel
-import core.ui.widgets.IHeaderTapTargetResolverImpl
 import core.ui.widgets.TapActionPickerState
 import io.mockk.coVerify
 import io.mockk.verify
@@ -84,7 +76,7 @@ class WidgetSettingsViewModelTest {
 
     @Test
     fun `exposes the Header and both Header parts as shown by default`() = runTest {
-        val viewModel: WidgetSettingsViewModel = createViewModel()
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel()
 
         viewModel.uiState.test {
             val actualState: WidgetSettingsUiState = expectMostRecentItem()
@@ -107,7 +99,7 @@ class WidgetSettingsViewModelTest {
 
     @Test
     fun `exposes Clock Style previews and live date format labels`() = runTest {
-        val viewModel: WidgetSettingsViewModel = createViewModel()
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel()
 
         viewModel.uiState.test {
             val actualState: WidgetSettingsUiState = expectMostRecentItem()
@@ -127,7 +119,7 @@ class WidgetSettingsViewModelTest {
 
     @Test
     fun `disables Show AM PM outside effective 12-hour time`() = runTest {
-        val twentyFourHour: WidgetSettingsViewModel = createViewModel(
+        val twentyFourHour: WidgetSettingsViewModel = createWidgetSettingsViewModel(
             mockSettingsRepository = createWidgetSettingsRepositoryMock(
                 headerSettings = HeaderSettings(timeFormat = TimeFormat.H24)
             )
@@ -137,7 +129,7 @@ class WidgetSettingsViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
 
-        val systemTwentyFourHour: WidgetSettingsViewModel = createViewModel(
+        val systemTwentyFourHour: WidgetSettingsViewModel = createWidgetSettingsViewModel(
             mockClockSource = createClockSourceMock(
                 MutableStateFlow(createClockReading(instant = TEST_CLOCK_READING_INSTANT, isSystem24Hour = true))
             )
@@ -147,7 +139,7 @@ class WidgetSettingsViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
 
-        val forcedTwelveHour: WidgetSettingsViewModel = createViewModel(
+        val forcedTwelveHour: WidgetSettingsViewModel = createWidgetSettingsViewModel(
             mockSettingsRepository = createWidgetSettingsRepositoryMock(
                 headerSettings = HeaderSettings(timeFormat = TimeFormat.H12)
             ),
@@ -166,7 +158,7 @@ class WidgetSettingsViewModelTest {
         val inputHeaderSettings: MutableStateFlow<HeaderSettings> = MutableStateFlow(HeaderSettings())
         val mockSettingsRepository: IWidgetSettingsRepository =
             createWidgetSettingsRepositoryMock(headerSettings = inputHeaderSettings)
-        val viewModel: WidgetSettingsViewModel = createViewModel(mockSettingsRepository = mockSettingsRepository)
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel(mockSettingsRepository = mockSettingsRepository)
 
         viewModel.setClockStyle(ClockStyle.BOLD)
         viewModel.setTimeFormat(TimeFormat.H24)
@@ -188,7 +180,7 @@ class WidgetSettingsViewModelTest {
     @Test
     fun `persists the battery visibility`() = runTest {
         val mockSettingsRepository: IWidgetSettingsRepository = createWidgetSettingsRepositoryMock()
-        val viewModel: WidgetSettingsViewModel = createViewModel(mockSettingsRepository = mockSettingsRepository)
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel(mockSettingsRepository = mockSettingsRepository)
 
         viewModel.setBatteryVisibility(BatteryVisibility.ALWAYS)
         advanceUntilIdle()
@@ -198,7 +190,7 @@ class WidgetSettingsViewModelTest {
 
     @Test
     fun `allows hiding the clock and date when the battery is always shown`() = runTest {
-        val viewModel: WidgetSettingsViewModel = createViewModel(
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel(
             mockSettingsRepository = createWidgetSettingsRepositoryMock(
                 headerSettings = HeaderSettings(batteryVisibility = BatteryVisibility.ALWAYS)
             )
@@ -217,7 +209,7 @@ class WidgetSettingsViewModelTest {
         val mockSettingsRepository: IWidgetSettingsRepository = createWidgetSettingsRepositoryMock(
             headerSettings = HeaderSettings(batteryVisibility = BatteryVisibility.ALWAYS)
         )
-        val viewModel: WidgetSettingsViewModel = createViewModel(mockSettingsRepository = mockSettingsRepository)
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel(mockSettingsRepository = mockSettingsRepository)
 
         viewModel.setClockVisible(visible = false)
         advanceUntilIdle()
@@ -230,7 +222,7 @@ class WidgetSettingsViewModelTest {
 
     @Test
     fun `cannot hide the clock when it is the only visible Header part`() = runTest {
-        val viewModel: WidgetSettingsViewModel = createViewModel(
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel(
             mockSettingsRepository = createWidgetSettingsRepositoryMock(
                 headerSettings = HeaderSettings(clockVisible = true, dateVisible = false)
             )
@@ -248,7 +240,7 @@ class WidgetSettingsViewModelTest {
 
     @Test
     fun `cannot hide the date when it is the only visible Header part`() = runTest {
-        val viewModel: WidgetSettingsViewModel = createViewModel(
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel(
             mockSettingsRepository = createWidgetSettingsRepositoryMock(
                 headerSettings = HeaderSettings(clockVisible = false, dateVisible = true)
             )
@@ -267,7 +259,7 @@ class WidgetSettingsViewModelTest {
     @Test
     fun `removing an App Widget reports its id and a confirmation`() = runTest {
         val mockRemoveAppWidget: IRemoveAppWidget = createRemoveAppWidgetMock(result = AppWidgetId(9))
-        val viewModel: WidgetSettingsViewModel = createViewModel(mockRemoveAppWidget = mockRemoveAppWidget)
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel(mockRemoveAppWidget = mockRemoveAppWidget)
 
         viewModel.events.test {
             viewModel.removeWidget(widgetId = 2L)
@@ -284,7 +276,7 @@ class WidgetSettingsViewModelTest {
         val mockAreaRepository: IWidgetAreaRepository = createWidgetAreaRepositoryMock(
             WidgetAreaRepositoryState(initialPlacesByOwner = mapOf(null to listOf(headerPlace)))
         )
-        val viewModel: WidgetSettingsViewModel = createViewModel(mockAreaRepository = mockAreaRepository)
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel(mockAreaRepository = mockAreaRepository)
 
         viewModel.setHeaderShown(shown = false)
         advanceUntilIdle()
@@ -298,7 +290,7 @@ class WidgetSettingsViewModelTest {
     @Test
     fun `stores Extend under Rail for an App Widget`() = runTest {
         val mockAreaRepository: IWidgetAreaRepository = createWidgetAreaRepositoryMock()
-        val viewModel: WidgetSettingsViewModel = createViewModel(mockAreaRepository = mockAreaRepository)
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel(mockAreaRepository = mockAreaRepository)
 
         viewModel.setExtendsUnderRail(widgetId = 12L, extendsUnderRail = true)
         advanceUntilIdle()
@@ -308,7 +300,7 @@ class WidgetSettingsViewModelTest {
 
     @Test
     fun `shows the Header as hidden when it is missing`() = runTest {
-        val viewModel: WidgetSettingsViewModel = createViewModel(mockAreaRepository = createWidgetAreaRepositoryMock())
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel(mockAreaRepository = createWidgetAreaRepositoryMock())
 
         viewModel.uiState.test {
             assertFalse(expectMostRecentItem().headerShown)
@@ -318,7 +310,7 @@ class WidgetSettingsViewModelTest {
 
     @Test
     fun `shows the system default as the initial tap action`() = runTest {
-        val viewModel: WidgetSettingsViewModel = createViewModel()
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel()
 
         viewModel.uiState.test {
             val actualState: WidgetSettingsUiState = expectMostRecentItem()
@@ -332,7 +324,7 @@ class WidgetSettingsViewModelTest {
 
     @Test
     fun `labels the Weekday style's date default like its time default`() = runTest {
-        val viewModel: WidgetSettingsViewModel = createViewModel(
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel(
             mockSettingsRepository = createWidgetSettingsRepositoryMock(
                 headerSettings = HeaderSettings(clockStyle = ClockStyle.WEEKDAY)
             )
@@ -349,7 +341,7 @@ class WidgetSettingsViewModelTest {
     @Test
     fun `resolves tap action labels from Launchables, Nothing and the system default`() = runTest {
         val inputLaunchable: RailLaunchable = createRailLaunchable(name = "Café Maps")
-        val viewModel: WidgetSettingsViewModel = createViewModel(
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel(
             mockSettingsRepository = createWidgetSettingsRepositoryMock(
                 headerSettings = HeaderSettings(
                     timeTapTarget = TapAction.Launchable(key = inputLaunchable.key),
@@ -372,7 +364,7 @@ class WidgetSettingsViewModelTest {
 
     @Test
     fun `resolves a Floating button-only action stored on the Header to the system default`() = runTest {
-        val viewModel: WidgetSettingsViewModel = createViewModel(
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel(
             mockSettingsRepository = createWidgetSettingsRepositoryMock(
                 headerSettings = HeaderSettings(
                     timeTapTarget = TapAction.OpenSearch,
@@ -393,7 +385,7 @@ class WidgetSettingsViewModelTest {
 
     @Test
     fun `resolves an uninstalled tap action to the system default`() = runTest {
-        val viewModel: WidgetSettingsViewModel = createViewModel(
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel(
             mockSettingsRepository = createWidgetSettingsRepositoryMock(
                 headerSettings = HeaderSettings(timeTapTarget = TapAction.Launchable(key = "uninstalled"))
             ),
@@ -417,7 +409,7 @@ class WidgetSettingsViewModelTest {
             createLaunchableState(groups = emptyList(), readiness = LaunchableReadiness.Loading)
         )
         val mockLaunchableRepository: ILaunchableRepository = createLaunchableRepositoryMock(inputLaunchableState)
-        val viewModel: WidgetSettingsViewModel = createViewModel(mockLaunchableRepository = mockLaunchableRepository)
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel(mockLaunchableRepository = mockLaunchableRepository)
 
         viewModel.tapActionPicker.test {
             assertNull(awaitItem())
@@ -460,7 +452,7 @@ class WidgetSettingsViewModelTest {
                 )
             )
         )
-        val viewModel: WidgetSettingsViewModel = createViewModel(
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel(
             mockLaunchableRepository = createLaunchableRepositoryMock(inputLaunchableState)
         )
 
@@ -489,7 +481,7 @@ class WidgetSettingsViewModelTest {
         val inputHeaderSettings: MutableStateFlow<HeaderSettings> = MutableStateFlow(HeaderSettings())
         val mockSettingsRepository: IWidgetSettingsRepository =
             createWidgetSettingsRepositoryMock(headerSettings = inputHeaderSettings)
-        val viewModel: WidgetSettingsViewModel = createViewModel(mockSettingsRepository = mockSettingsRepository)
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel(mockSettingsRepository = mockSettingsRepository)
         val inputTimeTarget: TapAction = TapAction.Launchable(key = "rail://maps")
 
         viewModel.tapActionPicker.test {
@@ -523,7 +515,7 @@ class WidgetSettingsViewModelTest {
                 excludedCalendarIds = setOf("w:5")
             )
         )
-        val viewModel: WidgetSettingsViewModel = createViewModel(
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel(
             mockSettingsRepository = mockSettingsRepository,
             mockCalendarEventSource = createCalendarEventSourceMock(hasPermission = true, calendars = inputCalendars)
         )
@@ -554,7 +546,7 @@ class WidgetSettingsViewModelTest {
         val mockSettingsRepository: IWidgetSettingsRepository = createWidgetSettingsRepositoryMock(
             eventSettings = EventSettings(enabled = false)
         )
-        val viewModel: WidgetSettingsViewModel = createViewModel(
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel(
             mockSettingsRepository = mockSettingsRepository,
             mockCalendarEventSource = mockCalendarEventSource
         )
@@ -582,7 +574,7 @@ class WidgetSettingsViewModelTest {
             permission = inputPermission,
             calendars = MutableStateFlow(inputCalendars)
         )
-        val viewModel: WidgetSettingsViewModel = createViewModel(
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel(
             mockSettingsRepository = createWidgetSettingsRepositoryMock(
                 eventSettings = EventSettings(enabled = true)
             ),
@@ -604,7 +596,7 @@ class WidgetSettingsViewModelTest {
         val mockSettingsRepository: IWidgetSettingsRepository = createWidgetSettingsRepositoryMock(
             eventSettings = EventSettings(enabled = true, excludedCalendarIds = setOf("1", "2"))
         )
-        val viewModel: WidgetSettingsViewModel = createViewModel(
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel(
             mockSettingsRepository = mockSettingsRepository,
             mockCalendarEventSource = createCalendarEventSourceMock(hasPermission = true, calendars = inputCalendars)
         )
@@ -624,7 +616,7 @@ class WidgetSettingsViewModelTest {
         val mockSettingsRepository: IWidgetSettingsRepository = createWidgetSettingsRepositoryMock(
             eventSettings = EventSettings(enabled = true, excludedCalendarIds = setOf("1"))
         )
-        val viewModel: WidgetSettingsViewModel = createViewModel(
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel(
             mockSettingsRepository = mockSettingsRepository,
             mockCalendarEventSource = createCalendarEventSourceMock(hasPermission = true)
         )
@@ -642,7 +634,7 @@ class WidgetSettingsViewModelTest {
     @Test
     fun `requests calendar permission without enabling events`() = runTest {
         val mockSettingsRepository: IWidgetSettingsRepository = createWidgetSettingsRepositoryMock()
-        val viewModel: WidgetSettingsViewModel = createViewModel(
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel(
             mockSettingsRepository = mockSettingsRepository,
             mockCalendarEventSource = createCalendarEventSourceMock()
         )
@@ -659,7 +651,7 @@ class WidgetSettingsViewModelTest {
 
     @Test
     fun `add widget opens the Home picker`() = runTest {
-        val viewModel: WidgetSettingsViewModel = createViewModel()
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel()
 
         viewModel.events.test {
             viewModel.openAddWidget()
@@ -671,7 +663,7 @@ class WidgetSettingsViewModelTest {
     @Test
     fun `saves event options`() = runTest {
         val mockSettingsRepository: IWidgetSettingsRepository = createWidgetSettingsRepositoryMock()
-        val viewModel: WidgetSettingsViewModel = createViewModel(mockSettingsRepository = mockSettingsRepository)
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel(mockSettingsRepository = mockSettingsRepository)
 
         viewModel.setEventLookaheadHours(24)
         viewModel.setEventMaxEvents(3)
@@ -689,7 +681,7 @@ class WidgetSettingsViewModelTest {
     fun `enabling the Media Player without access requests notification access`() = runTest {
         val mockSettingsRepository: IWidgetSettingsRepository = createWidgetSettingsRepositoryMock()
         val mockMediaSessionSource: IMediaSessionSource = createMediaSessionSourceMock(hasAccess = false)
-        val viewModel: WidgetSettingsViewModel = createViewModel(
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel(
             mockSettingsRepository = mockSettingsRepository,
             mockMediaSessionSource = mockMediaSessionSource
         )
@@ -704,7 +696,7 @@ class WidgetSettingsViewModelTest {
     @Test
     fun `refreshing Media access asks the source to recheck`() = runTest {
         val mockMediaSessionSource: IMediaSessionSource = createMediaSessionSourceMock(hasAccess = false)
-        val viewModel: WidgetSettingsViewModel = createViewModel(mockMediaSessionSource = mockMediaSessionSource)
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel(mockMediaSessionSource = mockMediaSessionSource)
         viewModel.refreshMediaAccess()
         verify(exactly = 1) { mockMediaSessionSource.refreshAccess() }
     }
@@ -758,7 +750,7 @@ class WidgetSettingsViewModelTest {
 
     @Test
     fun `opens and closes the exclusion list`() = runTest {
-        val viewModel: WidgetSettingsViewModel = createViewModel()
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel()
         viewModel.mediaPlayerExclusions.test {
             assertNull(expectMostRecentItem())
             viewModel.openExcludedApps()
@@ -774,7 +766,7 @@ class WidgetSettingsViewModelTest {
     @Test
     fun `persists the Media Player options`() = runTest {
         val mockSettingsRepository: IWidgetSettingsRepository = createWidgetSettingsRepositoryMock()
-        val viewModel: WidgetSettingsViewModel = createViewModel(mockSettingsRepository = mockSettingsRepository)
+        val viewModel: WidgetSettingsViewModel = createWidgetSettingsViewModel(mockSettingsRepository = mockSettingsRepository)
         viewModel.setShowWhenPaused(false)
         viewModel.setShowArtwork(false)
         viewModel.setPlacement(MediaPlayerPlacement.TOP_OF_WIDGET_AREA)
@@ -787,35 +779,4 @@ class WidgetSettingsViewModelTest {
             mockSettingsRepository.setMediaPlayerPackageExcluded(packageName = "com.example.video", excluded = true)
         }
     }
-
-    private fun createViewModel(
-        mockSettingsRepository: IWidgetSettingsRepository = createWidgetSettingsRepositoryMock(),
-        mockAreaRepository: IWidgetAreaRepository = createWidgetAreaRepositoryMock(
-            WidgetAreaRepositoryState(initialPlacesByOwner = mapOf(null to listOf(headerPlace)))
-        ),
-        mockClockSource: IClockSource =
-            createClockSourceMock(MutableStateFlow(createClockReading(instant = TEST_CLOCK_READING_INSTANT, isSystem24Hour = false))),
-        mockLaunchableRepository: ILaunchableRepository = createLaunchableRepositoryMock(groups = emptyList()),
-        mockCalendarEventSource: ICalendarEventSource = createCalendarEventSourceMock(),
-        mockAppWidgetHost: IAppWidgetHostSource = createAppWidgetHostMock(),
-        mockRemoveAppWidget: IRemoveAppWidget = createRemoveAppWidgetMock(),
-        homeHeightState: HomeHeightState = HomeHeightState(),
-        mockMediaSessionSource: IMediaSessionSource = createMediaSessionSourceMock()
-    ): WidgetSettingsViewModel = WidgetSettingsViewModel(
-        settingsRepository = mockSettingsRepository,
-        areaRepository = mockAreaRepository,
-        clockSource = mockClockSource,
-        formatter = HeaderFormatter(createDatePatternSourceMock()),
-        launchableRepository = mockLaunchableRepository,
-        calendarEventSource = mockCalendarEventSource,
-        appWidgetHost = mockAppWidgetHost,
-        removeAppWidget = mockRemoveAppWidget,
-        homeHeightState = homeHeightState,
-        mediaSessionSource = mockMediaSessionSource,
-        headerSettingsActions = createHeaderSettingsActions(
-            settingsRepository = mockSettingsRepository,
-            calendarEventSource = mockCalendarEventSource
-        ),
-        tapTargetResolver = IHeaderTapTargetResolverImpl()
-    )
 }

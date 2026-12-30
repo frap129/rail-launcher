@@ -42,6 +42,7 @@ import core.ui.model.data.LauncherSignal
 import core.ui.model.data.LauncherSignalRequest
 import core.ui.model.data.OneShotValueRequest
 import core.ui.model.data.OpenedFileRequest
+import core.ui.model.data.POPUPS_FLOATING_BUTTON_SETTINGS_ROUTE
 import core.ui.model.data.SETTINGS_MAIN_KEY
 import core.ui.model.data.SETTINGS_MAIN_ROUTE
 import core.ui.model.data.SETTINGS_ROUTE_PATTERN
@@ -88,6 +89,11 @@ fun showDestination(navController: NavController, route: String, popUpToRoute: S
             launchSingleTop = true
         }
     }
+}
+
+/** Opens the Gestures and Pop-ups settings screen scrolled to the Floating button's rows. */
+fun NavController.openFloatingButtonSettings() {
+    navigate(route = POPUPS_FLOATING_BUTTON_SETTINGS_ROUTE)
 }
 
 /*
