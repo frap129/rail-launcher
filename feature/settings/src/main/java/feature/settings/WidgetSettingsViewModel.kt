@@ -51,7 +51,7 @@ import core.ui.widgets.HeaderModel
 import core.ui.widgets.HeaderTapTarget
 import core.ui.widgets.IHeaderTapTargetResolver
 import core.ui.widgets.TapActionPickerState
-import core.ui.widgets.createTapActionPickerState
+import core.ui.widgets.TapActionPickerStateHolder
 import core.ui.widgets.dateDefaultTapTarget
 import core.util.EventChannel
 import core.util.SearchQuery
@@ -189,8 +189,11 @@ class WidgetSettingsViewModel(
     private val tapTargetResolver: IHeaderTapTargetResolver
 ) : ViewModel(),
     IHeaderActions {
-    private val pickerPart: MutableStateFlow<HeaderTapTargetPart?> = MutableStateFlow(null)
-    private val pickerQuery: MutableStateFlow<String> = MutableStateFlow("")
+    private val tapActionPickerHolder: TapActionPickerStateHolder<HeaderTapTargetPart> = TapActionPickerStateHolder(
+        launchableState = launchableRepository.launchableState,
+        offers = { launchable -> launchable.isHeaderTapActionTarget() },
+        scope = viewModelScope
+    )
     private val exclusionsOpen: MutableStateFlow<Boolean> = MutableStateFlow(false)
     private val exclusionQuery: MutableStateFlow<String> = MutableStateFlow("")
     private val eventChannel: EventChannel<WidgetSettingsEvent> = EventChannel()
@@ -329,24 +332,7 @@ class WidgetSettingsViewModel(
         initialValue = WidgetSettingsUiState()
     )
 
-    val tapActionPicker: StateFlow<TapActionPickerState<HeaderTapTargetPart>?> = combine(
-        pickerPart,
-        pickerQuery,
-        launchableRepository.launchableState
-    ) { part, query, launchableState ->
-        part?.let { target ->
-            createTapActionPickerState(
-                target = target,
-                state = launchableState,
-                query = query,
-                offers = { launchable -> launchable.isHeaderTapActionTarget() }
-            )
-        }
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(WHILE_SUBSCRIBED_TIMEOUT_MS),
-        initialValue = null
-    )
+    val tapActionPicker: StateFlow<TapActionPickerState<HeaderTapTargetPart>?> = tapActionPickerHolder.state
 
     val mediaPlayerExclusions: StateFlow<MediaPlayerExclusionsState?> = combine(
         exclusionsOpen,
@@ -428,16 +414,15 @@ class WidgetSettingsViewModel(
     }
 
     fun openTapActionPicker(part: HeaderTapTargetPart) {
-        pickerQuery.value = ""
-        pickerPart.value = part
+        tapActionPickerHolder.open(target = part)
     }
 
     fun closeTapActionPicker() {
-        pickerPart.value = null
+        tapActionPickerHolder.close()
     }
 
     fun setTapActionQuery(query: String) {
-        pickerQuery.value = query
+        tapActionPickerHolder.setQuery(query)
     }
 
     fun setTimeTapTarget(target: TapAction) {

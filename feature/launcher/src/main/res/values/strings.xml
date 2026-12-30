@@ -64,4 +64,7 @@
     <string name="default_launcher_prompt_body">Rail is not your default Home app. Set it as Home to open it with the Home button and pin Shortcuts.</string>
     <string name="dismiss_default_launcher_prompt">Dismiss prompt for now</string>
     <string name="turn_off_default_launcher_prompt">Turn off prompt</string>
+    <string name="floating_button_settings">Floating button settings</string>
+    <string name="floating_button_action_description">Floating button, open %1$s</string>
+    <string name="floating_button_placeholder_description">Floating button, no Tap action</string>
 </resources>

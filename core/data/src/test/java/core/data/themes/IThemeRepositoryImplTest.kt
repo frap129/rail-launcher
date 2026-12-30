@@ -26,6 +26,7 @@ import core.data.prefs.AppListOrder
 import core.data.prefs.BatteryVisibility
 import core.data.prefs.ClockStyle
 import core.data.prefs.DateFormatPreset
+import core.data.prefs.FloatingButtonSettings
 import core.data.prefs.HeaderAlignment
 import core.data.prefs.HeaderSettings
 import core.data.prefs.HeaderSize
@@ -292,6 +293,26 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
             ),
             database.getLaunchablePackCustomIconDao().getAll()
         )
+    }
+
+    @Test
+    fun `apply leaves the Floating button settings unchanged`() = databaseTest {
+        seedThemeLook(database = database, appearance = AppearanceSettings(fontId = FontId.FRAUNCES))
+        database.getFloatingButtonSettingsDao().upsert(
+            FloatingButtonSettings(enabled = true, tapAction = TapAction.Launchable(key = "com.example.maps/.MainActivity_UserHandle{0}"))
+        )
+        val repository: IThemeRepository = createRepository()
+        repository.saveTheme(name = TEST_THEME_NAME)
+        val inputChangedSettings: FloatingButtonSettings = FloatingButtonSettings(
+            enabled = false,
+            tapAction = TapAction.Launchable(key = "com.example.changed/.MainActivity_UserHandle{0}")
+        )
+        database.getFloatingButtonSettingsDao().upsert(inputChangedSettings)
+        val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }
+
+        repository.applyTheme(snapshot = inputTheme.snapshot)
+
+        assertEquals(inputChangedSettings, database.getFloatingButtonSettingsDao().getRow())
     }
 
     @Test

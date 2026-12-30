@@ -54,7 +54,6 @@ import core.data.notifications.identity
 import core.data.prefs.RailSide
 import core.ui.R
 import core.ui.gestures.claimsEmptyAreaTouches
-import core.ui.layout.UNAVAILABLE_ALPHA
 import core.ui.layout.minTouchTargetSize
 import core.ui.notifications.NotificationPreviewLine
 import core.ui.notifications.NotificationPreviewReplyButton
@@ -176,7 +175,6 @@ fun LauncherItem(
     val canLongPressRow: Boolean = isInteractive && !isEditingFavorites
     val canOpenPopup: Boolean = canLongPressRow && (item is Folder || (isPopupSwipeEnabled && item is App))
     val canSwipePopup: Boolean = isPopupSwipeEnabled && canOpenPopup
-    val isUnavailable: Boolean = item.isUnavailable()
     val canFocusRow: Boolean = isRowFocusEnabled && canLongPressRow
     val notificationPreview: NotificationPreviewUi? = notifications.previews[item.key]?.let { preview ->
         notificationPreviewUi(
@@ -217,7 +215,7 @@ fun LauncherItem(
         }
         previewState?.let { state -> addAll(state.accessibilityActions) }
     }
-    val rowAlpha: Float = if (isUnavailable) UNAVAILABLE_ALPHA else 1f
+    val rowAlpha: Float = item.unavailableAlpha()
     CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.titleMedium) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

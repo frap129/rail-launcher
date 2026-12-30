@@ -13,6 +13,7 @@ import core.data.popups.PopupHiddenShortcut
 import core.data.popups.PopupItemRecord
 import core.data.popups.PopupSettingsRecord
 import core.data.prefs.EventSettings
+import core.data.prefs.FloatingButtonSettings
 import core.data.prefs.HeaderSettings
 import core.data.prefs.LaunchableCustomization
 import core.data.prefs.LaunchablePackCustomIconRecord
@@ -21,6 +22,7 @@ import core.data.room.dao.AppearanceSettingsDao
 import core.data.room.dao.CustomIconPackDao
 import core.data.room.dao.EventSettingsDao
 import core.data.room.dao.FavoriteDao
+import core.data.room.dao.FloatingButtonSettingsDao
 import core.data.room.dao.FolderDao
 import core.data.room.dao.HeaderSettingsDao
 import core.data.room.dao.LaunchCountDao
@@ -50,7 +52,7 @@ import core.data.widgets.WidgetPlaceRecord
 import core.data.widgets.WidgetRecord
 
 /** The AppDatabase schema version this Rail build uses, which a Backup file's schema is checked against. */
-const val APP_DATABASE_SCHEMA_VERSION: Int = 55
+const val APP_DATABASE_SCHEMA_VERSION: Int = 56
 
 @Database(
     entities = [
@@ -61,6 +63,7 @@ const val APP_DATABASE_SCHEMA_VERSION: Int = 55
         Settings::class,
         AppearanceSettings::class,
         HeaderSettings::class,
+        FloatingButtonSettings::class,
         EventSettings::class,
         FavoriteRecord::class,
         WidgetPlaceRecord::class,
@@ -90,6 +93,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun getSettingsDao(): SettingsDao
     abstract fun getAppearanceSettingsDao(): AppearanceSettingsDao
     abstract fun getHeaderSettingsDao(): HeaderSettingsDao
+    abstract fun getFloatingButtonSettingsDao(): FloatingButtonSettingsDao
     abstract fun getEventSettingsDao(): EventSettingsDao
     abstract fun getFavoriteDao(): FavoriteDao
     abstract fun getWidgetAreaDao(): WidgetAreaDao

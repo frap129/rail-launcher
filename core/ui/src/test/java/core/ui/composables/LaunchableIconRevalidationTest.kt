@@ -11,13 +11,7 @@ import coil3.BitmapImage
 import coil3.EventListener
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
-import coil3.asImage
-import coil3.decode.DataSource
-import coil3.fetch.FetchResult
-import coil3.fetch.Fetcher
-import coil3.fetch.ImageFetchResult
 import coil3.request.ImageRequest
-import coil3.request.Options
 import coil3.request.SuccessResult
 import core.data.apps.model.App
 import core.data.icons.IHomeIconCache
@@ -27,9 +21,9 @@ import core.data.icons.model.Icon
 import core.data.testing.REPORT_TIMEOUT_MILLIS
 import core.data.testing.TEST_APP_UPDATE_TIME
 import core.data.testing.TEST_ICON_CENTER_PX
-import core.data.testing.TEST_ICON_SIZE_PX
 import core.data.testing.TEST_SDK
 import core.data.testing.createApp
+import core.ui.testing.ColorIconFetcher
 import core.ui.testing.createResolvedAppearance
 import core.ui.theme.LocalResolvedAppearance
 import io.mockk.every
@@ -48,21 +42,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 private const val FIRST_RELOAD_COUNT: Int = 2
-
-/** A Coil fetcher serving each icon's identity from [colors], standing in for the disk cache a reload reads. */
-private class ColorIconFetcher(private val icon: Icon, private val colors: Map<String, Int>) : Fetcher {
-    override suspend fun fetch(): FetchResult {
-        val bitmap: Bitmap = Bitmap.createBitmap(TEST_ICON_SIZE_PX, TEST_ICON_SIZE_PX, Bitmap.Config.ARGB_8888).apply {
-            eraseColor(colors.getValue(icon.identity))
-        }
-        return ImageFetchResult(image = bitmap.asImage(shareable = true), isSampled = false, dataSource = DataSource.DISK)
-    }
-
-    class Factory(private val colors: () -> Map<String, Int>) : Fetcher.Factory<Icon> {
-        override fun create(data: Icon, options: Options, imageLoader: ImageLoader): Fetcher =
-            ColorIconFetcher(icon = data, colors = colors())
-    }
-}
 
 /** Records the colour of every icon Coil drew, by icon identity. */
 private class IconSuccessRecorder : EventListener() {
@@ -96,7 +75,7 @@ class LaunchableIconRevalidationTest {
     private val inputImageLoader: ImageLoader = ImageLoader.Builder(inputContext)
         .components {
             add(IconKeyer(homeIconCache = mockHomeIconCache))
-            add(ColorIconFetcher.Factory(colors = { inputColors }))
+            add(ColorIconFetcher.Factory(colorFor = { icon: Icon -> inputColors.getValue(icon.identity) }))
         }
         .eventListener(inputSuccesses)
         .build()

@@ -146,6 +146,7 @@ internal fun LauncherContent(
     onOpenSearchRow: (SearchResult.ExternalRow) -> Unit,
     onContactRowAction: (SearchResult.ContactRow, ContactRowAction) -> Unit,
     onOpenSearchSettings: () -> Unit,
+    onOpenFloatingButtonSettings: () -> Unit,
     homeIconsDrawn: IHomeIconsDrawn,
     isResizing: Boolean,
     isEditingWidgets: Boolean,
@@ -281,7 +282,10 @@ internal fun LauncherContent(
                 isEditingWidgets = isEditingWidgets,
                 isRowFocusEnabled = isHomeVisible,
                 isPopupSwipeEnabled = !isEditingHome,
-                onResizeOutsideTap = widgetViewModel::finishResize
+                onResizeOutsideTap = widgetViewModel::finishResize,
+                isHomeVisible = isHomeVisible,
+                homeEditMode = homeEditMode,
+                onOpenFloatingButtonSettings = onOpenFloatingButtonSettings
             )
         }
         WallpaperScrim(alpha = wallpaperScrimAlphaState.value)

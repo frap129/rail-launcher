@@ -1,7 +1,13 @@
 package core.data.cleanup
 
 import core.data.apps.model.App
+import core.data.folders.Folder
+import core.data.launchables.ILaunchableRepository
 import core.data.launchables.model.Launchable
+import core.data.prefs.FloatingButtonSettings
+import core.data.prefs.TapAction
+import core.data.prefs.resolveFloatingButtonLaunchable
+import core.data.profiles.toProfileToken
 import core.data.search.IStoppedSuggestionRepository
 import core.data.search.IStoppedSuggestionRepositoryImpl
 import core.data.shortcuts.IShortcutSource
@@ -15,9 +21,12 @@ import core.data.testing.afterActivityAliasSwap
 import core.data.testing.createApp
 import core.data.testing.createLaunchableRepositoryMock
 import core.data.testing.createLoadedLaunchableState
+import core.data.testing.createPrivateApp
 import core.data.testing.createRailLaunchable
+import core.data.testing.createShortcut
 import core.data.testing.createShortcutPlaceholderMarkDaoMock
 import core.data.testing.createShortcutSourceMock
+import core.data.testing.createStaleKeyCleanup
 import core.data.testing.createUserHandle
 import core.data.testing.finishPendingWork
 import core.data.testing.staleKeyCleanupOutcome
@@ -32,6 +41,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -121,6 +132,84 @@ class IStaleKeyCleanupImplTest : InMemoryDatabaseTest() {
         finishPendingWork()
 
         assertEquals(1, mockRow.deletedKeys.size)
+    }
+
+    @Test
+    fun `maps and clears the Floating button Tap action through Room`() = databaseTest {
+        database.getFloatingButtonSettingsDao().upsert(
+            FloatingButtonSettings(enabled = true, tapAction = TapAction.Launchable(key = "gone"))
+        )
+        val row = FloatingButtonTapTargetCleanupRow(floatingButtonSettingsDao = database.getFloatingButtonSettingsDao())
+
+        assertEquals(setOf("gone"), row.keys.first())
+        row.delete(setOf("gone"))
+
+        assertEquals(
+            FloatingButtonSettings(enabled = true, tapAction = TapAction.SystemDefault),
+            database.getFloatingButtonSettingsDao().getRow()
+        )
+    }
+
+    @Test
+    fun `treats a Floating button Tap action to a Folder or Rail Launchable as stale`() = databaseTest {
+        val row = FloatingButtonTapTargetCleanupRow(floatingButtonSettingsDao = database.getFloatingButtonSettingsDao())
+
+        assertTrue(row.isStale(StoredKeyState.Present(launchable = Folder(folderId = 1L))))
+        assertTrue(row.isStale(StoredKeyState.Present(launchable = createRailLaunchable(name = "Settings"))))
+        assertFalse(row.isStale(StoredKeyState.Present(launchable = createApp())))
+        assertFalse(row.isStale(StoredKeyState.Present(launchable = createShortcut(packageName = "com.example.messages"))))
+        assertTrue(row.isStale(StoredKeyState.Stale))
+    }
+
+    @Test
+    fun `removes a stale Floating button Tap action and leaves the button on`() = databaseTest {
+        val inputStaleAction: TapAction = TapAction.Launchable(key = "com.example.gone/.MainActivity_UserHandle{0}")
+        database.getFloatingButtonSettingsDao().upsert(
+            FloatingButtonSettings(enabled = true, tapAction = inputStaleAction)
+        )
+        val mockLaunchableRepository: ILaunchableRepository = createLaunchableRepositoryMock(
+            state = MutableStateFlow(
+                createLoadedLaunchableState(launchables = listOf(createApp(packageName = "com.example.present")))
+            )
+        )
+        createStaleKeyCleanup(
+            launchableRepository = mockLaunchableRepository,
+            shortcutSource = createShortcutSourceMock(),
+            rows = listOf(FloatingButtonTapTargetCleanupRow(database.getFloatingButtonSettingsDao())),
+            scope = backgroundScope
+        )
+        finishPendingWork()
+
+        val actualSettings: FloatingButtonSettings? = database.getFloatingButtonSettingsDao().getRow()
+        assertEquals(FloatingButtonSettings(enabled = true, tapAction = TapAction.SystemDefault), actualSettings)
+        assertNull(actualSettings?.tapAction.resolveFloatingButtonLaunchable(state = createLoadedLaunchableState(emptyList())))
+    }
+
+    @Test
+    fun `keeps a Floating button Tap action to a Kept key`() = databaseTest {
+        val inputPrivateApp: App = createPrivateApp()
+        val inputKeptAction: TapAction = TapAction.Launchable(key = inputPrivateApp.key)
+        database.getFloatingButtonSettingsDao().upsert(
+            FloatingButtonSettings(enabled = true, tapAction = inputKeptAction)
+        )
+        val mockLaunchableRepository: ILaunchableRepository = createLaunchableRepositoryMock(
+            state = MutableStateFlow(
+                createLoadedLaunchableState(
+                    launchables = emptyList(),
+                    keptKeys = setOf(inputPrivateApp.profile.toProfileToken())
+                )
+            )
+        )
+        createStaleKeyCleanup(
+            launchableRepository = mockLaunchableRepository,
+            shortcutSource = createShortcutSourceMock(),
+            rows = listOf(FloatingButtonTapTargetCleanupRow(database.getFloatingButtonSettingsDao())),
+            scope = backgroundScope
+        )
+        finishPendingWork()
+
+        val actualSettings: FloatingButtonSettings? = database.getFloatingButtonSettingsDao().getRow()
+        assertEquals(FloatingButtonSettings(enabled = true, tapAction = inputKeptAction), actualSettings)
     }
 
     @Test

@@ -7,6 +7,7 @@ import core.data.profiles.IProfileSource
 import core.data.profiles.awaitLoaded
 import core.data.room.TransactionEffects
 import core.data.room.dao.FavoriteDao
+import core.data.room.dao.FloatingButtonSettingsDao
 import core.data.room.dao.HeaderSettingsDao
 import core.data.room.dao.ShortcutPlaceholderMarkDao
 import core.data.room.dao.StandaloneShortcutDao
@@ -30,6 +31,7 @@ class IStandaloneShortcutRepositoryImpl(
     private val shortcutPlaceholderMarkDao: ShortcutPlaceholderMarkDao,
     private val favoriteDao: FavoriteDao,
     private val headerSettingsDao: HeaderSettingsDao,
+    private val floatingButtonSettingsDao: FloatingButtonSettingsDao,
     private val preferencesRepository: IPreferencesRepository,
     private val shortcutSource: IShortcutSource,
     private val profileSource: IProfileSource,
@@ -109,6 +111,7 @@ class IStandaloneShortcutRepositoryImpl(
                     standaloneShortcutDao.delete(keys = keys)
                     favoriteDao.remove(keys = keys)
                     headerSettingsDao.updateIfChanged { settings -> settings.withoutTapTargets(keys = keys.toSet()) }
+                    floatingButtonSettingsDao.updateIfChanged { settings -> settings.withoutTapTargets(keys = keys.toSet()) }
                     preferencesRepository.removeLaunchableCustomizations(keys = keys)
                     shortcutPlaceholderMarkDao.clearMarksWithoutStoredShortcuts(keys = keys)
                 }

@@ -3,6 +3,7 @@ package core.data.testing
 import core.data.prefs.IPreferencesRepository
 import core.data.profiles.IProfileSource
 import core.data.room.dao.FavoriteDao
+import core.data.room.dao.FloatingButtonSettingsDao
 import core.data.room.dao.HeaderSettingsDao
 import core.data.room.dao.ShortcutPlaceholderMarkDao
 import core.data.room.dao.StandaloneShortcutDao
@@ -32,6 +33,7 @@ fun createStandaloneShortcutRepository(
     standaloneShortcutDao: StandaloneShortcutDao,
     favoriteDao: FavoriteDao,
     headerSettingsDao: HeaderSettingsDao,
+    floatingButtonSettingsDao: FloatingButtonSettingsDao,
     preferencesRepository: IPreferencesRepository,
     shortcutSource: IShortcutSource,
     shortcutPinCoordinator: IShortcutPinCoordinator,
@@ -49,6 +51,7 @@ fun createStandaloneShortcutRepository(
     shortcutPlaceholderMarkDao = shortcutPlaceholderMarkDao,
     favoriteDao = favoriteDao,
     headerSettingsDao = headerSettingsDao,
+    floatingButtonSettingsDao = floatingButtonSettingsDao,
     preferencesRepository = preferencesRepository,
     shortcutSource = shortcutSource,
     profileSource = profileSource,

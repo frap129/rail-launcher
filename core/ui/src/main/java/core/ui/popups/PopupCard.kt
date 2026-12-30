@@ -79,9 +79,8 @@ import core.data.shortcuts.ShortcutLaunchable
 import core.ui.R as CoreUiR
 import core.ui.composables.SheetDragHandle
 import core.ui.composables.iconColorFilter
-import core.ui.composables.isUnavailable
 import core.ui.composables.suspendedIconColorFilter
-import core.ui.layout.UNAVAILABLE_ALPHA
+import core.ui.composables.unavailableAlpha
 import core.ui.layout.compactIconSize
 import core.ui.layout.minTouchTargetSize
 import core.ui.notifications.NotificationReplyField
@@ -705,12 +704,11 @@ private fun PopupShortcutRow(shortcut: ShortcutLaunchable, onClick: () -> Unit, 
 @Composable
 internal fun PopupItemRow(item: PopupItem, onClick: () -> Unit, onLongClick: () -> Unit) {
     val shortcut: ShortcutLaunchable? = (item as? PopupItem.Shortcut)?.launchable
-    val isUnavailable: Boolean = item.launchable.isUnavailable()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(itemRowHeight)
-            .alpha(if (isUnavailable) UNAVAILABLE_ALPHA else 1f)
+            .alpha(item.launchable.unavailableAlpha())
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = shortcutHorizontalPadding),
         verticalAlignment = Alignment.CenterVertically

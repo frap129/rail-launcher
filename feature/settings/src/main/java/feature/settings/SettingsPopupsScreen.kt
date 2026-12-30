@@ -61,6 +61,9 @@ import core.ui.popups.IconPickerHost
 import core.ui.popups.PopupEditorHost
 import core.ui.popups.showFolderSnackbars
 import core.ui.widgets.NotificationAccessDialog
+import core.ui.widgets.TapActionPickerSheet
+import core.ui.widgets.TapActionPickerState
+import core.ui.widgets.TapActionPickerUi
 import core.ui.widgets.openRailNotificationListenerSettings
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
@@ -83,6 +86,8 @@ fun SettingsPopupsScreen(
     val popupFolderActions: IPopupFolderActions = viewModel.collaborators.folder
     val uiState: PopupSettingsUiState by viewModel.uiState.collectAsState()
     val settingsUiState: SettingsUiState by settingsViewModel.uiState.collectAsState()
+    val floatingButtonTapActionPicker: TapActionPickerState<FloatingButtonTapActionTarget>? by
+        settingsViewModel.floatingButtonTapActionPicker.collectAsState()
     val context: Context = LocalContext.current
     val onRequestHomeRole: () -> Unit = rememberHomeRoleRequest(homeRoleSource)
     val snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
@@ -116,6 +121,8 @@ fun SettingsPopupsScreen(
                 expandNotificationsOnSwipeDown = settingsUiState.expandNotificationsOnSwipeDown,
                 doubleTapToSleep = settingsUiState.doubleTapToSleep.isEnabled,
                 isDoubleTapToSleepSetupRequired = settingsUiState.doubleTapToSleep.isSetupRequired,
+                floatingButtonEnabled = settingsUiState.floatingButtonEnabled,
+                floatingButtonTapActionLabel = settingsUiState.floatingButtonTapActionLabel,
                 onOpenSearchOnSwipeUpChange = settingsViewModel::setOpenSearchOnSwipeUp,
                 onExpandNotificationsOnSwipeDownChange = settingsViewModel::setExpandNotificationsOnSwipeDown,
                 onDoubleTapToSleepChange = { enabled: Boolean ->
@@ -125,7 +132,9 @@ fun SettingsPopupsScreen(
                         settingsViewModel.setDoubleTapToSleep(enabled)
                     }
                 },
-                onDoubleTapToSleepSetupClick = showDoubleTapToSleepDisclosure
+                onDoubleTapToSleepSetupClick = showDoubleTapToSleepDisclosure,
+                onFloatingButtonEnabledChange = settingsViewModel::setFloatingButtonEnabled,
+                onFloatingButtonTapActionClick = settingsViewModel::openFloatingButtonTapActionPicker
             ),
             homeNotificationsEnabled = uiState.homeNotificationsEnabled,
             showNotificationsInAppList = uiState.showNotificationsInAppList,
@@ -176,6 +185,18 @@ fun SettingsPopupsScreen(
             onDismiss = { showDoubleTapToSleepDialog = false }
         )
     }
+    floatingButtonTapActionPicker?.let { picker: TapActionPickerState<FloatingButtonTapActionTarget> ->
+        TapActionPickerSheet(
+            state = picker,
+            pickerUi = TapActionPickerUi(
+                selected = settingsUiState.floatingButtonTapAction,
+                fixedChoices = emptyList(),
+                onSelect = settingsViewModel::setFloatingButtonTapAction
+            ),
+            onQueryChange = settingsViewModel::setFloatingButtonTapActionQuery,
+            onDismiss = settingsViewModel::closeFloatingButtonTapActionPicker
+        )
+    }
     PopupEditorHost(editor = popupEditor, picker = popupPicker, onRequestHomeRole = onRequestHomeRole)
     IconPickerHost(iconPicker = popupIconPicker)
 }
@@ -186,10 +207,14 @@ private data class GestureSettings(
     val expandNotificationsOnSwipeDown: Boolean,
     val doubleTapToSleep: Boolean,
     val isDoubleTapToSleepSetupRequired: Boolean,
+    val floatingButtonEnabled: Boolean,
+    val floatingButtonTapActionLabel: TapActionLabel,
     val onOpenSearchOnSwipeUpChange: (Boolean) -> Unit,
     val onExpandNotificationsOnSwipeDownChange: (Boolean) -> Unit,
     val onDoubleTapToSleepChange: (Boolean) -> Unit,
-    val onDoubleTapToSleepSetupClick: () -> Unit
+    val onDoubleTapToSleepSetupClick: () -> Unit,
+    val onFloatingButtonEnabledChange: (Boolean) -> Unit,
+    val onFloatingButtonTapActionClick: () -> Unit
 )
 
 private fun LazyListScope.gestureSettingsRows(gestures: GestureSettings) {
@@ -224,6 +249,23 @@ private fun LazyListScope.gestureSettingsRows(gestures: GestureSettings) {
             onCheckedChange = gestures.onDoubleTapToSleepChange,
             onClick = if (gestures.isDoubleTapToSleepSetupRequired) gestures.onDoubleTapToSleepSetupClick else null
         )
+    }
+    item {
+        SettingsSwitchRow(
+            title = stringResource(R.string.floating_button),
+            checked = gestures.floatingButtonEnabled,
+            supportingText = stringResource(R.string.floating_button_summary),
+            onCheckedChange = gestures.onFloatingButtonEnabledChange
+        )
+    }
+    if (gestures.floatingButtonEnabled) {
+        item {
+            SettingsActionRow(
+                title = stringResource(R.string.floating_button_tap_action),
+                value = gestures.floatingButtonTapActionLabel.resolve(),
+                onClick = gestures.onFloatingButtonTapActionClick
+            )
+        }
     }
 }
 

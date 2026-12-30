@@ -14,6 +14,7 @@ import core.data.icons.model.CustomIcon
 import core.data.icons.model.SYSTEM_ICON_PACK_KEY
 import core.data.launches.LaunchCountRecord
 import core.data.prefs.AppListOrder
+import core.data.prefs.FloatingButtonSettings
 import core.data.prefs.LaunchableCustomization
 import core.data.prefs.LaunchablePackCustomIconRecord
 import core.data.prefs.RailSide
@@ -1650,6 +1651,32 @@ class AppDatabaseMigrationTest {
     @Test
     fun `opens a version 54 database with Room after adding the Theme wallpaper column`() {
         assertOpensAfterMigration(version = 54)
+    }
+
+    @Test
+    fun `adds the Floating button settings table and keeps the settings row`() {
+        withDatabase(
+            name = "migration-55-56-test",
+            version = 55,
+            createTables = { db: SupportSQLiteDatabase -> db.createSettingsRow(iconPack = TEST_ICON_PACK_PACKAGE) }
+        ) { db: SupportSQLiteDatabase ->
+            MIGRATION_55_56.migrate(db)
+
+            assertEquals(
+                listOf(
+                    TableColumn(name = "id", type = "INTEGER", isNotNull = true, isPrimaryKey = true),
+                    TableColumn(name = FloatingButtonSettings.COLUMN_ENABLED, type = "INTEGER", isNotNull = true, isPrimaryKey = false),
+                    TableColumn(name = FloatingButtonSettings.COLUMN_TAP_ACTION, type = "TEXT", isNotNull = false, isPrimaryKey = false)
+                ),
+                db.tableColumns(table = FloatingButtonSettings.TABLE_NAME)
+            )
+            assertEquals(TEST_ICON_PACK_PACKAGE, db.iconPack())
+        }
+    }
+
+    @Test
+    fun `opens a version 55 database with Room after adding the Floating button settings table`() {
+        assertOpensAfterMigration(version = 55)
     }
 
     @Test

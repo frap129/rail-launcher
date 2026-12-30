@@ -1,15 +1,18 @@
 package core.data.cleanup
 
 import core.data.favorites.FavoriteRecord
+import core.data.launchables.model.Launchable
 import core.data.launches.LaunchCountRecord
 import core.data.popups.IPopupRepository
 import core.data.popups.PopupItemRecord
 import core.data.prefs.IPreferencesRepository
 import core.data.prefs.LaunchableCustomizations
 import core.data.prefs.TapAction
+import core.data.prefs.isFloatingButtonTapActionTarget
 import core.data.prefs.isHeaderTapActionTarget
 import core.data.prefs.withoutTapTargets
 import core.data.room.dao.FavoriteDao
+import core.data.room.dao.FloatingButtonSettingsDao
 import core.data.room.dao.HeaderSettingsDao
 import core.data.room.dao.LaunchCountDao
 import core.data.room.dao.PopupDao
@@ -75,22 +78,42 @@ fun popupItemCleanupRow(popupDao: PopupDao, popupRepository: IPopupRepository): 
     deleteKeys = { keys -> popupRepository.deleteItemsByKey(itemKeys = keys.toList()) }
 )
 
-/** The Header tap actions stored for Launchable keys. */
-class HeaderTapTargetCleanupRow(private val headerSettingsDao: HeaderSettingsDao) : IStaleKeyRow {
-    override val keys: Flow<Set<String>> = headerSettingsDao.observe().map { settings ->
-        buildSet {
-            (settings.timeTapTarget as? TapAction.Launchable)?.let { target -> add(target.key) }
-            (settings.dateTapTarget as? TapAction.Launchable)?.let { target -> add(target.key) }
-        }
+/** A cleanup row over an owner's stored Tap actions, with [offers] deciding which Launchables it can keep. */
+private class TapActionCleanupRow<T>(
+    settings: Flow<T>,
+    storedTapActions: (T) -> List<TapAction?>,
+    private val clearTapActions: suspend (Set<String>) -> Unit,
+    private val offers: (Launchable) -> Boolean
+) : IStaleKeyRow {
+    override val keys: Flow<Set<String>> = settings.map { current ->
+        storedTapActions(current).mapNotNullTo(mutableSetOf()) { action -> (action as? TapAction.Launchable)?.key }
     }
 
     override suspend fun delete(keys: Set<String>) {
-        headerSettingsDao.updateIfChanged { settings -> settings.withoutTapTargets(keys = keys) }
+        clearTapActions(keys)
     }
 
     override fun isStale(state: StoredKeyState): Boolean = state is StoredKeyState.Stale ||
-        (state is StoredKeyState.Present && !state.launchable.isHeaderTapActionTarget())
+        (state is StoredKeyState.Present && !offers(state.launchable))
 }
+
+/** The Header tap actions stored for Launchable keys. */
+class HeaderTapTargetCleanupRow(headerSettingsDao: HeaderSettingsDao) :
+    IStaleKeyRow by TapActionCleanupRow(
+        settings = headerSettingsDao.observe(),
+        storedTapActions = { settings -> listOf(settings.timeTapTarget, settings.dateTapTarget) },
+        clearTapActions = { keys -> headerSettingsDao.updateIfChanged { settings -> settings.withoutTapTargets(keys = keys) } },
+        offers = { launchable -> launchable.isHeaderTapActionTarget() }
+    )
+
+/** The Floating button's Tap action stored for a Launchable key. */
+class FloatingButtonTapTargetCleanupRow(floatingButtonSettingsDao: FloatingButtonSettingsDao) :
+    IStaleKeyRow by TapActionCleanupRow(
+        settings = floatingButtonSettingsDao.observe(),
+        storedTapActions = { settings -> listOf(settings.tapAction) },
+        clearTapActions = { keys -> floatingButtonSettingsDao.updateIfChanged { settings -> settings.withoutTapTargets(keys = keys) } },
+        offers = { launchable -> launchable.isFloatingButtonTapActionTarget() }
+    )
 
 /** The Search history stored for Launchable keys. */
 fun searchHistoryCleanupRow(searchHistoryDao: SearchHistoryDao): IStaleKeyRow = KeyedCleanupRow(

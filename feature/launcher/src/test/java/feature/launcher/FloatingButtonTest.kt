@@ -1,0 +1,538 @@
+package feature.launcher
+
+import android.app.Application
+import android.content.Context
+import android.content.pm.LauncherApps
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.LayoutDirection
+import coil3.SingletonImageLoader
+import core.data.apps.model.App
+import core.data.launchables.model.Launchable
+import core.data.prefs.RailSide
+import core.data.shortcuts.ShortcutLaunchable
+import core.data.testing.TEST_SDK
+import core.data.testing.createApp
+import core.data.testing.createPausedWorkApp
+import core.data.testing.createRailLaunchable
+import core.data.testing.createShortcut
+import core.ui.composables.LauncherItemActions
+import core.ui.composables.getString
+import core.ui.gestures.EmptyAreaActions
+import core.ui.layout.HomeEditMode
+import core.ui.popups.PopupAnchor
+import core.ui.testing.createColorIconImageLoader
+import core.ui.testing.createLauncherItemActions
+import core.ui.testing.isCloseTo
+import core.ui.widgets.WidgetAreaLayout
+import io.mockk.every
+import io.mockk.verify
+import kotlin.math.abs
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+private const val FAVORITE_COUNT: Int = 12
+private const val SUGGESTION_NAME: String = "Suggestion"
+private const val CHROMA_TOLERANCE: Float = 0.1f
+private const val GREY_TOLERANCE: Float = 0.05f
+private const val SUSPENDED_GREY_LIMIT: Float = 0.8f
+private val TARGET_ICON_COLOR: Color = Color.Magenta
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [TEST_SDK])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class FloatingButtonTest : LauncherLaunchPathTestBase() {
+    @get:Rule
+    val composeRule: ComposeContentTestRule = createComposeRule()
+
+    @Before
+    fun useColorIconLoader() {
+        SingletonImageLoader.setUnsafe(
+            createColorIconImageLoader(
+                context = RuntimeEnvironment.getApplication(),
+                colorFor = { TARGET_ICON_COLOR.toArgb() }
+            )
+        )
+    }
+
+    @After
+    fun releaseImageLoader() {
+        SingletonImageLoader.reset()
+    }
+
+    @Test
+    fun `does not show the Floating button while it is off`() {
+        setHomeContent(floatingButton = null)
+
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `draws a paused Floating button target with the row's unavailable alpha`() {
+        setHomeContent(floatingButton = FloatingButtonUi.Target(launchable = createPausedWorkApp()))
+
+        val actualPixel: Color = captureButtonCenterPixel()
+
+        assertDimmedTargetIcon(actualPixel = actualPixel)
+    }
+
+    @Test
+    fun `draws a disabled Floating button target with the row's unavailable alpha`() {
+        val inputDisabledShortcut: ShortcutLaunchable = createShortcut(packageName = "com.example.site", isEnabled = false)
+        setHomeContent(floatingButton = FloatingButtonUi.Target(launchable = inputDisabledShortcut))
+
+        val actualPixel: Color = captureButtonCenterPixel()
+
+        assertDimmedTargetIcon(actualPixel = actualPixel)
+    }
+
+    @Test
+    fun `draws a suspended Floating button target greyscaled like a Home row`() {
+        val inputSuspendedApp: App = createApp(
+            name = "Suspended",
+            packageName = "com.example.suspended",
+            isSuspended = true
+        )
+        setHomeContent(floatingButton = FloatingButtonUi.Target(launchable = inputSuspendedApp))
+
+        val actualPixel: Color = captureButtonCenterPixel()
+
+        assertTrue(
+            "Expected a grey icon but drew $actualPixel",
+            abs(actualPixel.red - actualPixel.green) <= GREY_TOLERANCE &&
+                abs(actualPixel.green - actualPixel.blue) <= GREY_TOLERANCE
+        )
+        assertTrue(
+            "Expected the greyscale icon to draw darker than the button but drew $actualPixel",
+            actualPixel.red < SUSPENDED_GREY_LIMIT
+        )
+    }
+
+    @Test
+    fun `tapping a paused Floating button target requests the paused prompt`() {
+        val inputPausedApp: App = createPausedWorkApp()
+        every { mockViewModel.requestLaunch(inputPausedApp) } returns false
+        setHomeContent(
+            floatingButton = FloatingButtonUi.Target(launchable = inputPausedApp),
+            itemActions = launchingItemActions()
+        )
+
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performClick()
+        composeRule.waitForIdle()
+
+        verify(exactly = 1) { mockViewModel.requestLaunch(inputPausedApp) }
+        verify(exactly = 0) { mockViewModel.onLaunched(any()) }
+    }
+
+    @Test
+    fun `tapping a disabled Floating button target reports the disabled message`() {
+        val inputDisabledShortcut: ShortcutLaunchable = createShortcut(packageName = "com.example.site", isEnabled = false)
+        var actualDisabledMessages: Int = 0
+        setHomeContent(
+            floatingButton = FloatingButtonUi.Target(launchable = inputDisabledShortcut),
+            itemActions = launchingItemActions(onDisabledLaunch = { actualDisabledMessages++ })
+        )
+
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle { assertEquals(1, actualDisabledMessages) }
+        verify(exactly = 0) { mockViewModel.requestLaunch(any()) }
+        verify(exactly = 0) { mockViewModel.onLaunched(any()) }
+    }
+
+    @Test
+    fun `tapping a suspended Floating button target launches it through the system`() {
+        val inputContext: Application = RuntimeEnvironment.getApplication()
+        val inputSuspendedApp: App = createApp(
+            name = "Suspended",
+            packageName = "com.example.suspended",
+            isSuspended = true
+        )
+        val mockLauncherApps: LauncherApps = installLauncherApps(context = inputContext)
+        every { mockViewModel.requestLaunch(inputSuspendedApp) } returns true
+        setHomeContent(
+            floatingButton = FloatingButtonUi.Target(launchable = inputSuspendedApp),
+            itemActions = launchingItemActions(context = inputContext)
+        )
+
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performClick()
+        composeRule.waitForIdle()
+
+        verify(exactly = 1) {
+            mockLauncherApps.startMainActivity(inputSuspendedApp.componentName, inputSuspendedApp.profile, null, null)
+        }
+        verify(exactly = 1) { mockViewModel.onLaunched(inputSuspendedApp) }
+    }
+
+    @Test
+    fun `announces the Floating button with its Tap action and offers its settings as an accessibility action`() {
+        val inputApp = createRailLaunchable(name = "Maps")
+        var actualSettingsOpened: Int = 0
+        setHomeContent(
+            floatingButton = FloatingButtonUi.Target(launchable = inputApp),
+            onOpenFloatingButtonSettings = { actualSettingsOpened++ }
+        )
+
+        val actualButton = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG)
+        actualButton.assertIsDisplayed()
+        actualButton.assertContentDescriptionEquals(
+            getString(R.string.floating_button_action_description, inputApp.accessibilityName)
+        )
+
+        assertInvokesSettingsAccessibilityAction()
+
+        composeRule.runOnIdle { assertEquals(1, actualSettingsOpened) }
+    }
+
+    @Test
+    fun `announces the Floating button placeholder with its generic description and settings action`() {
+        var actualSettingsOpened: Int = 0
+        setHomeContent(
+            floatingButton = FloatingButtonUi.Placeholder,
+            onOpenFloatingButtonSettings = { actualSettingsOpened++ }
+        )
+
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).assertContentDescriptionEquals(
+            getString(R.string.floating_button_placeholder_description)
+        )
+
+        assertInvokesSettingsAccessibilityAction()
+
+        composeRule.runOnIdle { assertEquals(1, actualSettingsOpened) }
+    }
+
+    @Test
+    fun `tapping the Floating button dispatches its Launchable through the row tap path`() {
+        val inputApp = createRailLaunchable(name = "Maps")
+        val actualTaps: MutableList<Pair<Launchable, PopupAnchor?>> = mutableListOf()
+        setHomeContent(
+            floatingButton = FloatingButtonUi.Target(launchable = inputApp),
+            itemActions = createLauncherItemActions().copy(onItemTap = { launchable, anchor ->
+                actualTaps += launchable to anchor
+            })
+        )
+
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performClick()
+
+        composeRule.runOnIdle { assertEquals(listOf(inputApp to null), actualTaps) }
+    }
+
+    @Test
+    fun `tapping the Floating button placeholder opens its settings`() {
+        var actualSettingsOpened: Int = 0
+        val actualTaps: MutableList<Launchable> = mutableListOf()
+        setHomeContent(
+            floatingButton = FloatingButtonUi.Placeholder,
+            itemActions = createLauncherItemActions().copy(onItemTap = { launchable, _ -> actualTaps += launchable }),
+            onOpenFloatingButtonSettings = { actualSettingsOpened++ }
+        )
+
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(1, actualSettingsOpened)
+            assertTrue(actualTaps.isEmpty())
+        }
+    }
+
+    @Test
+    fun `long-pressing the Floating button opens its settings`() {
+        val inputApp = createRailLaunchable(name = "Maps")
+        var actualSettingsOpened: Int = 0
+        val actualTaps: MutableList<Launchable> = mutableListOf()
+        setHomeContent(
+            floatingButton = FloatingButtonUi.Target(launchable = inputApp),
+            itemActions = createLauncherItemActions().copy(onItemTap = { launchable, _ -> actualTaps += launchable }),
+            onOpenFloatingButtonSettings = { actualSettingsOpened++ }
+        )
+
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performTouchInput { longClick() }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            assertEquals(1, actualSettingsOpened)
+            assertTrue(actualTaps.isEmpty())
+        }
+    }
+
+    @Test
+    fun `touches on the Floating button never reach the empty area in the uncapped layout`() {
+        assertButtonTouchesStayOnButton(layout = WidgetAreaLayout.Uncapped)
+    }
+
+    @Test
+    fun `touches on the Floating button never reach the empty area in the capped layout`() {
+        assertButtonTouchesStayOnButton(layout = WidgetAreaLayout.Capped(fraction = 0.5f))
+    }
+
+    @Test
+    fun `places the Floating button on the left when the Rail is at the layout end`() {
+        assertFloatingButtonOnSide(railSide = RailSide.END, layoutDirection = LayoutDirection.Ltr, isOnLeft = true)
+    }
+
+    @Test
+    fun `places the Floating button on the right when the Rail is at the layout start`() {
+        assertFloatingButtonOnSide(railSide = RailSide.START, layoutDirection = LayoutDirection.Ltr, isOnLeft = false)
+    }
+
+    @Test
+    fun `places the Floating button on the right in a right-to-left layout when the Rail is at the layout end`() {
+        assertFloatingButtonOnSide(railSide = RailSide.END, layoutDirection = LayoutDirection.Rtl, isOnLeft = false)
+    }
+
+    @Test
+    fun `places the Floating button on the left in a right-to-left layout when the Rail is at the layout start`() {
+        assertFloatingButtonOnSide(railSide = RailSide.START, layoutDirection = LayoutDirection.Rtl, isOnLeft = true)
+    }
+
+    @Test
+    fun `hides the Floating button outside Home`() {
+        val inputHome: LauncherUiState.Home = createHomeState(
+            favorites = emptyList(),
+            floatingButton = FloatingButtonUi.Placeholder
+        )
+        val inputUiState: MutableStateFlow<LauncherUiState> = MutableStateFlow(inputHome)
+        composeRule.setLauncherContent(viewModel = createLauncherViewModelMock(inputUiState = inputUiState))
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).assertIsDisplayed()
+
+        composeRule.runOnIdle { inputUiState.value = createAppListBrowsingState() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).assertDoesNotExist()
+
+        composeRule.runOnIdle { inputUiState.value = inputHome }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).assertIsDisplayed()
+
+        composeRule.runOnIdle { inputUiState.value = createSearchState() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `hides the Floating button while editing Favorites`() {
+        val inputHome: LauncherUiState.Home = createHomeState(
+            favorites = emptyList(),
+            isEditingFavorites = true,
+            floatingButton = FloatingButtonUi.Placeholder
+        )
+        composeRule.setLauncherContent(viewModel = createLauncherViewModelMock(inputUiState = MutableStateFlow(inputHome)))
+
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `hides the Floating button while editing widgets`() {
+        setLauncherHomeContent(isEditingWidgets = true)
+
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `hides the Floating button while resizing`() {
+        setLauncherHomeContent(isResizing = true)
+
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `hides the Floating button while moving the Widget Area`() {
+        setLauncherHomeContent(homeEditMode = HomeEditMode.MovingWidgetArea)
+
+        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `pads Home so the last suggestion scrolls clear of the Floating button in the uncapped layout`() {
+        assertLastSuggestionClearsButton(layout = WidgetAreaLayout.Uncapped, lastIndex = FAVORITE_COUNT + 2)
+    }
+
+    @Test
+    fun `pads Home so the last suggestion scrolls clear of the Floating button in the capped layout`() {
+        assertLastSuggestionClearsButton(layout = WidgetAreaLayout.Capped(fraction = 0.5f), lastIndex = FAVORITE_COUNT)
+    }
+
+    private fun assertDimmedTargetIcon(actualPixel: Color) {
+        assertTrue("Expected a dimmed icon but drew $actualPixel", !actualPixel.isCloseTo(TARGET_ICON_COLOR))
+        assertTrue(
+            "Expected a dimmed chromatic icon but drew $actualPixel",
+            actualPixel.red > actualPixel.green + CHROMA_TOLERANCE && actualPixel.blue > actualPixel.green + CHROMA_TOLERANCE
+        )
+    }
+
+    private fun assertInvokesSettingsAccessibilityAction() {
+        val actualActions: List<CustomAccessibilityAction> =
+            composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        val actualSettingsAction: CustomAccessibilityAction = actualActions.single { action ->
+            action.label == getString(R.string.floating_button_settings)
+        }
+
+        assertTrue(actualSettingsAction.action())
+    }
+
+    private fun captureButtonCenterPixel(): Color = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG)
+        .captureToImage()
+        .toPixelMap()
+        .let { pixels: PixelMap -> pixels[pixels.width / 2, pixels.height / 2] }
+
+    private fun launchingItemActions(context: Context = mockContext, onDisabledLaunch: () -> Unit = {}): LauncherItemActions =
+        createLauncherItemActions().copy(
+            onItemTap = { launchable, _ ->
+                launch(launchable = launchable, context = context, onDisabledLaunch = onDisabledLaunch)
+            }
+        )
+
+    private fun assertButtonTouchesStayOnButton(layout: WidgetAreaLayout) {
+        var actualEmptyAreaDoubleTaps: Int = 0
+        var actualEmptyAreaLongPresses: Int = 0
+        var actualSettingsOpened: Int = 0
+        setHomeContent(
+            floatingButton = FloatingButtonUi.Placeholder,
+            emptyAreaActions = EmptyAreaActions(
+                onDoubleTap = { actualEmptyAreaDoubleTaps++ },
+                onLongPress = { actualEmptyAreaLongPresses++ }
+            ),
+            layout = layout,
+            onOpenFloatingButtonSettings = { actualSettingsOpened++ }
+        )
+        val actualButton = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG)
+
+        actualButton.performTouchInput { click() }
+        actualButton.performTouchInput { doubleClick() }
+        actualButton.performTouchInput { longClick() }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            assertEquals(0, actualEmptyAreaDoubleTaps)
+            assertEquals(0, actualEmptyAreaLongPresses)
+            assertTrue(actualSettingsOpened > 0)
+        }
+    }
+
+    private fun assertFloatingButtonOnSide(railSide: RailSide, layoutDirection: LayoutDirection, isOnLeft: Boolean) {
+        setHomeContent(
+            floatingButton = FloatingButtonUi.Placeholder,
+            railSide = railSide,
+            layoutDirection = layoutDirection
+        )
+        composeRule.waitForIdle()
+        val actualBounds: DpRect = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).getUnclippedBoundsInRoot()
+        val actualScreenBounds: DpRect = composeRule.screenBounds()
+        val actualCenterX: Float = (actualBounds.left.value + actualBounds.right.value) / 2f
+        val actualScreenCenterX: Float = (actualScreenBounds.left.value + actualScreenBounds.right.value) / 2f
+        val actualCenterY: Float = (actualBounds.top.value + actualBounds.bottom.value) / 2f
+        val actualScreenCenterY: Float = (actualScreenBounds.top.value + actualScreenBounds.bottom.value) / 2f
+
+        assertEquals(isOnLeft, actualCenterX < actualScreenCenterX)
+        assertTrue(actualCenterY > actualScreenCenterY)
+        assertTrue(actualBounds.left >= actualScreenBounds.left)
+        assertTrue(actualBounds.right <= actualScreenBounds.right)
+        assertTrue(actualBounds.bottom <= actualScreenBounds.bottom)
+    }
+
+    private fun assertLastSuggestionClearsButton(layout: WidgetAreaLayout, lastIndex: Int) {
+        val inputFavorites: List<Launchable> = List(FAVORITE_COUNT) { index ->
+            createRailLaunchable(name = "Favorite $index", deeplink = "rail://favorite$index")
+        }
+        val inputSuggestion: Launchable = createRailLaunchable(name = SUGGESTION_NAME, deeplink = "rail://suggestion")
+        val inputListState: LazyListState = LazyListState()
+        setHomeContent(
+            favorites = inputFavorites,
+            suggestions = listOf(inputSuggestion),
+            floatingButton = FloatingButtonUi.Placeholder,
+            layout = layout,
+            lazyListState = inputListState
+        )
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { inputListState.requestScrollToItem(index = lastIndex) }
+        composeRule.waitForIdle()
+
+        val actualButtonBounds: DpRect = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).getUnclippedBoundsInRoot()
+        val actualSuggestionBounds: DpRect =
+            composeRule.onAllNodesWithText(SUGGESTION_NAME).onFirst().getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Last row bottom ${actualSuggestionBounds.bottom} overlaps the Floating button top ${actualButtonBounds.top}",
+            actualSuggestionBounds.bottom <= actualButtonBounds.top
+        )
+    }
+
+    private fun setLauncherHomeContent(
+        isResizing: Boolean = false,
+        isEditingWidgets: Boolean = false,
+        homeEditMode: HomeEditMode = HomeEditMode.None
+    ) {
+        val inputUiState: MutableStateFlow<LauncherUiState> = MutableStateFlow(
+            createHomeState(favorites = emptyList(), floatingButton = FloatingButtonUi.Placeholder)
+        )
+        composeRule.setLauncherContent(
+            viewModel = createLauncherViewModelMock(inputUiState = inputUiState),
+            isResizing = isResizing,
+            isEditingWidgets = isEditingWidgets,
+            homeEditMode = homeEditMode
+        )
+        composeRule.waitForIdle()
+    }
+
+    private fun setHomeContent(
+        floatingButton: FloatingButtonUi? = null,
+        favorites: List<Launchable> = emptyList(),
+        suggestions: List<Launchable> = emptyList(),
+        itemActions: LauncherItemActions = createLauncherItemActions(),
+        emptyAreaActions: EmptyAreaActions = defaultEmptyAreaActions,
+        layout: WidgetAreaLayout = WidgetAreaLayout.Uncapped,
+        railSide: RailSide = RailSide.DEFAULT,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        lazyListState: LazyListState = LazyListState(),
+        onOpenFloatingButtonSettings: () -> Unit = {}
+    ) {
+        val inputHome: LauncherUiState.Home = createHomeState(
+            favorites = favorites,
+            suggestions = suggestions,
+            lazyListState = lazyListState,
+            floatingButton = floatingButton
+        )
+        composeRule.setContent {
+            LauncherHomeTestContent(
+                home = inputHome,
+                itemActions = itemActions,
+                isPopupSwipeEnabled = false,
+                emptyAreaActions = emptyAreaActions,
+                layout = layout,
+                railSide = railSide,
+                layoutDirection = layoutDirection,
+                onOpenFloatingButtonSettings = onOpenFloatingButtonSettings
+            )
+        }
+    }
+}

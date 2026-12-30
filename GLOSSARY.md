@@ -121,7 +121,7 @@ The hidden Profile Android 15+ provides for Apps the user keeps private, unlocke
 _Avoid_: Private profile, vault, space
 
 **Locked**:
-A Private Space in quiet mode: Rail shows only its Private Space container row, unless it is Hidden, and no private Apps anywhere, while keeping their Favorites, Launchable customizations, Header tap actions, Added items, Folder members, hidden Shortcuts, Shortcut pins, Standalone shortcuts and the Places of their Pop-ups for when it is Unlocked.
+A Private Space in quiet mode: Rail shows only its Private Space container row, unless it is Hidden, and no private Apps anywhere, while keeping their Favorites, Launchable customizations, Header tap actions, Floating button tap actions, Added items, Folder members, hidden Shortcuts, Shortcut pins, Standalone shortcuts and the Places of their Pop-ups for when it is Unlocked.
 _Avoid_: Off, closed, disabled
 
 **Lock requested**:
@@ -145,7 +145,7 @@ An App switching its launcher activity at runtime through activity aliases, so a
 _Avoid_: Icon swap (when meaning the key resolution), alias key
 
 **Stale-key cleanup**:
-The one job in `core:data` that classifies the keys stored by Launchable customizations, Favorites, Pop-up owners and items, Header tap actions, Standalone shortcuts and Stopped suggestions, then removes the rows whose key's Launchable, Shortcut or Profile is gone. Each stored row kind only supplies its keys and how to delete them.
+The one job in `core:data` that classifies the keys stored by Launchable customizations, Favorites, Pop-up owners and items, Header tap actions, Floating button tap actions, Standalone shortcuts and Stopped suggestions, then removes the rows whose key's Launchable, Shortcut or Profile is gone. Clearing a Floating button tap action leaves the button on as a placeholder. Each stored row kind only supplies its keys and how to delete them.
 _Avoid_: Cleanup paths, stale purge, key sweep
 
 **private App**:
@@ -299,6 +299,10 @@ _Avoid_: Pin, starred app, dock
 **Home**:
 The launcher's default state, showing the Widget Area and Favorites.
 _Avoid_: Favorites screen, home page, dashboard
+
+**Floating button**:
+The optional, off-by-default button in a bottom corner of Home, on the side opposite the Rail and inside Home's insets, whose Tap action opens an App or Standalone shortcut through the existing launch path while its icon follows the Appearance settings. It shows on Home only, hidden in the App List, Search, Edit Favorites, widget editing, Resize and Move Widget Area, and its settings sit in the Gestures section of Rail Settings. With no Tap action set, or when its target is gone or a Kept key held by a Locked Profile, it stays on as a placeholder whose tap opens its settings without naming the private App, and long-pressing it opens its settings directly. TalkBack announces it with its Tap action and offers its settings as an accessibility action.
+_Avoid_: Home button, Floating home button, FAB
 
 **Appearance screen**:
 The Rail Settings screen holding the Appearance settings, reached from the main Settings screen. It holds the colour, text, font and icon settings, the Icons section and Reset appearance action, and the App List and Rail settings.
