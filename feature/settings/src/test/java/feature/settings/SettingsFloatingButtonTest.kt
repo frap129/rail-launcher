@@ -1,5 +1,6 @@
 package feature.settings
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import core.data.folders.Folder
@@ -60,7 +62,7 @@ class SettingsFloatingButtonTest : PopupTestBase() {
     }
 
     @Test
-    fun `turning the Floating button on in Gestures shows its Tap action row`() {
+    fun `turning the Floating button on in Gestures shows its Tap and Swipe-up action rows`() {
         composeRule.setSettingsPopupsContent(
             testScope = testScope,
             floatingButtonSettings = FloatingButtonSettings(enabled = false),
@@ -71,6 +73,7 @@ class SettingsFloatingButtonTest : PopupTestBase() {
 
         composeRule.showSettingsLabel(getString(R.string.floating_button)).assertIsOff()
         composeRule.onNodeWithText(getString(R.string.floating_button_tap_action)).assertDoesNotExist()
+        composeRule.onNodeWithText(getString(R.string.floating_button_swipe_up_action)).assertDoesNotExist()
 
         composeRule.showSettingsLabel(getString(R.string.floating_button)).performClick()
 
@@ -79,7 +82,9 @@ class SettingsFloatingButtonTest : PopupTestBase() {
         }
         composeRule.showSettingsLabel(getString(R.string.floating_button)).assertIsOn()
         composeRule.onNodeWithText(getString(R.string.floating_button_tap_action)).assertIsDisplayed()
-        composeRule.onNodeWithText(getString(R.string.none)).assertIsDisplayed()
+        composeRule.showSettingsLabel(getString(R.string.floating_button_swipe_up_action))
+        composeRule.onNodeWithText(getString(R.string.floating_button_swipe_up_action)).assertIsDisplayed()
+        composeRule.onAllNodesWithText(getString(R.string.none)).assertCountEquals(2)
     }
 
     @Test
@@ -168,6 +173,7 @@ class SettingsFloatingButtonTest : PopupTestBase() {
         composeRule.waitUntil {
             composeRule.onAllNodes(hasText(inputApp.name)).fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.onAllNodesWithText(getString(R.string.none)).assertCountEquals(1)
         val actualSearchTop = composeRule.onNodeWithText(getString(CoreUiR.string.open_search))
             .assertIsDisplayed().getUnclippedBoundsInRoot().top
         val actualAppListTop = composeRule.onNodeWithText(getString(CoreUiR.string.open_app_list))
@@ -186,11 +192,64 @@ class SettingsFloatingButtonTest : PopupTestBase() {
             composeRule.onAllNodesWithText(inputApp.name).fetchSemanticsNodes().isEmpty()
         }
         composeRule.onNodeWithText(getString(CoreUiR.string.open_search)).assertIsDisplayed()
-        composeRule.onNodeWithText(getString(R.string.none)).assertDoesNotExist()
     }
 
     @Test
-    fun `chooses a Shortcut for the Floating button through the Shortcut picker`() {
+    fun `chooses a Shortcut for the Floating button Tap action through the Shortcut picker`() {
+        assertPicksShortcutForFloatingButtonAction(actionRowLabel = getString(R.string.floating_button_tap_action))
+    }
+
+    @Test
+    fun `chooses a Shortcut for the Floating button Swipe-up action through the Shortcut picker`() {
+        assertPicksShortcutForFloatingButtonAction(actionRowLabel = getString(R.string.floating_button_swipe_up_action))
+    }
+
+    @Test
+    fun `clears the Floating button Swipe-up action with None while keeping its Tap action`() {
+        setLaunchableGroups(groups = listOf(LaunchableGroup.InitialGroup(label = "E", items = listOf(inputApp))))
+        composeRule.setSettingsPopupsContent(
+            testScope = testScope,
+            floatingButtonSettings = FloatingButtonSettings(
+                enabled = true,
+                tapAction = TapAction.OpenAgenda,
+                swipeUpAction = TapAction.OpenSearch
+            ),
+            mockFolderRepository = mockFolderRepository,
+            mockPopupRepository = mockPopupRepository,
+            mockLaunchableRepository = mockLaunchableRepository,
+            collaborators = testScope.createCollaborators()
+        )
+        composeRule.showSettingsLabel(getString(R.string.floating_button_swipe_up_action))
+        composeRule.onNode(hasText(getString(R.string.floating_button_swipe_up_action)) and hasClickAction()).performClick()
+        composeRule.waitUntil {
+            composeRule.onAllNodes(hasText(inputApp.name)).fetchSemanticsNodes().isNotEmpty()
+        }
+        val actualNoneTop = composeRule.onNodeWithText(getString(R.string.none))
+            .assertIsDisplayed().getUnclippedBoundsInRoot().top
+        val actualSearchTop = composeRule.onAllNodesWithText(getString(CoreUiR.string.open_search)).onLast()
+            .assertIsDisplayed().getUnclippedBoundsInRoot().top
+        val actualAppListTop = composeRule.onNodeWithText(getString(CoreUiR.string.open_app_list))
+            .assertIsDisplayed().getUnclippedBoundsInRoot().top
+        val actualAgendaTop = composeRule.onAllNodesWithText(getString(CoreUiR.string.open_agenda)).onLast()
+            .assertIsDisplayed().getUnclippedBoundsInRoot().top
+        val actualLaunchableTop = composeRule.onNodeWithText(inputApp.name)
+            .assertIsDisplayed().getUnclippedBoundsInRoot().top
+        assertTrue(actualNoneTop < actualSearchTop)
+        assertTrue(actualSearchTop < actualAppListTop)
+        assertTrue(actualAppListTop < actualAgendaTop)
+        assertTrue(actualAgendaTop < actualLaunchableTop)
+
+        composeRule.onNodeWithText(getString(R.string.none)).performClick()
+
+        composeRule.waitUntil {
+            composeRule.onAllNodesWithText(getString(CoreUiR.string.open_search)).fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithText(getString(R.string.floating_button_swipe_up_action)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(CoreUiR.string.open_agenda)).assertIsDisplayed()
+        composeRule.onNodeWithText(getString(R.string.none)).assertIsDisplayed()
+    }
+
+    private fun assertPicksShortcutForFloatingButtonAction(actionRowLabel: String) {
         setLaunchableGroups(groups = listOf(LaunchableGroup.InitialGroup(label = "E", items = listOf(inputApp))))
         setAppsWithShortcuts(apps = listOf(inputAppShortcuts))
         val inputShortcutKey: ShortcutKey = checkNotNull(ShortcutKey.parse(inputShortcut.key))
@@ -209,8 +268,8 @@ class SettingsFloatingButtonTest : PopupTestBase() {
             mockShortcutPickerSource = mockShortcutPickerSource,
             collaborators = testScope.createCollaborators()
         )
-        composeRule.showSettingsLabel(getString(R.string.floating_button_tap_action))
-        composeRule.onNode(hasText(getString(R.string.floating_button_tap_action)) and hasClickAction()).performClick()
+        composeRule.showSettingsLabel(actionRowLabel)
+        composeRule.onNode(hasText(actionRowLabel) and hasClickAction()).performClick()
         composeRule.waitUntil {
             composeRule.onAllNodes(hasText(getString(CoreUiR.string.shortcuts))).fetchSemanticsNodes().isNotEmpty()
         }
@@ -229,8 +288,8 @@ class SettingsFloatingButtonTest : PopupTestBase() {
                 composeRule.onAllNodes(hasText(inputShortcut.longLabel)).fetchSemanticsNodes().isNotEmpty()
         }
 
-        composeRule.onNodeWithText(inputShortcut.longLabel).assertIsDisplayed()
-        composeRule.onNodeWithText(getString(R.string.floating_button_tap_action)).assertIsDisplayed()
+        composeRule.onAllNodesWithText(inputShortcut.longLabel).onFirst().assertIsDisplayed()
+        composeRule.onNodeWithText(actionRowLabel).assertIsDisplayed()
     }
 
     @Test
@@ -240,7 +299,8 @@ class SettingsFloatingButtonTest : PopupTestBase() {
         every { mockShortcutSource.resolve(any()) } returns resolutionFlow
         composeRule.setSettingsPopupsContent(
             testScope = testScope,
-            floatingButtonSettings = createEnabledFloatingButtonSettings(key = inputShortcut.key),
+            floatingButtonSettings = createEnabledFloatingButtonSettings(key = inputShortcut.key)
+                .copy(swipeUpAction = TapAction.OpenSearch),
             mockFolderRepository = mockFolderRepository,
             mockPopupRepository = mockPopupRepository,
             mockLaunchableRepository = mockLaunchableRepository,

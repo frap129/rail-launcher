@@ -36,6 +36,7 @@ import core.data.notifications.notificationPreviews
 import core.data.notifications.notificationsWhileEnabled
 import core.data.popups.IPopupRepository
 import core.data.popups.PopupItem
+import core.data.prefs.FloatingButtonActionSlot
 import core.data.prefs.FloatingButtonResolution
 import core.data.prefs.FloatingButtonTarget
 import core.data.prefs.IFloatingButtonSettingsRepository
@@ -45,9 +46,13 @@ import core.data.prefs.ISearchSettings
 import core.data.prefs.RailSide
 import core.data.prefs.ScrubEdges
 import core.data.prefs.Settings
+import core.data.prefs.TapAction
+import core.data.prefs.actionFor
 import core.data.prefs.homeNotificationsEnabled
 import core.data.prefs.isContactResultsEnabled
+import core.data.prefs.isUnset
 import core.data.prefs.showNotificationsInAppList
+import core.data.prefs.targetFor
 import core.data.profiles.IPrivateSpaceLock
 import core.data.profiles.IPrivateSpaceStatus
 import core.data.profiles.IProfileSource
@@ -150,7 +155,12 @@ sealed class LauncherUiState {
          * action waits for Home readiness or its Shortcut to resolve; fixed choices show as soon
          * as settings load.
          */
-        val floatingButton: FloatingButtonUi? = null
+        val floatingButton: FloatingButtonUi? = null,
+        /**
+         * The Floating button's Swipe-up action, or null while off, unset or waiting for its
+         * Launchable to resolve; a Placeholder means swiping up opens its settings.
+         */
+        val floatingButtonSwipeUp: FloatingButtonUi? = null
     ) : LauncherUiState()
 
     sealed class AppList : LauncherUiState() {
@@ -431,7 +441,8 @@ private fun toLauncherUiState(
     contentInputs: LauncherContentInputs,
     isEditingFavorites: Boolean,
     settings: Settings,
-    floatingButton: FloatingButtonUi?
+    floatingButton: FloatingButtonUi?,
+    floatingButtonSwipeUp: FloatingButtonUi?
 ): LauncherUiState {
     if (navigation.mode == LauncherMode.Home) {
         return LauncherUiState.Home(
@@ -445,7 +456,8 @@ private fun toLauncherUiState(
             isDefaultLauncherPromptShown = contentInputs.home.isDefaultLauncherPromptShown,
             notifications = contentInputs.notifications,
             folderSummaryLines = contentInputs.folderSummaryLines,
-            floatingButton = floatingButton
+            floatingButton = floatingButton,
+            floatingButtonSwipeUp = floatingButtonSwipeUp
         )
     }
     if (!state.canShowAppList) {
@@ -481,21 +493,30 @@ private fun toLauncherUiState(
 }
 
 /**
- * The Floating button shown on Home, or null while off or while its unset or Launchable Tap
- * action waits for Home readiness or its Shortcut to resolve. Fixed choices show as soon as
- * settings load.
+ * The Floating button action [slot] shows on Home, or null while the button is off, the Swipe-up
+ * action is unset, or a Launchable action waits for Home readiness or its Shortcut to resolve.
+ * Fixed choices show as soon as settings load.
  */
-private fun FloatingButtonResolution.toFloatingButtonUi(): FloatingButtonUi? {
+private fun FloatingButtonResolution.toFloatingButtonUi(slot: FloatingButtonActionSlot): FloatingButtonUi? {
     if (!settings.enabled) {
         return null
     }
-    val fixedChoice: FloatingButtonFixedChoice? = FloatingButtonFixedChoice.from(action = settings.tapAction)
+    val storedAction: TapAction? = settings.actionFor(slot = slot)
+    if (slot.isOptional && storedAction.isUnset()) {
+        return null
+    }
+    val fixedChoice: FloatingButtonFixedChoice? = FloatingButtonFixedChoice.from(action = storedAction)
     if (fixedChoice != null) {
         return FloatingButtonUi.FixedChoice(choice = fixedChoice)
     }
-    return when (val resolved: FloatingButtonTarget = target) {
-        is FloatingButtonTarget.LaunchableTarget -> FloatingButtonUi.Target(launchable = resolved.launchable)
+    return when (val resolved: FloatingButtonTarget = targetFor(slot = slot)) {
+        is FloatingButtonTarget.LaunchableTarget -> when {
+            slot.isOptional && resolved.launchable.isPlaceholder -> FloatingButtonUi.Placeholder
+            else -> FloatingButtonUi.Target(launchable = resolved.launchable)
+        }
+
         FloatingButtonTarget.Placeholder, FloatingButtonTarget.NotLaunchable -> FloatingButtonUi.Placeholder
+
         FloatingButtonTarget.Loading -> null
     }
 }
@@ -929,7 +950,10 @@ class LauncherViewModel(
                 contentInputs = contentInputs,
                 isEditingFavorites = isEditingFavorites,
                 settings = settings,
-                floatingButton = contentInputs.floatingButtonResolution.toFloatingButtonUi()
+                floatingButton = contentInputs.floatingButtonResolution.toFloatingButtonUi(slot = FloatingButtonActionSlot.Tap),
+                floatingButtonSwipeUp = contentInputs.floatingButtonResolution.toFloatingButtonUi(
+                    slot = FloatingButtonActionSlot.SwipeUp
+                )
             )
         } else {
             null

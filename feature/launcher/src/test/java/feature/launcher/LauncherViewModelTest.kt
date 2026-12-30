@@ -44,6 +44,7 @@ import core.data.notifications.NotificationTraits
 import core.data.notifications.identity
 import core.data.popups.IPopupRepository
 import core.data.popups.PopupItem
+import core.data.prefs.FloatingButtonActionSlot
 import core.data.prefs.FloatingButtonSettings
 import core.data.prefs.IFloatingButtonSettingsRepository
 import core.data.prefs.IFloatingButtonTargetResolver
@@ -54,6 +55,7 @@ import core.data.prefs.ScrubEdges
 import core.data.prefs.SearchEngine
 import core.data.prefs.Settings
 import core.data.prefs.TapAction
+import core.data.prefs.withAction
 import core.data.profiles.IPrivateSpaceLock
 import core.data.profiles.IPrivateSpaceStatus
 import core.data.profiles.IProfileSource
@@ -170,6 +172,8 @@ import core.ui.layout.ListOffsets
 import core.ui.model.data.LauncherSignal
 import core.ui.notifications.NotificationPreviews
 import core.ui.notifications.NotificationReply
+import core.ui.popups.PopupButtonAnchor
+import core.ui.popups.PopupPlacementAnchor
 import core.ui.search.SearchOptions
 import core.ui.testing.createFavorite
 import core.ui.widgets.FloatingButtonFixedChoice
@@ -6639,46 +6643,59 @@ class LauncherViewModelTest {
     }
 
     @Test
-    fun `tapping the Floating button Open Search opens Search and Back returns Home`() = runTest {
+    fun `tapping or swiping up the Floating button Open Search opens Search and Back returns Home`() = runTest {
         val viewModel: LauncherViewModel = setFloatingButtonContent(inputAction = TapAction.OpenSearch)
-
-        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performClick()
-        runCurrent()
-        composeRule.waitForIdle()
-
-        assertTrue(viewModel.uiState.value is LauncherUiState.Search)
-        composeRule.onNodeWithTag(SEARCH_RESULTS_TEST_TAG).assertExists()
-
-        viewModel.onBack()
-        runCurrent()
-        composeRule.waitForIdle()
-
-        assertTrue(viewModel.uiState.value is LauncherUiState.Home)
-    }
-
-    @Test
-    fun `tapping the Floating button Open App List opens the App List with the Rail hidden and Back returns Home`() = runTest {
-        val viewModel: LauncherViewModel = setFloatingButtonContent(
-            inputAction = TapAction.OpenAppList,
-            settings = Settings(showRail = false)
+        val inputGestures: List<() -> Unit> = listOf(
+            { composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performClick() },
+            { composeRule.swipeUpFloatingButton() }
         )
 
-        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performClick()
-        runCurrent()
-        composeRule.waitForIdle()
+        for (inputGesture in inputGestures) {
+            inputGesture()
+            runCurrent()
+            composeRule.waitForIdle()
 
-        assertTrue(viewModel.uiState.value is LauncherUiState.AppList.Browsing)
-        composeRule.onNodeWithTag(APP_LIST_TEST_TAG).assertExists()
+            assertTrue(viewModel.uiState.value is LauncherUiState.Search)
+            composeRule.onNodeWithTag(SEARCH_RESULTS_TEST_TAG).assertExists()
 
-        viewModel.onBack()
-        runCurrent()
-        composeRule.waitForIdle()
+            viewModel.onBack()
+            runCurrent()
+            composeRule.waitForIdle()
 
-        assertTrue(viewModel.uiState.value is LauncherUiState.Home)
+            assertTrue(viewModel.uiState.value is LauncherUiState.Home)
+        }
     }
 
     @Test
-    fun `tapping the Floating button Open Agenda opens the agenda through its callback`() = runTest {
+    fun `tapping or swiping up the Floating button Open App List opens the App List with the Rail hidden and Back returns Home`() =
+        runTest {
+            val viewModel: LauncherViewModel = setFloatingButtonContent(
+                inputAction = TapAction.OpenAppList,
+                settings = Settings(showRail = false)
+            )
+            val inputGestures: List<() -> Unit> = listOf(
+                { composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performClick() },
+                { composeRule.swipeUpFloatingButton() }
+            )
+
+            for (inputGesture in inputGestures) {
+                inputGesture()
+                runCurrent()
+                composeRule.waitForIdle()
+
+                assertTrue(viewModel.uiState.value is LauncherUiState.AppList.Browsing)
+                composeRule.onNodeWithTag(APP_LIST_TEST_TAG).assertExists()
+
+                viewModel.onBack()
+                runCurrent()
+                composeRule.waitForIdle()
+
+                assertTrue(viewModel.uiState.value is LauncherUiState.Home)
+            }
+        }
+
+    @Test
+    fun `tapping or swiping up the Floating button Open Agenda opens the agenda through its callback`() = runTest {
         var actualAgendaOpens: Int = 0
         setFloatingButtonContent(
             inputAction = TapAction.OpenAgenda,
@@ -6686,8 +6703,80 @@ class LauncherViewModelTest {
         )
 
         composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performClick()
+        composeRule.swipeUpFloatingButton()
 
-        composeRule.runOnIdle { assertEquals(1, actualAgendaOpens) }
+        composeRule.runOnIdle { assertEquals(2, actualAgendaOpens) }
+    }
+
+    @Test
+    fun `swiping up the Floating button placeholder opens its settings`() = runTest {
+        var actualSettingsOpened: Int = 0
+        val viewModel: LauncherViewModel = setFloatingButtonContent(
+            inputAction = TapAction.OpenSearch,
+            inputSwipeUpAction = TapAction.Launchable(key = "uninstalled"),
+            onOpenFloatingButtonSettings = { actualSettingsOpened++ }
+        )
+
+        composeRule.swipeUpFloatingButton()
+
+        composeRule.runOnIdle { assertEquals(1, actualSettingsOpened) }
+        assertTrue(viewModel.uiState.value is LauncherUiState.Home)
+    }
+
+    @Test
+    fun `swiping up the Floating button runs its Launchable through the row tap path with the button anchor`() = runTest {
+        val inputApp: App = createApp(name = "Maps", packageName = "com.example.maps")
+        inputLaunchableState.value = createLoadedLaunchableState(launchables = listOf(inputApp))
+        val actualTaps: MutableList<Pair<Launchable, PopupPlacementAnchor?>> = mutableListOf()
+        val viewModel: LauncherViewModel = createViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                FloatingButtonSettings(
+                    enabled = true,
+                    tapAction = TapAction.OpenSearch,
+                    swipeUpAction = TapAction.Launchable(key = inputApp.key)
+                )
+            )
+        )
+        composeRule.setLauncherContent(
+            viewModel = viewModel,
+            onRowTap = { launchable, anchor -> actualTaps += launchable to anchor }
+        )
+        runCurrent()
+        composeRule.waitForIdle()
+
+        composeRule.swipeUpFloatingButton()
+        runCurrent()
+
+        val actualTap: Pair<Launchable, PopupPlacementAnchor?> = actualTaps.single()
+        assertEquals(inputApp, actualTap.first)
+        assertTrue(actualTap.second is PopupButtonAnchor)
+        assertTrue(viewModel.uiState.value is LauncherUiState.Home)
+    }
+
+    @Test
+    fun `swiping up the Floating button never opens Search when its action is set`() = runTest {
+        val inputApp: App = createApp(name = "Maps", packageName = "com.example.maps")
+        inputLaunchableState.value = createLoadedLaunchableState(launchables = listOf(inputApp))
+        var actualTaps: Int = 0
+        val viewModel: LauncherViewModel = createViewModel(
+            mockPreferencesRepository = createPreferencesRepositoryMock(settings = Settings(openSearchOnSwipeUp = true)),
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                FloatingButtonSettings(
+                    enabled = true,
+                    tapAction = TapAction.OpenSearch,
+                    swipeUpAction = TapAction.Launchable(key = inputApp.key)
+                )
+            )
+        )
+        composeRule.setLauncherContent(viewModel = viewModel, onRowTap = { _, _ -> actualTaps++ })
+        runCurrent()
+        composeRule.waitForIdle()
+
+        composeRule.swipeUpFloatingButton()
+        runCurrent()
+
+        composeRule.runOnIdle { assertEquals(1, actualTaps) }
+        assertTrue(viewModel.uiState.value is LauncherUiState.Home)
     }
 
     @Test
@@ -6810,26 +6899,40 @@ class LauncherViewModelTest {
     }
 
     @Test
-    fun `shows a Shortcut placeholder for a Restored Shortcut key`() = runTest {
+    fun `shows a Shortcut placeholder for a Restored Shortcut key as each Floating button action`() = runTest {
         val inputShortcut = createShortcut(packageName = "com.example.messages", longLabel = "New message")
-        inputLaunchableState.value = createLoadedLaunchableState(
-            launchables = listOf(createApp(packageName = "com.example.messages")),
-            profileUsers = setOf(inputShortcut.profile)
-        )
-        val viewModel: LauncherViewModel = createViewModel(
-            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
-                createEnabledFloatingButtonSettings(key = inputShortcut.key)
-            ),
-            mockFloatingButtonTargetResolver = createFloatingButtonTargetResolver(
-                launchableRepository = mockLaunchableRepository,
-                shortcutPlaceholderMarkDao = createShortcutPlaceholderMarkDaoMock(MutableStateFlow(setOf(inputShortcut.key)))
+        for (slot in FloatingButtonActionSlot.entries) {
+            inputLaunchableState.value = createLoadedLaunchableState(
+                launchables = listOf(createApp(packageName = "com.example.messages")),
+                profileUsers = setOf(inputShortcut.profile)
             )
-        )
+            val viewModel: LauncherViewModel = createViewModel(
+                mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                    FloatingButtonSettings(enabled = true).withAction(
+                        slot = slot,
+                        action = TapAction.Launchable(key = inputShortcut.key)
+                    )
+                ),
+                mockFloatingButtonTargetResolver = createFloatingButtonTargetResolver(
+                    launchableRepository = mockLaunchableRepository,
+                    shortcutPlaceholderMarkDao = createShortcutPlaceholderMarkDaoMock(MutableStateFlow(setOf(inputShortcut.key)))
+                )
+            )
 
-        viewModel.uiState.test {
-            val actualButton: FloatingButtonUi = expectHome().floatingButton ?: error("Expected a Shortcut placeholder")
-            val actualTarget: FloatingButtonUi.Target = actualButton as? FloatingButtonUi.Target ?: error("Expected a target")
-            assertTrue(actualTarget.launchable.isPlaceholder)
+            viewModel.uiState.test {
+                val actualHome: LauncherUiState.Home = expectHome()
+                when (slot) {
+                    FloatingButtonActionSlot.Tap -> {
+                        val actualButton: FloatingButtonUi = actualHome.floatingButton ?: error("Expected a Shortcut placeholder")
+                        val actualTarget: FloatingButtonUi.Target =
+                            actualButton as? FloatingButtonUi.Target ?: error("Expected a target")
+                        assertTrue(actualTarget.launchable.isPlaceholder)
+                    }
+
+                    FloatingButtonActionSlot.SwipeUp -> assertEquals(FloatingButtonUi.Placeholder, actualHome.floatingButtonSwipeUp)
+                }
+                cancelAndIgnoreRemainingEvents()
+            }
         }
     }
 
@@ -6888,19 +6991,222 @@ class LauncherViewModelTest {
         }
     }
 
+    @Test
+    fun `shows the Floating button Swipe-up fixed choices`() = runTest {
+        for ((inputAction, expectedButton) in inputFloatingButtonFixedChoiceTargets) {
+            val viewModel: LauncherViewModel = createViewModel(
+                mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                    FloatingButtonSettings(enabled = true, tapAction = TapAction.OpenSearch, swipeUpAction = inputAction)
+                )
+            )
+
+            viewModel.uiState.test {
+                assertEquals(expectedButton, expectHome().floatingButtonSwipeUp)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+    }
+
+    @Test
+    fun `hides the Floating button Swipe-up action when unset or cleared`() = runTest {
+        val inputSwipeUpActions: List<TapAction?> = listOf(null, TapAction.SystemDefault, TapAction.Nothing)
+        for (inputSwipeUpAction in inputSwipeUpActions) {
+            val viewModel: LauncherViewModel = createViewModel(
+                mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                    FloatingButtonSettings(enabled = true, tapAction = TapAction.OpenSearch, swipeUpAction = inputSwipeUpAction)
+                )
+            )
+
+            viewModel.uiState.test {
+                assertNull(expectHome().floatingButtonSwipeUp)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+    }
+
+    @Test
+    fun `shows a resolved App as the Floating button Swipe-up action`() = runTest {
+        val inputApps: List<App> = listOf(
+            createApp(name = "Maps", packageName = "com.example.maps"),
+            createPausedWorkApp()
+        )
+        for (inputApp in inputApps) {
+            inputLaunchableState.value = createLoadedLaunchableState(launchables = listOf(inputApp))
+            val viewModel: LauncherViewModel = createViewModel(
+                mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                    FloatingButtonSettings(
+                        enabled = true,
+                        tapAction = TapAction.OpenSearch,
+                        swipeUpAction = TapAction.Launchable(key = inputApp.key)
+                    )
+                )
+            )
+
+            viewModel.uiState.test {
+                assertEquals(FloatingButtonUi.Target(launchable = inputApp), expectHome().floatingButtonSwipeUp)
+            }
+        }
+    }
+
+    @Test
+    fun `shows the Floating button Swipe-up placeholder when its target is gone or a Locked private App`() = runTest {
+        val inputPrivateApp: App = createPrivateApp(name = "Secret")
+        val inputCases: List<Pair<TapAction, LaunchableState>> = listOf(
+            TapAction.Launchable(key = "uninstalled") to
+                createLoadedLaunchableState(launchables = listOf(createApp(name = "Maps"))),
+            TapAction.Launchable(key = inputPrivateApp.key) to createLoadedLaunchableState(
+                launchables = emptyList(),
+                keptKeys = setOf(inputPrivateApp.profile.toProfileToken())
+            )
+        )
+        for ((inputSwipeUpAction, inputState) in inputCases) {
+            inputLaunchableState.value = inputState
+            val viewModel: LauncherViewModel = createViewModel(
+                mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                    FloatingButtonSettings(enabled = true, tapAction = TapAction.OpenSearch, swipeUpAction = inputSwipeUpAction)
+                )
+            )
+
+            viewModel.uiState.test {
+                assertEquals(FloatingButtonUi.Placeholder, expectHome().floatingButtonSwipeUp)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+    }
+
+    @Test
+    fun `does not treat a loading Swipe-up action as gone`() = runTest {
+        val inputApp: App = createApp(name = "Maps", packageName = "com.example.maps")
+        inputLaunchableState.value = createLaunchableState(groups = inputGroups, readiness = LaunchableReadiness.Loading)
+        val viewModel: LauncherViewModel = createViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                FloatingButtonSettings(
+                    enabled = true,
+                    tapAction = TapAction.OpenSearch,
+                    swipeUpAction = TapAction.Launchable(key = inputApp.key)
+                )
+            )
+        )
+
+        viewModel.uiState.test {
+            val actualLoadingHome: LauncherUiState.Home = awaitState()
+            assertEquals(FloatingButtonUi.FixedChoice(FloatingButtonFixedChoice.OpenSearch), actualLoadingHome.floatingButton)
+            assertNull(actualLoadingHome.floatingButtonSwipeUp)
+            inputLaunchableState.value = createLoadedLaunchableState(launchables = listOf(inputApp))
+            awaitFirstMatching { state ->
+                (state as? LauncherUiState.Home)?.floatingButtonSwipeUp == FloatingButtonUi.Target(launchable = inputApp)
+            }
+        }
+    }
+
+    @Test
+    fun `does not flash a Swipe-up placeholder while its Shortcut resolves`() = runTest {
+        val inputShortcut = createShortcut(packageName = "com.example.messages", longLabel = "New message")
+        val inputKey: ShortcutKey = checkNotNull(ShortcutKey.parse(inputShortcut.key))
+        inputLaunchableState.value = createLoadedLaunchableState(
+            launchables = listOf(createApp(packageName = "com.example.messages"))
+        )
+        val resolutionFlow: MutableSharedFlow<ShortcutResolution> = MutableSharedFlow()
+        val mockShortcutSource: IShortcutSource = createShortcutSourceMock()
+        every { mockShortcutSource.resolve(any()) } returns resolutionFlow
+        val viewModel: LauncherViewModel = createViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                FloatingButtonSettings(
+                    enabled = true,
+                    tapAction = TapAction.OpenSearch,
+                    swipeUpAction = TapAction.Launchable(key = inputShortcut.key)
+                )
+            ),
+            mockFloatingButtonTargetResolver = createFloatingButtonTargetResolver(
+                launchableRepository = mockLaunchableRepository,
+                shortcutSource = mockShortcutSource
+            )
+        )
+
+        viewModel.uiState.test {
+            assertNull(expectHome().floatingButtonSwipeUp)
+            resolutionFlow.emit(ShortcutResolution(shortcuts = mapOf(inputKey to inputShortcut)))
+            awaitFirstMatching { state ->
+                (state as? LauncherUiState.Home)?.floatingButtonSwipeUp == FloatingButtonUi.Target(launchable = inputShortcut)
+            }
+        }
+    }
+
+    @Test
+    fun `keeps each Floating button action shown when the other changes or Launchables change`() = runTest {
+        val inputApp: App = createApp(name = "Maps", packageName = "com.example.maps")
+        val inputFolder: Folder = Folder(folderId = 1L, name = "Work")
+        inputLaunchableState.value = createLoadedLaunchableState(launchables = listOf(inputApp), folders = listOf(inputFolder))
+        val inputSettings: MutableStateFlow<FloatingButtonSettings> = MutableStateFlow(
+            FloatingButtonSettings(
+                enabled = true,
+                tapAction = TapAction.Launchable(key = inputApp.key),
+                swipeUpAction = TapAction.Launchable(key = inputFolder.key)
+            )
+        )
+        val viewModel: LauncherViewModel = createViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(settingsFlow = inputSettings)
+        )
+
+        viewModel.uiState.test {
+            val actualInitial: LauncherUiState.Home = awaitState()
+            assertEquals(FloatingButtonUi.Target(launchable = inputApp), actualInitial.floatingButton)
+            assertEquals(FloatingButtonUi.Target(launchable = inputFolder), actualInitial.floatingButtonSwipeUp)
+            inputSettings.value = inputSettings.value.copy(swipeUpAction = TapAction.OpenSearch)
+            val actualAfterSwipeUpChange: LauncherUiState.Home = awaitState()
+            assertEquals(FloatingButtonUi.Target(launchable = inputApp), actualAfterSwipeUpChange.floatingButton)
+            assertEquals(
+                FloatingButtonUi.FixedChoice(FloatingButtonFixedChoice.OpenSearch),
+                actualAfterSwipeUpChange.floatingButtonSwipeUp
+            )
+            inputSettings.value = inputSettings.value.copy(tapAction = TapAction.OpenAgenda)
+            val actualAfterTapChange: LauncherUiState.Home = awaitState()
+            assertEquals(FloatingButtonUi.FixedChoice(FloatingButtonFixedChoice.OpenAgenda), actualAfterTapChange.floatingButton)
+            assertEquals(
+                FloatingButtonUi.FixedChoice(FloatingButtonFixedChoice.OpenSearch),
+                actualAfterTapChange.floatingButtonSwipeUp
+            )
+            inputSettings.value = inputSettings.value.copy(
+                tapAction = TapAction.Launchable(key = inputApp.key),
+                swipeUpAction = TapAction.Launchable(key = inputFolder.key)
+            )
+            val actualAfterRestore: LauncherUiState.Home = awaitState()
+            assertEquals(FloatingButtonUi.Target(launchable = inputApp), actualAfterRestore.floatingButton)
+            assertEquals(FloatingButtonUi.Target(launchable = inputFolder), actualAfterRestore.floatingButtonSwipeUp)
+            val inputUpdatedApp: App = inputApp.copy(name = "Maps Updated")
+            inputLaunchableState.value = createLoadedLaunchableState(
+                launchables = listOf(inputUpdatedApp),
+                folders = listOf(inputFolder)
+            )
+            val actualAfterLaunchablesChange: LauncherUiState.Home = awaitState()
+            assertEquals(FloatingButtonUi.Target(launchable = inputUpdatedApp), actualAfterLaunchablesChange.floatingButton)
+            assertEquals(
+                FloatingButtonUi.Target(launchable = inputFolder),
+                actualAfterLaunchablesChange.floatingButtonSwipeUp
+            )
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     private fun TestScope.setFloatingButtonContent(
         inputAction: TapAction,
+        inputSwipeUpAction: TapAction = inputAction,
         settings: Settings = Settings(),
-        onOpenAgenda: () -> Unit = {}
+        onOpenAgenda: () -> Unit = {},
+        onOpenFloatingButtonSettings: () -> Unit = {}
     ): LauncherViewModel {
         inputLaunchableState.value = createLoadedLaunchableState(launchables = listOf(createRailLaunchable(name = "Alpha")))
         val viewModel: LauncherViewModel = createViewModel(
             mockPreferencesRepository = createPreferencesRepositoryMock(settings = settings),
             mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
-                FloatingButtonSettings(enabled = true, tapAction = inputAction)
+                FloatingButtonSettings(enabled = true, tapAction = inputAction, swipeUpAction = inputSwipeUpAction)
             )
         )
-        composeRule.setLauncherContent(viewModel = viewModel, onOpenAgenda = onOpenAgenda)
+        composeRule.setLauncherContent(
+            viewModel = viewModel,
+            onOpenAgenda = onOpenAgenda,
+            onOpenFloatingButtonSettings = onOpenFloatingButtonSettings
+        )
         runCurrent()
         composeRule.waitForIdle()
         return viewModel

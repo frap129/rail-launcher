@@ -1647,7 +1647,9 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         val inputActions: List<TapAction> = TEST_FLOATING_BUTTON_FIXED_CHOICES
 
         for (inputAction in inputActions) {
-            assertRestoresFloatingButtonSettings(FloatingButtonSettings(enabled = true, tapAction = inputAction))
+            assertRestoresFloatingButtonSettings(
+                FloatingButtonSettings(enabled = true, tapAction = inputAction, swipeUpAction = inputAction)
+            )
         }
     }
 
@@ -1664,6 +1666,44 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         )
     }
 
+    @Test
+    fun `restores the Floating button Swipe-up action and marks its Shortcut placeholder`() = databaseTest {
+        val inputShortcutKey: ShortcutKey = ShortcutKey(
+            packageName = "com.example.messages",
+            id = "new-message",
+            profile = createUserHandle(userId = PERSONAL_USER_ID)
+        )
+        assertRestoresFloatingButtonSettings(
+            inputFloatingButtonSettings = FloatingButtonSettings(
+                enabled = true,
+                tapAction = TapAction.OpenSearch,
+                swipeUpAction = TapAction.Launchable(key = inputShortcutKey.format())
+            ),
+            expectedPlaceholderMarks = setOf(inputShortcutKey.format())
+        )
+    }
+
+    @Test
+    fun `restores an older Backup Floating button Tap action with no Swipe-up action`() = databaseTest {
+        val inputBackupFile: ByteArray = createBackupFileWithDatabase(schemaVersion = 56) { db: SupportSQLiteDatabase ->
+            db.execSQL(
+                "INSERT INTO ${FloatingButtonSettings.TABLE_NAME} " +
+                    "(id, ${FloatingButtonSettings.COLUMN_ENABLED}, ${FloatingButtonSettings.COLUMN_TAP_ACTION}) " +
+                    "VALUES (0, 1, 'search')"
+            )
+        }
+
+        restoreFloatingButtonSettingsBackup(
+            inputBackupFile = inputBackupFile,
+            expectedSettings = FloatingButtonSettings(
+                enabled = true,
+                tapAction = TapAction.OpenSearch,
+                swipeUpAction = TapAction.SystemDefault
+            ),
+            expectedPlaceholderMarks = emptySet()
+        )
+    }
+
     private suspend fun TestScope.assertRestoresFloatingButtonSettings(
         inputFloatingButtonSettings: FloatingButtonSettings,
         expectedPlaceholderMarks: Set<String> = emptySet()
@@ -1671,7 +1711,20 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         database.getFloatingButtonSettingsDao().upsert(inputFloatingButtonSettings)
         output.reset()
         exportBackup(storedDisplayName = INPUT_REQUESTED_FILE_NAME)
-        val inputBackupFile: ByteArray = output.toByteArray()
+        restoreFloatingButtonSettingsBackup(
+            inputBackupFile = output.toByteArray(),
+            expectedSettings = inputFloatingButtonSettings.copy(
+                swipeUpAction = inputFloatingButtonSettings.swipeUpAction ?: TapAction.SystemDefault
+            ),
+            expectedPlaceholderMarks = expectedPlaceholderMarks
+        )
+    }
+
+    private suspend fun TestScope.restoreFloatingButtonSettingsBackup(
+        inputBackupFile: ByteArray,
+        expectedSettings: FloatingButtonSettings,
+        expectedPlaceholderMarks: Set<String>
+    ) {
         wipeLiveDatabase()
         val liveDatabase: AppDatabase = openLiveDatabase()
         stubBackupFile(bytes = inputBackupFile)
@@ -1686,7 +1739,7 @@ class IBackupRepositoryImplTest : InMemoryDatabaseTest() {
         val actualRestoredDatabase: AppDatabase = openRestoredDatabase()
         try {
             assertEquals(
-                inputFloatingButtonSettings,
+                expectedSettings,
                 actualRestoredDatabase.getFloatingButtonSettingsDao().getRow()
             )
             assertEquals(

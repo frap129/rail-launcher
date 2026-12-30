@@ -34,7 +34,9 @@ import coil3.compose.AsyncImage
 import core.data.accessibility.ILockScreenSource
 import core.data.folders.Folder
 import core.data.homerole.IHomeRoleSource
+import core.data.prefs.FloatingButtonActionSlot
 import core.data.prefs.TapAction
+import core.data.prefs.isUnset
 import core.ui.R as CoreUiR
 import core.ui.composables.DoubleTapToSleepDialog
 import core.ui.composables.NewFolderNameDialog
@@ -62,7 +64,6 @@ import core.ui.popups.IconPickerHost
 import core.ui.popups.PopupEditorHost
 import core.ui.popups.ShortcutPickerMode
 import core.ui.popups.ShortcutPickerSheet
-import core.ui.popups.ShortcutPickerState
 import core.ui.popups.showFolderSnackbars
 import core.ui.widgets.FloatingButtonFixedChoice
 import core.ui.widgets.NotificationAccessDialog
@@ -93,9 +94,9 @@ fun SettingsPopupsScreen(
     val popupFolderActions: IPopupFolderActions = viewModel.collaborators.folder
     val uiState: PopupSettingsUiState by viewModel.uiState.collectAsState()
     val settingsUiState: SettingsUiState by settingsViewModel.uiState.collectAsState()
-    val floatingButtonTapActionPicker: TapActionPickerState<FloatingButtonTapActionTarget>? by
-        settingsViewModel.floatingButtonTapActionPicker.collectAsState()
-    val floatingButtonShortcutPicker: ShortcutPickerState by
+    val floatingButtonActionPicker: TapActionPickerState<FloatingButtonActionSlot>? by
+        settingsViewModel.floatingButtonActionPicker.collectAsState()
+    val floatingButtonShortcutPicker: FloatingButtonShortcutPickerState by
         settingsViewModel.floatingButtonShortcutPicker.collectAsState()
     val context: Context = LocalContext.current
     val onRequestHomeRole: () -> Unit = rememberHomeRoleRequest(homeRoleSource)
@@ -132,6 +133,7 @@ fun SettingsPopupsScreen(
                 isDoubleTapToSleepSetupRequired = settingsUiState.doubleTapToSleep.isSetupRequired,
                 floatingButtonEnabled = settingsUiState.floatingButtonEnabled,
                 floatingButtonTapActionLabel = settingsUiState.floatingButtonTapActionLabel,
+                floatingButtonSwipeUpActionLabel = settingsUiState.floatingButtonSwipeUpActionLabel,
                 onOpenSearchOnSwipeUpChange = settingsViewModel::setOpenSearchOnSwipeUp,
                 onExpandNotificationsOnSwipeDownChange = settingsViewModel::setExpandNotificationsOnSwipeDown,
                 onDoubleTapToSleepChange = { enabled: Boolean ->
@@ -143,7 +145,12 @@ fun SettingsPopupsScreen(
                 },
                 onDoubleTapToSleepSetupClick = showDoubleTapToSleepDisclosure,
                 onFloatingButtonEnabledChange = settingsViewModel::setFloatingButtonEnabled,
-                onFloatingButtonTapActionClick = settingsViewModel::openFloatingButtonTapActionPicker
+                onFloatingButtonTapActionClick = {
+                    settingsViewModel.openFloatingButtonActionPicker(slot = FloatingButtonActionSlot.Tap)
+                },
+                onFloatingButtonSwipeUpActionClick = {
+                    settingsViewModel.openFloatingButtonActionPicker(slot = FloatingButtonActionSlot.SwipeUp)
+                }
             ),
             homeNotificationsEnabled = uiState.homeNotificationsEnabled,
             showNotificationsInAppList = uiState.showNotificationsInAppList,
@@ -194,39 +201,54 @@ fun SettingsPopupsScreen(
             onDismiss = { showDoubleTapToSleepDialog = false }
         )
     }
-    when (val shortcutPicker: ShortcutPickerState = floatingButtonShortcutPicker) {
-        is ShortcutPickerState.Picking -> ShortcutPickerSheet(
-            state = shortcutPicker,
+    when (val shortcutPicker: FloatingButtonShortcutPickerState = floatingButtonShortcutPicker) {
+        is FloatingButtonShortcutPickerState.Picking -> ShortcutPickerSheet(
+            state = shortcutPicker.picker,
             onRequestHomeRole = onRequestHomeRole,
             mode = ShortcutPickerMode.Single { shortcutKey: String ->
-                settingsViewModel.setFloatingButtonTapAction(TapAction.Launchable(key = shortcutKey))
+                settingsViewModel.setFloatingButtonAction(
+                    slot = shortcutPicker.slot,
+                    action = TapAction.Launchable(key = shortcutKey)
+                )
             },
-            onDismiss = settingsViewModel::dismissFloatingButtonShortcutPicker
+            onDismiss = { settingsViewModel.dismissFloatingButtonShortcutPicker(slot = shortcutPicker.slot) }
         )
 
-        ShortcutPickerState.Closed -> floatingButtonTapActionPicker?.let { picker: TapActionPickerState<FloatingButtonTapActionTarget> ->
-            TapActionPickerSheet(
-                state = picker,
-                pickerUi = TapActionPickerUi(
-                    selected = settingsUiState.floatingButtonTapAction,
-                    fixedChoices = createFloatingButtonFixedChoices(),
-                    onSelect = settingsViewModel::setFloatingButtonTapAction,
-                    shortcutEntry = TapActionShortcutEntry(
-                        label = CoreUiR.string.shortcuts,
-                        onClick = settingsViewModel::openFloatingButtonShortcutPicker
-                    )
-                ),
-                onQueryChange = settingsViewModel::setFloatingButtonTapActionQuery,
-                onDismiss = settingsViewModel::closeFloatingButtonTapActionPicker
-            )
-        }
+        FloatingButtonShortcutPickerState.Closed ->
+            floatingButtonActionPicker?.let { picker: TapActionPickerState<FloatingButtonActionSlot> ->
+                TapActionPickerSheet(
+                    state = picker,
+                    pickerUi = TapActionPickerUi(
+                        selected = settingsUiState.selectFloatingButtonAction(slot = picker.target),
+                        fixedChoices = createFloatingButtonFixedChoices(slot = picker.target),
+                        onSelect = { action -> settingsViewModel.setFloatingButtonAction(slot = picker.target, action = action) },
+                        shortcutEntry = TapActionShortcutEntry(
+                            label = CoreUiR.string.shortcuts,
+                            onClick = { settingsViewModel.openFloatingButtonShortcutPicker(slot = picker.target) }
+                        )
+                    ),
+                    onQueryChange = settingsViewModel::setFloatingButtonActionQuery,
+                    onDismiss = settingsViewModel::closeFloatingButtonActionPicker
+                )
+            }
     }
     PopupEditorHost(editor = popupEditor, picker = popupPicker, onRequestHomeRole = onRequestHomeRole)
     IconPickerHost(iconPicker = popupIconPicker)
 }
 
-private fun createFloatingButtonFixedChoices(): List<TapActionFixedChoice> = FloatingButtonFixedChoice.entries.map { choice ->
-    TapActionFixedChoice(action = choice.action, label = choice.label)
+private fun SettingsUiState.selectFloatingButtonAction(slot: FloatingButtonActionSlot): TapAction? {
+    val storedAction: TapAction? = floatingButtonActionFor(slot = slot)
+    return if (slot.isOptional && storedAction.isUnset()) TapAction.Nothing else storedAction
+}
+
+private fun createFloatingButtonFixedChoices(slot: FloatingButtonActionSlot): List<TapActionFixedChoice> {
+    val fixedChoices: List<TapActionFixedChoice> = FloatingButtonFixedChoice.entries.map { choice ->
+        TapActionFixedChoice(action = choice.action, label = choice.label)
+    }
+    return slot.select(
+        tap = fixedChoices,
+        swipeUp = listOf(TapActionFixedChoice(action = TapAction.Nothing, label = R.string.none)) + fixedChoices
+    )
 }
 
 /** The Gesture switches and their changes. */
@@ -237,12 +259,14 @@ private data class GestureSettings(
     val isDoubleTapToSleepSetupRequired: Boolean,
     val floatingButtonEnabled: Boolean,
     val floatingButtonTapActionLabel: TapActionLabel?,
+    val floatingButtonSwipeUpActionLabel: TapActionLabel?,
     val onOpenSearchOnSwipeUpChange: (Boolean) -> Unit,
     val onExpandNotificationsOnSwipeDownChange: (Boolean) -> Unit,
     val onDoubleTapToSleepChange: (Boolean) -> Unit,
     val onDoubleTapToSleepSetupClick: () -> Unit,
     val onFloatingButtonEnabledChange: (Boolean) -> Unit,
-    val onFloatingButtonTapActionClick: () -> Unit
+    val onFloatingButtonTapActionClick: () -> Unit,
+    val onFloatingButtonSwipeUpActionClick: () -> Unit
 )
 
 private fun LazyListScope.gestureSettingsRows(gestures: GestureSettings) {
@@ -292,6 +316,13 @@ private fun LazyListScope.gestureSettingsRows(gestures: GestureSettings) {
                 title = stringResource(R.string.floating_button_tap_action),
                 value = gestures.floatingButtonTapActionLabel?.resolve().orEmpty(),
                 onClick = gestures.onFloatingButtonTapActionClick
+            )
+        }
+        item {
+            SettingsActionRow(
+                title = stringResource(R.string.floating_button_swipe_up_action),
+                value = gestures.floatingButtonSwipeUpActionLabel?.resolve().orEmpty(),
+                onClick = gestures.onFloatingButtonSwipeUpActionClick
             )
         }
     }

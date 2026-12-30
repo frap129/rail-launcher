@@ -2,7 +2,6 @@ package core.data.prefs
 
 import core.data.apps.model.App
 import core.data.folders.Folder
-import core.data.launchables.model.Launchable
 import core.data.launchables.model.RailLaunchable
 import core.data.shortcuts.ShortcutLaunchable
 import core.data.testing.TEST_SDK
@@ -30,38 +29,83 @@ class FloatingButtonSettingsTest {
     private val inputRailLaunchable: RailLaunchable = createRailLaunchable(name = "Settings")
 
     @Test
-    fun `defaults to off with no Tap action`() {
+    fun `defaults to off with no Tap or Swipe-up action`() {
         val actualSettings: FloatingButtonSettings = FloatingButtonSettings()
 
         assertFalse(actualSettings.enabled)
         assertNull(actualSettings.tapAction)
+        assertNull(actualSettings.swipeUpAction)
     }
 
     @Test
-    fun `offers Apps, Folders and Shortcuts as Tap action targets`() {
-        assertTrue(inputApp.isFloatingButtonTapActionTarget())
-        assertTrue(inputFolder.isFloatingButtonTapActionTarget())
-        assertTrue(inputShortcut.isFloatingButtonTapActionTarget())
-        assertFalse(inputRailLaunchable.isFloatingButtonTapActionTarget())
+    fun `offers Apps, Folders and Shortcuts as action targets`() {
+        assertTrue(inputApp.isFloatingButtonActionTarget())
+        assertTrue(inputFolder.isFloatingButtonActionTarget())
+        assertTrue(inputShortcut.isFloatingButtonActionTarget())
+        assertFalse(inputRailLaunchable.isFloatingButtonActionTarget())
     }
 
     @Test
-    fun `clears only the removed Tap action and leaves the button on`() {
+    fun `stores and reads each action by its slot`() {
+        val inputTapAction: TapAction = TapAction.OpenSearch
+        val inputSwipeUpAction: TapAction = TapAction.Launchable(key = inputApp.key)
+
+        val actualWithTap: FloatingButtonSettings = FloatingButtonSettings().withAction(
+            slot = FloatingButtonActionSlot.Tap,
+            action = inputTapAction
+        )
+        val actualWithBoth: FloatingButtonSettings = actualWithTap.withAction(
+            slot = FloatingButtonActionSlot.SwipeUp,
+            action = inputSwipeUpAction
+        )
+
+        assertEquals(inputTapAction, actualWithBoth.actionFor(slot = FloatingButtonActionSlot.Tap))
+        assertEquals(inputSwipeUpAction, actualWithBoth.actionFor(slot = FloatingButtonActionSlot.SwipeUp))
+        assertEquals(inputTapAction, actualWithTap.actionFor(slot = FloatingButtonActionSlot.Tap))
+        assertNull(actualWithTap.actionFor(slot = FloatingButtonActionSlot.SwipeUp))
+        assertNull(actualWithBoth.withAction(slot = FloatingButtonActionSlot.SwipeUp, action = null).swipeUpAction)
+    }
+
+    @Test
+    fun `clears only the removed action and leaves the other action and the button on`() {
         val inputSettings: FloatingButtonSettings = FloatingButtonSettings(
             enabled = true,
-            tapAction = TapAction.Launchable(key = "removed")
+            tapAction = TapAction.Launchable(key = "removed"),
+            swipeUpAction = TapAction.Launchable(key = "kept")
         )
 
-        val actualCleared: FloatingButtonSettings = inputSettings.withoutTapTargets(keys = setOf("removed"))
+        val actualClearedTap: FloatingButtonSettings = inputSettings.withoutActionTargets(keys = setOf("removed"))
 
-        assertEquals(FloatingButtonSettings(enabled = true, tapAction = null), actualCleared)
+        assertEquals(
+            FloatingButtonSettings(
+                enabled = true,
+                tapAction = null,
+                swipeUpAction = TapAction.Launchable(key = "kept")
+            ),
+            actualClearedTap
+        )
 
-        val inputKept: FloatingButtonSettings = FloatingButtonSettings(
+        val inputSwipedSettings: FloatingButtonSettings = inputSettings.copy(
+            tapAction = TapAction.Launchable(key = "kept"),
+            swipeUpAction = TapAction.Launchable(key = "removed")
+        )
+        val actualClearedSwipeUp: FloatingButtonSettings = inputSwipedSettings.withoutActionTargets(keys = setOf("removed"))
+
+        assertEquals(TapAction.Launchable(key = "kept"), actualClearedSwipeUp.tapAction)
+        assertNull(actualClearedSwipeUp.swipeUpAction)
+        assertTrue(actualClearedSwipeUp.enabled)
+    }
+
+    @Test
+    fun `clears both actions when both name the removed key`() {
+        val inputSettings: FloatingButtonSettings = FloatingButtonSettings(
             enabled = true,
-            tapAction = TapAction.Launchable(key = "kept")
+            tapAction = TapAction.Launchable(key = "removed"),
+            swipeUpAction = TapAction.Launchable(key = "removed")
         )
-        val actualKept: FloatingButtonSettings = inputKept.withoutTapTargets(keys = setOf("removed"))
-        assertEquals(TapAction.Launchable(key = "kept"), actualKept.tapAction)
-        assertTrue(actualKept.enabled)
+
+        val actualCleared: FloatingButtonSettings = inputSettings.withoutActionTargets(keys = setOf("removed"))
+
+        assertEquals(FloatingButtonSettings(enabled = true), actualCleared)
     }
 }

@@ -121,7 +121,7 @@ The hidden Profile Android 15+ provides for Apps the user keeps private, unlocke
 _Avoid_: Private profile, vault, space
 
 **Locked**:
-A Private Space in quiet mode: Rail shows only its Private Space container row, unless it is Hidden, and no private Apps anywhere, while keeping their Favorites, Launchable customizations, Header tap actions, Floating button tap actions, Added items, Folder members, hidden Shortcuts, Shortcut pins, Standalone shortcuts and the Places of their Pop-ups for when it is Unlocked.
+A Private Space in quiet mode: Rail shows only its Private Space container row, unless it is Hidden, and no private Apps anywhere, while keeping their Favorites, Launchable customizations, Header tap actions, Floating button Tap and Swipe-up actions, Added items, Folder members, hidden Shortcuts, Shortcut pins, Standalone shortcuts and the Places of their Pop-ups for when it is Unlocked.
 _Avoid_: Off, closed, disabled
 
 **Lock requested**:
@@ -145,7 +145,7 @@ An App switching its launcher activity at runtime through activity aliases, so a
 _Avoid_: Icon swap (when meaning the key resolution), alias key
 
 **Stale-key cleanup**:
-The one job in `core:data` that classifies the keys stored by Launchable customizations, Favorites, Pop-up owners and items, Header tap actions, Floating button tap actions, Standalone shortcuts and Stopped suggestions, then removes the rows whose key's Launchable, Shortcut or Profile is gone. Clearing a Floating button tap action leaves the button on as a placeholder. Each stored row kind only supplies its keys and how to delete them.
+The one job in `core:data` that classifies the keys stored by Launchable customizations, Favorites, Pop-up owners and items, Header tap actions, Floating button Tap and Swipe-up actions, Standalone shortcuts and Stopped suggestions, then removes the rows whose key's Launchable, Shortcut or Profile is gone. Clearing a Floating button's Tap action leaves the button on as a placeholder, while clearing its Swipe-up action leaves it with no Swipe-up action; each action clears only when its own key is gone, and both clear when both name the same gone key. Each stored row kind only supplies its keys and how to delete them.
 _Avoid_: Cleanup paths, stale purge, key sweep
 
 **private App**:
@@ -169,7 +169,7 @@ A Launchable the user put in a Folder, shown on its own row inside that Folder's
 _Avoid_: Folder item, folder entry
 
 **Pop-up**:
-The floating card anchored to a row, or above the Floating button when its Tap action is a Folder, opened by swiping an App row, by tapping or swiping a Folder row, or by tapping the Floating button's Folder Tap action, holding that Launchable's shortcuts, added items and, later, widgets and notifications.
+The floating card anchored to a row, or above the Floating button when its Tap action or Swipe-up action is a Folder, opened by swiping an App row, by tapping or swiping a Folder row, or by tapping or swiping up on the Floating button's Folder action, holding that Launchable's shortcuts, added items and, later, widgets and notifications.
 _Avoid_: Popup, card menu, long-press menu
 
 **Pop-up row**:
@@ -193,7 +193,7 @@ A shared UI component, not a ViewModel, that a Pop-up host attaches to its Pop-u
 _Avoid_: Pop-up ViewModel, popup component
 
 **Shortcut**:
-A quick action published by an app, shown in a Pop-up or chosen as the Floating button's Tap action and run without opening the app's main screen.
+A quick action published by an app, shown in a Pop-up or chosen as the Floating button's Tap or Swipe-up action and run without opening the app's main screen.
 _Avoid_: Deep link, quick action
 
 **Shortcut listener**:
@@ -221,15 +221,15 @@ A Shortcut another app asked Rail to add through a Pin request. Rail lists it in
 _Avoid_: Pinned shortcut (when meaning a Standalone shortcut), home screen shortcut
 
 **Shortcut placeholder**:
-A stored Shortcut kept so its places are not lost while it cannot resolve: a Standalone shortcut whose Paused or Locked Profile, or a Restore in a Profile Rail still sees, cannot resolve it yet, a Shortcut item a Restore in a Profile Rail still sees cannot resolve yet, or the Floating button's Tap action a Restore in a Profile Rail still sees cannot resolve yet. A Standalone shortcut placeholder appears in the App List and its Favorite or Folder places; a Shortcut item placeholder appears in its Folder or Pop-up; a Shortcut placeholder that is the Floating button's Tap action appears as the button's target. Rail shows it under its Package representative's name, or its package name when no Package representative exists, until the Profile resumes or the Shortcut resolves. A placeholder from a Restore stays until it resolves, or the user removes it with Remove shortcut in the App List or its Favorite or with Remove from Pop-up in a Folder or Pop-up, or changes the Floating button's Tap action, which clears its Shortcut placeholder mark when no other place still holds the Shortcut, and pins or adds the Shortcut again; one whose Profile is gone is removed by stale-key cleanup.
+A stored Shortcut kept so its places are not lost while it cannot resolve: a Standalone shortcut whose Paused or Locked Profile, or a Restore in a Profile Rail still sees, cannot resolve it yet, a Shortcut item a Restore in a Profile Rail still sees cannot resolve yet, or a Floating button Tap or Swipe-up action a Restore in a Profile Rail still sees cannot resolve yet. A Standalone shortcut placeholder appears in the App List and its Favorite or Folder places; a Shortcut item placeholder appears in its Folder or Pop-up; a Shortcut placeholder that is the Floating button's Tap action appears as the button's target, while one that is its Swipe-up action leaves the button as it is and opens its settings on swipe up. Rail shows it under its Package representative's name, or its package name when no Package representative exists, until the Profile resumes or the Shortcut resolves. A placeholder from a Restore stays until it resolves, or the user removes it with Remove shortcut in the App List or its Favorite or with Remove from Pop-up in a Folder or Pop-up, or changes the Floating button's Tap or Swipe-up action, which clears its Shortcut placeholder mark when no other place still holds the Shortcut, and pins or adds the Shortcut again; one whose Profile is gone is removed by stale-key cleanup.
 _Avoid_: Paused shortcut, empty shortcut
 
 **Shortcut placeholder mark**:
-The mark a Restore leaves on a stored Shortcut key, whether a Standalone shortcut, a Shortcut item or the Floating button's Tap action, so it shows as a Shortcut placeholder while this device cannot resolve it. Rail clears it once the Shortcut resolves, the user removes the placeholder, or its Profile is gone.
+The mark a Restore leaves on a stored Shortcut key, whether a Standalone shortcut, a Shortcut item or a Floating button Tap or Swipe-up action, so it shows as a Shortcut placeholder while this device cannot resolve it. Rail clears it once the Shortcut resolves, the user removes the placeholder, or its Profile is gone.
 _Avoid_: Restored shortcut record, restored mark
 
 **Shortcut pin**:
-Keeping a Shortcut pinned with the system so it still opens after its App stops publishing it. Rail pins every Shortcut stored as a Shortcut item, a Standalone shortcut or the Floating button's Tap action, even while the Floating button is off, and releases it only once no stored place still names it; a Locked Profile keeps its Shortcut pins too.
+Keeping a Shortcut pinned with the system so it still opens after its App stops publishing it. Rail pins every Shortcut stored as a Shortcut item, a Standalone shortcut or a Floating button Tap or Swipe-up action, even while the Floating button is off, and releases it only once no stored place still names it; a Locked Profile keeps its Shortcut pins too.
 _Avoid_: Pinned shortcut (when meaning the pin), pinned set
 
 **Pin request**:
@@ -305,7 +305,7 @@ The launcher's default state, showing the Widget Area and Favorites.
 _Avoid_: Favorites screen, home page, dashboard
 
 **Floating button**:
-The optional, off-by-default button in a bottom corner of Home, on the side opposite the Rail and inside Home's insets, whose Tap action opens an App, Shortcut or Standalone shortcut through the existing launch path, opens a Folder's Pop-up above the button, or runs Open Search, Open App List or the Agenda through the existing entry point for that surface. Its icon is the target's icon, a Folder's included, following the Appearance settings, or the fixed choice's own icon; a fixed choice needs no Launchable, so it shows as soon as Home does. Its Shortcut Tap action is chosen through the Shortcut picker, is named in its Tap action row in Rail Settings, and stays pinned while stored even while the button is off. Its Folder Tap action is chosen from the picker's Folders, and the Folder's Pop-up belongs to the button rather than a Favorite row for the same Folder. It shows on Home only, hidden in the App List, Search, Edit Favorites, widget editing, Resize and Move Widget Area, and its settings sit in the Gestures section of Rail Settings. With no Tap action set, or when its target is gone (including a deleted Folder), unresolved or a Kept key held by a Locked Profile, it stays on as a placeholder whose tap opens its settings without naming the private App, and long-pressing it opens its settings directly; a disabled Shortcut shows as unavailable, and a restored Shortcut shows its Shortcut placeholder. TalkBack announces it with its Tap action and offers its settings as an accessibility action.
+The optional, off-by-default button in a bottom corner of Home, on the side opposite the Rail and inside Home's insets, whose Tap action opens an App, Shortcut or Standalone shortcut through the existing launch path, opens a Folder's Pop-up above the button, or runs Open Search, Open App List or the Agenda through the existing entry point for that surface. It also has an optional Swipe-up action, off by default, from the same choices and through the same picker and dispatch as its Tap action, whose own picker adds None to clear it. Its icon is the target's icon, a Folder's included, following the Appearance settings, or the fixed choice's own icon; a fixed choice needs no Launchable, so it shows as soon as Home does. Its Shortcut Tap or Swipe-up action is chosen through the Shortcut picker, is named in its Tap action or Swipe-up action row in Rail Settings, and stays pinned while stored even while the button is off. Its Folder Tap or Swipe-up action is chosen from the picker's Folders, and the Folder's Pop-up belongs to the button rather than a Favorite row for the same Folder. It shows on Home only, hidden in the App List, Search, Edit Favorites, widget editing, Resize and Move Widget Area, and its settings sit in the Gestures section of Rail Settings. With no Tap action set, or when its target is gone (including a deleted Folder), unresolved or a Kept key held by a Locked Profile, it stays on as a placeholder whose tap opens its settings without naming the private App, and long-pressing it opens its settings directly; a disabled Shortcut shows as unavailable, and a restored Shortcut shows its Shortcut placeholder. Swiping up on the button runs its Swipe-up action, or opens its settings when that action's target is gone, unresolved or a Kept key held by a Locked Profile, and never triggers Home's Swipe up, scrolls the list behind it or counts as a tap or long press. TalkBack announces it with its Tap action, offers its settings as an accessibility action and offers the Swipe-up action by name beside it only when one is set.
 _Avoid_: Home button, Floating home button, FAB
 
 **Appearance screen**:
@@ -610,8 +610,12 @@ A HOME intent that arrives while Rail is already resumed and showing Home. The H
 _Avoid_: Home tap, re-selection
 
 **Swipe up**:
-An upward drag on Home past the end of its lists. The swipe-up entry in Rail Settings opens Search on it.
+An upward drag on Home past the end of its lists. The swipe-up entry in Rail Settings opens Search on it. A swipe up that starts on the Floating button runs its Swipe-up action and never triggers this Home swipe up or scrolls the list behind it.
 _Avoid_: Upward swipe, flick
+
+**Swipe-up action**:
+The action the Floating button runs on a swipe up, off by default. It offers the same fixed choices and Launchables as its Tap action, including the Shortcut picker, through the same picker and dispatch, and its own picker adds None to clear it; swiping up when it is unset does nothing and plays no haptic. When its target is gone, unresolved or a Kept key held by a Locked Profile, swiping up opens the button's settings without naming a private App; once Stale-key cleanup clears a gone action, no Swipe-up action remains, so swiping up does nothing. A swipe up that starts on the button never triggers Home's Swipe up or scrolls the list behind it, plays the shared swipe threshold haptic, runs once and never counts as a tap or long press. It is stored beside the Tap action, included in Shortcut pins, Restore Shortcut placeholder marks and Stale-key cleanup, and named in Rail Settings beside the Tap action row only while the button is on. TalkBack offers it by name as an accessibility action beside the button's settings action only when one is set.
+_Avoid_: Second action, swipe gesture
 
 **Swipe down**:
 A downward drag on Home past the start of its lists. The swipe-down entry in Rail Settings expands the notification shade on it.
@@ -770,11 +774,11 @@ The Header style that shows the weekday prominently above the time and date. Its
 _Avoid_: Day clock
 
 **Tap action**:
-What tapping a tappable launcher target opens: one of its fixed choices or a chosen Launchable. Each tappable target chooses which fixed choices and Launchables its picker offers. The Header's fixed choices are the system default, the Agenda and nothing, its offered Launchables exclude Folders, and a removed Launchable or an action it does not offer falls back to the system default. The Floating button's fixed choices are Open Search, Open App List and the Agenda, its offered Launchables are Apps, Standalone shortcuts and Folders, and its picker alone opens the Shortcut picker for any App's Shortcut; a Folder opens its Pop-up above the button, and a removed Launchable leaves it as a placeholder.
+What tapping a tappable launcher target opens: one of its fixed choices or a chosen Launchable. Each tappable target chooses which fixed choices and Launchables its picker offers. The Header's fixed choices are the system default, the Agenda and nothing, its offered Launchables exclude Folders, and a removed Launchable or an action it does not offer falls back to the system default. The Floating button's Tap and Swipe-up actions share the fixed choices Open Search, Open App List and the Agenda and the offered Launchables Apps, Standalone shortcuts and Folders; their picker alone opens the Shortcut picker for any App's Shortcut, and only the Swipe-up action's picker adds None to clear it. A Folder opens its Pop-up above the button for either action, and a removed Launchable leaves the Tap action as a placeholder while it makes the Swipe-up action open the button's settings.
 _Avoid_: Shortcut, click action, gesture
 
 **Agenda**:
-The bottom sheet listing the upcoming events the Event settings select, grouped by local day: Today, Tomorrow, then dates. A Header or Floating button Tap action or a Keyboard shortcut opens it through a Launcher signal; tapping an event opens it in the calendar App.
+The bottom sheet listing the upcoming events the Event settings select, grouped by local day: Today, Tomorrow, then dates. A Header or Floating button Tap or Swipe-up action or a Keyboard shortcut opens it through a Launcher signal; tapping an event opens it in the calendar App.
 _Avoid_: Calendar sheet, schedule, event list
 
 **Media Player**:

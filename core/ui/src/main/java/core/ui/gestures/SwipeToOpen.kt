@@ -45,7 +45,7 @@ internal object SwipeToOpen {
      */
     fun onDrag(dx: Float, dy: Float, isRtl: Boolean, railSide: RailSide, slopPx: Float): SwipeClaim {
         val towardRailDistance: Float = towardRailDx(dx = dx, isRtl = isRtl, railSide = railSide)
-        if (!isPastSlop(dx = dx, slopPx = slopPx)) {
+        if (!isPastSlop(distance = dx, slopPx = slopPx)) {
             return SwipeClaim.Pending
         }
         if (towardRailDistance <= 0f) {

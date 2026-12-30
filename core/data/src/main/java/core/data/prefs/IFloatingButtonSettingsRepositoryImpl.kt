@@ -20,21 +20,21 @@ class IFloatingButtonSettingsRepositoryImpl(
         floatingButtonSettingsDao.updateIfChanged { settings -> settings.copy(enabled = enabled) }
     }
 
-    override suspend fun setTapAction(action: TapAction) {
-        updateTapAction { settings -> settings.copy(tapAction = action) }
+    override suspend fun setAction(slot: FloatingButtonActionSlot, action: TapAction) {
+        updateSettings { settings -> settings.withAction(slot = slot, action = action) }
     }
 
-    override suspend fun clearTapTargets(keys: Set<String>) {
-        updateTapAction { settings -> settings.withoutTapTargets(keys = keys) }
+    override suspend fun clearActionTargets(keys: Set<String>) {
+        updateSettings { settings -> settings.withoutActionTargets(keys = keys) }
     }
 
     /**
-     * Reads the stored action, applies [transform], writes the result and clears the replaced
-     * Shortcut's Restore placeholder mark in one transaction, then reapplies pins for the
+     * Reads the stored actions, applies [transform], writes the result and clears the replaced
+     * Shortcuts' Restore placeholder marks in one transaction, then reapplies pins for the
      * Profiles of the old and new actions. Runs uncancellable, so a committed change always
      * reapplies its pins.
      */
-    private suspend fun updateTapAction(transform: (FloatingButtonSettings) -> FloatingButtonSettings) {
+    private suspend fun updateSettings(transform: (FloatingButtonSettings) -> FloatingButtonSettings) {
         withContext(NonCancellable) {
             val affectedProfiles: Set<AppProfile> = floatingButtonSettingsDao.inTransaction {
                 val currentSettings: FloatingButtonSettings = floatingButtonSettingsDao.getRow() ?: FloatingButtonSettings()
@@ -43,19 +43,17 @@ class IFloatingButtonSettingsRepositoryImpl(
                     return@inTransaction emptySet()
                 }
                 floatingButtonSettingsDao.upsert(row = updatedSettings)
-                val removedShortcutKey: String? = currentSettings.tapAction.shortcutKey?.format()?.takeIf { key ->
-                    key != updatedSettings.tapAction.shortcutKey?.format()
+                val removedShortcutKeys: Set<String> = currentSettings.storedShortcutKeys() - updatedSettings.storedShortcutKeys()
+                if (removedShortcutKeys.isNotEmpty()) {
+                    shortcutPlaceholderMarkDao.clearMarksWithoutStoredShortcuts(keys = removedShortcutKeys.toList())
                 }
-                if (removedShortcutKey != null) {
-                    shortcutPlaceholderMarkDao.clearMarksWithoutStoredShortcuts(keys = listOf(removedShortcutKey))
-                }
-                findShortcutProfiles(currentSettings.tapAction) + findShortcutProfiles(updatedSettings.tapAction)
+                currentSettings.shortcutProfiles() + updatedSettings.shortcutProfiles()
             }
             shortcutPinCoordinator.reapplyPins(affectedProfiles = affectedProfiles)
         }
     }
 
-    private fun findShortcutProfiles(action: TapAction?): Set<AppProfile> = action.shortcutKey?.let { key ->
-        setOf(key.toAppProfile())
-    }.orEmpty()
+    private fun FloatingButtonSettings.shortcutProfiles(): Set<AppProfile> = storedActions().mapNotNullTo(mutableSetOf()) { action ->
+        action.shortcutKey?.toAppProfile()
+    }
 }

@@ -68,4 +68,5 @@
     <string name="floating_button_action_description">Floating button, open %1$s</string>
     <string name="floating_button_fixed_choice_description">Floating button, %1$s</string>
     <string name="floating_button_placeholder_description">Floating button, no Tap action</string>
+    <string name="floating_button_swipe_up_action">Swipe up: %1$s</string>
 </resources>

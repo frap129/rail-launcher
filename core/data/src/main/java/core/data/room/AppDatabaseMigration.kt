@@ -563,6 +563,15 @@ val MIGRATION_55_56: Migration = object : Migration(55, 56) {
     }
 }
 
+/** Adds the Floating button's Swipe-up action column, keeping every row with no Swipe-up action. */
+val MIGRATION_56_57: Migration = object : Migration(56, 57) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "ALTER TABLE ${FloatingButtonSettings.TABLE_NAME} ADD COLUMN ${FloatingButtonSettings.COLUMN_SWIPE_UP_ACTION} TEXT"
+        )
+    }
+}
+
 /** Every migration Rail applies, so [core.data.room.AppDatabase] can open any database Rail shipped. */
 val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_11_12,
@@ -609,7 +618,8 @@ val APP_DATABASE_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_52_53,
     MIGRATION_53_54,
     MIGRATION_54_55,
-    MIGRATION_55_56
+    MIGRATION_55_56,
+    MIGRATION_56_57
 )
 
 /** Adds [column] to [table] with [definition], keeping every other column. */

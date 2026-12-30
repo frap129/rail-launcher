@@ -10,11 +10,15 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -65,6 +69,22 @@ import org.junit.Assert.assertEquals
 
 /** The empty-area actions a launcher-content test composes without counting double taps. */
 internal val defaultEmptyAreaActions: EmptyAreaActions = EmptyAreaActions(onDoubleTap = {})
+
+internal const val FLOATING_BUTTON_SWIPE_DRAG_DP: Float = 120f
+internal const val FLOATING_BUTTON_SWIPE_BELOW_THRESHOLD_DP: Float = 80f
+internal const val FLOATING_BUTTON_SWIPE_STEP_DELAY_MILLIS: Long = 50L
+
+/** Swipes up on the Floating button past the shared swipe threshold. */
+internal fun ComposeContentTestRule.swipeUpFloatingButton() {
+    val dragPx: Float = with(density) { FLOATING_BUTTON_SWIPE_DRAG_DP.dp.toPx() }
+    onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performTouchInput {
+        down(center)
+        moveBy(delta = Offset(0f, -dragPx / 2f), delayMillis = FLOATING_BUTTON_SWIPE_STEP_DELAY_MILLIS)
+        moveBy(delta = Offset(0f, -dragPx / 2f), delayMillis = FLOATING_BUTTON_SWIPE_STEP_DELAY_MILLIS)
+        up()
+    }
+    waitForIdle()
+}
 
 /** Composes [content] with the Appearance AppTheme provides, for launcher content tests. */
 @Composable
@@ -242,7 +262,8 @@ fun createHomeState(
     sentNotifications: Set<NotificationIdentity> = emptySet(),
     nowMillis: Long = 0L,
     folderSummaryLines: Map<String, String> = emptyMap(),
-    floatingButton: FloatingButtonUi? = null
+    floatingButton: FloatingButtonUi? = null,
+    floatingButtonSwipeUp: FloatingButtonUi? = null
 ): LauncherUiState.Home = LauncherUiState.Home(
     lazyListState = lazyListState,
     favorites = favorites,
@@ -258,7 +279,8 @@ fun createHomeState(
         nowMillis = nowMillis
     ),
     folderSummaryLines = folderSummaryLines,
-    floatingButton = floatingButton
+    floatingButton = floatingButton,
+    floatingButtonSwipeUp = floatingButtonSwipeUp
 )
 
 /** An App List state browsing [groups], as App List tests compose it. */
@@ -354,7 +376,13 @@ fun LauncherHomeTestContent(
     isHomeVisible: Boolean = true,
     homeEditMode: HomeEditMode = HomeEditMode.None,
     onOpenFloatingButtonSettings: () -> Unit = {},
-    onFloatingButtonAnchorChanged: (PopupButtonAnchor) -> Unit = {}
+    onFloatingButtonAnchorChanged: (PopupButtonAnchor) -> Unit = {},
+    onSwipeUp: () -> Unit = {},
+    isSwipeUpEnabled: Boolean = false,
+    onFloatingButtonSearch: () -> Unit = {},
+    onFloatingButtonAppList: () -> Unit = {},
+    onFloatingButtonAgenda: () -> Unit = {},
+    hapticFeedback: HapticFeedback? = null
 ) {
     val widgetArea: WidgetAreaUi = remember(layout, widgetAreaState, widgetAreaActions, scrollToPlaceId, onScrolledToPlace) {
         createTestWidgetAreaUi(
@@ -363,37 +391,44 @@ fun LauncherHomeTestContent(
             actions = widgetAreaActions.copy(onScrolledToPlace = onScrolledToPlace)
         )
     }
+    val content: @Composable () -> Unit = {
+        LauncherHome(
+            modifier = modifier,
+            home = home,
+            widgetArea = widgetArea,
+            railSide = railSide,
+            itemActions = itemActions,
+            defaultLauncherPromptActions = defaultLauncherPromptActions,
+            onFavoriteIconSettled = onFavoriteIconSettled,
+            onFavoriteMoved = onFavoriteMoved,
+            emptyAreaActions = emptyAreaActions,
+            onSwipeUp = onSwipeUp,
+            isSwipeUpEnabled = isSwipeUpEnabled,
+            onSwipeDown = {},
+            isSwipeDownEnabled = false,
+            isResizing = isResizing,
+            isEditingWidgets = isEditingWidgets,
+            isRowFocusEnabled = isRowFocusEnabled,
+            isPopupSwipeEnabled = isPopupSwipeEnabled,
+            onResizeOutsideTap = {},
+            isHomeVisible = isHomeVisible,
+            homeEditMode = homeEditMode,
+            floatingButtonActions = FloatingButtonActions(
+                onOpenSearch = onFloatingButtonSearch,
+                onOpenAppList = onFloatingButtonAppList,
+                onOpenAgenda = onFloatingButtonAgenda,
+                onOpenSettings = onOpenFloatingButtonSettings
+            ),
+            onFloatingButtonAnchorChanged = onFloatingButtonAnchorChanged
+        )
+    }
+    val resolvedHapticFeedback: HapticFeedback = hapticFeedback ?: LocalHapticFeedback.current
     ProvideLauncherTestAppearance {
-        CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
-            LauncherHome(
-                modifier = modifier,
-                home = home,
-                widgetArea = widgetArea,
-                railSide = railSide,
-                itemActions = itemActions,
-                defaultLauncherPromptActions = defaultLauncherPromptActions,
-                onFavoriteIconSettled = onFavoriteIconSettled,
-                onFavoriteMoved = onFavoriteMoved,
-                emptyAreaActions = emptyAreaActions,
-                onSwipeUp = {},
-                isSwipeUpEnabled = false,
-                onSwipeDown = {},
-                isSwipeDownEnabled = false,
-                isResizing = isResizing,
-                isEditingWidgets = isEditingWidgets,
-                isRowFocusEnabled = isRowFocusEnabled,
-                isPopupSwipeEnabled = isPopupSwipeEnabled,
-                onResizeOutsideTap = {},
-                isHomeVisible = isHomeVisible,
-                homeEditMode = homeEditMode,
-                floatingButtonActions = FloatingButtonActions(
-                    onOpenSearch = {},
-                    onOpenAppList = {},
-                    onOpenAgenda = {},
-                    onOpenSettings = onOpenFloatingButtonSettings
-                ),
-                onFloatingButtonAnchorChanged = onFloatingButtonAnchorChanged
-            )
+        CompositionLocalProvider(
+            LocalLayoutDirection provides layoutDirection,
+            LocalHapticFeedback provides resolvedHapticFeedback
+        ) {
+            content()
         }
     }
 }

@@ -306,7 +306,8 @@ class IThemeRepositoryImplTest : InMemoryDatabaseTest() {
         repository.saveTheme(name = TEST_THEME_NAME)
         val inputChangedSettings: FloatingButtonSettings = FloatingButtonSettings(
             enabled = false,
-            tapAction = TapAction.Launchable(key = "com.example.changed/.MainActivity_UserHandle{0}")
+            tapAction = TapAction.Launchable(key = "com.example.changed/.MainActivity_UserHandle{0}"),
+            swipeUpAction = TapAction.SystemDefault
         )
         database.getFloatingButtonSettingsDao().upsert(inputChangedSettings)
         val inputTheme: Theme = repository.themes.first().single { theme -> theme.name == TEST_THEME_NAME }

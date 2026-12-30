@@ -17,6 +17,7 @@ import core.data.testing.InMemoryDatabaseTest
 import core.data.testing.PERSONAL_USER_ID
 import core.data.testing.PRIVATE_USER_ID
 import core.data.testing.PinCall
+import core.data.testing.TEST_FLOATING_BUTTON_ACTION_SLOT_PAIRS
 import core.data.testing.TEST_FLOATING_BUTTON_FIXED_CHOICES
 import core.data.testing.awaitPin
 import core.data.testing.createApp
@@ -72,10 +73,13 @@ class IFloatingButtonSettingsRepositoryImplTest : InMemoryDatabaseTest() {
         val inputAction: TapAction = TapAction.Launchable(key = "com.example.maps/.MainActivity_UserHandle{0}")
 
         repository.setEnabled(true)
-        repository.setTapAction(inputAction)
+        repository.setAction(FloatingButtonActionSlot.Tap, inputAction)
 
         val actualSettings: FloatingButtonSettings = repository.settings.first()
-        assertEquals(FloatingButtonSettings(enabled = true, tapAction = inputAction), actualSettings)
+        assertEquals(
+            FloatingButtonSettings(enabled = true, tapAction = inputAction, swipeUpAction = TapAction.SystemDefault),
+            actualSettings
+        )
         assertEquals(actualSettings, database.getFloatingButtonSettingsDao().getRow())
     }
 
@@ -85,10 +89,13 @@ class IFloatingButtonSettingsRepositoryImplTest : InMemoryDatabaseTest() {
         val inputActions: List<TapAction> = TEST_FLOATING_BUTTON_FIXED_CHOICES
 
         inputActions.forEach { inputAction ->
-            repository.setTapAction(inputAction)
+            repository.setAction(FloatingButtonActionSlot.Tap, inputAction)
 
             val actualSettings: FloatingButtonSettings = repository.settings.first()
-            assertEquals(FloatingButtonSettings(tapAction = inputAction), actualSettings)
+            assertEquals(
+                FloatingButtonSettings(tapAction = inputAction, swipeUpAction = TapAction.SystemDefault),
+                actualSettings
+            )
             assertEquals(actualSettings, database.getFloatingButtonSettingsDao().getRow())
         }
     }
@@ -97,7 +104,7 @@ class IFloatingButtonSettingsRepositoryImplTest : InMemoryDatabaseTest() {
     fun `turning the button off keeps its Tap action`() = databaseTest {
         val repository: IFloatingButtonSettingsRepository = createRepository()
         val inputAction: TapAction = TapAction.Launchable(key = "com.example.maps/.MainActivity_UserHandle{0}")
-        repository.setTapAction(inputAction)
+        repository.setAction(FloatingButtonActionSlot.Tap, inputAction)
 
         repository.setEnabled(true)
         repository.setEnabled(false)
@@ -115,7 +122,7 @@ class IFloatingButtonSettingsRepositoryImplTest : InMemoryDatabaseTest() {
         )
         finishPendingWork()
 
-        repository.setTapAction(inputShortcutAction)
+        repository.setAction(FloatingButtonActionSlot.Tap, inputShortcutAction)
         finishPendingWork()
 
         pinCalls.awaitPin(inputShortcutKey.createPinCall(ids = setOf(inputShortcutKey.id)))
@@ -134,12 +141,12 @@ class IFloatingButtonSettingsRepositoryImplTest : InMemoryDatabaseTest() {
             mockShortcutSource = createShortcutSourceMock(pinCalls = pinCalls)
         )
         finishPendingWork()
-        repository.setTapAction(inputShortcutAction)
+        repository.setAction(FloatingButtonActionSlot.Tap, inputShortcutAction)
         finishPendingWork()
         pinCalls.awaitPin(inputShortcutKey.createPinCall(ids = setOf(inputShortcutKey.id)))
         pinCalls.value = emptyList()
 
-        repository.setTapAction(TapAction.Launchable(key = inputOtherKey.format()))
+        repository.setAction(FloatingButtonActionSlot.Tap, TapAction.Launchable(key = inputOtherKey.format()))
         finishPendingWork()
 
         pinCalls.awaitPin(inputOtherKey.createPinCall(ids = setOf(inputOtherKey.id)))
@@ -152,12 +159,12 @@ class IFloatingButtonSettingsRepositoryImplTest : InMemoryDatabaseTest() {
         val repository: IFloatingButtonSettingsRepository = createRepository(
             mockShortcutSource = createShortcutSourceMock(pinCalls = pinCalls)
         )
-        repository.setTapAction(inputShortcutAction)
+        repository.setAction(FloatingButtonActionSlot.Tap, inputShortcutAction)
         finishPendingWork()
         pinCalls.awaitPin(inputShortcutKey.createPinCall(ids = setOf(inputShortcutKey.id)))
         pinCalls.value = emptyList()
 
-        repository.setTapAction(TapAction.OpenSearch)
+        repository.setAction(FloatingButtonActionSlot.Tap, TapAction.OpenSearch)
         finishPendingWork()
 
         pinCalls.awaitPin(inputShortcutKey.createPinCall(ids = emptySet()))
@@ -180,12 +187,12 @@ class IFloatingButtonSettingsRepositoryImplTest : InMemoryDatabaseTest() {
                 )
             )
         )
-        repository.setTapAction(inputShortcutAction)
+        repository.setAction(FloatingButtonActionSlot.Tap, inputShortcutAction)
         finishPendingWork()
         pinCalls.awaitPin(inputShortcutKey.createPinCall(ids = setOf(inputShortcutKey.id)))
         pinCalls.value = emptyList()
 
-        repository.setTapAction(TapAction.OpenSearch)
+        repository.setAction(FloatingButtonActionSlot.Tap, TapAction.OpenSearch)
         finishPendingWork()
 
         pinCalls.awaitPin(inputShortcutKey.createPinCall(ids = setOf(inputShortcutKey.id)))
@@ -203,11 +210,11 @@ class IFloatingButtonSettingsRepositoryImplTest : InMemoryDatabaseTest() {
         finishPendingWork()
         pinCalls.awaitPin(inputShortcutKey.createPinCall(ids = setOf(inputShortcutKey.id)))
         pinCalls.value = emptyList()
-        repository.setTapAction(inputShortcutAction)
+        repository.setAction(FloatingButtonActionSlot.Tap, inputShortcutAction)
         finishPendingWork()
         pinCalls.value = emptyList()
 
-        repository.setTapAction(TapAction.OpenSearch)
+        repository.setAction(FloatingButtonActionSlot.Tap, TapAction.OpenSearch)
         finishPendingWork()
 
         pinCalls.awaitPin(inputShortcutKey.createPinCall(ids = setOf(inputShortcutKey.id)))
@@ -220,7 +227,7 @@ class IFloatingButtonSettingsRepositoryImplTest : InMemoryDatabaseTest() {
         val repository: IFloatingButtonSettingsRepository = createRepository(
             mockShortcutSource = createShortcutSourceMock(pinCalls = pinCalls)
         )
-        repository.setTapAction(inputShortcutAction)
+        repository.setAction(FloatingButtonActionSlot.Tap, inputShortcutAction)
         finishPendingWork()
         pinCalls.awaitPin(inputShortcutKey.createPinCall(ids = setOf(inputShortcutKey.id)))
         pinCalls.value = emptyList()
@@ -241,9 +248,9 @@ class IFloatingButtonSettingsRepositoryImplTest : InMemoryDatabaseTest() {
             listOf(ShortcutPlaceholderMark(key = inputShortcutKey.format()))
         )
         val repository: IFloatingButtonSettingsRepository = createRepository()
-        repository.setTapAction(inputShortcutAction)
+        repository.setAction(FloatingButtonActionSlot.Tap, inputShortcutAction)
 
-        repository.setTapAction(TapAction.OpenSearch)
+        repository.setAction(FloatingButtonActionSlot.Tap, TapAction.OpenSearch)
         finishPendingWork()
 
         assertEquals(emptyList<String>(), database.getShortcutPlaceholderMarkDao().observeKeys().first())
@@ -264,9 +271,9 @@ class IFloatingButtonSettingsRepositoryImplTest : InMemoryDatabaseTest() {
             )
         )
         val repository: IFloatingButtonSettingsRepository = createRepository()
-        repository.setTapAction(inputShortcutAction)
+        repository.setAction(FloatingButtonActionSlot.Tap, inputShortcutAction)
 
-        repository.setTapAction(TapAction.OpenSearch)
+        repository.setAction(FloatingButtonActionSlot.Tap, TapAction.OpenSearch)
         finishPendingWork()
 
         assertEquals(listOf(inputShortcutKey.format()), database.getShortcutPlaceholderMarkDao().observeKeys().first())
@@ -290,10 +297,13 @@ class IFloatingButtonSettingsRepositoryImplTest : InMemoryDatabaseTest() {
             scope = backgroundScope
         )
 
-        val actualFailure: Result<Unit> = runCatching { repository.setTapAction(TapAction.OpenSearch) }
+        val actualFailure: Result<Unit> = runCatching { repository.setAction(FloatingButtonActionSlot.Tap, TapAction.OpenSearch) }
 
         assertTrue(actualFailure.isFailure)
-        assertEquals(inputSettings, database.getFloatingButtonSettingsDao().getRow())
+        assertEquals(
+            inputSettings.copy(swipeUpAction = TapAction.SystemDefault),
+            database.getFloatingButtonSettingsDao().getRow()
+        )
     }
 
     @Test
@@ -312,7 +322,7 @@ class IFloatingButtonSettingsRepositoryImplTest : InMemoryDatabaseTest() {
         inputPinCalls.value = emptyList()
         fakeDao.arm()
 
-        val update: Job = backgroundScope.launch { repository.setTapAction(inputShortcutAction) }
+        val update: Job = backgroundScope.launch { repository.setAction(FloatingButtonActionSlot.Tap, inputShortcutAction) }
         fakeDao.awaitReadStarted()
         update.cancel()
         fakeDao.allowReadToContinue()
@@ -356,11 +366,11 @@ class IFloatingButtonSettingsRepositoryImplTest : InMemoryDatabaseTest() {
         fakeDao.arm()
 
         val firstUpdate: Job = backgroundScope.launch {
-            repository.setTapAction(TapAction.Launchable(key = inputFirstKey.format()))
+            repository.setAction(FloatingButtonActionSlot.Tap, TapAction.Launchable(key = inputFirstKey.format()))
         }
         fakeDao.awaitReadStarted()
         val secondUpdate: Job = backgroundScope.launch {
-            repository.setTapAction(TapAction.Launchable(key = inputSecondKey.format()))
+            repository.setAction(FloatingButtonActionSlot.Tap, TapAction.Launchable(key = inputSecondKey.format()))
         }
         runCurrent()
         fakeDao.allowReadToContinue()
@@ -374,6 +384,157 @@ class IFloatingButtonSettingsRepositoryImplTest : InMemoryDatabaseTest() {
             .associate { call -> AppProfile(packageName = call.packageName, profile = call.profile) to call.ids }
             .filterValues { ids -> ids.isNotEmpty() }
         assertEquals(mapOf(inputSecondAppProfile to setOf(inputSecondKey.id)), actualPinnedIds)
+    }
+
+    @Test
+    fun `persists the Swipe-up action and keeps the Tap action`() = databaseTest {
+        val repository: IFloatingButtonSettingsRepository = createRepository()
+        val inputTapAction: TapAction = TapAction.OpenSearch
+        val inputSwipeUpAction: TapAction = TapAction.Launchable(key = "com.example.maps/.MainActivity_UserHandle{0}")
+
+        repository.setEnabled(true)
+        repository.setAction(FloatingButtonActionSlot.Tap, inputTapAction)
+        repository.setAction(FloatingButtonActionSlot.SwipeUp, inputSwipeUpAction)
+
+        val actualSettings: FloatingButtonSettings = repository.settings.first()
+        assertEquals(
+            FloatingButtonSettings(enabled = true, tapAction = inputTapAction, swipeUpAction = inputSwipeUpAction),
+            actualSettings
+        )
+        assertEquals(actualSettings, database.getFloatingButtonSettingsDao().getRow())
+    }
+
+    @Test
+    fun `stores None as Nothing for the Swipe-up action while keeping the Tap action`() = databaseTest {
+        val repository: IFloatingButtonSettingsRepository = createRepository()
+        repository.setEnabled(true)
+        repository.setAction(FloatingButtonActionSlot.Tap, TapAction.OpenSearch)
+        repository.setAction(FloatingButtonActionSlot.SwipeUp, TapAction.OpenAgenda)
+
+        repository.setAction(FloatingButtonActionSlot.SwipeUp, TapAction.Nothing)
+
+        assertEquals(
+            FloatingButtonSettings(enabled = true, tapAction = TapAction.OpenSearch, swipeUpAction = TapAction.Nothing),
+            repository.settings.first()
+        )
+    }
+
+    @Test
+    fun `clears only the Floating button action whose key is gone`() = databaseTest {
+        for ((inputClearedSlot, inputKeptSlot) in TEST_FLOATING_BUTTON_ACTION_SLOT_PAIRS) {
+            val repository: IFloatingButtonSettingsRepository = createRepository()
+            repository.setEnabled(true)
+            repository.setAction(inputClearedSlot, TapAction.Launchable(key = "gone"))
+            repository.setAction(inputKeptSlot, TapAction.Launchable(key = "kept"))
+
+            repository.clearActionTargets(keys = setOf("gone"))
+
+            val actualSettings: FloatingButtonSettings = repository.settings.first()
+            assertEquals(TapAction.SystemDefault, actualSettings.actionFor(slot = inputClearedSlot))
+            assertEquals(TapAction.Launchable(key = "kept"), actualSettings.actionFor(slot = inputKeptSlot))
+            assertTrue(actualSettings.enabled)
+        }
+    }
+
+    @Test
+    fun `clears both Floating button actions when both name the gone key`() = databaseTest {
+        val repository: IFloatingButtonSettingsRepository = createRepository()
+        val inputGoneAction: TapAction = TapAction.Launchable(key = "gone")
+        repository.setEnabled(true)
+        repository.setAction(FloatingButtonActionSlot.Tap, inputGoneAction)
+        repository.setAction(FloatingButtonActionSlot.SwipeUp, inputGoneAction)
+
+        repository.clearActionTargets(keys = setOf("gone"))
+
+        assertEquals(
+            FloatingButtonSettings(enabled = true, tapAction = TapAction.SystemDefault, swipeUpAction = TapAction.SystemDefault),
+            repository.settings.first()
+        )
+    }
+
+    @Test
+    fun `pins a Shortcut chosen as the Swipe-up action`() = databaseTest {
+        val pinCalls: MutableStateFlow<List<PinCall>> = MutableStateFlow(emptyList())
+        val repository: IFloatingButtonSettingsRepository = createRepository(
+            mockShortcutSource = createShortcutSourceMock(pinCalls = pinCalls)
+        )
+        finishPendingWork()
+
+        repository.setAction(FloatingButtonActionSlot.SwipeUp, inputShortcutAction)
+        finishPendingWork()
+
+        pinCalls.awaitPin(inputShortcutKey.createPinCall(ids = setOf(inputShortcutKey.id)))
+        assertEquals(listOf(inputShortcutKey.createPinCall(ids = setOf(inputShortcutKey.id))), pinCalls.value)
+    }
+
+    @Test
+    fun `keeps a Shortcut pinned while the other Floating button action still names it`() = databaseTest {
+        val pinCalls: MutableStateFlow<List<PinCall>> = MutableStateFlow(emptyList())
+        val repository: IFloatingButtonSettingsRepository = createRepository(
+            mockShortcutSource = createShortcutSourceMock(pinCalls = pinCalls)
+        )
+        repository.setAction(FloatingButtonActionSlot.Tap, inputShortcutAction)
+        repository.setAction(FloatingButtonActionSlot.SwipeUp, inputShortcutAction)
+        finishPendingWork()
+        pinCalls.awaitPin(inputShortcutKey.createPinCall(ids = setOf(inputShortcutKey.id)))
+        pinCalls.value = emptyList()
+
+        repository.setAction(FloatingButtonActionSlot.Tap, TapAction.OpenSearch)
+        finishPendingWork()
+
+        pinCalls.awaitPin(inputShortcutKey.createPinCall(ids = setOf(inputShortcutKey.id)))
+        assertEquals(listOf(inputShortcutKey.createPinCall(ids = setOf(inputShortcutKey.id))), pinCalls.value)
+        assertEquals(
+            mapOf(inputAppProfile to setOf(inputShortcutKey.id)),
+            IFloatingButtonShortcutPinSourceImpl(floatingButtonSettingsDao = database.getFloatingButtonSettingsDao()).pinSets()
+        )
+    }
+
+    @Test
+    fun `keeps a Restored Shortcut placeholder mark while the Swipe-up action still names it`() = databaseTest {
+        database.getShortcutPlaceholderMarkDao().insertAll(
+            listOf(ShortcutPlaceholderMark(key = inputShortcutKey.format()))
+        )
+        val repository: IFloatingButtonSettingsRepository = createRepository()
+        repository.setAction(FloatingButtonActionSlot.Tap, inputShortcutAction)
+        repository.setAction(FloatingButtonActionSlot.SwipeUp, inputShortcutAction)
+
+        repository.setAction(FloatingButtonActionSlot.Tap, TapAction.OpenSearch)
+        finishPendingWork()
+
+        assertEquals(listOf(inputShortcutKey.format()), database.getShortcutPlaceholderMarkDao().observeKeys().first())
+
+        repository.setAction(FloatingButtonActionSlot.SwipeUp, TapAction.OpenSearch)
+        finishPendingWork()
+
+        assertEquals(emptyList<String>(), database.getShortcutPlaceholderMarkDao().observeKeys().first())
+    }
+
+    @Test
+    fun `clears the Swipe-up action's Restore placeholder mark when no other place holds it`() = databaseTest {
+        database.getShortcutPlaceholderMarkDao().insertAll(
+            listOf(ShortcutPlaceholderMark(key = inputShortcutKey.format()))
+        )
+        val repository: IFloatingButtonSettingsRepository = createRepository()
+        repository.setAction(FloatingButtonActionSlot.SwipeUp, inputShortcutAction)
+
+        repository.setAction(FloatingButtonActionSlot.SwipeUp, TapAction.Nothing)
+        finishPendingWork()
+
+        assertEquals(emptyList<String>(), database.getShortcutPlaceholderMarkDao().observeKeys().first())
+    }
+
+    @Test
+    fun `keeps the Swipe-up Shortcut pinned while the button is off`() = databaseTest {
+        val repository: IFloatingButtonSettingsRepository = createRepository()
+        repository.setAction(FloatingButtonActionSlot.SwipeUp, inputShortcutAction)
+        repository.setEnabled(false)
+        finishPendingWork()
+
+        assertEquals(
+            mapOf(inputAppProfile to setOf(inputShortcutKey.id)),
+            IFloatingButtonShortcutPinSourceImpl(floatingButtonSettingsDao = database.getFloatingButtonSettingsDao()).pinSets()
+        )
     }
 
     private fun TestScope.createRepository(
