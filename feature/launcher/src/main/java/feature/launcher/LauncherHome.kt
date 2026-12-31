@@ -37,14 +37,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -108,7 +105,6 @@ import core.ui.theme.LaunchableIconMetrics
 import core.ui.theme.LocalResolvedAppearance
 import core.ui.theme.ResolvedAppearance
 import core.ui.util.consumeTouches
-import core.ui.util.performLongPressHaptic
 import core.ui.widgets.CappedWidgetArea
 import core.ui.widgets.EditMergeState
 import core.ui.widgets.FloatingButtonFixedChoice
@@ -471,7 +467,6 @@ private fun LauncherFloatingButton(
     onAnchorChanged: (PopupButtonAnchor) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val hapticFeedback: HapticFeedback = LocalHapticFeedback.current
     val settingsLabel: String = stringResource(R.string.floating_button_settings)
     val description: String = when (button) {
         is FloatingButtonUi.Target -> stringResource(
@@ -495,33 +490,10 @@ private fun LauncherFloatingButton(
         }
     }
     val onSwipeUpCallback: (() -> Unit)? = swipeUp?.let { action -> { onAction(action) } }
-    val onLongClick: () -> Unit = {
-        hapticFeedback.performLongPressHaptic()
-        onOpenSettings()
-    }
     Surface(
         modifier = modifier
             .wrapContentSize(align = Alignment.BottomCenter, unbounded = true)
-            .size(floatingButtonSize)
-            .clip(CircleShape)
-            .combinedClickable(
-                role = Role.Button,
-                onClick = { onAction(button) },
-                onLongClickLabel = settingsLabel,
-                onLongClick = onLongClick
-            )
-            .swipeUpAction(onSwipeUp = onSwipeUpCallback)
-            .semantics(mergeDescendants = true) {
-                contentDescription = description
-                customActions = listOfNotNull(
-                    CustomAccessibilityAction(label = settingsLabel) {
-                        onOpenSettings()
-                        true
-                    },
-                    swipeUpAccessibilityAction
-                )
-            }
-            .testTag(FLOATING_BUTTON_TEST_TAG),
+            .size(floatingButtonSize),
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -530,6 +502,18 @@ private fun LauncherFloatingButton(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .combinedClickable(
+                    role = Role.Button,
+                    onClick = { onAction(button) },
+                    onLongClickLabel = settingsLabel,
+                    onLongClick = onOpenSettings
+                )
+                .swipeUpAction(onSwipeUp = onSwipeUpCallback)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = description
+                    customActions = listOfNotNull(swipeUpAccessibilityAction)
+                }
+                .testTag(FLOATING_BUTTON_TEST_TAG)
                 .onGloballyPositioned { coordinates ->
                     onAnchorChanged(PopupButtonAnchor(bounds = coordinates.boundsInRoot().roundToIntRect()))
                 },

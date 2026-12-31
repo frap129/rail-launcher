@@ -3,9 +3,11 @@ package feature.launcher
 import android.app.Application
 import android.content.Context
 import android.content.pm.LauncherApps
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
@@ -22,8 +24,10 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.AccessibilityAction
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -37,6 +41,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
@@ -118,6 +123,7 @@ private const val SUGGESTION_NAME: String = "Suggestion"
 private const val LONG_PRESS_ADVANCE_MILLIS: Long = 1000L
 private const val CHROMA_TOLERANCE: Float = 0.1f
 private const val BOUNDS_TOLERANCE_PX: Float = 1f
+private const val SHADOW_SAMPLE_OUTSET_PX: Int = 1
 private const val MEDIA_FAVORITE_COUNT: Int = 5
 private const val LATE_RESIZE_FAVORITE_COUNT: Int = 4
 private const val LATE_MOVE_FAVORITE_COUNT: Int = 4
@@ -165,6 +171,16 @@ private enum class EditingSurface(val displayName: String) {
     RESIZE("Resize"),
     MOVE_WIDGET_AREA("Move Widget Area")
 }
+
+private data class FloatingButtonSemanticsCase(
+    val button: FloatingButtonUi,
+    val swipeUp: FloatingButtonUi?,
+    val expectedCustomActionLabels: List<String>,
+    val expectedTaps: List<Launchable>,
+    val expectedTapOpensSettings: Int,
+    val expectedSwipeUpSearchOpens: Int,
+    val expectedSwipeUpSettingsOpens: Int
+)
 
 private fun createTestWidgetAreaState(layout: WidgetAreaLayout): WidgetAreaState = WidgetAreaState(
     places = listOf(
@@ -509,20 +525,13 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
     }
 
     @Test
-    fun `announces the Floating button with its Tap action and offers its settings as an accessibility action`() {
+    fun `announces the Floating button with its Tap action`() {
         val inputApp = createRailLaunchable(name = "Maps")
-        setHomeContent(
-            floatingButton = FloatingButtonUi.Target(launchable = inputApp),
-            onOpenFloatingButtonSettings = mockNavController::openFloatingButtonSettings
-        )
+        setHomeContent(floatingButton = FloatingButtonUi.Target(launchable = inputApp))
 
         val actualButton = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG)
         actualButton.assertIsDisplayed()
         actualButton.assertContentDescriptionEquals("Floating button, open Maps")
-
-        assertInvokesSettingsAccessibilityAction()
-
-        verifyOpenedFloatingButtonSettings()
     }
 
     @Test
@@ -623,17 +632,10 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
     }
 
     @Test
-    fun `announces the Floating button placeholder with its generic description and settings action`() {
-        setHomeContent(
-            floatingButton = FloatingButtonUi.Placeholder,
-            onOpenFloatingButtonSettings = mockNavController::openFloatingButtonSettings
-        )
+    fun `announces the Floating button placeholder with its generic description`() {
+        setHomeContent(floatingButton = FloatingButtonUi.Placeholder)
 
         composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).assertContentDescriptionEquals("Floating button, no Tap action")
-
-        assertInvokesSettingsAccessibilityAction()
-
-        verifyOpenedFloatingButtonSettings()
     }
 
     @Test
@@ -666,6 +668,29 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
                 )
             }
         }
+    }
+
+    @Test
+    fun `draws its shadow beside the Floating button`() {
+        setHomeContent(
+            floatingButton = FloatingButtonUi.Placeholder,
+            backgroundColor = Color.White
+        )
+        composeRule.waitForIdle()
+        val actualButtonBounds: Rect = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).fetchSemanticsNode().boundsInRoot
+        val actualCenterY: Int = ((actualButtonBounds.top + actualButtonBounds.bottom) / 2f).toInt()
+        val isOnLeft: Boolean = composeRule.buttonCenterX() < composeRule.screenCenterX()
+        val actualShadowX: Int = if (isOnLeft) {
+            actualButtonBounds.left.toInt() - SHADOW_SAMPLE_OUTSET_PX
+        } else {
+            actualButtonBounds.right.toInt() + SHADOW_SAMPLE_OUTSET_PX
+        }
+        val actualShadowPixel: Color = composeRule.onRoot().captureToImage().toPixelMap()[actualShadowX, actualCenterY]
+
+        assertFalse(
+            "Expected the Floating button's shadow beside the button but drew $actualShadowPixel",
+            actualShadowPixel.isCloseTo(other = Color.White)
+        )
     }
 
     @Test
@@ -1652,50 +1677,145 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
     }
 
     @Test
-    fun `offers the Swipe-up action by name beside the settings action and invokes it`() {
+    fun `offers the button's settings once on the live semantics node across button states`() {
         val inputApp = createRailLaunchable(name = "Maps")
-        var actualSearchOpens: Int = 0
-        var actualSettingsOpened: Int = 0
-        setHomeContent(
-            floatingButton = FloatingButtonUi.Target(launchable = inputApp),
-            floatingButtonSwipeUp = FloatingButtonUi.FixedChoice(choice = FloatingButtonFixedChoice.OpenSearch),
-            onFloatingButtonSearch = { actualSearchOpens++ },
-            onOpenFloatingButtonSettings = { actualSettingsOpened++ }
+        val inputSwipeUpOpenSearchLabel: String = getString(R.string.floating_button_swipe_up_action_description, "Open Search")
+        val inputSwipeUpSettingsLabel: String = getString(
+            R.string.floating_button_swipe_up_action_description,
+            getString(R.string.floating_button_settings)
         )
+        val inputCases: List<FloatingButtonSemanticsCase> = listOf(
+            FloatingButtonSemanticsCase(
+                button = FloatingButtonUi.Target(launchable = inputApp),
+                swipeUp = FloatingButtonUi.FixedChoice(choice = FloatingButtonFixedChoice.OpenSearch),
+                expectedCustomActionLabels = listOf(inputSwipeUpOpenSearchLabel),
+                expectedTaps = listOf(inputApp),
+                expectedTapOpensSettings = 0,
+                expectedSwipeUpSearchOpens = 1,
+                expectedSwipeUpSettingsOpens = 0
+            ),
+            FloatingButtonSemanticsCase(
+                button = FloatingButtonUi.Target(launchable = inputApp),
+                swipeUp = null,
+                expectedCustomActionLabels = emptyList(),
+                expectedTaps = listOf(inputApp),
+                expectedTapOpensSettings = 0,
+                expectedSwipeUpSearchOpens = 0,
+                expectedSwipeUpSettingsOpens = 0
+            ),
+            FloatingButtonSemanticsCase(
+                button = FloatingButtonUi.Target(launchable = inputApp),
+                swipeUp = FloatingButtonUi.Placeholder,
+                expectedCustomActionLabels = listOf(inputSwipeUpSettingsLabel),
+                expectedTaps = listOf(inputApp),
+                expectedTapOpensSettings = 0,
+                expectedSwipeUpSearchOpens = 0,
+                expectedSwipeUpSettingsOpens = 1
+            ),
+            FloatingButtonSemanticsCase(
+                button = FloatingButtonUi.Placeholder,
+                swipeUp = FloatingButtonUi.Placeholder,
+                expectedCustomActionLabels = listOf(inputSwipeUpSettingsLabel),
+                expectedTaps = emptyList(),
+                expectedTapOpensSettings = 1,
+                expectedSwipeUpSearchOpens = 0,
+                expectedSwipeUpSettingsOpens = 1
+            ),
+            FloatingButtonSemanticsCase(
+                button = FloatingButtonUi.Placeholder,
+                swipeUp = null,
+                expectedCustomActionLabels = emptyList(),
+                expectedTaps = emptyList(),
+                expectedTapOpensSettings = 1,
+                expectedSwipeUpSearchOpens = 0,
+                expectedSwipeUpSettingsOpens = 0
+            )
+        )
+        val inputCase: MutableState<FloatingButtonSemanticsCase> = mutableStateOf(inputCases.first())
+        val actualTaps: MutableList<Launchable> = mutableListOf()
+        var actualSearchOpens: Int = 0
+        var actualSettingsOpens: Int = 0
+        setHomeContent(
+            home = {
+                createHomeState(
+                    favorites = emptyList(),
+                    floatingButton = inputCase.value.button,
+                    floatingButtonSwipeUp = inputCase.value.swipeUp
+                )
+            },
+            itemActions = createLauncherItemActions().copy(onItemTap = { launchable, _ -> actualTaps += launchable }),
+            onFloatingButtonSearch = { actualSearchOpens++ },
+            onOpenFloatingButtonSettings = {
+                actualSettingsOpens++
+                mockNavController.openFloatingButtonSettings()
+            }
+        )
+        val expectedSettingsLabel: String = getString(R.string.floating_button_settings)
+        for (input in inputCases) {
+            composeRule.runOnIdle {
+                inputCase.value = input
+                actualTaps.clear()
+                actualSearchOpens = 0
+                actualSettingsOpens = 0
+            }
+            composeRule.waitForIdle()
+            val actualNode: SemanticsNode = composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).fetchSemanticsNode()
+            val actualClick: AccessibilityAction<() -> Boolean> = actualNode.config[SemanticsActions.OnClick]
+            val actualLongClick: AccessibilityAction<() -> Boolean> = actualNode.config[SemanticsActions.OnLongClick]
+            val actualCustomActions: List<CustomAccessibilityAction> =
+                actualNode.config[SemanticsActions.CustomActions]
 
-        val actualActions: List<CustomAccessibilityAction> = customAccessibilityActions()
-        assertEquals(listOf("Floating button settings", "Swipe up: Open Search"), actualActions.map { action -> action.label })
-        val actualSwipeUpAction: CustomAccessibilityAction = actualActions.single { action -> action.label == "Swipe up: Open Search" }
+            assertEquals(expectedSettingsLabel, actualLongClick.label)
+            assertEquals(input.expectedCustomActionLabels, actualCustomActions.map { action -> action.label })
 
-        assertTrue(actualSwipeUpAction.action())
-        composeRule.runOnIdle {
-            assertEquals(1, actualSearchOpens)
-            assertEquals(0, actualSettingsOpened)
+            assertTrue(requireNotNull(actualClick.action).invoke())
+            composeRule.runOnIdle {
+                assertEquals(input.expectedTaps, actualTaps)
+                assertEquals(input.expectedTapOpensSettings, actualSettingsOpens)
+                assertEquals(0, actualSearchOpens)
+            }
+
+            composeRule.runOnIdle { actualSettingsOpens = 0 }
+            clearMocks(mockNavController)
+            assertTrue(requireNotNull(actualLongClick.action).invoke())
+            verifyOpenedFloatingButtonSettings()
+            composeRule.runOnIdle { assertEquals(1, actualSettingsOpens) }
+
+            composeRule.runOnIdle {
+                actualSearchOpens = 0
+                actualSettingsOpens = 0
+            }
+            input.swipeUp?.let { assertTrue(actualCustomActions.single().action()) }
+            composeRule.runOnIdle {
+                assertEquals(input.expectedSwipeUpSearchOpens, actualSearchOpens)
+                assertEquals(input.expectedSwipeUpSettingsOpens, actualSettingsOpens)
+            }
         }
     }
 
     @Test
-    fun `does not offer a Swipe-up accessibility action when none is set`() {
-        setHomeContent(
-            floatingButton = FloatingButtonUi.Target(launchable = createRailLaunchable(name = "Maps")),
-            floatingButtonSwipeUp = null
+    fun `long-pressing the Floating button plays one haptic on a resolved action and on the placeholder`() {
+        val mockHapticFeedback: HapticFeedback = mockk(relaxed = true)
+        val inputButtons: List<FloatingButtonUi> = listOf(
+            FloatingButtonUi.Target(launchable = createRailLaunchable(name = "Maps")),
+            FloatingButtonUi.Placeholder
         )
-
-        val actualLabels: List<String> = customAccessibilityActions().map { action -> action.label }
-
-        assertEquals(listOf("Floating button settings"), actualLabels)
-    }
-
-    @Test
-    fun `labels a placeholder Swipe-up accessibility action as the button settings action`() {
+        val inputButton: MutableState<FloatingButtonUi> = mutableStateOf(inputButtons.first())
         setHomeContent(
-            floatingButton = FloatingButtonUi.Target(launchable = createRailLaunchable(name = "Maps")),
-            floatingButtonSwipeUp = FloatingButtonUi.Placeholder
+            home = { createHomeState(favorites = emptyList(), floatingButton = inputButton.value) },
+            hapticFeedback = mockHapticFeedback
         )
+        for (input in inputButtons) {
+            composeRule.runOnIdle { inputButton.value = input }
+            composeRule.waitForIdle()
+            clearMocks(mockHapticFeedback, answers = false)
 
-        val actualLabels: List<String> = customAccessibilityActions().map { action -> action.label }
+            composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performTouchInput { longClick() }
+            composeRule.waitForIdle()
 
-        assertEquals(listOf("Floating button settings", "Swipe up: Floating button settings"), actualLabels)
+            verify(exactly = 1) { mockHapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress) }
+            verify(exactly = 1) { mockHapticFeedback.performHapticFeedback(any()) }
+        }
     }
 
     @Test
@@ -1905,21 +2025,10 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
         )
     }
 
-    private fun customAccessibilityActions(): List<CustomAccessibilityAction> =
-        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).fetchSemanticsNode().config[SemanticsActions.CustomActions]
-
     private fun verifyOpenedFloatingButtonSettings() {
         verify(exactly = 1) {
             mockNavController.navigate("settings/popups?section=floating_button", null, null)
         }
-    }
-
-    private fun assertInvokesSettingsAccessibilityAction() {
-        val actualSettingsAction: CustomAccessibilityAction = customAccessibilityActions().single { action ->
-            action.label == getString(R.string.floating_button_settings)
-        }
-
-        assertTrue(actualSettingsAction.action())
     }
 
     private fun assertButtonAnchor(actualAnchor: PopupPlacementAnchor?) {
@@ -2520,6 +2629,53 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
     }
 
     private fun setHomeContent(
+        home: () -> LauncherUiState.Home,
+        itemActions: LauncherItemActions = createLauncherItemActions(),
+        emptyAreaActions: EmptyAreaActions = defaultEmptyAreaActions,
+        layout: WidgetAreaLayout = WidgetAreaLayout.Uncapped,
+        railSide: RailSide = RailSide.DEFAULT,
+        showRail: Boolean = true,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        homeHeightState: HomeHeightState = HomeHeightState(),
+        onOpenFloatingButtonSettings: () -> Unit = {},
+        onFloatingButtonAnchorChanged: (PopupButtonAnchor) -> Unit = {},
+        onSwipeUp: () -> Unit = {},
+        isSwipeUpEnabled: Boolean = false,
+        onFloatingButtonSearch: () -> Unit = {},
+        hapticFeedback: HapticFeedback? = null,
+        backgroundColor: Color? = null
+    ) {
+        composeRule.setContent {
+            val content: @Composable () -> Unit = {
+                LauncherHomeTestContent(
+                    home = home(),
+                    itemActions = itemActions,
+                    isPopupSwipeEnabled = false,
+                    emptyAreaActions = emptyAreaActions,
+                    layout = layout,
+                    railSide = railSide,
+                    showRail = showRail,
+                    homeHeightState = homeHeightState,
+                    layoutDirection = layoutDirection,
+                    onOpenFloatingButtonSettings = onOpenFloatingButtonSettings,
+                    onFloatingButtonAnchorChanged = onFloatingButtonAnchorChanged,
+                    onSwipeUp = onSwipeUp,
+                    isSwipeUpEnabled = isSwipeUpEnabled,
+                    onFloatingButtonSearch = onFloatingButtonSearch,
+                    hapticFeedback = hapticFeedback
+                )
+            }
+            if (backgroundColor == null) {
+                content()
+            } else {
+                Box(modifier = Modifier.fillMaxSize().background(backgroundColor)) {
+                    content()
+                }
+            }
+        }
+    }
+
+    private fun setHomeContent(
         floatingButton: FloatingButtonUi? = null,
         floatingButtonSwipeUp: FloatingButtonUi? = null,
         favorites: List<Launchable> = emptyList(),
@@ -2539,7 +2695,8 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
         onSwipeUp: () -> Unit = {},
         isSwipeUpEnabled: Boolean = false,
         onFloatingButtonSearch: () -> Unit = {},
-        hapticFeedback: HapticFeedback? = null
+        hapticFeedback: HapticFeedback? = null,
+        backgroundColor: Color? = null
     ) {
         val inputHome: LauncherUiState.Home = createHomeState(
             favorites = favorites,
@@ -2550,24 +2707,22 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
             floatingButtonCorner = floatingButtonCorner,
             floatingButtonVerticalOffsetDp = floatingButtonVerticalOffsetDp
         )
-        composeRule.setContent {
-            LauncherHomeTestContent(
-                home = inputHome,
-                itemActions = itemActions,
-                isPopupSwipeEnabled = false,
-                emptyAreaActions = emptyAreaActions,
-                layout = layout,
-                railSide = railSide,
-                showRail = showRail,
-                homeHeightState = homeHeightState,
-                layoutDirection = layoutDirection,
-                onOpenFloatingButtonSettings = onOpenFloatingButtonSettings,
-                onFloatingButtonAnchorChanged = onFloatingButtonAnchorChanged,
-                onSwipeUp = onSwipeUp,
-                isSwipeUpEnabled = isSwipeUpEnabled,
-                onFloatingButtonSearch = onFloatingButtonSearch,
-                hapticFeedback = hapticFeedback
-            )
-        }
+        setHomeContent(
+            home = { inputHome },
+            itemActions = itemActions,
+            emptyAreaActions = emptyAreaActions,
+            layout = layout,
+            railSide = railSide,
+            showRail = showRail,
+            layoutDirection = layoutDirection,
+            homeHeightState = homeHeightState,
+            onOpenFloatingButtonSettings = onOpenFloatingButtonSettings,
+            onFloatingButtonAnchorChanged = onFloatingButtonAnchorChanged,
+            onSwipeUp = onSwipeUp,
+            isSwipeUpEnabled = isSwipeUpEnabled,
+            onFloatingButtonSearch = onFloatingButtonSearch,
+            hapticFeedback = hapticFeedback,
+            backgroundColor = backgroundColor
+        )
     }
 }
