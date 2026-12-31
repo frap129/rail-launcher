@@ -18,8 +18,8 @@ import core.data.room.TransactionEffects
 import core.data.room.dao.PopupDao
 import core.data.room.dao.ShortcutPlaceholderMarkDao
 import core.data.shortcuts.IShortcutPinCoordinator
-import core.data.shortcuts.ShortcutKey
 import core.data.shortcuts.ShortcutLaunchable
+import core.data.shortcuts.toShortcutAppProfiles
 import core.data.widgets.AppWidgetId
 import core.data.widgets.IRemoveOwnerWidgets
 import core.data.widgets.IWidgetAreaRepository
@@ -153,7 +153,7 @@ class IPopupRepositoryImpl(
                 .toSet()
             val newAdditions: List<String> = additions.filterNot { itemKey -> itemKey in existingItemKeys }
             val writeOwnerKey: String = state.storedWriteKey(candidates = ownerCandidates, targetKey = ownerKey)
-            val affectedPins: Set<AppProfile> = pinsOf(additions + remove)
+            val affectedPins: Set<AppProfile> = (additions + remove).toShortcutAppProfiles()
             popupDao.inTransaction {
                 val removedItemKeys: List<String> = removedKeysByOwner.flatMap { (_, keys) -> keys }
                 if (removedItemKeys.isNotEmpty()) {
@@ -182,7 +182,7 @@ class IPopupRepositoryImpl(
             deleteItemKeys(itemKeys = removedItemKeys) {
                 removedKeysByOwner.forEach { (storedOwner, keys) -> popupDao.removeItems(ownerKey = storedOwner, itemKeys = keys) }
             }
-            shortcutPinCoordinator.reapplyPins(affectedProfiles = pinsOf(listOf(itemKey)))
+            shortcutPinCoordinator.reapplyPins(affectedProfiles = listOf(itemKey).toShortcutAppProfiles())
         }
     }
 
@@ -234,7 +234,7 @@ class IPopupRepositoryImpl(
             storedOwners.forEach { storedOwner -> popupDao.deleteItemsForOwner(storedOwner) }
         }
         val effects: TransactionEffects? = coroutineContext[TransactionEffects.Key]
-        shortcutPinCoordinator.reapplyPins(affectedProfiles = pinsOf(removedKeys))
+        shortcutPinCoordinator.reapplyPins(affectedProfiles = removedKeys.toShortcutAppProfiles())
         val freedIds: List<AppWidgetId> = if (effects == null) {
             removeOwnerWidgets(ownerKey).also { ownedIds ->
                 ownedIds.forEach { appWidgetId -> removedWidgets.tryEmit(appWidgetId) }
@@ -258,7 +258,7 @@ class IPopupRepositoryImpl(
         withItemLock {
             val storedItemKeys: List<String> = itemKeys.distinct()
             deleteItemKeys(itemKeys = storedItemKeys) { popupDao.deleteItemsByKey(storedItemKeys) }
-            shortcutPinCoordinator.reapplyPins(affectedProfiles = pinsOf(storedItemKeys))
+            shortcutPinCoordinator.reapplyPins(affectedProfiles = storedItemKeys.toShortcutAppProfiles())
         }
     }
 
@@ -290,10 +290,6 @@ class IPopupRepositoryImpl(
         itemMutex.withLock { block() }
     }
 }
-
-private fun pinsOf(itemKeys: Iterable<String>): Set<AppProfile> = itemKeys
-    .mapNotNull { itemKey -> ShortcutKey.parse(itemKey) }
-    .mapTo(mutableSetOf()) { key -> key.toAppProfile() }
 
 private fun resolveItems(records: List<PopupItemRecord>, states: Map<String, StoredKeyState>): ItemResolution {
     val itemsByOwner: MutableMap<String, MutableList<PopupItem>> = mutableMapOf()

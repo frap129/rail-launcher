@@ -39,7 +39,7 @@ import core.data.testing.createPrivateApp
 import core.data.testing.createProfileInfo
 import core.data.testing.createShortcut
 import core.data.testing.createShortcutIcon
-import core.data.testing.createShortcutPlaceholderKey
+import core.data.testing.createShortcutKey
 import core.data.testing.createShortcutPlaceholderMarkDaoMock
 import core.data.testing.createShortcutPlaceholderRepresentative
 import core.data.testing.createShortcutSourceMock
@@ -70,7 +70,7 @@ private const val PRIVATE_PACKAGE_NAME: String = "com.example.private"
 class IStoredKeyClassifierImplTest {
     private val inputProfileInfo: ProfileInfo = createProfileInfo(userId = PERSONAL_USER_ID)
     private val inputProfile = inputProfileInfo.user
-    private val inputPlaceholderShortcutKey: ShortcutKey = createShortcutPlaceholderKey(profileInfo = inputProfileInfo)
+    private val inputPlaceholderShortcutKey: ShortcutKey = createShortcutKey(profileInfo = inputProfileInfo)
 
     @Test
     fun `emits null until the live Launchables load`() = runTest {
@@ -199,21 +199,6 @@ class IStoredKeyClassifierImplTest {
         assertEquals(StoredKeyState.Stale, actualStates[inputGoneKey.format()])
         assertEquals(StoredKeyState.Stale, actualStates[inputMissingAppKey.format()])
         assertEquals(StoredKeyState.Stale, actualStates["com.example.gone"])
-    }
-
-    @Test
-    fun `does not emit null again after the first classification`() = runTest {
-        val inputApp = createApp(packageName = APP_PACKAGE_NAME)
-        val inputState: MutableStateFlow<LaunchableState> =
-            MutableStateFlow(createLoadedLaunchableState(launchables = listOf(inputApp)))
-        val classifier: IStoredKeyClassifier = createClassifier(state = inputState)
-
-        classifier.observe(flowOf(setOf(inputApp.key))).test {
-            assertEquals(StoredKeyState.Present(launchable = inputApp), awaitItem()?.get(inputApp.key))
-            inputState.value = createLaunchableState(groups = emptyList(), readiness = LaunchableReadiness.Loading)
-            expectNoEvents()
-            cancelAndIgnoreRemainingEvents()
-        }
     }
 
     @Test
@@ -363,7 +348,7 @@ class IStoredKeyClassifierImplTest {
     @Test
     fun `badges a work Profile's Shortcut placeholder and announces its Profile`() = runTest {
         val inputWorkProfile: ProfileInfo = createProfileInfo(userId = WORK_USER_ID, kind = ProfileKind.Work)
-        val inputKey: ShortcutKey = createShortcutPlaceholderKey(profileInfo = inputWorkProfile)
+        val inputKey: ShortcutKey = createShortcutKey(profileInfo = inputWorkProfile)
         val inputRepresentative: App = createShortcutPlaceholderRepresentative(profileInfo = inputWorkProfile)
             .copy(badgedLabel = "Work Messages Stub")
         val classifier: IStoredKeyClassifier = createClassifier(

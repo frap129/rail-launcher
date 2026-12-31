@@ -78,8 +78,8 @@ const val SHORTCUT_PLACEHOLDER_RENAMED_NAME: String = "Messages Renamed"
 /** A Launchables list and the literal name its Shortcut placeholder shows. */
 data class ShortcutPlaceholderNameCase(val launchables: List<Launchable>, val expectedName: String)
 
-/** The Shortcut key for a Shortcut placeholder test in [profileInfo]. */
-fun createShortcutPlaceholderKey(profileInfo: ProfileInfo = createProfileInfo(userId = PERSONAL_USER_ID)): ShortcutKey = ShortcutKey(
+/** A Shortcut key in [profileInfo]. */
+fun createShortcutKey(profileInfo: ProfileInfo = createProfileInfo(userId = PERSONAL_USER_ID)): ShortcutKey = ShortcutKey(
     packageName = SHORTCUT_PLACEHOLDER_PACKAGE_NAME,
     id = FIRST_SHORTCUT_ID,
     profile = profileInfo.user

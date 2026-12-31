@@ -4,6 +4,7 @@ import core.data.apps.model.AppProfile
 import core.data.room.dao.FloatingButtonSettingsDao
 import core.data.room.dao.ShortcutPlaceholderMarkDao
 import core.data.shortcuts.IShortcutPinCoordinator
+import core.data.shortcuts.toShortcutAppProfiles
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -55,13 +56,9 @@ class IFloatingButtonSettingsRepositoryImpl(
                 if (removedShortcutKeys.isNotEmpty()) {
                     shortcutPlaceholderMarkDao.clearMarksWithoutStoredShortcuts(keys = removedShortcutKeys.toList())
                 }
-                currentSettings.shortcutProfiles() + updatedSettings.shortcutProfiles()
+                (currentSettings.storedShortcutKeys() + updatedSettings.storedShortcutKeys()).toShortcutAppProfiles()
             }
             shortcutPinCoordinator.reapplyPins(affectedProfiles = affectedProfiles)
         }
-    }
-
-    private fun FloatingButtonSettings.shortcutProfiles(): Set<AppProfile> = storedActions().mapNotNullTo(mutableSetOf()) { action ->
-        action.shortcutKey?.toAppProfile()
     }
 }
