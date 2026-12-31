@@ -20,6 +20,7 @@ import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -28,8 +29,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.LayoutDirection
+import core.data.apps.model.App
 import core.data.folders.Folder
 import core.data.homerole.IHomeRoleSource
+import core.data.launchables.ILaunchableRepository
+import core.data.launchables.LaunchableState
 import core.data.launchables.model.LaunchableGroup
 import core.data.prefs.FloatingButtonCorner
 import core.data.prefs.FloatingButtonSettings
@@ -44,6 +48,10 @@ import core.data.shortcuts.ShortcutsResult
 import core.data.testing.TEST_SDK
 import core.data.testing.createEnabledFloatingButtonSettings
 import core.data.testing.createFloatingButtonTargetResolver
+import core.data.testing.createLaunchableRepositoryMock
+import core.data.testing.createLoadedLaunchableState
+import core.data.testing.createLockedPrivateAppState
+import core.data.testing.createPrivateApp
 import core.data.testing.createShortcutSourceMock
 import core.ui.R as CoreUiR
 import core.ui.composables.getString
@@ -493,7 +501,7 @@ class SettingsFloatingButtonTest : PopupTestBase() {
     }
 
     @Test
-    fun `does not show None for the Floating button Tap action while its Shortcut resolves`() {
+    fun `does not show None or Unavailable for the Floating button Tap action while its Shortcut resolves`() {
         val resolutionFlow: MutableSharedFlow<ShortcutResolution> = MutableSharedFlow()
         val mockShortcutSource: IShortcutSource = mockk()
         every { mockShortcutSource.resolve(any()) } returns resolutionFlow
@@ -513,6 +521,47 @@ class SettingsFloatingButtonTest : PopupTestBase() {
         composeRule.showSettingsLabel(getString(R.string.floating_button_tap_action))
         composeRule.onNodeWithText(getString(R.string.floating_button_tap_action)).assertIsDisplayed()
         composeRule.onNodeWithText(getString(R.string.none)).assertDoesNotExist()
+        composeRule.onNodeWithText(getString(CoreUiR.string.unavailable)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `shows Unavailable for both Floating button actions while the Private Space is Locked and names the App when Unlocked`() {
+        val inputPrivateApp: App = createPrivateApp(name = "Secret")
+        val inputState: MutableStateFlow<LaunchableState> = MutableStateFlow(
+            createLockedPrivateAppState(app = inputPrivateApp)
+        )
+        val mockLaunchableRepository: ILaunchableRepository = createLaunchableRepositoryMock(state = inputState)
+        composeRule.setSettingsPopupsContent(
+            testScope = testScope,
+            floatingButtonSettings = FloatingButtonSettings(
+                enabled = true,
+                tapAction = TapAction.Launchable(key = inputPrivateApp.key),
+                swipeUpAction = TapAction.Launchable(key = inputPrivateApp.key)
+            ),
+            mockFolderRepository = mockFolderRepository,
+            mockPopupRepository = mockPopupRepository,
+            mockLaunchableRepository = mockLaunchableRepository,
+            collaborators = testScope.createCollaborators()
+        )
+
+        composeRule.showSettingsLabel(getString(R.string.floating_button_tap_action))
+        composeRule.onNodeWithText(getString(R.string.floating_button_tap_action)).assertIsDisplayed()
+        composeRule.showSettingsLabel(getString(R.string.floating_button_swipe_up_action))
+        composeRule.onNodeWithText(getString(R.string.floating_button_swipe_up_action)).assertIsDisplayed()
+        composeRule.onAllNodesWithText(getString(CoreUiR.string.unavailable)).assertCountEquals(2)
+        composeRule.onAllNodesWithText(inputPrivateApp.name).assertCountEquals(0)
+        composeRule.onAllNodesWithText(inputPrivateApp.packageName).assertCountEquals(0)
+        composeRule.onAllNodesWithContentDescription(inputPrivateApp.name).assertCountEquals(0)
+        composeRule.onAllNodesWithContentDescription(inputPrivateApp.packageName).assertCountEquals(0)
+
+        composeRule.runOnIdle {
+            inputState.value = createLoadedLaunchableState(launchables = listOf(inputPrivateApp))
+        }
+        composeRule.waitUntil {
+            composeRule.onAllNodesWithText(inputPrivateApp.name).fetchSemanticsNodes().size == 2
+        }
+        composeRule.onAllNodesWithText(getString(CoreUiR.string.unavailable)).assertCountEquals(0)
+        composeRule.onAllNodesWithText(inputPrivateApp.packageName).assertCountEquals(0)
     }
 
     @Test

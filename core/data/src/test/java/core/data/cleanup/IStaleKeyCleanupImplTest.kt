@@ -34,6 +34,7 @@ import core.data.testing.createEnabledFloatingButtonSettings
 import core.data.testing.createFloatingButtonSettingsRepository
 import core.data.testing.createLaunchableRepositoryMock
 import core.data.testing.createLoadedLaunchableState
+import core.data.testing.createLockedPrivateAppState
 import core.data.testing.createPrivateApp
 import core.data.testing.createProfileInfo
 import core.data.testing.createRailLaunchable
@@ -313,12 +314,7 @@ class IStaleKeyCleanupImplTest : InMemoryDatabaseTest() {
             FloatingButtonSettings(enabled = true, tapAction = inputKeptAction)
         )
         val mockLaunchableRepository: ILaunchableRepository = createLaunchableRepositoryMock(
-            state = MutableStateFlow(
-                createLoadedLaunchableState(
-                    launchables = emptyList(),
-                    keptKeys = setOf(inputPrivateApp.profile.toProfileToken())
-                )
-            )
+            state = MutableStateFlow(createLockedPrivateAppState(app = inputPrivateApp))
         )
         createStaleKeyCleanup(
             launchableRepository = mockLaunchableRepository,

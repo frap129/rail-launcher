@@ -41,7 +41,6 @@ import core.data.prefs.TapAction
 import core.data.prefs.withAction
 import core.data.profiles.PrivateSpaceStatus
 import core.data.profiles.ProfileKind
-import core.data.profiles.toProfileToken
 import core.data.search.IStoppedSuggestionRepository
 import core.data.shortcuts.AppShortcuts
 import core.data.shortcuts.IShortcutSource
@@ -73,6 +72,7 @@ import core.data.testing.createImportedFontImporterMock
 import core.data.testing.createImportedFontStoreMock
 import core.data.testing.createLaunchableRepositoryMock
 import core.data.testing.createLoadedLaunchableState
+import core.data.testing.createLockedPrivateAppState
 import core.data.testing.createPreferencesRepositoryMock
 import core.data.testing.createPrivateApp
 import core.data.testing.createPrivateSpaceStatusMock
@@ -1766,66 +1766,63 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `labels the Floating button Swipe-up action as None when cleared or unset and keeps Tap Nothing as Nothing`() = runTest {
-        val inputActions: List<TapAction?> = listOf(null, TapAction.SystemDefault, TapAction.Nothing)
-        for (inputSwipeUpAction in inputActions) {
+    fun `labels an unset Floating button action as None for each slot and keeps Tap Nothing as Nothing`() = runTest {
+        val inputCases: List<Triple<FloatingButtonActionSlot, TapAction?, TapActionLabel>> = listOf(
+            Triple(FloatingButtonActionSlot.Tap, null, TapActionLabel.Resource(R.string.none)),
+            Triple(FloatingButtonActionSlot.Tap, TapAction.SystemDefault, TapActionLabel.Resource(R.string.none)),
+            Triple(
+                FloatingButtonActionSlot.Tap,
+                TapAction.Nothing,
+                TapActionLabel.Resource(CoreUiR.string.tap_action_nothing)
+            ),
+            Triple(FloatingButtonActionSlot.SwipeUp, null, TapActionLabel.Resource(R.string.none)),
+            Triple(FloatingButtonActionSlot.SwipeUp, TapAction.SystemDefault, TapActionLabel.Resource(R.string.none)),
+            Triple(FloatingButtonActionSlot.SwipeUp, TapAction.Nothing, TapActionLabel.Resource(R.string.none))
+        )
+        for ((slot, inputAction, expectedLabel) in inputCases) {
             val viewModel: SettingsViewModel = createSettingsViewModel(
                 mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
-                    FloatingButtonSettings(enabled = true, tapAction = TapAction.OpenSearch, swipeUpAction = inputSwipeUpAction)
+                    FloatingButtonSettings(enabled = true).withAction(slot = slot, action = inputAction)
                 )
             )
 
             viewModel.uiState.test {
                 val actualState: SettingsUiState = expectMostRecentItem()
-                assertEquals(inputSwipeUpAction, actualState.floatingButtonActionFor(slot = FloatingButtonActionSlot.SwipeUp))
-                assertEquals(
-                    TapActionLabel.Resource(R.string.none),
-                    actualState.labelFor(slot = FloatingButtonActionSlot.SwipeUp)
-                )
+                assertEquals(inputAction, actualState.floatingButtonActionFor(slot = slot))
+                assertEquals(expectedLabel, actualState.labelFor(slot = slot))
                 cancelAndIgnoreRemainingEvents()
             }
-        }
-        val viewModel: SettingsViewModel = createSettingsViewModel(
-            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
-                FloatingButtonSettings(enabled = true, tapAction = TapAction.Nothing, swipeUpAction = TapAction.OpenSearch)
-            )
-        )
-
-        viewModel.uiState.test {
-            assertEquals(
-                TapActionLabel.Resource(CoreUiR.string.tap_action_nothing),
-                expectMostRecentItem().labelFor(slot = FloatingButtonActionSlot.Tap)
-            )
-            cancelAndIgnoreRemainingEvents()
         }
     }
 
     @Test
-    fun `does not name a Locked private App in each Floating button action label`() = runTest {
+    fun `labels a Floating button action as Unavailable while its Private Space is Locked and names it when Unlocked`() = runTest {
         val inputPrivateApp = createPrivateApp(name = "Secret")
-        val inputState: LaunchableState = createLoadedLaunchableState(
-            launchables = emptyList(),
-            keptKeys = setOf(inputPrivateApp.profile.toProfileToken())
-        )
+        val inputLockedState: LaunchableState = createLockedPrivateAppState(app = inputPrivateApp)
+        val inputUnlockedState: LaunchableState = createLoadedLaunchableState(launchables = listOf(inputPrivateApp))
         for (slot in FloatingButtonActionSlot.entries) {
             val inputAction: TapAction = TapAction.Launchable(key = inputPrivateApp.key)
+            val inputState: MutableStateFlow<LaunchableState> = MutableStateFlow(inputLockedState)
             val viewModel: SettingsViewModel = createSettingsViewModel(
                 mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
                     FloatingButtonSettings(enabled = true).withAction(slot = slot, action = inputAction)
                 ),
-                mockLaunchableRepository = createLaunchableRepositoryMock(state = MutableStateFlow(inputState))
+                mockLaunchableRepository = createLaunchableRepositoryMock(state = inputState)
             )
 
             viewModel.uiState.test {
-                val actualState: SettingsUiState = expectMostRecentItem()
-                assertEquals(TapActionLabel.Resource(R.string.none), actualState.labelFor(slot = slot))
+                val actualLockedState: SettingsUiState = expectMostRecentItem()
+                assertEquals(TapActionLabel.Resource(CoreUiR.string.unavailable), actualLockedState.labelFor(slot = slot))
+                inputState.value = inputUnlockedState
+                val actualUnlockedState: SettingsUiState = awaitItem()
+                assertEquals(TapActionLabel.Launchable(name = inputPrivateApp.name), actualUnlockedState.labelFor(slot = slot))
                 cancelAndIgnoreRemainingEvents()
             }
         }
     }
 
     @Test
-    fun `labels a gone Floating button action as None for each slot`() = runTest {
+    fun `labels a gone Floating button action as Unavailable for each slot`() = runTest {
         for (slot in FloatingButtonActionSlot.entries) {
             val inputAction: TapAction = TapAction.Launchable(key = "uninstalled")
             val viewModel: SettingsViewModel = createSettingsViewModel(
@@ -1837,9 +1834,42 @@ class SettingsViewModelTest {
 
             viewModel.uiState.test {
                 assertEquals(
-                    TapActionLabel.Resource(R.string.none),
+                    TapActionLabel.Resource(CoreUiR.string.unavailable),
                     expectMostRecentItem().labelFor(slot = slot)
                 )
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+    }
+
+    @Test
+    fun `leaves each Floating button action label blank while its Launchable loads`() = runTest {
+        val inputApp: App = createApp(name = "Maps", packageName = "com.example.maps")
+        val inputAction: TapAction = TapAction.Launchable(key = inputApp.key)
+        for (slot in FloatingButtonActionSlot.entries) {
+            val inputState: MutableStateFlow<LaunchableState> = MutableStateFlow(
+                createLoadedLaunchableState(launchables = listOf(inputApp), readiness = LaunchableReadiness.Loading)
+            )
+            val viewModel: SettingsViewModel = createSettingsViewModel(
+                mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                    FloatingButtonSettings(
+                        enabled = true,
+                        tapAction = TapAction.OpenSearch,
+                        swipeUpAction = TapAction.OpenSearch
+                    ).withAction(slot = slot, action = inputAction)
+                ),
+                mockLaunchableRepository = createLaunchableRepositoryMock(state = inputState)
+            )
+
+            viewModel.uiState.test {
+                var actualState: SettingsUiState = awaitItem()
+                while (actualState.floatingButtonActionFor(slot) != inputAction) {
+                    actualState = awaitItem()
+                }
+                assertNull(actualState.labelFor(slot = slot))
+                inputState.value = createLoadedLaunchableState(launchables = listOf(inputApp))
+                val actualLoadedState: SettingsUiState = awaitItem()
+                assertEquals(TapActionLabel.Launchable(name = inputApp.name), actualLoadedState.labelFor(slot = slot))
                 cancelAndIgnoreRemainingEvents()
             }
         }
@@ -2029,7 +2059,7 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `does not name a Locked private App's Shortcut in the Floating button Tap action label`() = runTest {
+    fun `labels a Shortcut in a Locked Private Space as Unavailable for the Floating button Tap action`() = runTest {
         val inputPrivateApp = createPrivateApp(name = "Secret")
         val inputShortcut = createShortcut(
             packageName = inputPrivateApp.packageName,
@@ -2037,10 +2067,7 @@ class SettingsViewModelTest {
             longLabel = "Secret action"
         )
         val inputShortcutKey: ShortcutKey = checkNotNull(ShortcutKey.parse(inputShortcut.key))
-        val inputState: LaunchableState = createLoadedLaunchableState(
-            launchables = emptyList(),
-            keptKeys = setOf(inputPrivateApp.profile.toProfileToken())
-        )
+        val inputState: LaunchableState = createLockedPrivateAppState(app = inputPrivateApp)
         val mockLaunchableRepository = createLaunchableRepositoryMock(state = MutableStateFlow(inputState))
         val viewModel: SettingsViewModel = createSettingsViewModel(
             mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
@@ -2056,7 +2083,10 @@ class SettingsViewModelTest {
         )
 
         viewModel.uiState.test {
-            assertEquals(TapActionLabel.Resource(R.string.none), expectMostRecentItem().labelFor(slot = FloatingButtonActionSlot.Tap))
+            assertEquals(
+                TapActionLabel.Resource(CoreUiR.string.unavailable),
+                expectMostRecentItem().labelFor(slot = FloatingButtonActionSlot.Tap)
+            )
             cancelAndIgnoreRemainingEvents()
         }
     }

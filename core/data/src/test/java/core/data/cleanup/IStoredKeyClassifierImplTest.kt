@@ -1,6 +1,7 @@
 package core.data.cleanup
 
 import app.cash.turbine.test
+import core.data.apps.model.App
 import core.data.icons.model.Icon
 import core.data.launchables.LaunchableReadiness
 import core.data.launchables.LaunchableState
@@ -24,8 +25,10 @@ import core.data.testing.createApp
 import core.data.testing.createLaunchableRepositoryMock
 import core.data.testing.createLaunchableState
 import core.data.testing.createLoadedLaunchableState
+import core.data.testing.createLockedPrivateAppState
 import core.data.testing.createPlainIconAppearancePreferencesRepositoryMock
 import core.data.testing.createPreferencesRepositoryMock
+import core.data.testing.createPrivateApp
 import core.data.testing.createProfileInfo
 import core.data.testing.createShortcut
 import core.data.testing.createShortcutIcon
@@ -202,23 +205,18 @@ class IStoredKeyClassifierImplTest {
 
     @Test
     fun `classifies a Locked private Shortcut as Kept`() = runTest {
-        val inputPrivateProfile = createProfileInfo(userId = PRIVATE_USER_ID, kind = ProfileKind.Private)
+        val inputPrivateApp: App = createPrivateApp()
         val inputPrivateShortcut = ShortcutKey(
-            packageName = PRIVATE_PACKAGE_NAME,
+            packageName = inputPrivateApp.packageName,
             id = FIRST_SHORTCUT_ID,
-            profile = inputPrivateProfile.user
+            profile = inputPrivateApp.profile
         )
         val inputShortcut: ShortcutLaunchable = createShortcut(
-            packageName = PRIVATE_PACKAGE_NAME,
-            profile = inputPrivateProfile.user
+            packageName = inputPrivateApp.packageName,
+            profile = inputPrivateApp.profile
         )
         val classifier: IStoredKeyClassifier = createClassifier(
-            state = MutableStateFlow(
-                createLoadedLaunchableState(
-                    launchables = emptyList(),
-                    keptKeys = setOf(inputPrivateProfile.user.toProfileToken())
-                )
-            ),
+            state = MutableStateFlow(createLockedPrivateAppState(app = inputPrivateApp)),
             resolution = MutableStateFlow(ShortcutResolution(shortcuts = mapOf(inputPrivateShortcut to inputShortcut)))
         )
 
