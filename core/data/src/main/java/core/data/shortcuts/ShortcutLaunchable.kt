@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.LauncherApps
 import android.content.pm.ShortcutInfo
 import android.os.UserHandle
+import core.data.apps.model.App
 import core.data.apps.model.AppProfile
 import core.data.icons.model.Icon
 import core.data.icons.model.IconAppearance
@@ -110,3 +111,23 @@ fun ShortcutKey.toPlaceholderShortcut(): ShortcutLaunchable = ShortcutLaunchable
     longLabel = packageName,
     isPlaceholder = true
 )
+
+/**
+ * Returns this placeholder with the name, badged label and Profile of the Package representative of
+ * its App and Profile in [representatives]. Anything but a placeholder, and a placeholder nothing
+ * represents, is returned unchanged.
+ */
+fun ShortcutLaunchable.representedBy(representatives: Map<AppProfile, App>): ShortcutLaunchable {
+    if (!isPlaceholder) {
+        return this
+    }
+    val representative: App = representatives[AppProfile(packageName = packageName, profile = profile)] ?: return this
+    return copy(
+        shortLabel = representative.name,
+        longLabel = representative.name,
+        profileInfo = representative.profileInfo,
+        defaultName = representative.name,
+        name = representative.name,
+        badgedLabel = representative.badgedLabel
+    )
+}

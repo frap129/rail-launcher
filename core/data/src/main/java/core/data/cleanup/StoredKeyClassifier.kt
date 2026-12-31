@@ -2,6 +2,7 @@ package core.data.cleanup
 
 import core.data.apps.model.App
 import core.data.apps.model.AppProfile
+import core.data.apps.model.packageRepresentatives
 import core.data.icons.model.IconAppearance
 import core.data.launchables.ILaunchableRepository
 import core.data.launchables.LaunchableState
@@ -16,6 +17,7 @@ import core.data.shortcuts.ShortcutLaunchable
 import core.data.shortcuts.ShortcutProfiles
 import core.data.shortcuts.ShortcutResolution
 import core.data.shortcuts.isShortcutPlaceholder
+import core.data.shortcuts.representedBy
 import core.data.shortcuts.toPlaceholderShortcut
 import core.data.shortcuts.withResolvedIcon
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -117,12 +119,14 @@ class IStoredKeyClassifierImpl(
         val installedApps: Set<AppProfile> = state.launchables
             .filterIsInstance<App>()
             .mapTo(mutableSetOf()) { app -> AppProfile(packageName = app.packageName, profile = app.profile) }
+        val representatives: Map<AppProfile, App> = state.launchables.packageRepresentatives()
         val profiles: ShortcutProfiles = ShortcutProfiles(users = state.profileUsers, quietProfiles = emptySet())
         return keys.associateWith { key ->
             classifyKey(
                 key = key,
                 state = state,
                 installedApps = installedApps,
+                representatives = representatives,
                 resolution = resolution,
                 markedKeys = markedKeys,
                 profiles = profiles,
@@ -135,6 +139,7 @@ class IStoredKeyClassifierImpl(
         key: String,
         state: LaunchableState,
         installedApps: Set<AppProfile>,
+        representatives: Map<AppProfile, App>,
         resolution: ShortcutResolution,
         markedKeys: Set<String>,
         profiles: ShortcutProfiles,
@@ -153,12 +158,13 @@ class IStoredKeyClassifierImpl(
             return when {
                 launchable != null -> StoredKeyState.Present(launchable = launchable)
 
-                shortcut != null -> StoredKeyState.Present(
-                    launchable = shortcut.withResolvedIcon(profileInfo = shortcut.profileInfo, iconAppearance = iconAppearance)
-                )
+                shortcut != null -> StoredKeyState.Present(launchable = shortcut.styledFor(iconAppearance = iconAppearance))
 
-                isShortcutPlaceholder(key = shortcutKey, markedKeys = markedKeys, profiles = profiles) ->
-                    StoredKeyState.Present(launchable = shortcutKey.toPlaceholderShortcut())
+                isShortcutPlaceholder(key = shortcutKey, markedKeys = markedKeys, profiles = profiles) -> StoredKeyState.Present(
+                    launchable = shortcutKey.toPlaceholderShortcut()
+                        .representedBy(representatives = representatives)
+                        .styledFor(iconAppearance = iconAppearance)
+                )
 
                 shortcutKey in resolution.goneKeys -> StoredKeyState.Stale
 
@@ -170,3 +176,6 @@ class IStoredKeyClassifierImpl(
         return if (launchable == null) StoredKeyState.Stale else StoredKeyState.Present(launchable = launchable)
     }
 }
+
+private fun ShortcutLaunchable.styledFor(iconAppearance: IconAppearance): ShortcutLaunchable =
+    withResolvedIcon(profileInfo = profileInfo, iconAppearance = iconAppearance)

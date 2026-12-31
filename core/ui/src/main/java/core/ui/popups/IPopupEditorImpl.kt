@@ -1,7 +1,8 @@
 package core.ui.popups
 
+import core.data.apps.model.App
 import core.data.apps.model.AppProfile
-import core.data.apps.model.packageRepresentativeNames
+import core.data.apps.model.packageRepresentatives
 import core.data.launchables.ILaunchableRepository
 import core.data.launchables.model.Launchable
 import core.data.popups.HiddenShortcutIds
@@ -173,12 +174,12 @@ class IPopupEditorImpl(
         if (items.none { item -> item is PopupItem.Shortcut }) {
             return emptyMap()
         }
-        val appNames: Map<AppProfile, String> = launchables.packageRepresentativeNames()
+        val representatives: Map<AppProfile, App> = launchables.packageRepresentatives()
         return items
             .filterIsInstance<PopupItem.Shortcut>()
             .associate { item ->
                 val shortcut: ShortcutLaunchable = item.launchable
-                val sourceName: String = appNames[AppProfile(packageName = shortcut.packageName, profile = shortcut.profile)]
+                val sourceName: String = representatives[AppProfile(packageName = shortcut.packageName, profile = shortcut.profile)]?.name
                     ?: shortcut.packageName
                 shortcut.key to sourceName
             }

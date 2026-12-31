@@ -14,7 +14,9 @@ import core.data.shortcuts.IShortcutSource
 import core.data.shortcuts.ShortcutKey
 import core.data.shortcuts.ShortcutLaunchable
 import core.data.shortcuts.ShortcutResolution
+import core.data.testing.SHORTCUT_PLACEHOLDER_PACKAGE_NAME
 import core.data.testing.ShortcutAppearanceCase
+import core.data.testing.ShortcutPlaceholderNameCase
 import core.data.testing.TEST_SDK
 import core.data.testing.createApp
 import core.data.testing.createEnabledFloatingButtonSettings
@@ -22,13 +24,16 @@ import core.data.testing.createFloatingButtonTargetResolver
 import core.data.testing.createLaunchableRepositoryMock
 import core.data.testing.createLoadedLaunchableState
 import core.data.testing.createLockedPrivateAppState
+import core.data.testing.createMarkedShortcutPlaceholderMarkDao
 import core.data.testing.createPreferencesRepositoryMock
 import core.data.testing.createPrivateApp
 import core.data.testing.createShortcut
 import core.data.testing.createShortcutIcon
-import core.data.testing.createShortcutPlaceholderMarkDaoMock
 import core.data.testing.createShortcutSourceMock
 import core.data.testing.shortcutAppearanceCases
+import core.data.testing.shortcutPlaceholderNameCases
+import core.data.testing.shortcutPlaceholderNameTransition
+import core.data.testing.shortcutPlaceholderState
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -48,7 +53,7 @@ import org.robolectric.annotation.Config
 class IFloatingButtonTargetResolverImplTest {
     private val inputApp: App = createApp(name = "Maps", packageName = "com.example.maps")
     private val inputShortcut: ShortcutLaunchable = createShortcut(
-        packageName = "com.example.messages",
+        packageName = SHORTCUT_PLACEHOLDER_PACKAGE_NAME,
         longLabel = "New message"
     )
     private val inputShortcutKey: ShortcutKey = checkNotNull(ShortcutKey.parse(inputShortcut.key))
@@ -188,21 +193,15 @@ class IFloatingButtonTargetResolverImplTest {
 
     @Test
     fun `shows a Shortcut placeholder for a restored Shortcut key`() = runTest {
-        val inputSettings: FloatingButtonSettings = createEnabledFloatingButtonSettings(key = inputShortcut.key)
-        val mockLaunchableRepository = createLaunchableRepositoryMock(
-            state = MutableStateFlow(
-                createLoadedLaunchableState(
-                    launchables = listOf(inputApp),
-                    profileUsers = setOf(inputShortcut.profile)
-                )
-            )
+        val inputState: MutableStateFlow<LaunchableState> = MutableStateFlow(
+            shortcutPlaceholderState(launchables = listOf(inputApp))
         )
-        val resolver: IFloatingButtonTargetResolver = createFloatingButtonTargetResolver(
-            launchableRepository = mockLaunchableRepository,
-            shortcutPlaceholderMarkDao = createShortcutPlaceholderMarkDaoMock(MutableStateFlow(setOf(inputShortcut.key)))
+        val inputPlaceholder: PlaceholderResolverCase = createPlaceholderResolver(
+            slot = FloatingButtonActionSlot.Tap,
+            inputState = inputState
         )
 
-        resolver.observe(flowOf(inputSettings)).test {
+        inputPlaceholder.resolver.observe(flowOf(inputPlaceholder.settings)).test {
             val actualTarget: FloatingButtonTarget.LaunchableTarget =
                 awaitResolvedResolution().tapTarget as? FloatingButtonTarget.LaunchableTarget ?: error("Expected a Shortcut placeholder")
             assertTrue((actualTarget.launchable as? ShortcutLaunchable)?.isPlaceholder == true)
@@ -783,6 +782,74 @@ class IFloatingButtonTargetResolverImplTest {
         }
     }
 
+    @Test
+    fun `names a restored Shortcut placeholder after its Package representative for each Floating button action`() = runTest {
+        for (slot in FloatingButtonActionSlot.entries) {
+            for (inputCase in shortcutPlaceholderNameCases()) {
+                val inputState: MutableStateFlow<LaunchableState> = MutableStateFlow(
+                    shortcutPlaceholderState(launchables = inputCase.launchables)
+                )
+                val inputPlaceholder: PlaceholderResolverCase = createPlaceholderResolver(slot = slot, inputState = inputState)
+
+                inputPlaceholder.resolver.observe(flowOf(inputPlaceholder.settings)).test {
+                    val actualResolution: FloatingButtonResolution = awaitResolvedResolution()
+
+                    assertEquals(inputCase.expectedName, actualResolution.placeholderNameFor(slot = slot))
+                    cancelAndIgnoreRemainingEvents()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `updates a Shortcut placeholder name live as its Package representative changes for each Floating button action`() = runTest {
+        val inputTransition: List<ShortcutPlaceholderNameCase> = shortcutPlaceholderNameTransition()
+        for (slot in FloatingButtonActionSlot.entries) {
+            val mockShortcutSource: IShortcutSource = createShortcutSourceMock()
+            val inputState: MutableStateFlow<LaunchableState> = MutableStateFlow(
+                shortcutPlaceholderState(launchables = inputTransition.first().launchables)
+            )
+            val inputPlaceholder: PlaceholderResolverCase = createPlaceholderResolver(
+                slot = slot,
+                inputState = inputState,
+                mockShortcutSource = mockShortcutSource
+            )
+
+            inputPlaceholder.resolver.observe(flowOf(inputPlaceholder.settings)).test {
+                assertEquals(
+                    inputTransition.first().expectedName,
+                    awaitResolvedResolution().placeholderNameFor(slot = slot)
+                )
+                for (inputStep in inputTransition.drop(1)) {
+                    inputState.value = shortcutPlaceholderState(launchables = inputStep.launchables)
+                    assertEquals(inputStep.expectedName, awaitItem().placeholderNameFor(slot = slot))
+                }
+                verify(exactly = 1) { mockShortcutSource.resolve(any()) }
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+    }
+
+    private fun createPlaceholderResolver(
+        slot: FloatingButtonActionSlot,
+        inputState: MutableStateFlow<LaunchableState>,
+        mockShortcutSource: IShortcutSource = createShortcutSourceMock()
+    ): PlaceholderResolverCase {
+        val inputSettings: FloatingButtonSettings = FloatingButtonSettings(enabled = true).withAction(
+            slot = slot,
+            action = TapAction.Launchable(key = inputShortcut.key)
+        )
+        val mockLaunchableRepository = createLaunchableRepositoryMock(inputState)
+        return PlaceholderResolverCase(
+            settings = inputSettings,
+            resolver = createFloatingButtonTargetResolver(
+                launchableRepository = mockLaunchableRepository,
+                shortcutSource = mockShortcutSource,
+                shortcutPlaceholderMarkDao = createMarkedShortcutPlaceholderMarkDao(key = inputShortcutKey)
+            )
+        )
+    }
+
     private suspend fun TurbineTestContext<FloatingButtonResolution>.awaitResolvedResolution(): FloatingButtonResolution {
         while (true) {
             val actualResolution: FloatingButtonResolution = awaitItem()
@@ -794,3 +861,9 @@ class IFloatingButtonTargetResolverImplTest {
         }
     }
 }
+
+private fun FloatingButtonResolution.placeholderNameFor(slot: FloatingButtonActionSlot): String? =
+    (targetFor(slot = slot) as? FloatingButtonTarget.LaunchableTarget)
+        ?.launchable?.takeIf { launchable -> launchable.isPlaceholder }?.name
+
+private data class PlaceholderResolverCase(val settings: FloatingButtonSettings, val resolver: IFloatingButtonTargetResolver)

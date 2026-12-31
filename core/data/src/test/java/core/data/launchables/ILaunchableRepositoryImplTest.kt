@@ -77,6 +77,7 @@ import core.data.testing.ProfileSourceState
 import core.data.testing.SECOND_ICON_PACK_PACKAGE
 import core.data.testing.SECOND_POSITION
 import core.data.testing.SECOND_SHORTCUT_ID
+import core.data.testing.SHORTCUT_PLACEHOLDER_RENAMED_NAME
 import core.data.testing.TEST_ACCENT_COLOR
 import core.data.testing.TEST_CUSTOM_ICON_DRAWABLE_NAME
 import core.data.testing.TEST_FOURTEEN_DAYS_MS
@@ -104,6 +105,8 @@ import core.data.testing.createProfileSourceMock
 import core.data.testing.createSettings
 import core.data.testing.createShortcut
 import core.data.testing.createShortcutPinCoordinator
+import core.data.testing.createShortcutPlaceholderKey
+import core.data.testing.createShortcutPlaceholderRepresentative
 import core.data.testing.createShortcutSourceMock
 import core.data.testing.createStaleKeyCleanup
 import core.data.testing.createStandaloneShortcutRepository
@@ -161,6 +164,7 @@ private const val CURRENT_NAME: String = "Current"
 private const val INITIAL_RETRY_DELAY_MS: Long = 1_000L
 private const val FOLDER_ID: Long = 1L
 private const val PLAIN_APP_PACKAGE_NAME: String = "com.example.plain"
+private const val OWN_SHORTCUT_NAME: String = "Own shortcut name"
 
 /** A pack Custom icon as stored, [customIcon], and the icon it resolves to, [resolvedIcon]. */
 private data class PackCustomIcon(val customIcon: CustomIcon, val resolvedIcon: Icon)
@@ -819,6 +823,45 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
             collection.cancel()
         }
     }
+
+    @Test
+    fun `names a Standalone shortcut placeholder after its custom-named Package representative and keeps its own Custom name`() =
+        databaseTest {
+            val inputProfileInfo: ProfileInfo = createProfileInfo(userId = PERSONAL_USER_ID)
+            val inputKey: ShortcutKey = createShortcutPlaceholderKey(profileInfo = inputProfileInfo)
+            val inputRepresentative: App = createShortcutPlaceholderRepresentative(profileInfo = inputProfileInfo)
+            val inputRepresentativeCustomization: LaunchableCustomization = LaunchableCustomization(
+                key = inputRepresentative.key,
+                name = SHORTCUT_PLACEHOLDER_RENAMED_NAME
+            )
+            val inputCases: List<Pair<List<LaunchableCustomization>, String>> = listOf(
+                listOf(inputRepresentativeCustomization) to SHORTCUT_PLACEHOLDER_RENAMED_NAME,
+                listOf(
+                    inputRepresentativeCustomization,
+                    LaunchableCustomization(key = inputKey.format(), name = OWN_SHORTCUT_NAME)
+                ) to OWN_SHORTCUT_NAME
+            )
+            for ((inputCustomizations, expectedName) in inputCases) {
+                val launchableRepository: ILaunchableRepository = createStandaloneShortcutRepository(
+                    inputKey = inputKey,
+                    inputRestored = true,
+                    mockProfileSource = createProfileSourceMock(profile = inputProfileInfo),
+                    mockPreferencesRepository = createPreferencesRepositoryMock(customizations = inputCustomizations),
+                    mockAppRepository = createAppRepositoryMock(inputApps = listOf(inputRepresentative))
+                )
+                val collection: Job = backgroundScope.launch { launchableRepository.launchableState.collect() }
+                try {
+                    finishPendingWork()
+                    val actualShortcut: ShortcutLaunchable = launchableRepository.launchableState.first()
+                        .launchableFor(inputKey.format()) as? ShortcutLaunchable ?: throw AssertionError("Missing shortcut")
+
+                    assertEquals(expectedName, actualShortcut.name)
+                    assertTrue(actualShortcut.isPlaceholder)
+                } finally {
+                    collection.cancel()
+                }
+            }
+        }
 
     @Test
     fun `does not show a restored Standalone shortcut as a placeholder when its Profile is gone`() = databaseTest {

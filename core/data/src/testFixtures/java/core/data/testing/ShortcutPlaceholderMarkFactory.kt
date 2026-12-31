@@ -1,6 +1,7 @@
 package core.data.testing
 
 import core.data.room.dao.ShortcutPlaceholderMarkDao
+import core.data.shortcuts.ShortcutKey
 import core.data.shortcuts.ShortcutPlaceholderMark
 import io.mockk.coEvery
 import io.mockk.every
@@ -26,3 +27,7 @@ fun createShortcutPlaceholderMarkDaoMock(keys: MutableStateFlow<Set<String>> = M
     }
     return mockShortcutPlaceholderMarkDao
 }
+
+/** A [ShortcutPlaceholderMarkDao] marking [key] as a restored Shortcut placeholder. */
+fun createMarkedShortcutPlaceholderMarkDao(key: ShortcutKey): ShortcutPlaceholderMarkDao =
+    createShortcutPlaceholderMarkDaoMock(MutableStateFlow(setOf(key.format())))

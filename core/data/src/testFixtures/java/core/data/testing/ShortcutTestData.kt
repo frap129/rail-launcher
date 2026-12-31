@@ -1,11 +1,15 @@
 package core.data.testing
 
 import android.os.UserHandle
+import core.data.apps.model.App
 import core.data.icons.model.Icon
 import core.data.icons.model.IconShape
 import core.data.icons.model.IconStyle
+import core.data.launchables.LaunchableState
+import core.data.launchables.model.Launchable
 import core.data.prefs.Settings
 import core.data.profiles.ProfileInfo
+import core.data.shortcuts.ShortcutKey
 import core.data.shortcuts.ShortcutLaunchable
 
 const val FIRST_SHORTCUT_ID: String = "first"
@@ -65,3 +69,70 @@ fun shortcutAppearanceCases(baseIcon: Icon): List<ShortcutAppearanceCase> = list
         expectedIcon = Icon.DotIcon.DominantDotIcon(icon = baseIcon)
     )
 )
+
+/** The package, representative name and renamed representative name of Shortcut placeholder tests. */
+const val SHORTCUT_PLACEHOLDER_PACKAGE_NAME: String = "com.example.messages"
+const val SHORTCUT_PLACEHOLDER_REPRESENTATIVE_NAME: String = "Messages Stub"
+const val SHORTCUT_PLACEHOLDER_RENAMED_NAME: String = "Messages Renamed"
+
+/** A Launchables list and the literal name its Shortcut placeholder shows. */
+data class ShortcutPlaceholderNameCase(val launchables: List<Launchable>, val expectedName: String)
+
+/** The Shortcut key for a Shortcut placeholder test in [profileInfo]. */
+fun createShortcutPlaceholderKey(profileInfo: ProfileInfo = createProfileInfo(userId = PERSONAL_USER_ID)): ShortcutKey = ShortcutKey(
+    packageName = SHORTCUT_PLACEHOLDER_PACKAGE_NAME,
+    id = FIRST_SHORTCUT_ID,
+    profile = profileInfo.user
+)
+
+/** A loaded Launchable State holding [launchables] and [folders] with [profileInfo]'s Profile seen. */
+fun shortcutPlaceholderState(
+    launchables: List<Launchable>,
+    folders: List<Launchable> = emptyList(),
+    profileInfo: ProfileInfo = createProfileInfo(userId = PERSONAL_USER_ID)
+): LaunchableState = createLoadedLaunchableState(
+    launchables = launchables,
+    folders = folders,
+    profileUsers = setOf(profileInfo.user)
+)
+
+private val noRepresentativeCase: ShortcutPlaceholderNameCase = ShortcutPlaceholderNameCase(
+    launchables = emptyList(),
+    expectedName = SHORTCUT_PLACEHOLDER_PACKAGE_NAME
+)
+
+/** A Package representative App in [profileInfo] with the system label and an optional [customName]. */
+fun createShortcutPlaceholderRepresentative(
+    profileInfo: ProfileInfo = createProfileInfo(userId = PERSONAL_USER_ID),
+    customName: String = SHORTCUT_PLACEHOLDER_REPRESENTATIVE_NAME
+): App = createApp(
+    name = SHORTCUT_PLACEHOLDER_REPRESENTATIVE_NAME,
+    packageName = SHORTCUT_PLACEHOLDER_PACKAGE_NAME,
+    profileInfo = profileInfo,
+    customName = customName
+)
+
+/** The Shortcut placeholder name cases in order: install, rename, remove, for [profileInfo]. */
+fun shortcutPlaceholderNameCases(
+    profileInfo: ProfileInfo = createProfileInfo(userId = PERSONAL_USER_ID)
+): List<ShortcutPlaceholderNameCase> = listOf(
+    ShortcutPlaceholderNameCase(
+        launchables = listOf(createShortcutPlaceholderRepresentative(profileInfo = profileInfo)),
+        expectedName = SHORTCUT_PLACEHOLDER_REPRESENTATIVE_NAME
+    ),
+    ShortcutPlaceholderNameCase(
+        launchables = listOf(
+            createShortcutPlaceholderRepresentative(
+                profileInfo = profileInfo,
+                customName = SHORTCUT_PLACEHOLDER_RENAMED_NAME
+            )
+        ),
+        expectedName = SHORTCUT_PLACEHOLDER_RENAMED_NAME
+    ),
+    noRepresentativeCase
+)
+
+/** The live Package representative install, rename and removal steps for a Shortcut placeholder in [profileInfo]. */
+fun shortcutPlaceholderNameTransition(
+    profileInfo: ProfileInfo = createProfileInfo(userId = PERSONAL_USER_ID)
+): List<ShortcutPlaceholderNameCase> = listOf(noRepresentativeCase) + shortcutPlaceholderNameCases(profileInfo)

@@ -1,6 +1,7 @@
 package core.data.popups
 
 import android.os.UserHandle
+import app.cash.turbine.TurbineTestContext
 import app.cash.turbine.test
 import core.data.apps.model.App
 import core.data.apps.model.AppProfile
@@ -33,6 +34,7 @@ import core.data.testing.PRIVATE_PACKAGE_NAME
 import core.data.testing.PRIVATE_USER_ID
 import core.data.testing.SECOND_SHORTCUT_ID
 import core.data.testing.ShortcutAppearanceCase
+import core.data.testing.ShortcutPlaceholderNameCase
 import core.data.testing.TEST_CUSTOM_ICON_DRAWABLE_NAME
 import core.data.testing.TEST_ICON_PACK_PACKAGE
 import core.data.testing.TimberLogRecorder
@@ -51,10 +53,13 @@ import core.data.testing.createRailLaunchable
 import core.data.testing.createShortcut as createTestShortcut
 import core.data.testing.createShortcutIcon
 import core.data.testing.createShortcutPinCoordinatorMock
+import core.data.testing.createShortcutPlaceholderKey
 import core.data.testing.createShortcutSourceMock
 import core.data.testing.createWidgetAreaRepositoryMock
 import core.data.testing.packageLevelKey
 import core.data.testing.shortcutAppearanceCases
+import core.data.testing.shortcutPlaceholderNameTransition
+import core.data.testing.shortcutPlaceholderState
 import core.data.widgets.AppWidgetId
 import core.data.widgets.IAppWidgetHostSource
 import core.data.widgets.IWidgetAreaRepository
@@ -148,10 +153,10 @@ class IPopupRepositoryImplTest : InMemoryDatabaseTest() {
             )
         )
         database.getShortcutPlaceholderMarkDao().insertAll(listOf(ShortcutPlaceholderMark(key = inputShortcutKey.format())))
-        val inputState: LaunchableState = createLoadedLaunchableState(
+        val inputState: LaunchableState = shortcutPlaceholderState(
             launchables = listOf(inputOwner, inputOtherOwner),
             folders = listOf(inputFolder),
-            profileUsers = setOf(inputProfileInfo.user)
+            profileInfo = inputProfileInfo
         )
         val repository: IPopupRepositoryImpl = createRepository(
             popupDao = database.getPopupDao(),
@@ -167,6 +172,47 @@ class IPopupRepositoryImplTest : InMemoryDatabaseTest() {
         assertTrue((actualPopupItem as PopupItem.Shortcut).launchable.isPlaceholder)
         assertEquals(2, database.getPopupDao().getAllItems().size)
     }
+
+    @Test
+    fun `names a restored Pop-up Shortcut item placeholder after its Package representative live and falls back to its package name`() =
+        databaseTest {
+            val inputFolder: Folder = Folder(folderId = 1L)
+            val inputProfileInfo: ProfileInfo = createProfileInfo(userId = TEST_USER_ID)
+            val inputShortcutKey: ShortcutKey = createShortcutPlaceholderKey(profileInfo = inputProfileInfo)
+            val inputTransition: List<ShortcutPlaceholderNameCase> =
+                shortcutPlaceholderNameTransition(profileInfo = inputProfileInfo)
+            val inputState: MutableStateFlow<LaunchableState> = MutableStateFlow(
+                shortcutPlaceholderState(
+                    launchables = inputTransition.first().launchables,
+                    folders = listOf(inputFolder),
+                    profileInfo = inputProfileInfo
+                )
+            )
+            database.getFolderDao().insert(FolderRecord(id = inputFolder.folderId))
+            database.getPopupDao().insertItems(
+                listOf(PopupItemRecord(ownerKey = inputFolder.key, itemKey = inputShortcutKey.format(), position = 0))
+            )
+            database.getShortcutPlaceholderMarkDao().insertAll(listOf(ShortcutPlaceholderMark(key = inputShortcutKey.format())))
+            val repository: IPopupRepositoryImpl = createRepository(
+                popupDao = database.getPopupDao(),
+                mockLaunchableRepository = createLaunchableRepositoryMock(state = inputState),
+                mockShortcutSource = createShortcutSourceMock(resolution = MutableStateFlow(ShortcutResolution()))
+            )
+            finishPendingWork()
+
+            repository.items(inputFolder.key).test {
+                assertEquals(inputTransition.first().expectedName, awaitSingleShortcut().launchable.name)
+                for (inputStep in inputTransition.drop(1)) {
+                    inputState.value = shortcutPlaceholderState(
+                        launchables = inputStep.launchables,
+                        folders = listOf(inputFolder),
+                        profileInfo = inputProfileInfo
+                    )
+                    assertEquals(inputStep.expectedName, awaitSingleShortcut().launchable.name)
+                }
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
 
     @Test
     fun `removing a placeholder from a Pop-up clears its Shortcut placeholder mark`() = databaseTest {
@@ -1329,3 +1375,6 @@ private fun createShortcut(id: String, isEnabled: Boolean = true): ShortcutLaunc
     longLabel = id,
     isEnabled = isEnabled
 )
+
+private suspend fun TurbineTestContext<List<PopupItem>>.awaitSingleShortcut(): PopupItem.Shortcut =
+    awaitItem().single() as? PopupItem.Shortcut ?: throw AssertionError("Missing Shortcut item")
