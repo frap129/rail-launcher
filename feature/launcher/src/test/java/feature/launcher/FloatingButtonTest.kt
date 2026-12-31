@@ -79,6 +79,7 @@ import core.ui.popups.POPUP_CARD_TEST_TAG
 import core.ui.popups.PopupButtonAnchor
 import core.ui.popups.PopupPlacementAnchor
 import core.ui.popups.TEST_INPUT_ANCHOR
+import core.ui.testing.PAST_SLOP_MULTIPLE
 import core.ui.testing.createColorIconImageLoader
 import core.ui.testing.createFavorite
 import core.ui.testing.createLauncherItemActions
@@ -146,6 +147,16 @@ private val TEST_MEDIA_PLAYER: MediaPlayerUiState = MediaPlayerUiState.Visible(
 private enum class CoveringSurface(val displayName: String, val enterState: () -> LauncherUiState) {
     APP_LIST("App List", { createAppListBrowsingState() }),
     SEARCH("Search", { createSearchState() })
+}
+
+private enum class FloatingButtonDragCase(val label: String) {
+    SIDEWAYS_INSIDE("sideways inside the button"),
+    DOWNWARD_OUTSIDE("downward outside the button");
+
+    fun dragDp(slopDp: Float): Offset = when (this) {
+        SIDEWAYS_INSIDE -> Offset(x = slopDp * PAST_SLOP_MULTIPLE, y = 0f)
+        DOWNWARD_OUTSIDE -> Offset(x = 0f, y = FLOATING_BUTTON_SWIPE_DRAG_DP)
+    }
 }
 
 private enum class EditingSurface(val displayName: String) {
@@ -1738,7 +1749,7 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
     }
 
     @Test
-    fun `a downward or sideways drag on the Floating button never runs the Swipe-up action or a tap`() {
+    fun `a sideways drag inside the Floating button or a downward drag outside it runs no Tap or Swipe-up action`() {
         val inputApp = createRailLaunchable(name = "Maps")
         var actualSearchOpens: Int = 0
         var actualSwipeTaps: Int = 0
@@ -1751,19 +1762,17 @@ class FloatingButtonTest : LauncherLaunchPathTestBase() {
             onOpenFloatingButtonSettings = { actualSettingsOpened++ }
         )
 
-        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performTouchInput {
-            dragFloatingButton(drag = Offset(x = 0f, y = FLOATING_BUTTON_SWIPE_DRAG_DP))
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performTouchInput {
-            dragFloatingButton(drag = Offset(x = FLOATING_BUTTON_SWIPE_DRAG_DP, y = 0f))
-        }
-        composeRule.waitForIdle()
-
-        composeRule.runOnIdle {
-            assertEquals(0, actualSearchOpens)
-            assertEquals(0, actualSwipeTaps)
-            assertEquals(0, actualSettingsOpened)
+        for (inputCase in FloatingButtonDragCase.entries) {
+            composeRule.onNodeWithTag(FLOATING_BUTTON_TEST_TAG).performTouchInput {
+                val inputSlopDp: Float = viewConfiguration.touchSlop / density
+                dragFloatingButton(drag = inputCase.dragDp(slopDp = inputSlopDp))
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle {
+                assertEquals(inputCase.label, 0, actualSearchOpens)
+                assertEquals(inputCase.label, 0, actualSwipeTaps)
+                assertEquals(inputCase.label, 0, actualSettingsOpened)
+            }
         }
     }
 
