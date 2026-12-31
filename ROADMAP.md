@@ -30,7 +30,7 @@ rough estimates.
 |---|---|---|---|
 | 11 | ~~Icon styles~~ | M | **Done.** Icon shape with Reshape for old icons, Dots style, per-pack Custom icon memory, on-device suggestions with Auto-fill, and stable icons across activity-alias swaps. |
 | 12 | ~~Themes~~ | L | **Done.** Save, apply with Undo, edit and preview themes, `.rlt` export, share and import, theme wallpaper, and themes in backups. Only a placeholder ready-made theme ships. |
-| 13 | Floating Home button (`RL-7`) | M | |
+| 13 | ~~Floating button~~ | M | **Done.** Off-by-default button on Home with a Tap action (App, Shortcut, Standalone shortcut, Folder's Pop-up, Open Search, Open App List or the Agenda), an optional Swipe-up action, Corner and Height settings, and its setup in backups. |
 | 14 | Wallpaper (`RL-15`) | M | Unblocks `/screenshot`. |
 | 15 | Notification Summary (`RL-9`) | M–L | |
 
