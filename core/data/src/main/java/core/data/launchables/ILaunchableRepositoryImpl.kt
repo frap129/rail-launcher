@@ -6,7 +6,7 @@ import core.data.apps.IAppRepository
 import core.data.apps.model.App
 import core.data.apps.model.AppProfile
 import core.data.apps.model.isPrivateApp
-import core.data.apps.model.packageRepresentativeNames
+import core.data.apps.model.packageRepresentatives
 import core.data.folders.Folder
 import core.data.folders.FolderRecord
 import core.data.folders.resolveFolders
@@ -46,6 +46,7 @@ import core.data.shortcuts.IStandaloneShortcutSource
 import core.data.shortcuts.ShortcutKey
 import core.data.shortcuts.ShortcutLaunchable
 import core.data.shortcuts.StandaloneShortcuts
+import core.data.shortcuts.representedBy
 import core.data.shortcuts.withResolvedIcon
 import core.data.time.IClockSource
 import core.util.WHILE_SUBSCRIBED_TIMEOUT_MS
@@ -245,30 +246,30 @@ class ILaunchableRepositoryImpl(
         )
         val names: LaunchableNames = resolvedCustomizations.toLaunchableNames()
         val hiddenKeys: Set<String> = resolvedCustomizations.toHiddenKeys()
-        val packageRepresentativeNames: Map<AppProfile, String> = apps.packageRepresentativeNames()
         val appPackIcons: AppPackIcons = iconRepository.readAppPackIcons(
             apps = apps,
             iconPack = settings.iconPack,
             autoFill = settings.autoFill,
             iconStyle = settings.iconStyle
         )
-        val listedLaunchables: List<Launchable> = apps
-            .map { app ->
-                app.resolve(
-                    names = names,
-                    icons = resolvedIcons,
-                    packIcons = appPackIcons.packIcons,
-                    autoFilledIcons = appPackIcons.autoFilledIcons,
-                    iconAppearance = iconAppearance
-                )
-            } +
+        val resolvedApps: List<App> = apps.map { app ->
+            app.resolve(
+                names = names,
+                icons = resolvedIcons,
+                packIcons = appPackIcons.packIcons,
+                autoFilledIcons = appPackIcons.autoFilledIcons,
+                iconAppearance = iconAppearance
+            )
+        }
+        val packageRepresentatives: Map<AppProfile, App> = resolvedApps.packageRepresentatives()
+        val listedLaunchables: List<Launchable> = resolvedApps +
             appListSources.standaloneShortcuts.launchables.mapNotNull { shortcut ->
                 profilesByUser[shortcut.profile]?.let { profile ->
                     shortcut.resolve(
                         names = names,
                         icons = resolvedIcons,
                         profileInfo = profile,
-                        representedNames = packageRepresentativeNames,
+                        representatives = packageRepresentatives,
                         iconAppearance = iconAppearance
                     )
                 }
@@ -279,14 +280,7 @@ class ILaunchableRepositoryImpl(
                     launchable.isPrivateIn(privateSpace = appState.privateSpaceStatus.profile)
             }
         val resolvedBuiltinGroup: LaunchableGroup.Builtin = LaunchableGroup.Builtin(
-            items = builtinGroup.items.map { item ->
-                item.resolve(
-                    names = names,
-                    icons = resolvedIcons,
-                    packIcons = appPackIcons.packIcons,
-                    iconAppearance = iconAppearance
-                )
-            }
+            items = builtinGroup.items.map { item -> item.resolve(names = names) }
         )
         val folders: List<Folder> = appListSources.folderAppList.records.resolveFolders(
             names = names,
@@ -338,25 +332,25 @@ class ILaunchableRepositoryImpl(
         )
     }
 
-    private fun Launchable.resolve(
+    private fun App.resolve(
         names: LaunchableNames,
         icons: LaunchableIcons,
         packIcons: Map<String, Icon>,
-        iconAppearance: IconAppearance,
-        autoFilledIcons: Map<String, Icon> = emptyMap()
-    ): Launchable {
+        autoFilledIcons: Map<String, Icon>,
+        iconAppearance: IconAppearance
+    ): App {
         val name: String = resolveName(names)
-        val icon: Icon = if (this is App) {
-            resolveIcon(icons = icons, packIcons = packIcons, autoFilledIcons = autoFilledIcons, iconAppearance = iconAppearance)
-        } else {
-            defaultIcon
-        }
-        return if (this is App) {
-            copy(name = name, icon = icon, badgedLabel = badgedLabel(name = name))
-        } else {
-            withCustomization(LaunchableAppearance(name = name, icon = icon))
-        }
+        val icon: Icon = resolveIcon(
+            icons = icons,
+            packIcons = packIcons,
+            autoFilledIcons = autoFilledIcons,
+            iconAppearance = iconAppearance
+        )
+        return copy(name = name, icon = icon, badgedLabel = badgedLabel(name = name))
     }
+
+    private fun Launchable.resolve(names: LaunchableNames): Launchable =
+        withCustomization(LaunchableAppearance(name = resolveName(names), icon = defaultIcon))
 
     private fun App.resolveIcon(
         icons: LaunchableIcons,
@@ -377,10 +371,10 @@ class ILaunchableRepositoryImpl(
         names: LaunchableNames,
         icons: LaunchableIcons,
         profileInfo: ProfileInfo,
-        representedNames: Map<AppProfile, String>,
+        representatives: Map<AppProfile, App>,
         iconAppearance: IconAppearance
     ): ShortcutLaunchable {
-        val labelledShortcut: ShortcutLaunchable = withRepresentedName(representedNames = representedNames)
+        val labelledShortcut: ShortcutLaunchable = representedBy(representatives = representatives)
         val name: String = labelledShortcut.resolveName(names)
         val customIcon: Icon? = icons.resolveCustomIcon(key = key, profile = profileInfo)
         return labelledShortcut
@@ -390,15 +384,6 @@ class ILaunchableRepositoryImpl(
                 customIcon = customIcon
             )
             .copy(name = name, badgedLabel = resolveBadgedLabel(name = name, profileInfo = profileInfo))
-    }
-
-    /** A Shortcut placeholder falls back to its Package representative's label instead of the package name. */
-    private fun ShortcutLaunchable.withRepresentedName(representedNames: Map<AppProfile, String>): ShortcutLaunchable {
-        if (!isPlaceholder) {
-            return this
-        }
-        val representedName: String = representedNames[AppProfile(packageName = packageName, profile = profile)] ?: return this
-        return copy(shortLabel = representedName, longLabel = representedName, defaultName = representedName)
     }
 
     private fun App.badgedLabel(name: String): String = resolveBadgedLabel(

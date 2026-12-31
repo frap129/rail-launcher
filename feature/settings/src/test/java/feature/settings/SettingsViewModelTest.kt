@@ -2,6 +2,7 @@ package feature.settings
 
 import android.content.res.Configuration
 import android.net.Uri
+import app.cash.turbine.TurbineTestContext
 import app.cash.turbine.test
 import core.data.appearance.AccentColor
 import core.data.appearance.AppearanceSettings
@@ -24,6 +25,7 @@ import core.data.folders.Folder
 import core.data.fonts.FontImportResult
 import core.data.fonts.IImportedFontStore
 import core.data.fonts.ImportedFont
+import core.data.launchables.ILaunchableRepository
 import core.data.launchables.LaunchableReadiness
 import core.data.launchables.LaunchableState
 import core.data.launchables.model.Launchable
@@ -51,6 +53,7 @@ import core.data.shortcuts.shortcutsOrEmpty
 import core.data.testing.FakeLockScreenSource
 import core.data.testing.MainDispatcherRule
 import core.data.testing.PRIVATE_USER_ID
+import core.data.testing.ShortcutPlaceholderNameCase
 import core.data.testing.TEST_ACCENT_COLOR
 import core.data.testing.TEST_BACKUP_FILE_NAME
 import core.data.testing.TEST_BACKUP_PREVIEW
@@ -73,6 +76,7 @@ import core.data.testing.createImportedFontStoreMock
 import core.data.testing.createLaunchableRepositoryMock
 import core.data.testing.createLoadedLaunchableState
 import core.data.testing.createLockedPrivateAppState
+import core.data.testing.createMarkedShortcutPlaceholderMarkDao
 import core.data.testing.createPreferencesRepositoryMock
 import core.data.testing.createPrivateApp
 import core.data.testing.createPrivateSpaceStatusMock
@@ -80,8 +84,12 @@ import core.data.testing.createProfileInfo
 import core.data.testing.createRailLaunchable
 import core.data.testing.createShortcut
 import core.data.testing.createShortcutPickerSourceMock
+import core.data.testing.createShortcutPlaceholderKey
 import core.data.testing.createShortcutSourceMock
 import core.data.testing.createStoppedSuggestionRepositoryMock
+import core.data.testing.shortcutPlaceholderNameCases
+import core.data.testing.shortcutPlaceholderNameTransition
+import core.data.testing.shortcutPlaceholderState
 import core.ui.R as CoreUiR
 import core.ui.layout.FloatingButtonContentHeight
 import core.ui.settings.ChosenFont
@@ -117,6 +125,7 @@ import org.robolectric.annotation.Config
 class SettingsViewModelTest {
     @get:Rule
     val mainDispatcherRule: MainDispatcherRule = MainDispatcherRule()
+    private val inputPlaceholderShortcutKey: ShortcutKey = createShortcutPlaceholderKey()
 
     @Test
     fun `offers the Private Space switch when a Private profile exists`() = runTest {
@@ -2092,6 +2101,55 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `labels a Shortcut placeholder after its Package representative for each Floating button action`() = runTest {
+        for (slot in FloatingButtonActionSlot.entries) {
+            for (inputCase in shortcutPlaceholderNameCases()) {
+                val inputState: MutableStateFlow<LaunchableState> = MutableStateFlow(
+                    shortcutPlaceholderState(launchables = inputCase.launchables)
+                )
+                val viewModel: SettingsViewModel = createFloatingButtonPlaceholderViewModel(
+                    slot = slot,
+                    inputState = inputState
+                )
+
+                viewModel.uiState.test {
+                    val actualLabel: TapActionLabel.Launchable = awaitLaunchableLabel(slot = slot)
+                    assertEquals(TapActionLabel.Launchable(name = inputCase.expectedName), actualLabel)
+                    cancelAndIgnoreRemainingEvents()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `updates a Shortcut placeholder Settings label live as its Package representative changes`() = runTest {
+        val inputTransition: List<ShortcutPlaceholderNameCase> = shortcutPlaceholderNameTransition()
+        for (slot in FloatingButtonActionSlot.entries) {
+            val mockShortcutSource: IShortcutSource = createShortcutSourceMock()
+            val inputState: MutableStateFlow<LaunchableState> = MutableStateFlow(
+                shortcutPlaceholderState(launchables = inputTransition.first().launchables)
+            )
+            val viewModel: SettingsViewModel = createFloatingButtonPlaceholderViewModel(
+                slot = slot,
+                inputState = inputState,
+                mockShortcutSource = mockShortcutSource
+            )
+
+            viewModel.uiState.test {
+                var actualLabel: TapActionLabel? = awaitLaunchableLabel(slot = slot)
+                assertEquals(TapActionLabel.Launchable(name = inputTransition.first().expectedName), actualLabel)
+                for (inputStep in inputTransition.drop(1)) {
+                    inputState.value = shortcutPlaceholderState(launchables = inputStep.launchables)
+                    actualLabel = awaitLabelChange(slot = slot, previousLabel = actualLabel)
+                    assertEquals(TapActionLabel.Launchable(name = inputStep.expectedName), actualLabel)
+                }
+                verify(exactly = 1) { mockShortcutSource.resolve(any()) }
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+    }
+
+    @Test
     fun `opens the Floating button Shortcut picker from either action picker and saves to the action it was opened for`() = runTest {
         val inputApp = createApp(name = "Messages", packageName = "com.example.messages")
         val inputShortcut = createShortcut(packageName = inputApp.packageName, longLabel = "New message")
@@ -2203,21 +2261,13 @@ class SettingsViewModelTest {
             val inputResolution: MutableSharedFlow<ShortcutResolution> = MutableSharedFlow()
             val mockShortcutSource: IShortcutSource = mockk()
             every { mockShortcutSource.resolve(any()) } returns inputResolution
-            val mockLaunchableRepository = createLaunchableRepositoryMock(
-                launchables = listOf(createApp(packageName = inputShortcut.packageName))
+            val inputState: MutableStateFlow<LaunchableState> = MutableStateFlow(
+                shortcutPlaceholderState(launchables = listOf(createApp(packageName = inputShortcut.packageName)))
             )
-            val viewModel: SettingsViewModel = createSettingsViewModel(
-                mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
-                    FloatingButtonSettings(enabled = true).withAction(
-                        slot = slot,
-                        action = TapAction.Launchable(key = inputShortcut.key)
-                    )
-                ),
-                mockLaunchableRepository = mockLaunchableRepository,
-                mockFloatingButtonTargetResolver = createFloatingButtonTargetResolver(
-                    launchableRepository = mockLaunchableRepository,
-                    shortcutSource = mockShortcutSource
-                )
+            val viewModel: SettingsViewModel = createFloatingButtonPlaceholderViewModel(
+                slot = slot,
+                inputState = inputState,
+                mockShortcutSource = mockShortcutSource
             )
 
             viewModel.uiState.test {
@@ -2227,10 +2277,10 @@ class SettingsViewModelTest {
                 }
                 assertNull(actualState.labelFor(slot = slot))
                 inputResolution.emit(ShortcutResolution(shortcuts = mapOf(inputKey to inputShortcut)))
-                while (actualState.labelFor(slot = slot) != TapActionLabel.Launchable(name = "New message")) {
-                    actualState = awaitItem()
-                }
-                assertEquals(TapActionLabel.Launchable(name = "New message"), actualState.labelFor(slot = slot))
+                assertEquals(
+                    TapActionLabel.Launchable(name = "New message"),
+                    awaitLabelChange(slot = slot, previousLabel = actualState.labelFor(slot = slot))
+                )
                 cancelAndIgnoreRemainingEvents()
             }
         }
@@ -2248,6 +2298,50 @@ class SettingsViewModelTest {
         viewModel.persist()
 
         coVerify(exactly = 1) { mockAppearanceSettingsRepository.verifyCall() }
+    }
+
+    private fun createFloatingButtonPlaceholderViewModel(
+        slot: FloatingButtonActionSlot,
+        inputState: MutableStateFlow<LaunchableState>,
+        mockShortcutSource: IShortcutSource = createShortcutSourceMock()
+    ): SettingsViewModel {
+        val mockLaunchableRepository: ILaunchableRepository = createLaunchableRepositoryMock(inputState)
+        return createSettingsViewModel(
+            mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
+                FloatingButtonSettings(enabled = true).withAction(
+                    slot = slot,
+                    action = TapAction.Launchable(key = inputPlaceholderShortcutKey.format())
+                )
+            ),
+            mockLaunchableRepository = mockLaunchableRepository,
+            mockFloatingButtonTargetResolver = createFloatingButtonTargetResolver(
+                launchableRepository = mockLaunchableRepository,
+                shortcutSource = mockShortcutSource,
+                shortcutPlaceholderMarkDao = createMarkedShortcutPlaceholderMarkDao(key = inputPlaceholderShortcutKey)
+            )
+        )
+    }
+
+    private suspend fun TurbineTestContext<SettingsUiState>.awaitLaunchableLabel(
+        slot: FloatingButtonActionSlot
+    ): TapActionLabel.Launchable {
+        while (true) {
+            val actualLabel: TapActionLabel? = awaitItem().labelFor(slot = slot)
+            if (actualLabel is TapActionLabel.Launchable) {
+                return actualLabel
+            }
+        }
+    }
+
+    private suspend fun TurbineTestContext<SettingsUiState>.awaitLabelChange(
+        slot: FloatingButtonActionSlot,
+        previousLabel: TapActionLabel?
+    ): TapActionLabel? {
+        var actualLabel: TapActionLabel? = previousLabel
+        while (actualLabel == previousLabel) {
+            actualLabel = awaitItem().labelFor(slot = slot)
+        }
+        return actualLabel
     }
 
     private fun SettingsUiState.labelFor(slot: FloatingButtonActionSlot): TapActionLabel? =
