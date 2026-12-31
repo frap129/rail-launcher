@@ -15,10 +15,11 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 
 /**
  * Lets content run [onSwipeUp] on an upward swipe past the shared swipe threshold, ticking each
- * time the drag crosses the threshold. Every vertical drag past touch slop before the long-press
- * timeout is still claimed, so it never scrolls or swipes its surroundings; with no [onSwipeUp],
- * it plays no tick and runs nothing. A gesture that reaches the long-press timeout never runs
- * [onSwipeUp], and a swipe never counts as a tap or long press.
+ * time the drag crosses the threshold. Every drag past touch slop owns the touch: its pressed
+ * moves are consumed once past slop, and its release is consumed, so it never scrolls, swipes
+ * its surroundings, counts as a tap or long press. With no [onSwipeUp] it plays no tick and runs
+ * nothing, and a gesture that reaches the long-press timeout before passing touch slop never
+ * runs [onSwipeUp].
  */
 @Composable
 fun Modifier.swipeUpAction(onSwipeUp: (() -> Unit)?): Modifier {
@@ -30,41 +31,55 @@ fun Modifier.swipeUpAction(onSwipeUp: (() -> Unit)?): Modifier {
     return pointerInput(density, thresholdPx, velocityThresholdPx, hapticFeedback) {
         awaitEachGesture {
             val down: PointerInputChange = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var hasPassedSlop: Boolean = false
             val thresholdTick: SwipeThresholdTick? = currentOnSwipeUp?.let {
                 SwipeThresholdTick(hapticFeedback = hapticFeedback, thresholdPx = thresholdPx)
             }
             trackClaimingDrag(
                 down = down,
                 pass = PointerEventPass.Initial,
+                onEvent = { change ->
+                    if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                        hasPassedSlop = true
+                    }
+                },
                 classify = { change, totalDx, totalDy ->
-                    val isPastSlop: Boolean = isPastSlop(distance = totalDx, slopPx = viewConfiguration.touchSlop) ||
-                        isPastSlop(distance = totalDy, slopPx = viewConfiguration.touchSlop)
                     when {
                         change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis -> SwipeClaim.Rejected
-                        !isPastSlop -> SwipeClaim.Pending
+                        !hasPassedSlop -> SwipeClaim.Pending
                         isHorizontalDominant(dx = totalDx, dy = totalDy) -> SwipeClaim.Rejected
                         else -> SwipeClaim.Claimed
                     }
                 },
                 isBlocked = { false },
                 onDrag = { change, _, totalDy, isClaimed ->
-                    if (isClaimed && change.pressed) {
-                        thresholdTick?.onDistance(distancePx = maxOf(0f, -totalDy))
+                    if (change.pressed) {
+                        if (hasPassedSlop && !isClaimed) {
+                            change.consume()
+                        }
+                        if (isClaimed) {
+                            thresholdTick?.onDistance(distancePx = maxOf(0f, -totalDy))
+                        }
                     }
                 },
                 onEnd = { end, claim ->
-                    val callback: (() -> Unit)? = currentOnSwipeUp
-                    if (end is DragEnd.Released && claim == SwipeClaim.Claimed && callback != null) {
-                        val distancePx: Float = maxOf(0f, -end.totalDy)
-                        val velocityPx: Float = maxOf(0f, -end.velocityY)
-                        if (isPastSwipeThreshold(
-                                distancePx = distancePx,
-                                velocityPx = velocityPx,
-                                thresholdPx = thresholdPx,
-                                velocityThresholdPx = velocityThresholdPx
-                            )
-                        ) {
-                            callback()
+                    if (end is DragEnd.Released) {
+                        if (hasPassedSlop) {
+                            end.change.consume()
+                        }
+                        val callback: (() -> Unit)? = currentOnSwipeUp
+                        if (claim == SwipeClaim.Claimed && callback != null) {
+                            val distancePx: Float = maxOf(0f, -end.totalDy)
+                            val velocityPx: Float = maxOf(0f, -end.velocityY)
+                            if (isPastSwipeThreshold(
+                                    distancePx = distancePx,
+                                    velocityPx = velocityPx,
+                                    thresholdPx = thresholdPx,
+                                    velocityThresholdPx = velocityThresholdPx
+                                )
+                            ) {
+                                callback()
+                            }
                         }
                     }
                 }

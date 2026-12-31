@@ -77,11 +77,12 @@ internal suspend fun AwaitPointerEventScope.trackDrag(
 
 /**
  * Tracks the drag that began with [down] on [pass], claiming it once [classify] returns
- * [SwipeClaim.Claimed]. [classify] sees the event being classified, so a caller can reject a
- * claim by its timing. A claimed drag consumes every pressed change and reports the cumulative
- * deltas to [onDrag] with whether it is claimed now; a drag that is not claimed leaves its
- * changes unconsumed, so a scrolling list underneath keeps moving. [onEnd] receives the outcome
- * and the final claim.
+ * [SwipeClaim.Claimed]. [onEvent] sees every event before classification is decided, including
+ * the release. [classify] sees the event being classified, so a caller can reject a claim by its
+ * timing. A claimed drag consumes every pressed change and reports the cumulative deltas to
+ * [onDrag] with whether it is claimed now; a drag that is not claimed leaves its changes
+ * unconsumed, so a scrolling list underneath keeps moving. [onEnd] receives the outcome and the
+ * final claim.
  */
 internal suspend fun AwaitPointerEventScope.trackClaimingDrag(
     down: PointerInputChange,
@@ -89,7 +90,8 @@ internal suspend fun AwaitPointerEventScope.trackClaimingDrag(
     classify: (change: PointerInputChange, totalDx: Float, totalDy: Float) -> SwipeClaim,
     isBlocked: () -> Boolean,
     onDrag: (change: PointerInputChange, totalDx: Float, totalDy: Float, isClaimed: Boolean) -> Unit,
-    onEnd: (end: DragEnd, claim: SwipeClaim) -> Unit
+    onEnd: (end: DragEnd, claim: SwipeClaim) -> Unit,
+    onEvent: (change: PointerInputChange) -> Unit = {}
 ) {
     var claim: SwipeClaim = SwipeClaim.Pending
     trackDrag(
@@ -97,6 +99,7 @@ internal suspend fun AwaitPointerEventScope.trackClaimingDrag(
         pass = pass,
         isBlocked = isBlocked,
         onEvent = { change, totalDx, totalDy ->
+            onEvent(change)
             if (change.pressed) {
                 if (claim == SwipeClaim.Pending) {
                     claim = classify(change, totalDx, totalDy)

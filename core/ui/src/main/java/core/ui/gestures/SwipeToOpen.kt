@@ -8,7 +8,7 @@ import kotlin.math.min
 
 private const val VELOCITY_THRESHOLD_DP_PER_SECOND: Float = 1000f
 
-/** How the current touch relates to a row's horizontal swipe gesture. */
+/** How the current touch relates to a swipe gesture. */
 enum class SwipeClaim {
     /** The drag has not passed touch slop yet. */
     Pending,
@@ -16,11 +16,14 @@ enum class SwipeClaim {
     /** The drag is a swipe and owns the gesture. */
     Claimed,
 
-    /** The drag is not a swipe, so the row keeps its normal gestures. */
+    /**
+     * The drag is not a swipe. The gesture may still consume its moves or release so the
+     * content's click never runs.
+     */
     Rejected
 }
 
-/** The pure thresholds, offsets and gestures behind the Pop-up row swipe and the Home swipes. */
+/** The pure thresholds, offsets and gestures behind the Pop-up row swipe, the swipe-up gesture and the Home swipes. */
 internal object SwipeToOpen {
     const val OPEN_THRESHOLD_DP: Float = 48f
     const val MAX_OFFSET_DP: Float = 72f
