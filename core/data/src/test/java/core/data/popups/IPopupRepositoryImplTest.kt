@@ -52,8 +52,8 @@ import core.data.testing.createProfileInfo
 import core.data.testing.createRailLaunchable
 import core.data.testing.createShortcut as createTestShortcut
 import core.data.testing.createShortcutIcon
+import core.data.testing.createShortcutKey
 import core.data.testing.createShortcutPinCoordinatorMock
-import core.data.testing.createShortcutPlaceholderKey
 import core.data.testing.createShortcutSourceMock
 import core.data.testing.createWidgetAreaRepositoryMock
 import core.data.testing.packageLevelKey
@@ -178,7 +178,7 @@ class IPopupRepositoryImplTest : InMemoryDatabaseTest() {
         databaseTest {
             val inputFolder: Folder = Folder(folderId = 1L)
             val inputProfileInfo: ProfileInfo = createProfileInfo(userId = TEST_USER_ID)
-            val inputShortcutKey: ShortcutKey = createShortcutPlaceholderKey(profileInfo = inputProfileInfo)
+            val inputShortcutKey: ShortcutKey = createShortcutKey(profileInfo = inputProfileInfo)
             val inputTransition: List<ShortcutPlaceholderNameCase> =
                 shortcutPlaceholderNameTransition(profileInfo = inputProfileInfo)
             val inputState: MutableStateFlow<LaunchableState> = MutableStateFlow(

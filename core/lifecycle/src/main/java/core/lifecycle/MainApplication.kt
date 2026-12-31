@@ -275,7 +275,7 @@ import org.koin.core.qualifier.named
 import org.koin.dsl.module
 import timber.log.Timber
 
-private const val APP_SCOPE_QUALIFIER: String = "appScope"
+internal const val APP_SCOPE_QUALIFIER: String = "appScope"
 private const val RELEASE_LOG_TAG: String = "Rail"
 
 /**

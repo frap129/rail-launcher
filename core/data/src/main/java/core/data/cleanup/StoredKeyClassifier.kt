@@ -29,7 +29,6 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.transform
 
 /** What Rail knows about one stored key. */
 sealed interface StoredKeyState {
@@ -66,7 +65,6 @@ class IStoredKeyClassifierImpl(
     // Resolves the Shortcut keys once and reclassifies with each Launchable or icon appearance
     // change, so renames, icon settings and Folder edits do not restart the platform query.
     override fun observe(keys: Flow<Set<String>>): Flow<Map<String, StoredKeyState>?> = flow {
-        var hasClassified: Boolean = false
         coroutineScope {
             val requestedKeys: Flow<Set<String>> = shareLatestValue(upstream = keys)
             emitAll(
@@ -94,14 +92,6 @@ class IStoredKeyClassifierImpl(
                             } else {
                                 null
                             }
-                        }
-                    }
-                    .transform { classification ->
-                        if (classification != null) {
-                            hasClassified = true
-                        }
-                        if (classification != null || !hasClassified) {
-                            emit(classification)
                         }
                     }
                     .distinctUntilChanged()

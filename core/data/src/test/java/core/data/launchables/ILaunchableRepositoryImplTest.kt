@@ -104,8 +104,8 @@ import core.data.testing.createProfileInfo
 import core.data.testing.createProfileSourceMock
 import core.data.testing.createSettings
 import core.data.testing.createShortcut
+import core.data.testing.createShortcutKey
 import core.data.testing.createShortcutPinCoordinator
-import core.data.testing.createShortcutPlaceholderKey
 import core.data.testing.createShortcutPlaceholderRepresentative
 import core.data.testing.createShortcutSourceMock
 import core.data.testing.createStaleKeyCleanup
@@ -828,7 +828,7 @@ class ILaunchableRepositoryImplTest : InMemoryDatabaseTest() {
     fun `names a Standalone shortcut placeholder after its custom-named Package representative and keeps its own Custom name`() =
         databaseTest {
             val inputProfileInfo: ProfileInfo = createProfileInfo(userId = PERSONAL_USER_ID)
-            val inputKey: ShortcutKey = createShortcutPlaceholderKey(profileInfo = inputProfileInfo)
+            val inputKey: ShortcutKey = createShortcutKey(profileInfo = inputProfileInfo)
             val inputRepresentative: App = createShortcutPlaceholderRepresentative(profileInfo = inputProfileInfo)
             val inputRepresentativeCustomization: LaunchableCustomization = LaunchableCustomization(
                 key = inputRepresentative.key,

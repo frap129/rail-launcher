@@ -110,19 +110,17 @@ fun TapActionPickerContent(state: TapActionPickerState<*>, pickerUi: TapActionPi
             singleLine = true
         )
         LazyColumn(modifier = Modifier.weight(1f)) {
-            if (pickerUi.fixedChoices.isNotEmpty()) {
-                items(items = pickerUi.fixedChoices) { choice: TapActionFixedChoice ->
-                    TapActionRow(
-                        label = stringResource(choice.label),
-                        selected = pickerUi.selected == choice.action,
-                        icon = choice.leadingIcon?.let { leadingIcon: ImageVector ->
-                            { RowLeadingIcon(imageVector = leadingIcon) }
-                        },
-                        onClick = { pickerUi.onSelect(choice.action) }
-                    )
-                }
-                item { HorizontalDivider() }
+            items(items = pickerUi.fixedChoices) { choice: TapActionFixedChoice ->
+                TapActionRow(
+                    label = stringResource(choice.label),
+                    selected = pickerUi.selected == choice.action,
+                    icon = choice.leadingIcon?.let { leadingIcon: ImageVector ->
+                        { RowLeadingIcon(imageVector = leadingIcon) }
+                    },
+                    onClick = { pickerUi.onSelect(choice.action) }
+                )
             }
+            item { HorizontalDivider() }
             if (!state.isLoaded) {
                 item {
                     Box(modifier = Modifier.fillMaxWidth().padding(tapActionLoadingPadding), contentAlignment = Alignment.Center) {

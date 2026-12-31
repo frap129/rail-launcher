@@ -12,6 +12,11 @@ private const val USER_HANDLE_PREFIX: String = "UserHandle{"
 private const val USER_HANDLE_SUFFIX: String = "}"
 private const val USER_ID_OFFSET: Int = 100_000
 
+/** The App Profiles that own these stored keys, skipping keys that are not Shortcuts. */
+internal fun Iterable<String>.toShortcutAppProfiles(): Set<AppProfile> = mapNotNullTo(mutableSetOf()) { key ->
+    ShortcutKey.parse(key)?.toAppProfile()
+}
+
 /** The identity of one shortcut published by an app in a user profile. */
 data class ShortcutKey(val packageName: String, val id: String, val profile: UserHandle) {
     /** The publishing App's package and Profile. */

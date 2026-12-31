@@ -83,8 +83,8 @@ import core.data.testing.createPrivateSpaceStatusMock
 import core.data.testing.createProfileInfo
 import core.data.testing.createRailLaunchable
 import core.data.testing.createShortcut
+import core.data.testing.createShortcutKey
 import core.data.testing.createShortcutPickerSourceMock
-import core.data.testing.createShortcutPlaceholderKey
 import core.data.testing.createShortcutSourceMock
 import core.data.testing.createStoppedSuggestionRepositoryMock
 import core.data.testing.shortcutPlaceholderNameCases
@@ -125,7 +125,7 @@ import org.robolectric.annotation.Config
 class SettingsViewModelTest {
     @get:Rule
     val mainDispatcherRule: MainDispatcherRule = MainDispatcherRule()
-    private val inputPlaceholderShortcutKey: ShortcutKey = createShortcutPlaceholderKey()
+    private val inputPlaceholderShortcutKey: ShortcutKey = createShortcutKey()
 
     @Test
     fun `offers the Private Space switch when a Private profile exists`() = runTest {

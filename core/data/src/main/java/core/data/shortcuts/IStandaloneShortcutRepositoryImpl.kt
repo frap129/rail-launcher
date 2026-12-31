@@ -127,9 +127,7 @@ class IStandaloneShortcutRepositoryImpl(
     }
 
     private suspend fun reapplyPinsAround(keys: List<String>, block: suspend () -> Unit) {
-        val affectedProfiles: Set<AppProfile> = keys.mapNotNullTo(mutableSetOf()) { key ->
-            ShortcutKey.parse(key)?.toAppProfile()
-        }
+        val affectedProfiles: Set<AppProfile> = keys.toShortcutAppProfiles()
         shortcutPinCoordinator.runUnderPinLock(affectedProfiles = affectedProfiles) { block() }
     }
 }

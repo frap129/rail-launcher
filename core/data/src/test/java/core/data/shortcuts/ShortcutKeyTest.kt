@@ -1,7 +1,10 @@
 package core.data.shortcuts
 
 import android.os.UserHandle
+import core.data.apps.model.AppProfile
+import core.data.testing.PERSONAL_USER_ID
 import core.data.testing.TEST_SDK
+import core.data.testing.createAppProfile
 import core.data.testing.createUserHandle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -92,5 +95,29 @@ class ShortcutKeyTest {
     @Test
     fun `rejects a key with malformed URL encoding`() {
         assertNull(ShortcutKey.parse("shortcut:com.example.app:bad%ZZid:UserHandle{0}"))
+    }
+
+    @Test
+    fun `turns stored Shortcut keys into their distinct App Profiles and skips other keys`() {
+        val inputShortcutKey: ShortcutKey = ShortcutKey(packageName = PACKAGE_NAME, id = SHORTCUT_ID, profile = inputProfile)
+        val inputOtherProfile: UserHandle = createUserHandle(userId = PERSONAL_USER_ID)
+        val inputOtherKey: ShortcutKey = ShortcutKey(packageName = PACKAGE_NAME, id = "other", profile = inputOtherProfile)
+        val inputKeys: List<String> = listOf(
+            inputShortcutKey.format(),
+            inputShortcutKey.format(),
+            inputOtherKey.format(),
+            "com.example.app/.MainActivity_UserHandle{0}",
+            "shortcut:malformed"
+        )
+
+        val actualProfiles: Set<AppProfile> = inputKeys.toShortcutAppProfiles()
+
+        assertEquals(
+            setOf(
+                createAppProfile(packageName = PACKAGE_NAME, profile = inputProfile),
+                createAppProfile(packageName = PACKAGE_NAME, profile = inputOtherProfile)
+            ),
+            actualProfiles
+        )
     }
 }
