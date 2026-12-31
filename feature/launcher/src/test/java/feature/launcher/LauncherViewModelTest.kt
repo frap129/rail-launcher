@@ -64,7 +64,6 @@ import core.data.profiles.PrivateSpaceStatus
 import core.data.profiles.ProfileInfo
 import core.data.profiles.ProfileKind
 import core.data.profiles.QuietRequestResult
-import core.data.profiles.toProfileToken
 import core.data.room.AppDatabase
 import core.data.search.HOME_ROW_TARGET
 import core.data.search.HOME_SUGGESTION_MINIMUM_LAUNCH_COUNT
@@ -132,6 +131,7 @@ import core.data.testing.createLaunchableRepositoryMock
 import core.data.testing.createLaunchableResult
 import core.data.testing.createLaunchableState
 import core.data.testing.createLoadedLaunchableState
+import core.data.testing.createLockedPrivateAppState
 import core.data.testing.createMutableClockSourceMock
 import core.data.testing.createNotificationHandle
 import core.data.testing.createNotificationRecord
@@ -6578,10 +6578,7 @@ class LauncherViewModelTest {
     @Test
     fun `shows the Floating button placeholder while a Kept private App is Locked`() = runTest {
         val inputPrivateApp: App = createPrivateApp(name = "Secret")
-        inputLaunchableState.value = createLoadedLaunchableState(
-            launchables = emptyList(),
-            keptKeys = setOf(inputPrivateApp.profile.toProfileToken())
-        )
+        inputLaunchableState.value = createLockedPrivateAppState(app = inputPrivateApp)
         val viewModel: LauncherViewModel = createViewModel(
             mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
                 createEnabledFloatingButtonSettings(key = inputPrivateApp.key)
@@ -6973,10 +6970,7 @@ class LauncherViewModelTest {
             longLabel = "Secret action"
         )
         val inputPrivateKey: ShortcutKey = checkNotNull(ShortcutKey.parse(inputPrivateShortcut.key))
-        inputLaunchableState.value = createLoadedLaunchableState(
-            launchables = emptyList(),
-            keptKeys = setOf(inputPrivateApp.profile.toProfileToken())
-        )
+        inputLaunchableState.value = createLockedPrivateAppState(app = inputPrivateApp)
         val viewModel: LauncherViewModel = createViewModel(
             mockFloatingButtonSettingsRepository = createFloatingButtonSettingsRepositoryMock(
                 createEnabledFloatingButtonSettings(key = inputPrivateShortcut.key)
@@ -7082,10 +7076,7 @@ class LauncherViewModelTest {
         val inputCases: List<Pair<TapAction, LaunchableState>> = listOf(
             TapAction.Launchable(key = "uninstalled") to
                 createLoadedLaunchableState(launchables = listOf(createApp(name = "Maps"))),
-            TapAction.Launchable(key = inputPrivateApp.key) to createLoadedLaunchableState(
-                launchables = emptyList(),
-                keptKeys = setOf(inputPrivateApp.profile.toProfileToken())
-            )
+            TapAction.Launchable(key = inputPrivateApp.key) to createLockedPrivateAppState(app = inputPrivateApp)
         )
         for ((inputSwipeUpAction, inputState) in inputCases) {
             inputLaunchableState.value = inputState

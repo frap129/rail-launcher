@@ -13,6 +13,7 @@ import core.data.launchables.toLaunchableGroups
 import core.data.profiles.ProfileInfo
 import core.data.profiles.ProfileKind
 import core.data.profiles.ProfileToken
+import core.data.profiles.toProfileToken
 import java.util.Locale
 
 private const val TEST_APP_USER_ID: Int = 0
@@ -138,4 +139,10 @@ fun createLoadedLaunchableState(
     retainedKeys = retainedKeys,
     hiddenKeys = hiddenKeys,
     profileUsers = profileUsers
+)
+
+/** The Launchable State while [app]'s Private Space is Locked: no Apps are listed and its keys are kept. */
+fun createLockedPrivateAppState(app: App): LaunchableState = createLoadedLaunchableState(
+    launchables = emptyList(),
+    keptKeys = setOf(app.profile.toProfileToken())
 )

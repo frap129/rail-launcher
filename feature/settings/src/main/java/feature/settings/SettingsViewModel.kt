@@ -55,6 +55,7 @@ import core.data.prefs.targetFor
 import core.data.profiles.IPrivateSpaceStatus
 import core.data.search.IStoppedSuggestionRepository
 import core.data.shortcuts.IShortcutPickerSource
+import core.ui.R as CoreUiR
 import core.ui.layout.FloatingButtonContentHeight
 import core.ui.layout.HomeHeightState
 import core.ui.model.data.POPUPS_SETTINGS_KEY
@@ -231,13 +232,19 @@ private fun Settings.toSettingsUiState(
     floatingButtonContentHeight = floatingButtonContentHeight
 )
 
+/**
+ * The Settings label for [slot]: a resolved Launchable's name, Unavailable when its stored
+ * action cannot resolve, null while loading, or the stored fixed or unset action's label.
+ */
 private fun FloatingButtonResolution.toActionLabel(slot: FloatingButtonActionSlot): TapActionLabel? =
     when (val resolved: FloatingButtonTarget = targetFor(slot = slot)) {
         is FloatingButtonTarget.LaunchableTarget -> TapActionLabel.Launchable(name = resolved.launchable.name)
 
         FloatingButtonTarget.Loading -> null
 
-        FloatingButtonTarget.NotLaunchable, FloatingButtonTarget.Placeholder -> {
+        FloatingButtonTarget.Placeholder -> TapActionLabel.Resource(CoreUiR.string.unavailable)
+
+        FloatingButtonTarget.NotLaunchable -> {
             val storedAction: TapAction? = settings.actionFor(slot = slot)
             val label: Int = if (slot.isOptional && storedAction.isUnset()) {
                 R.string.none

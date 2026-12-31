@@ -10,7 +10,6 @@ import core.data.icons.model.Icon
 import core.data.launchables.LaunchableReadiness
 import core.data.launchables.LaunchableState
 import core.data.launchables.model.Launchable
-import core.data.profiles.toProfileToken
 import core.data.shortcuts.IShortcutSource
 import core.data.shortcuts.ShortcutKey
 import core.data.shortcuts.ShortcutLaunchable
@@ -22,6 +21,7 @@ import core.data.testing.createEnabledFloatingButtonSettings
 import core.data.testing.createFloatingButtonTargetResolver
 import core.data.testing.createLaunchableRepositoryMock
 import core.data.testing.createLoadedLaunchableState
+import core.data.testing.createLockedPrivateAppState
 import core.data.testing.createPreferencesRepositoryMock
 import core.data.testing.createPrivateApp
 import core.data.testing.createShortcut
@@ -251,12 +251,7 @@ class IFloatingButtonTargetResolverImplTest {
         val inputPrivateKey: ShortcutKey = checkNotNull(ShortcutKey.parse(inputPrivateShortcut.key))
         val inputSettings: FloatingButtonSettings = createEnabledFloatingButtonSettings(key = inputPrivateShortcut.key)
         val mockLaunchableRepository = createLaunchableRepositoryMock(
-            state = MutableStateFlow(
-                createLoadedLaunchableState(
-                    launchables = emptyList(),
-                    keptKeys = setOf(inputPrivateApp.profile.toProfileToken())
-                )
-            )
+            state = MutableStateFlow(createLockedPrivateAppState(app = inputPrivateApp))
         )
         val resolver: IFloatingButtonTargetResolver = createFloatingButtonTargetResolver(
             launchableRepository = mockLaunchableRepository,
@@ -533,10 +528,7 @@ class IFloatingButtonTargetResolverImplTest {
                 ),
                 awaitResolvedResolution()
             )
-            inputState.value = createLoadedLaunchableState(
-                launchables = emptyList(),
-                keptKeys = setOf(inputPrivateApp.profile.toProfileToken())
-            )
+            inputState.value = createLockedPrivateAppState(app = inputPrivateApp)
             assertEquals(
                 FloatingButtonResolution(
                     settings = inputSettings,
@@ -619,10 +611,7 @@ class IFloatingButtonTargetResolverImplTest {
         val inputPrivateApp: App = createPrivateApp(name = "Secret")
         val inputCases: List<Pair<String, LaunchableState>> = listOf(
             "gone" to createLoadedLaunchableState(launchables = listOf(inputApp)),
-            "Locked" to createLoadedLaunchableState(
-                launchables = emptyList(),
-                keptKeys = setOf(inputPrivateApp.profile.toProfileToken())
-            )
+            "Locked" to createLockedPrivateAppState(app = inputPrivateApp)
         )
         for ((inputKey, inputState) in inputCases) {
             val inputSettings: FloatingButtonSettings = FloatingButtonSettings(
